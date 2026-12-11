@@ -100,6 +100,11 @@ describe('the passphrase', () => {
     expect(isValidSrtPassphrase('x'.repeat(9))).toBe(false);
     expect(isValidSrtPassphrase('x'.repeat(80))).toBe(false);
     expect(isValidSrtPassphrase('has space 0123')).toBe(false);
+    // Only URL-unreserved characters: OBS reads the address without percent-decoding, and turns + into a space.
+    expect(isValidSrtPassphrase('Az09._~-Az09')).toBe(true);
+    for (const bad of ['plus+sign0123', 'percent%200123', 'amp&passphrase', 'hash#fragment0', 'slash/char0123', 'quote"char0123']) {
+      expect(isValidSrtPassphrase(bad), bad).toBe(false);
+    }
     expect(isValidSrtPassphrase(null)).toBe(false);
   });
 });
@@ -151,6 +156,18 @@ describe('SrtEncryption: storage and defaults', () => {
     const enc = new SrtEncryption({ secrets, settings, log: pino({ level: 'silent' }), existingInstall: async () => false });
     await enc.load();
     expect(isValidSrtPassphrase(enc.passphrase())).toBe(true);
+    expect(enc.status().upgradeNotice).toBe(true);
+  });
+
+  it('a stored passphrase OBS can\'t read back (a + or %) is replaced, and the notice comes back', async () => {
+    const secrets = memorySecrets();
+    const settings = memorySettings();
+    await secrets.set(SRT_PASSPHRASE_SECRET, 'plus+and%percent0');
+    settings.set(SRT_ENCRYPTION_SETTING, { enabled: true, upgradeNotice: false, changedAt: null });
+    const enc = new SrtEncryption({ secrets, settings, log: pino({ level: 'silent' }), existingInstall: async () => true });
+    await enc.load();
+    expect(enc.passphrase()).not.toBe('plus+and%percent0');
+    expect(enc.passphrase()).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(enc.status().upgradeNotice).toBe(true);
   });
 

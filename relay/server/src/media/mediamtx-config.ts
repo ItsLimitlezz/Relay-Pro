@@ -143,7 +143,7 @@ function srtLines(srtPort: number | null): string[] {
 
 /** SRT's limits (10–79 characters); no quote or control character can reach the YAML. */
 function srtPassphraseValue(p: string): string {
-  if (!isValidSrtPassphrase(p)) throw new Error('Invalid SRT passphrase (10 to 79 printable characters)');
+  if (!isValidSrtPassphrase(p)) throw new Error('Invalid SRT passphrase (10 to 79 of A-Z a-z 0-9 . _ ~ -)');
   return p;
 }
 
