@@ -194,6 +194,9 @@ test('signing out mid-upload drops the queue: the next person neither sends nor 
     input.dispatchEvent(new Event('change'));
   })()`);
   await page.waitFor('document.querySelector("[data-view]").innerText.includes("Uploading secret-one.png")', 10000);
+  // The page can say "Uploading" a moment before the browser reports the paused request to us:
+  // wait for that report (not the clock), then check that only the first file went out.
+  for (const until = Date.now() + 10000; posts.length === 0 && Date.now() < until;) await sleep(25);
   assert.equal(posts.length, 1);
 
   await go(page, '/settings/account', '[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Sign out")');
