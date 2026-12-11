@@ -4,7 +4,7 @@ CTD Relay and CTD Overlay as one product: stream to every platform, merge the ch
 show's graphics, from one server, with one sign-in and one connection for CTD OBS and the phone
 app. Self-hosted (TrueNAS or any Docker host), run privately by its owner. AGPL-3.0-only.
 
-**Status: built and audited, not released yet** (on the `relay-pro` branch). Sections 1–6 of
+**Status: built and audited, not released yet.** Sections 1–6 of
 [`docs/PLAN.md`](docs/PLAN.md) are merged, with the OBS uplink, SRT encryption and the audit's
 fixes; what still needs the owner or other repositories (the CTD OBS plugin's uplink side, the
 image name, a real TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay

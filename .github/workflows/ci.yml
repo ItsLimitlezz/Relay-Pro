@@ -1,13 +1,13 @@
 name: CI
 
 # Relay Pro: both halves' checks. Relay's (typecheck, tests, build) under relay/, Overlay's (its
-# suite, then its media tests inside its image) under overlay/. Runs on pull requests and pushes to
-# the relay-pro branches, and by hand. Publishes nothing.
+# suite, then its media tests inside its image) under overlay/. Runs on pull requests into main,
+# pushes to main, and by hand. Publishes nothing.
 on:
   push:
-    branches: ["relay-pro", "rp/**"]
+    branches: ["main"]
   pull_request:
-    branches: ["relay-pro"]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:

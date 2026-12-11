@@ -202,13 +202,15 @@ rollback steps.
   - the CTD OBS plugin's uplink side (CTD OBS repo; API §12.3);
   - the hub's AGENT-REQUESTS.md entries for API 1.20, 1.21 and 1.22, and for the §12 changes in
     #49 (one uplink per token, four in all, profile routing);
-  - the relay-pro repository (Relay Pro moves out of `ctd-overlay`);
   - the image name and where it is published (`deploy/truenas/relay-pro.yaml` has a placeholder
     until then);
   - a real TrueNAS move on a copy of the data, with a real show
     ([relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md)).
 
 ## Pull requests
+
+#37–#50 are ItsLimitlezz/ctd-overlay pull requests (into its `relay-pro` branch), from before
+Relay Pro had this repository; their history came along.
 
 | PR | What |
 | --- | --- |
@@ -224,9 +226,11 @@ rollback steps.
 | #46 | SRT encryption (API 1.22) |
 | #48 | Audit fixes: operations |
 | #49 | Audit fixes: Studio proxy, tunnel clients, OBS uplink, Overlay headers |
+| #50 | Docs pass after the audit |
 
 ## How the work runs
-- One branch per section off `relay-pro`, named `rp/s<n>-<what>` (git refuses `relay-pro/…` beside the `relay-pro` branch), one pull request each, into `relay-pro` (not `main`).
+- One branch per change off `main`, one pull request each, into `main`. (Until 2026-12-11 the work
+  lived on ctd-overlay's `relay-pro` branch, with `rp/s<n>-<what>` branches.)
 - Micro-review on each pull request (the diff and its tests); the section's tests and a short
   check when its module is done; the full audit (section 8) at the end.
-- `relay-pro` moves to its own repository when Juan creates one (Needs Juan).
+- Relay Pro has its own repository, ItsLimitlezz/Relay-Pro, since 2026-12-11.
