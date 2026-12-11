@@ -202,8 +202,9 @@ rollback steps.
   - the CTD OBS plugin's uplink side (CTD OBS repo; API §12.3);
   - the hub's AGENT-REQUESTS.md entries for API 1.20, 1.21 and 1.22, and for the §12 changes in
     #49 (one uplink per token, four in all, profile routing);
-  - the image name and where it is published (`deploy/truenas/relay-pro.yaml` has a placeholder
-    until then);
+  - the first published image: `ghcr.io/itslimitlezz/relay-pro` (`.github/workflows/docker.yml`:
+    a vX.Y.Z tag → :X.Y.Z, :X.Y, :latest; a run by hand → :sha-<commit>), and making the package
+    public once it exists;
   - a real TrueNAS move on a copy of the data, with a real show
     ([relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md)).
 
