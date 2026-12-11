@@ -1,0 +1,95 @@
+# Relay Pro's image -> ghcr.io/<repository owner>/relay-pro (multi-arch: amd64, arm64), built from the
+# root Dockerfile (relay/ and overlay/ together). Like ctd-relay's relay/.github/workflows/docker.yml
+# (which is inert here), with these triggers:
+#   tag vX.Y.Z        -> :X.Y.Z, :X.Y, :latest
+#   run by hand       -> :sha-<short commit> (a test build of that commit; never :latest)
+#   pull request      -> build only (amd64, not pushed) when packaging files change
+# Merges to main publish nothing. The package must be public so TrueNAS pulls without a login
+# (GitHub -> the package -> Package settings -> Change visibility -> Public, once, after the first push).
+name: Docker image
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - relay/package.json
+      - relay/package-lock.json
+      - relay/scripts/setup-tools.mjs
+      - relay/scripts/healthcheck.mjs
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # GHCR image names must be lowercase; the repository owner may not be.
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/relay-pro" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU (arm64 emulation)
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          # latest only from a v* tag (flavor latest=auto); a run by hand gets sha-<short> only.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,enable=${{ github.event_name == 'workflow_dispatch' }}
+          labels: |
+            org.opencontainers.image.title=Relay Pro
+            org.opencontainers.image.description=CTD Relay and CTD Overlay as one server: multistreaming, chat, overlays and shows.
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      - name: Build time
+        id: when
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: |
+            CTD_BUILD_COMMIT=${{ github.sha }}
+            CTD_BUILD_DATE=${{ steps.when.outputs.date }}
+          platforms: ${{ env.PUSH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

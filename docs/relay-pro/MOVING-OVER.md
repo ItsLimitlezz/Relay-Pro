@@ -31,7 +31,7 @@ You can import one half alone: `--relay` only, or `--overlay` with `--overlay-co
 
 Where to run it:
 
-- **Docker image:** `docker run --rm -u 568:568 -v …:/data -v …:/old/relay:ro … <image> relay-pro import …`
+- **Docker image:** `docker run --rm -u 568:568 -v …:/data -v …:/old/relay:ro … ghcr.io/itslimitlezz/relay-pro:latest relay-pro import …`
   (`relay-pro import` is `node /app/dist/server/src/import.js`).
 - **From the repository:** `cd relay && npm run import -- --relay … --data-dir …`, or after
   `npm run build`, `node dist/server/src/import.js …` (run from `relay/`, so it finds `../overlay`;
@@ -138,7 +138,7 @@ A new app with its own dataset; the old apps stopped, not deleted.
      -v /mnt/<pool>/apps/ctd-relay:/old/relay:ro \
      -v /mnt/<pool>/apps/ctd-overlay/data:/old/overlay:ro \
      -v /mnt/<pool>/apps/ctd-overlay/config:/old/overlay-config:ro \
-     <relay-pro image> \
+     ghcr.io/itslimitlezz/relay-pro:latest \
      relay-pro import --relay /old/relay --overlay /old/overlay --overlay-config /old/overlay-config --dry-run
    ```
 

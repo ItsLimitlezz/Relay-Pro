@@ -6,7 +6,7 @@
 #   1. Datasets -> create  <pool>/apps/relay-pro  and give the "apps" user (uid 568) Modify
 #      permission on it (Edit Permissions -> ACL, or set owner user/group to apps).
 #      Moving over: run `relay-pro import` into it first (MOVING-OVER.md, steps 1-5).
-#   2. In this file, replace  <pool>  with your pool name, and the image (PLACEHOLDER below).
+#   2. In this file, replace  <pool>  with your pool name.
 #   3. SKP_HOSTS: the same value your old CTD Overlay app had (the NAS's LAN address).
 # Install: Apps -> Discover Apps -> (three-dot menu) -> Install via YAML -> Name: relay-pro ->
 #   paste this file -> Save.
@@ -24,9 +24,9 @@
 
 services:
   relay-pro:
-    # PLACEHOLDER: no Relay Pro image is published yet. Put the image you built or were given here
-    # (docker build -t relay-pro . from the repository root), e.g. registry.example.com/relay-pro:0.1.0.
-    image: "<relay-pro image>"
+    # latest = newest release (a vX.Y.Z tag of ItsLimitlezz/Relay-Pro). Pin a version (e.g. :0.1.0) to
+    # control upgrades. Test builds are :sha-<commit>; none is published as latest.
+    image: ghcr.io/itslimitlezz/relay-pro:latest
     # TrueNAS "apps" user. Must be able to write the dataset below.
     user: "568:568"
     restart: unless-stopped

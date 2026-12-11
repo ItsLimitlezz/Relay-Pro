@@ -7,7 +7,7 @@ app. Self-hosted (TrueNAS or any Docker host), run privately by its owner. AGPL-
 **Status: built and audited, not released yet.** Sections 1–6 of
 [`docs/PLAN.md`](docs/PLAN.md) are merged, with the OBS uplink, SRT encryption and the audit's
 fixes; what still needs the owner or other repositories (the CTD OBS plugin's uplink side, the
-image name, a real TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay
+first release of the image, a real TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay
 and CTD Overlay are the products to use.
 
 ## What it is
@@ -28,6 +28,9 @@ and CTD Overlay are the products to use.
 - **Docker Compose** (any Docker host): [`docker-compose.yml`](docker-compose.yml) builds the root
   [`Dockerfile`](Dockerfile) (Relay's image with Overlay copied in) and maps every port below:
   `docker compose up -d --build`, then the setup code from `docker compose logs`.
+- **The image:** `ghcr.io/itslimitlezz/relay-pro` (amd64 and arm64), published by
+  [`.github/workflows/docker.yml`](.github/workflows/docker.yml): a `vX.Y.Z` tag gives `:X.Y.Z`,
+  `:X.Y` and `:latest`; a run by hand gives a test build, `:sha-<commit>`.
 - **TrueNAS**: [`deploy/truenas/relay-pro.yaml`](deploy/truenas/relay-pro.yaml) (Install via YAML;
   it keeps the old apps' host ports: 30443, 30080, 1935, 8890/udp, 5000/udp, 4848).
 - **Moving over** from CTD Relay and CTD Overlay: `relay-pro import --relay <dir> --overlay <dir>
