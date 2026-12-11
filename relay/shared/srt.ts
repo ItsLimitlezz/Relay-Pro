@@ -63,9 +63,15 @@ export const SRT_PASSPHRASE_MAX = 79;
 /** Generated passphrases: 32 base64url characters (192 random bits). */
 export const SRT_PASSPHRASE_LENGTH = 32;
 
-/** A passphrase SRT accepts: 10–79 printable ASCII characters (what Relay generates is base64url). */
+/**
+ * A passphrase Relay uses: 10–79 characters, only URL-unreserved ones (`A-Z a-z 0-9 . _ ~ -`).
+ * SRT itself takes any printable ASCII, but OBS reads the SRT address with FFmpeg's
+ * av_find_info_tag, which doesn't percent-decode and turns `+` into a space, so `%`, `+`, `&`, `#`
+ * or a space would reach SRT changed and the sender would be refused. What Relay generates is
+ * base64url, which fits; a stored one that doesn't is replaced (srt-encryption.ts).
+ */
 export function isValidSrtPassphrase(value: unknown): value is string {
-  return typeof value === 'string' && value.length >= SRT_PASSPHRASE_MIN && value.length <= SRT_PASSPHRASE_MAX && /^[\x21-\x7e]+$/.test(value);
+  return typeof value === 'string' && value.length >= SRT_PASSPHRASE_MIN && value.length <= SRT_PASSPHRASE_MAX && /^[A-Za-z0-9._~-]+$/.test(value);
 }
 
 /**
