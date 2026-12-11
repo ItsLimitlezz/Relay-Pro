@@ -1,0 +1,18 @@
+{
+  "name": "ctd-overlay",
+  "version": "0.25.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Self-hosted live-stream overlay platform implementing the Stream Kit Platform Standard (skp/1).",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "skp": "node src/main.js",
+    "diag": "node scripts/diag.js",
+    "demo": "node scripts/takeover-demo.js",
+    "test": "node --test --test-timeout=180000 \"test/**/*.test.js\""
+  }
+}

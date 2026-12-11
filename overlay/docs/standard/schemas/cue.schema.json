@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skp.dev/schemas/1/cue.schema.json",
+  "title": "Timeline cue",
+  "type": "object",
+  "required": ["id", "at", "action", "status"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^cue_" },
+    "at": { "type": "string", "format": "date-time", "description": "Absolute instant, resolved server-side (09 §9.2). On input: an instant with its offset, or a time of the show (HH:MM)." },
+    "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "Set when the cue was given as a time of the show: it belongs to the show's night and follows its date (09 §9.3)." },
+    "clockGap": { "type": "boolean", "description": "Its time is one a clock change skips; `at` is where it moved to (09 §9.2)." },
+    "clockOverlap": { "type": "boolean", "description": "Its time happens twice on a clock change; `at` is the first (09 §9.2)." },
+    "label": { "type": "string", "maxLength": 120 },
+    "generated": { "type": "boolean", "description": "Created by a lineup recipe (09 §9.5)." },
+    "edited": { "type": "boolean", "description": "A generated cue the operator changed: rebuilds leave it as it is." },
+    "status": { "enum": ["armed", "fired", "skipped", "missed"] },
+    "firedAt": { "type": "string", "format": "date-time" },
+    "stepsDone": { "type": "integer", "minimum": 0, "description": "A sequence that fired: how many of its steps are done (applied, missed or skipped). The rest are still to come, after a restart too." },
+    "error": { "type": "string", "description": "Why a fired cue did nothing (no member has the action, the clip isn't ready …)." },
+    "action": { "$ref": "#/$defs/action" }
+  },
+  "$defs": {
+    "action": {
+      "type": "object", "required": ["type"],
+      "properties": {
+        "type": { "enum": ["show.scene", "overlay.action", "show.slot", "connector.action", "media.play", "media.stop", "webhook", "sequence"] },
+        "scene": { "type": "string" },
+        "transition": { "type": "string" },
+        "name": { "type": "string" },
+        "args": { "type": "object" },
+        "slot": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "minLength": 1, "maxLength": 80 }], "description": "A lineup position, or an act's name (which follows the act through lineup edits)." },
+        "connection": { "type": "string", "pattern": "^con_", "description": "connector.action: the connection whose action runs." },
+        "connector": { "type": "string", "description": "connector.action: the connector, when one connection of it is on (else name the connection)." },
+        "mediaId": { "type": "string" },
+        "webhookId": { "type": "string" },
+        "steps": {
+          "type": "array",
+          "items": { "type": "object", "required": ["offsetMs", "action"], "properties": { "offsetMs": { "type": "integer", "minimum": 0 }, "action": { "$ref": "#/$defs/action" } } }
+        }
+      }
+    }
+  }
+}
