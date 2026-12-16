@@ -65,8 +65,8 @@ export function loadStudioConfig(env: NodeJS.ProcessEnv, appConfig: Pick<AppConf
 // What the child inherits from Relay's environment: what Node and the OS need, and the operator's
 // own SKP_* settings for Overlay (SKP_HOSTS, SKP_PUBLIC_URL, SKP_GITHUB_TOKEN …). Never the rest:
 // Relay's own secrets (tunnel token, platform keys) stay with Relay.
-const INHERITED = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 'TMP', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'ComSpec', 'PATHEXT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData'];
-const PINO_TO_SKP: Record<string, string> = { trace: 'debug', debug: 'debug', info: 'info', warn: 'warn', error: 'error', fatal: 'error' };
+export const INHERITED = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 'TMP', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'ComSpec', 'PATHEXT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData'];
+export const PINO_TO_SKP: Record<string, string> = { trace: 'debug', debug: 'debug', info: 'info', warn: 'warn', error: 'error', fatal: 'error' };
 /** Relay's proxy reaches Overlay over loopback; Overlay believes its X-Forwarded-* only from there. */
 const LOOPBACK_PROXY = ['127.0.0.1', '::1'];
 

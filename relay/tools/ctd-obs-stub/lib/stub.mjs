@@ -1,0 +1,436 @@
+// The stub itself: CTD OBS's supervised mode, as Relay Pro sees it from outside.
+// - web (CTD_OBS_WEB_PORT, loopback): GET /healthz (and <base>/healthz); a page under
+//   CTD_OBS_WEB_BASE_PATH that shows the x-relaypro-identity it received; <base>/whoami, <base>/echo.
+// - obs-websocket 5 (CTD_OBS_WS_PORT, loopback), with the password in CTD_OBS_WS_PASSWORD_FILE.
+// - optional test-pattern outputs (landscape, vertical) through FFmpeg.
+// - simulated faults: slow start, crash, unhealthy states; a control API under /__stub/.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { acceptUpgrade } from './ws.mjs';
+import { ObsModel, EventSub } from './obs.mjs';
+import { IDENTITY_HEADER, inspectIdentity } from './identity.mjs';
+import { Publisher } from './publisher.mjs';
+
+export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
+const STATE_FILE = 'ctd-obs-stub-state.json';
+
+/** Options from the environment (the build contract) and argv (the stub's own flags). */
+export function parseConfig(env = process.env, argv = []) {
+  const num = (v, dflt) => (v === undefined || v === '' ? dflt : Number(v));
+  const cfg = {
+    supervised: env.CTD_OBS_SUPERVISED === '1',
+    dataDir: env.CTD_OBS_DATA_DIR || '',
+    host: env.CTD_OBS_BIND || '127.0.0.1',
+    webPort: num(env.CTD_OBS_WEB_PORT, 4860),
+    basePath: normBase(env.CTD_OBS_WEB_BASE_PATH ?? '/obs'),
+    wsPort: num(env.CTD_OBS_WS_PORT, 4455),
+    passwordFile: env.CTD_OBS_WS_PASSWORD_FILE || '',
+    identityFile: env.CTD_OBS_IDENTITY_FILE || '',
+    outputs: { landscape: env.CTD_OBS_OUTPUT_LANDSCAPE || '', vertical: env.CTD_OBS_OUTPUT_VERTICAL || '' },
+    ffmpeg: env.FFMPEG_PATH || 'ffmpeg',
+    startDelayMs: num(env.CTD_OBS_STUB_START_DELAY_MS, 0),
+    listenDelayMs: num(env.CTD_OBS_STUB_LISTEN_DELAY_MS, 0),
+    crashAfterMs: num(env.CTD_OBS_STUB_CRASH_AFTER_MS, 0),
+    crashCode: num(env.CTD_OBS_STUB_CRASH_CODE, 1),
+    unhealthy: splitList(env.CTD_OBS_STUB_UNHEALTHY),
+    control: env.CTD_OBS_STUB_CONTROL !== '0',
+    ignoreSigterm: env.CTD_OBS_STUB_IGNORE_SIGTERM === '1',
+    publishOnStream: env.CTD_OBS_STUB_PUBLISH_ON_STREAM === '1',
+    requireSupervised: false,
+    scenes: splitList(env.CTD_OBS_STUB_SCENES),
+    quiet: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const [flag, inline] = a.includes('=') ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
+    const val = () => (inline !== undefined ? inline : argv[++i]);
+    switch (flag) {
+      case '--web-port': cfg.webPort = Number(val()); break;
+      case '--ws-port': cfg.wsPort = Number(val()); break;
+      case '--base-path': cfg.basePath = normBase(val()); break;
+      case '--data-dir': cfg.dataDir = val(); break;
+      case '--password-file': cfg.passwordFile = val(); break;
+      case '--identity-file': cfg.identityFile = val(); break;
+      case '--landscape-url': cfg.outputs.landscape = val(); break;
+      case '--vertical-url': cfg.outputs.vertical = val(); break;
+      case '--ffmpeg': cfg.ffmpeg = val(); break;
+      case '--start-delay': cfg.startDelayMs = Number(val()); break;
+      case '--listen-delay': cfg.listenDelayMs = Number(val()); break;
+      case '--crash-after': cfg.crashAfterMs = Number(val()); break;
+      case '--crash-code': cfg.crashCode = Number(val()); break;
+      case '--unhealthy': cfg.unhealthy.push(...splitList(val())); break;
+      case '--scenes': cfg.scenes = splitList(val()); break;
+      case '--no-control': cfg.control = false; break;
+      case '--ignore-sigterm': cfg.ignoreSigterm = true; break;
+      case '--publish-on-stream': cfg.publishOnStream = true; break;
+      case '--require-supervised': cfg.requireSupervised = true; break;
+      case '--quiet': cfg.quiet = true; break;
+      case '--help': case '-h': cfg.help = true; break;
+      default: throw new ConfigError(`Unknown option: ${a}`);
+    }
+  }
+  for (const m of cfg.unhealthy) if (!UNHEALTHY_MODES.includes(m)) throw new ConfigError(`Unknown --unhealthy mode "${m}" (one of ${UNHEALTHY_MODES.join(', ')})`);
+  for (const [k, v] of Object.entries({ webPort: cfg.webPort, wsPort: cfg.wsPort, startDelayMs: cfg.startDelayMs, listenDelayMs: cfg.listenDelayMs, crashAfterMs: cfg.crashAfterMs, crashCode: cfg.crashCode })) {
+    if (!Number.isInteger(v) || v < 0) throw new ConfigError(`${k} must be a whole number ≥ 0`);
+  }
+  return cfg;
+}
+
+export class ConfigError extends Error {}
+
+function normBase(b) {
+  let s = String(b || '').trim();
+  if (!s || s === '/') return '';
+  if (!s.startsWith('/')) s = `/${s}`;
+  return s.replace(/\/+$/, '');
+}
+
+function splitList(v) {
+  return String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/**
+ * Start the stub. Resolves once the web server listens (the WebSocket server follows after the start
+ * delay). Returns { webPort, wsPort (0 until listening), ready: Promise, health(), obs, stop(), crash() }.
+ * opts.onExit(code): called instead of process.exit for a simulated crash (tests in-process).
+ */
+export async function startStub(cfg, opts = {}) {
+  const log = opts.log ?? ((msg) => cfg.quiet || process.stdout.write(`[ctd-obs-stub] ${msg}\n`));
+  const exit = opts.onExit ?? ((code) => process.exit(code));
+
+  if (cfg.requireSupervised && !cfg.supervised) throw new ConfigError('CTD_OBS_SUPERVISED=1 is required (--require-supervised)');
+  if (!cfg.supervised) log('warning: CTD_OBS_SUPERVISED is not 1; running as if supervised anyway');
+
+  // Data directory: made if missing, must be writable; keeps the scene state across restarts.
+  let saved = {};
+  if (cfg.dataDir) {
+    fs.mkdirSync(cfg.dataDir, { recursive: true });
+    fs.accessSync(cfg.dataDir, fs.constants.W_OK);
+    try {
+      saved = JSON.parse(fs.readFileSync(path.join(cfg.dataDir, STATE_FILE), 'utf8'));
+    } catch {
+      /* first start */
+    }
+  }
+  const save = () => {
+    if (!cfg.dataDir) return;
+    const data = { scenes: obs.scenes.map((s) => s.name), program: obs.program, savedAt: new Date().toISOString() };
+    try {
+      fs.writeFileSync(path.join(cfg.dataDir, STATE_FILE), JSON.stringify(data, null, 2));
+    } catch (err) {
+      log(`could not save state (${err.code || err.message})`);
+    }
+  };
+
+  // The WebSocket password: read once to check it is there, then again for each new session.
+  const readPassword = () => {
+    if (!cfg.passwordFile) return null;
+    try {
+      const p = fs.readFileSync(cfg.passwordFile, 'utf8').replace(/\r?\n$/, '');
+      return p || null;
+    } catch (err) {
+      log(`websocket password file unreadable (${err.code || err.message}); refusing sessions`);
+      return undefined;
+    }
+  };
+  if (cfg.passwordFile) {
+    if (readPassword() === undefined) throw new ConfigError('CTD_OBS_WS_PASSWORD_FILE is set but cannot be read');
+  } else log('warning: CTD_OBS_WS_PASSWORD_FILE is not set; obs-websocket authentication is off');
+
+  const unhealthy = new Set(cfg.unhealthy);
+  const state = {
+    phase: 'starting', // starting | running | crashed
+    fps: null,
+    cpu: null,
+    skippedFrames: 0,
+    outputs: { landscape: 'off', vertical: 'off' },
+    outputsOverride: null,
+  };
+
+  const health = () => {
+    const obsState = unhealthy.has('crashed') ? 'crashed' : unhealthy.has('starting') && state.phase !== 'crashed' ? 'starting' : state.phase;
+    const running = obsState === 'running';
+    let outputs = { ...state.outputs, ...(state.outputsOverride || {}) };
+    if (unhealthy.has('no-outputs')) outputs = { landscape: 'error', vertical: 'error' };
+    const fps = state.fps ?? (unhealthy.has('low-fps') ? 9 : running ? 30 : 0);
+    const cpu = state.cpu ?? (unhealthy.has('high-cpu') ? 98.5 : running ? 3.2 : 0);
+    if (unhealthy.has('low-fps') && running) state.skippedFrames += 7;
+    const ok = running && outputs.landscape !== 'error' && outputs.vertical !== 'error' && fps >= 20 && cpu < 95;
+    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames };
+  };
+
+  const obs = new ObsModel({
+    scenes: cfg.scenes.length ? cfg.scenes : saved.scenes,
+    currentScene: saved.program,
+    hooks: {
+      password: () => readPassword() ?? null,
+      ready: () => health().obs === 'running',
+      health,
+      log,
+      onSceneChange: () => save(),
+      onStreamChange: (active) => {
+        if (!cfg.publishOnStream) return;
+        for (const p of publishers) active ? p.start() : p.stop();
+      },
+    },
+    vendors: {
+      'ctd-obs': {
+        GetHealth: () => health(),
+        Ping: (d) => ({ pong: true, at: Date.now(), requestData: d }),
+      },
+    },
+  });
+
+  // Outputs.
+  const publishers = [];
+  for (const name of ['landscape', 'vertical']) {
+    const url = cfg.outputs[name];
+    if (!url) continue;
+    publishers.push(
+      new Publisher({
+        name,
+        url,
+        ffmpeg: cfg.ffmpeg,
+        log,
+        onState: (s) => {
+          state.outputs[name] = s;
+          log(`${name} output: ${s}`);
+        },
+      }),
+    );
+  }
+
+  // ---------- web ----------
+  const seen = new Map();
+  const json = (res, status, body) => {
+    const text = JSON.stringify(body, null, 2);
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
+    res.end(text);
+  };
+  const readBody = (req) =>
+    new Promise((resolve) => {
+      let data = '';
+      req.setEncoding('utf8');
+      req.on('data', (c) => {
+        if (data.length < 65536) data += c;
+      });
+      req.on('end', () => {
+        try {
+          resolve(data ? JSON.parse(data) : {});
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+
+  const base = cfg.basePath;
+  const web = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://stub.invalid');
+    const p = url.pathname;
+
+    if (p === '/healthz' || p === `${base}/healthz`) {
+      if (unhealthy.has('hang')) return; // never answers: the supervisor's probe times out
+      const h = health();
+      return json(res, h.ok ? 200 : 503, h);
+    }
+
+    if (p.startsWith('/__stub/')) {
+      if (!cfg.control) return json(res, 404, { error: 'not_found' });
+      return control(req, res, p.slice('/__stub/'.length));
+    }
+
+    if (base && p === base) {
+      res.writeHead(301, { location: `${base}/${url.search}` });
+      return res.end();
+    }
+    if (p === `${base}/` || (base === '' && p === '/')) {
+      const id = identityOf(req);
+      const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTD OBS (stub)</title>
+<style>body{font:15px system-ui,sans-serif;margin:24px;background:#111;color:#eee}code,pre{background:#222;padding:2px 4px;border-radius:4px}pre{padding:12px;overflow:auto}.ok{color:#6c6}.bad{color:#e66}</style>
+</head><body>
+<h1>CTD OBS <small>(stub)</small></h1>
+<p>OBS: <b id="obs">${esc(health().obs)}</b></p>
+<h2>Identity</h2>
+<p id="identity-status" data-present="${id.present}" data-verified="${id.verified === true}" class="${id.verified ? 'ok' : 'bad'}">${
+        !id.present ? 'No x-relaypro-identity header' : id.verified ? 'Signed in by Relay Pro' : `Header not valid: ${esc(id.reason)}`
+      }</p>
+${id.claims ? `<p>User: <b id="identity-name">${esc(id.claims.name ?? '')}</b> (<span id="identity-role">${esc(id.claims.role ?? '')}</span>${id.claims.owner ? ', owner' : ''})</p>` : ''}
+<pre id="identity-json">${esc(JSON.stringify(id, null, 2))}</pre>
+<p>Request: <code>${esc(req.method)} ${esc(req.url)}</code></p>
+</body></html>`;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(html);
+    }
+    if (p === `${base}/whoami`) return json(res, 200, { method: req.method, path: req.url, identity: identityOf(req) });
+    if (p === `${base}/echo`) {
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+      return json(res, 200, { method: req.method, path: req.url, headers: req.headers, body, identity: identityOf(req, { replay: false }) });
+    }
+    return json(res, 404, { error: 'not_found', path: p });
+  });
+
+  function identityOf(req, { replay = true } = {}) {
+    return inspectIdentity(req.headers[IDENTITY_HEADER], { file: cfg.identityFile, method: req.method, path: req.url, seen: replay ? seen : undefined });
+  }
+
+  async function control(req, res, what) {
+    if (req.method === 'GET' && what === 'state') {
+      return json(res, 200, {
+        health: health(),
+        program: obs.program,
+        scenes: obs.scenes.map((s) => s.name),
+        stream: obs.stream.active,
+        record: obs.record.active,
+        sessions: [...obs.sessions].filter((s) => s.identified).length,
+        unhealthy: [...unhealthy],
+        wsPort: wsPort(),
+      });
+    }
+    if (req.method === 'GET' && what === 'vendor-log') return json(res, 200, { requests: obs.vendorLog });
+    if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
+    const body = await readBody(req);
+    if (body === null || typeof body !== 'object') return json(res, 400, { error: 'invalid_json' });
+    switch (what) {
+      case 'crash':
+        json(res, 202, { crashing: true });
+        setTimeout(() => crash(Number.isInteger(body.code) ? body.code : cfg.crashCode), 50);
+        return;
+      case 'health': {
+        // { unhealthy?: string[], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, phase? }
+        if (Array.isArray(body.unhealthy)) {
+          const bad = body.unhealthy.find((m) => !UNHEALTHY_MODES.includes(m));
+          if (bad) return json(res, 400, { error: 'unknown_mode', mode: bad });
+          unhealthy.clear();
+          body.unhealthy.forEach((m) => unhealthy.add(m));
+          if (unhealthy.has('crashed')) dropSessions();
+        }
+        for (const k of ['fps', 'cpu', 'skippedFrames']) if (k in body) state[k] = body[k] === null ? (k === 'skippedFrames' ? 0 : null) : Number(body[k]);
+        if ('outputs' in body) state.outputsOverride = body.outputs;
+        return json(res, 200, health());
+      }
+      case 'scene':
+        try {
+          obs.setProgram(String(body.sceneName));
+          return json(res, 200, { program: obs.program });
+        } catch (err) {
+          return json(res, 404, { error: 'not_found', message: err.message });
+        }
+      case 'event':
+        if (typeof body.eventType !== 'string') return json(res, 400, { error: 'eventType_required' });
+        obs.emit(body.eventType, Number.isInteger(body.eventIntent) ? body.eventIntent : EventSub.General, body.eventData);
+        return json(res, 200, { sent: true });
+      case 'vendor-event':
+        if (typeof body.vendorName !== 'string' || typeof body.eventType !== 'string') return json(res, 400, { error: 'vendorName_and_eventType_required' });
+        obs.emit('VendorEvent', EventSub.Vendors, { vendorName: body.vendorName, eventType: body.eventType, eventData: body.eventData ?? {} });
+        return json(res, 200, { sent: true });
+      default:
+        return json(res, 404, { error: 'not_found' });
+    }
+  }
+
+  // ---------- obs-websocket ----------
+  const ws = http.createServer((req, res) => {
+    res.writeHead(426, { 'content-type': 'text/plain', upgrade: 'websocket' });
+    res.end('obs-websocket: WebSocket upgrade required\n');
+  });
+  ws.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    if (health().obs === 'crashed' || readPassword() === undefined) return socket.destroy();
+    const conn = acceptUpgrade(req, socket, head, { protocols: ['obswebsocket.json'] });
+    if (conn) obs.attach(conn);
+  });
+  const sockets = new Set();
+  for (const srv of [web, ws]) {
+    srv.on('connection', (s) => {
+      sockets.add(s);
+      s.on('close', () => sockets.delete(s));
+    });
+  }
+
+  function dropSessions() {
+    for (const s of obs.sessions) s.conn.terminate();
+  }
+  const listen = (srv, port) =>
+    new Promise((resolve, reject) => {
+      srv.once('error', reject);
+      srv.listen(port, cfg.host, () => {
+        srv.off('error', reject);
+        resolve(srv.address().port);
+      });
+    });
+  const wsPort = () => (ws.listening ? ws.address().port : 0);
+
+  const timers = [];
+  const later = (ms, fn) => {
+    const t = setTimeout(fn, ms);
+    timers.push(t);
+    return t;
+  };
+  let stopped = false;
+
+  async function stop() {
+    if (stopped) return;
+    stopped = true;
+    timers.forEach(clearTimeout);
+    obs.emit('ExitStarted', EventSub.General);
+    obs.closeAll(1001, 'Server stopping');
+    publishers.forEach((p) => p.stop());
+    await new Promise((r) => setTimeout(r, 20));
+    for (const s of sockets) s.destroy();
+    await Promise.all([web, ws].map((srv) => (srv.listening ? new Promise((r) => srv.close(() => r())) : null)));
+  }
+
+  function crash(code = cfg.crashCode) {
+    log(`simulated crash (exit ${code})`);
+    state.phase = 'crashed';
+    publishers.forEach((p) => p.stop());
+    dropSessions();
+    for (const s of sockets) s.destroy();
+    exit(code);
+  }
+
+  if (cfg.listenDelayMs) {
+    log(`listen delay ${cfg.listenDelayMs} ms`);
+    await new Promise((r) => setTimeout(r, cfg.listenDelayMs));
+  }
+  const webPort = await listen(web, cfg.webPort);
+  log(`web on http://${cfg.host}:${webPort}${base}/ (healthz /healthz)`);
+
+  const ready = new Promise((resolve, reject) => {
+    later(cfg.startDelayMs, async () => {
+      try {
+        const port = await listen(ws, cfg.wsPort);
+        state.phase = 'running';
+        log(`obs-websocket on ws://${cfg.host}:${port} (auth ${cfg.passwordFile ? 'on' : 'off'})`);
+        if (!cfg.publishOnStream) publishers.forEach((p) => p.start());
+        if (cfg.crashAfterMs) later(cfg.crashAfterMs, () => crash());
+        resolve({ webPort, wsPort: port });
+      } catch (err) {
+        reject(err);
+      }
+    });
+  });
+  ready.catch(() => {});
+
+  return {
+    get webPort() {
+      return webPort;
+    },
+    get wsPort() {
+      return wsPort();
+    },
+    ready,
+    health,
+    obs,
+    stop,
+    crash,
+    unhealthy,
+    ignoreSigterm: cfg.ignoreSigterm,
+  };
+}

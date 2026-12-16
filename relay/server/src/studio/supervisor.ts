@@ -46,6 +46,12 @@ export const DEFAULT_STOP_TIMEOUT_MS = 10_000;
 export const EXIT_CONFIG = 78;
 
 export interface StudioSupervisorOptions {
+  /** The child's name in log lines (default: 'Studio (CTD Overlay)'; CTD OBS uses its own: obs.ts). */
+  name?: string;
+  /** The problem shown when the child exits with EXIT_CONFIG (default: Overlay's SKP_* hint). */
+  configProblem?: string;
+  /** The status line when it is off without a problem (default: Overlay's STUDIO=off). */
+  offMessage?: string;
   enabled: boolean;
   /** Why it is disabled when it should run (shown on the status). */
   problem?: string | null;
@@ -121,6 +127,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
   const spawn = opts.spawn ?? nodeSpawn;
   const ready = opts.ready ?? (() => probeHealth(opts.port));
   const { log } = opts;
+  const name = opts.name ?? 'Studio (CTD Overlay)';
 
   let state: StudioState = opts.enabled ? 'stopped' : 'disabled';
   let since = new Date(now()).toISOString();
@@ -172,7 +179,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
           if (child !== proc || state !== 'starting') return;
           if (ok) {
             setState('running');
-            log.info({ pid: proc.pid, port: opts.port }, 'Studio (CTD Overlay) is running');
+            log.info({ pid: proc.pid, port: opts.port }, `${name} is running`);
           } else pollReady(proc);
         },
         () => pollReady(proc),
@@ -185,7 +192,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
     const delay = Math.min(backoff.initialMs * 2 ** attempt, backoff.maxMs);
     attempt++;
     setState('restarting');
-    log.warn({ inMs: delay, restarts: restarts + 1 }, 'Studio (CTD Overlay) restarts');
+    log.warn({ inMs: delay, restarts: restarts + 1 }, `${name} restarts`);
     restartTimer = setTimeout(() => {
       restartTimer = null;
       if (stopping) return;
@@ -204,7 +211,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
       proc = spawn(opts.command, opts.args, { cwd: opts.cwd, env: opts.env(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     } catch (err) {
       problem = `could not start: ${err instanceof Error ? err.message : String(err)}`;
-      log.error({ error: problem }, 'Studio (CTD Overlay) could not start');
+      log.error({ error: problem }, `${name} could not start`);
       lastExit = { code: null, signal: null, at: new Date(now()).toISOString(), uptimeMs: 0 };
       scheduleRestart();
       return;
@@ -230,36 +237,36 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
       resolveExited();
       if (stopping) {
         setState('stopped');
-        log.info({ code, signal }, 'Studio (CTD Overlay) stopped');
+        log.info({ code, signal }, `${name} stopped`);
         return;
       }
       if (error) problem = `could not start: ${error.message}`;
       if (code === EXIT_CONFIG) {
         // Its configuration is wrong (it said why in the log): a restart would fail the same way.
-        problem = 'configuration error (see the log); fix the SKP_* settings and restart Relay';
+        problem = opts.configProblem ?? 'configuration error (see the log); fix the SKP_* settings and restart Relay';
         setState('stopped');
-        log.error({ code }, 'Studio (CTD Overlay) stopped: configuration error');
+        log.error({ code }, `${name} stopped: configuration error`);
         return;
       }
       if (uptimeMs >= backoff.resetAfterMs) attempt = 0;
-      log.warn({ code, signal, uptimeMs, ...(error ? { error: error.message } : {}) }, 'Studio (CTD Overlay) exited');
+      log.warn({ code, signal, uptimeMs, ...(error ? { error: error.message } : {}) }, `${name} exited`);
       scheduleRestart();
     };
     proc.on('exit', (code, signal) => finish(code, signal));
     // A spawn that failed (ENOENT, EACCES) has no exit event.
     proc.on('error', (err) => {
       if (proc.pid === undefined) finish(null, null, err);
-      else log.warn({ error: err.message }, 'Studio (CTD Overlay) process error');
+      else log.warn({ error: err.message }, `${name} process error`);
     });
-    log.info({ pid: proc.pid, port: opts.port }, 'Studio (CTD Overlay) starting');
+    log.info({ pid: proc.pid, port: opts.port }, `${name} starting`);
     pollReady(proc);
   }
 
   return {
     start() {
       if (!opts.enabled) {
-        if (problem) log.warn({ problem }, 'Studio (CTD Overlay) is off');
-        else log.info('Studio (CTD Overlay) is off (STUDIO=off)');
+        if (problem) log.warn({ problem }, `${name} is off`);
+        else log.info(opts.offMessage ?? `${name} is off (STUDIO=off)`);
         return;
       }
       if (child || restartTimer || stopping) return;
@@ -285,7 +292,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
         // already gone
       }
       const kill = setTimeout(() => {
-        log.warn({ pid: proc.pid }, 'Studio (CTD Overlay) did not stop in time; killing it');
+        log.warn({ pid: proc.pid }, `${name} did not stop in time; killing it`);
         try {
           proc.kill('SIGKILL');
         } catch {

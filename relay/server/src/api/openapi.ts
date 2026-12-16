@@ -948,6 +948,35 @@ export function openApiDocument(version: string): Record<string, unknown> {
             destinations: { type: 'array', items: ref('Destination') },
             platforms: { type: 'array', items: ref('PlatformRollup') },
             issues: { type: 'array', items: ref('Issue'), description: 'Open issues of the profile, oldest first (v1.16, docs/API.md §17)' },
+            obs: ref('ObsStatus'),
+          },
+        },
+        ObsStatus: {
+          type: 'object',
+          description: 'Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present when this server can run CTD OBS. docs/relay-pro/OBS.md',
+          required: ['enabled', 'state', 'since', 'restarts', 'problem', 'health'],
+          properties: {
+            enabled: { type: 'boolean', description: 'RELAY_PRO_OBS=1 or the Settings toggle' },
+            state: { enum: ['starting', 'running', 'restarting', 'stopped', 'disabled'] },
+            since: { type: 'string', format: 'date-time' },
+            restarts: { type: 'integer' },
+            problem: { ...nullable(str), description: 'Why it is not running when it should' },
+            health: nullable({
+              type: 'object',
+              description: "CTD OBS's own GET /healthz, read every 5 s while it runs; null when it is not running or did not answer",
+              properties: {
+                ok: { type: 'boolean' },
+                obs: nullable({ enum: ['running', 'starting', 'crashed'] }),
+                outputs: {
+                  type: 'object',
+                  properties: { landscape: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] }, vertical: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] } },
+                },
+                fps: nullable({ type: 'number' }),
+                cpu: { ...nullable({ type: 'number' }), description: 'Percent' },
+                skippedFrames: nullable({ type: 'number' }),
+                at: { type: 'string', format: 'date-time', description: 'When Relay read it' },
+              },
+            }),
           },
         },
         Envelope: {
