@@ -406,6 +406,9 @@ describe('"CTD OBS" nav item and helpers', () => {
     expect(outputBadge('off')).toEqual({ label: 'Idle', tone: 'neutral' });
     expect(outputBadge('starting')).toEqual({ label: 'Starting', tone: 'warn' });
     expect(outputBadge('error')).toEqual({ label: 'Error', tone: 'danger' });
+    // The supervised CTD OBS's own words: stopped by a person is not "Idle", and an output Relay gave no address is said so.
+    expect(outputBadge('stopped')).toEqual({ label: 'Stopped', tone: 'neutral' });
+    expect(outputBadge('unset')).toEqual({ label: 'Not set up', tone: 'warn' });
   });
 
   it('health lines', () => {

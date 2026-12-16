@@ -348,7 +348,20 @@ export function formatCount(n: number | null | undefined): string {
 }
 
 /** Output words that mean it isn't sending (CTD OBS reports a word or true/false). */
-const IDLE_WORDS = new Set(['inactive', 'stopped', 'idle', 'off', 'disabled']);
+const IDLE_WORDS = new Set(['inactive', 'idle', 'off', 'disabled']);
+
+/**
+ * The words the supervised CTD OBS reports for an output that have their own meaning (its
+ * /healthz `outputs`: live, reconnecting, starting, stopped, unset, error):
+ * - `stopped`: a person stopped sending; it stays so, also across a restart of CTD OBS, until a
+ *   person starts sending again. Not "Idle": nothing will start it by itself.
+ * - `unset`: Relay gave it no address for this input (the input is not marked as fed by CTD OBS,
+ *   SRT is off, or CTD OBS was switched on while the profile was live).
+ */
+const OUTPUT_WORDS: Record<string, { label: string; tone: Tone }> = {
+  stopped: { label: 'Stopped', tone: 'neutral' },
+  unset: { label: 'Not set up', tone: 'warn' },
+};
 
 /** Whether an output is sending now (CTD OBS says `live`; `active` from earlier builds). */
 export function outputSending(v: ServerObsOutputHealth): boolean {
@@ -359,6 +372,7 @@ export function outputSending(v: ServerObsOutputHealth): boolean {
 export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: Tone } {
   if (outputSending(v)) return { label: 'Sending', tone: 'live' };
   if (typeof v === 'string' && v.toLowerCase() === 'error') return { label: 'Error', tone: 'danger' };
+  if (typeof v === 'string' && Object.hasOwn(OUTPUT_WORDS, v.toLowerCase())) return OUTPUT_WORDS[v.toLowerCase()]!;
   if (typeof v === 'string' && !IDLE_WORDS.has(v.toLowerCase())) return { label: v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]/g, ' '), tone: 'warn' };
   return { label: 'Idle', tone: 'neutral' };
 }
