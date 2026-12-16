@@ -501,21 +501,24 @@ export async function startStub(cfg, opts = {}) {
     timers.push(t);
     return t;
   };
-  let stopped = false;
+  let stopping = null;
 
-  async function stop() {
-    if (stopped) return;
-    stopped = true;
-    timers.forEach(clearTimeout);
-    obs.emit('ExitStarted', EventSub.General);
-    obs.closeAll(1001, 'Server stopping');
-    for (const c of pageSockets) c.close(1001, 'Server stopping');
-    process.off('exit', killPublishers);
-    // FFmpeg is gone before the stub is: a stopped OBS sends nothing more.
-    await Promise.all(publishers.map((p) => p.stop()));
-    await new Promise((r) => setTimeout(r, 20));
-    for (const s of sockets) s.destroy();
-    await Promise.all([web, ws].map((srv) => (srv.listening ? new Promise((r) => srv.close(() => r())) : null)));
+  // Once: a second SIGTERM while the first stop is still waiting for FFmpeg waits with it, it does
+  // not exit ahead of it.
+  function stop() {
+    stopping ??= (async () => {
+      timers.forEach(clearTimeout);
+      obs.emit('ExitStarted', EventSub.General);
+      obs.closeAll(1001, 'Server stopping');
+      for (const c of pageSockets) c.close(1001, 'Server stopping');
+      // FFmpeg is gone before the stub is: an OBS that has quit sends nothing more.
+      await Promise.all(publishers.map((p) => p.stop()));
+      process.off('exit', killPublishers);
+      await new Promise((r) => setTimeout(r, 20));
+      for (const s of sockets) s.destroy();
+      await Promise.all([web, ws].map((srv) => (srv.listening ? new Promise((r) => srv.close(() => r())) : null)));
+    })();
+    return stopping;
   }
 
   function crash(code = cfg.crashCode) {

@@ -113,7 +113,8 @@ crashes it kills FFmpeg at once: a stopped or dead OBS sends nothing more.
 | `--no-control` | no `/__stub/` API (404) |
 | `--quiet` | no log lines |
 
-On SIGTERM/SIGINT it sends `ExitStarted`, closes sessions with 1001, stops FFmpeg and exits 0.
+On SIGTERM/SIGINT it sends `ExitStarted`, closes sessions with 1001, waits for FFmpeg to exit
+(SIGKILL after 2 s) and exits 0: well inside the 30 s Relay gives CTD OBS to stop.
 
 | Exit code | |
 | --- | --- |
@@ -173,7 +174,8 @@ Straight to the web port only. A request that came through a proxy (it carries a
 import { spawn } from 'node:child_process';
 // As the supervisor runs it: spawn, wait for the ready line.
 const child = spawn(process.execPath, ['relay/tools/ctd-obs-stub/ctd-obs-stub.mjs', '--web-port', '0', '--ws-port', '0'], {
-  env: { ...process.env, CTD_OBS_SUPERVISED: '1', CTD_OBS_WS_PASSWORD_FILE: pwFile, CTD_OBS_IDENTITY_FILE: idFile },
+  // Supervised, so all three are required (exit 78 without them); test/helpers.mjs supervisedEnv() makes a set.
+  env: { PATH: process.env.PATH, CTD_OBS_SUPERVISED: '1', CTD_OBS_DATA_DIR: dataDir, CTD_OBS_WS_PASSWORD_FILE: pwFile, CTD_OBS_IDENTITY_FILE: idFile },
 });
 
 // Or in-process:

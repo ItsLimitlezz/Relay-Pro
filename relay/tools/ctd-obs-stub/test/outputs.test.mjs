@@ -97,7 +97,8 @@ test('publishes landscape and vertical over SRT, reports them live in /healthz, 
     // Both receivers decoded 30 frames and exited cleanly.
     assert.equal(await l.done, 0);
     assert.equal(await v.done, 0);
-    // SIGTERM: a clean exit, and by then nothing is still sending.
+    // SIGTERM (twice, as an impatient supervisor might): a clean exit, and by then nothing is still sending.
+    s.kill('SIGTERM');
     s.kill('SIGTERM');
     assert.equal((await s.exited).code, 0);
     assert.equal(pids.some(alive), false);
