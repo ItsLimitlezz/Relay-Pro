@@ -17,8 +17,14 @@
 // supervisor (obs.ts) says its own child is there (state starting or running). Whatever else may
 // hold that port while the child is stopped or between restarts never gets a request, or a header
 // Relay signed.
+//
+// WebSockets: a GET with no body, authenticated and signed like any request before a byte goes
+// upstream; OBS_WS_HANDSHAKE_TIMEOUT_MS for the child to answer; at most OBS_MAX_TUNNELS open at
+// once; a tunnel ends when either side closes, when its sender's session or role ends, and when
+// Relay closes.
 
 import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
+import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
@@ -36,9 +42,28 @@ export interface ObsWebStatus {
 export const OBS_MAX_URL_BYTES = 2048;
 /** The largest request body forwarded: CTD OBS Web is a control surface, not an upload service. */
 export const OBS_MAX_BODY_BYTES = 8 * 1024 * 1024;
+/** How long CTD OBS Web gets to answer a WebSocket upgrade (the 101, or all of its refusal) before the client gets 502. */
+export const OBS_WS_HANDSHAKE_TIMEOUT_MS = 10_000;
+/**
+ * WebSockets open through the proxy at once; one more gets 503 obs_busy. Each is two of Relay's
+ * sockets for as long as a tab stays open, so without a limit a signed-in person's pages could use
+ * up the file descriptors Relay's own API and its streaming children need.
+ */
+export const OBS_MAX_TUNNELS = 256;
+/** How much of CTD OBS Web's refusal of an upgrade is passed back; the rest is dropped. */
+export const OBS_MAX_REFUSAL_BYTES = 64 * 1024;
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 const FORWARDING = new Set(['forwarded', 'x-real-ip', 'via']);
+/** A WebSocket upgrade goes upstream as a GET with no body: these never go with it. */
+const BODY_HEADERS = new Set(['content-length', 'expect']);
+
+/** Whether the request says it carries a body: a Content-Length other than 0, or any Transfer-Encoding. */
+export function declaresBody(headers: IncomingHttpHeaders): boolean {
+  if (headers['transfer-encoding'] !== undefined) return true;
+  const length = headers['content-length'];
+  return length !== undefined && String(length).trim() !== '0';
+}
 
 /** Whether CTD OBS's own child is there to be asked, by R1's supervisor: starting (spawned, not ready yet) or running. */
 export function obsReachable(status: ObsWebStatus): boolean {
@@ -70,6 +95,7 @@ export function obsUpstreamHeaders(
   const out: OutgoingHttpHeaders = {};
   for (const [name, value] of Object.entries(incoming)) {
     if (value === undefined || obsStripped(name) || named.has(name)) continue;
+    if (opts.upgrade && BODY_HEADERS.has(name)) continue;
     out[name] = value;
   }
   const own = `${target.host}:${target.port}`;
@@ -159,6 +185,7 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
 }
 
 const PROXY_ERROR: ObsAnswer = { status: 500, code: 'obs_proxy', title: 'Internal error', error: 'Internal error' };
+const TOO_BUSY: ObsAnswer = { status: 503, code: 'obs_busy', error: 'Too many CTD OBS connections are open through CTD Relay. Close a CTD OBS tab and try again.', headers: { 'retry-after': '5' } };
 
 /** Write an answer on a raw HTTP response (the request's body, if any, is dropped and the connection closed). */
 export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean): void {
@@ -194,6 +221,10 @@ export interface ObsProxyOptions {
   /** How often an open event stream or WebSocket re-checks that its sender may still use CTD OBS (ms). */
   recheckMs?: number;
   maxBodyBytes?: number;
+  /** Default OBS_WS_HANDSHAKE_TIMEOUT_MS. */
+  handshakeTimeoutMs?: number;
+  /** Default OBS_MAX_TUNNELS. */
+  maxTunnels?: number;
 }
 
 export interface ObsForwardOptions {
@@ -207,6 +238,8 @@ export interface ObsProxy {
   forward(req: FastifyRequest, res: http.ServerResponse, path: string, opts: ObsForwardOptions): void;
   /** Forward a WebSocket upgrade on `socket` (with the bytes already read after its headers, `head`). */
   upgrade(req: FastifyRequest, socket: Duplex, head: Buffer, path: string, opts: Omit<ObsForwardOptions, 'asPage'>): void;
+  /** End every open WebSocket and event stream (Relay is closing: its server would otherwise wait for them). */
+  endStreams(): void;
   close(): void;
 }
 
@@ -214,6 +247,14 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
   const maxBody = opts.maxBodyBytes ?? OBS_MAX_BODY_BYTES;
   const recheckMs = opts.recheckMs ?? 30_000;
+  const handshakeTimeoutMs = opts.handshakeTimeoutMs ?? OBS_WS_HANDSHAKE_TIMEOUT_MS;
+  const maxTunnels = opts.maxTunnels ?? OBS_MAX_TUNNELS;
+  /** What stays open: WebSockets (from the moment their upgrade goes upstream) and event streams. */
+  const tunnels = new Set<{ end(): void }>();
+  const streams = new Set<{ end(): void }>();
+  const endStreams = (): void => {
+    for (const open of [...tunnels, ...streams]) open.end();
+  };
 
   /** Ends `end` when `still` turns false; the timer stops when `closed` fires. */
   const watch = (still: (() => boolean) | undefined, end: () => void, closed: { on(e: 'close', f: () => void): unknown }): void => {
@@ -269,10 +310,15 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
           res.socket?.setNoDelay(true);
           res.flushHeaders();
-          watch(fwd.stillAllowed, () => {
-            upstream.destroy();
-            res.destroy();
-          }, res);
+          const stream = {
+            end: () => {
+              upstream.destroy();
+              res.destroy();
+            },
+          };
+          streams.add(stream);
+          res.on('close', () => streams.delete(stream));
+          watch(fwd.stillAllowed, stream.end, res);
         }
         up.on('error', () => res.destroy());
         up.pipe(res);
@@ -304,53 +350,105 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
 
     upgrade(req, socket, head, path, fwd) {
       socket.on('error', () => socket.destroy());
+      // A WebSocket is opened with a GET that carries no body. Anything else is not forwarded: it
+      // would go upstream as a GET whatever it was, and its "body" as the tunnel's first bytes.
+      if (req.method !== 'GET') return sendSocket(socket, { status: 405, code: 'method_not_allowed', error: 'A WebSocket is opened with GET.', headers: { allow: 'GET' } });
+      if (declaresBody(req.headers)) return sendSocket(socket, { status: 400, code: 'bad_request', error: 'A WebSocket upgrade carries no body.' });
       // Signed as the child gets it: an upgrade goes upstream as a GET.
       const identity = admit(req, 'GET', path);
       if (refused(identity)) return sendSocket(socket, identity);
+      if (tunnels.size >= maxTunnels) return sendSocket(socket, TOO_BUSY);
       const headers = obsUpstreamHeaders(req, opts.target, identity, { upgrade: true });
-      // No agent: an upgraded socket leaves the pool for good.
-      const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: 'GET', path, headers });
-      upstream.on('upgrade', (up, upSocket, upHead) => {
+      // A connection of its own (agent: false, not the shared pool): upgraded, it is the tunnel;
+      // refused, it is closed with the answer and never used for another request.
+      const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: 'GET', path, headers, agent: false });
+      let upSocket: Socket | null = null;
+      // The handshake is over once CTD OBS Web upgraded, its refusal was passed back, or Relay gave up on it.
+      let settled = false;
+      const tunnel = {
+        end: () => {
+          upstream.destroy();
+          upSocket?.destroy();
+          socket.destroy();
+        },
+      };
+      tunnels.add(tunnel);
+      const giveUp = (why: string): void => {
+        if (settled) return;
+        settled = true;
+        opts.log.debug({ error: why }, 'obs proxy: CTD OBS Web not reachable (websocket)');
+        upstream.destroy();
+        sendSocket(socket, unavailableAnswer(opts.status()));
+      };
+      const timer = setTimeout(() => giveUp('no answer to the upgrade in time'), handshakeTimeoutMs);
+      timer.unref();
+      socket.on('close', () => {
+        clearTimeout(timer);
+        tunnels.delete(tunnel);
+        upstream.destroy();
+        upSocket?.destroy();
+      });
+      upstream.on('upgrade', (up, sock, upHead) => {
+        if (settled || socket.destroyed) return void sock.destroy();
+        settled = true;
+        clearTimeout(timer);
+        upSocket = sock;
         const lines = [`HTTP/1.1 ${up.statusCode ?? 101} ${up.statusMessage ?? 'Switching Protocols'}`];
         for (let i = 0; i < up.rawHeaders.length; i += 2) lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
         socket.write(`${lines.join('\r\n')}\r\n\r\n`);
         if (upHead.length) socket.write(upHead);
-        if (head.length) upSocket.write(head);
-        upSocket.on('error', () => socket.destroy());
-        socket.on('close', () => upSocket.destroy());
-        upSocket.on('close', () => socket.destroy());
-        upSocket.pipe(socket);
-        socket.pipe(upSocket);
-        watch(fwd.stillAllowed, () => {
-          upSocket.destroy();
-          socket.destroy();
-        }, socket);
+        if (head.length) sock.write(head);
+        // A peer that vanished without closing (a laptop asleep, a dropped network) is found by TCP keep-alive.
+        sock.setKeepAlive(true, 30_000);
+        (socket as Partial<Socket>).setKeepAlive?.(true, 30_000);
+        sock.on('error', () => socket.destroy());
+        sock.on('close', () => socket.destroy());
+        sock.pipe(socket);
+        socket.pipe(sock);
+        watch(fwd.stillAllowed, tunnel.end, socket);
       });
-      // CTD OBS Web answered without upgrading: its answer goes back as it is, then the socket closes.
+      // CTD OBS Web answered without upgrading: its answer goes back as it is (what fits in
+      // OBS_MAX_REFUSAL_BYTES of it, and in the handshake's time), then both connections close.
       upstream.on('response', (up) => {
+        if (settled) return void up.destroy();
         const lines = [`HTTP/1.1 ${up.statusCode ?? 502} ${up.statusMessage ?? ''}`];
         for (let i = 0; i < up.rawHeaders.length; i += 2) {
           const name = up.rawHeaders[i]!.toLowerCase();
           if (!HOP_BY_HOP.has(name) && name !== 'content-length') lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
         }
         const chunks: Buffer[] = [];
-        up.on('data', (c: Buffer) => chunks.push(c));
-        up.on('end', () => {
+        let size = 0;
+        const pass = (): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           const body = Buffer.concat(chunks);
           lines.push(`content-length: ${body.length}`, 'connection: close');
           socket.end(Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`), body]));
+          upstream.destroy();
+        };
+        up.on('data', (c: Buffer) => {
+          const room = OBS_MAX_REFUSAL_BYTES - size;
+          chunks.push(c.length > room ? c.subarray(0, room) : c);
+          size += Math.min(c.length, room);
+          if (size >= OBS_MAX_REFUSAL_BYTES) pass();
         });
-        up.on('error', () => socket.destroy());
+        up.on('end', pass);
+        up.on('error', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          socket.destroy();
+        });
       });
-      upstream.on('error', (err) => {
-        opts.log.debug({ error: err.message }, 'obs proxy: CTD OBS Web not reachable (websocket)');
-        sendSocket(socket, unavailableAnswer(opts.status()));
-      });
-      socket.on('close', () => upstream.destroy());
+      upstream.on('error', (err) => giveUp(err.message));
       upstream.end();
     },
 
+    endStreams,
+
     close() {
+      endStreams();
       agent.destroy();
     },
   };

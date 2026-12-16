@@ -25,7 +25,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { SESSION_RECHECK_MS, sessionRevalidator } from '../http/auth-plugin.js';
 import type { RouteOptions } from '../http/guards.js';
 import { obsRoleOf } from './identity.js';
-import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy } from './obs-proxy.js';
+import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy, type ObsProxyOptions } from './obs-proxy.js';
 import { OBS_PREFIX, obsOf } from './obs.js';
 import { clientScheme, isRelayOrigin } from './proxy.js';
 import { normalizedTarget } from './routes.js';
@@ -34,6 +34,12 @@ let recheckMs = SESSION_RECHECK_MS;
 /** Tests: how often an open /obs/ event stream or WebSocket re-checks its Relay session and role. */
 export function setObsRecheckMs(ms: number): void {
   recheckMs = ms;
+}
+
+let proxyLimits: Pick<ObsProxyOptions, 'handshakeTimeoutMs' | 'maxTunnels'> = {};
+/** Tests: the proxy's timeouts and its limit on open WebSockets, for an app built from now on ({} for the defaults). */
+export function setObsProxyLimits(limits: typeof proxyLimits): void {
+  proxyLimits = limits;
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -90,6 +96,7 @@ export function fromRelayPage(req: FastifyRequest, strict: boolean): boolean {
 
 const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   let proxy: ObsProxy | null = null;
+  const limits = proxyLimits;
   const proxyFor = (): ObsProxy | null => {
     const obs = obsOf(services);
     if (!obs) return null;
@@ -103,9 +110,13 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
       identity: obs.identity,
       log: services.log.child({ mod: 'obs-proxy' }),
       recheckMs,
+      ...limits,
     });
     return proxy;
   };
+  // Before Relay's server closes: it waits for every open connection, and a WebSocket or an event
+  // stream stays open for as long as its tab does.
+  app.addHook('preClose', async () => proxy?.endStreams());
   app.addHook('onClose', async () => proxy?.close());
 
   app.all(OBS_PREFIX, {
