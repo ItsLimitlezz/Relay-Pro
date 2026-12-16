@@ -24,6 +24,10 @@ is set.
   Connections pages are reached from Relay's Settings page (admins) or the account menu (everyone
   else). When Relay can't be asked (opened on its own port, the owner's break-glass sign-in) it
   keeps its own header; outside managed mode nothing changes.
+  Four details of the look are Relay's too: a page's title stays at the top of its row beside
+  taller buttons (the same place on every page), an empty list's title is in the heading face (as
+  written, not uppercase: it can carry a name), a tab is as tall as Relay's (41 px), and on a phone
+  the title keeps its size.
 - **Fixed: a template's live preview through Relay Pro.** The preview was asked for at the root
   `/o/~p.…`, which Relay forwards without saying who is signed in, so it stayed empty (401). It is
   asked for under the base path now, like the preview images.
