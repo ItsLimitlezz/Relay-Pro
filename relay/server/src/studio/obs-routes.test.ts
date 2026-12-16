@@ -1,6 +1,7 @@
 // RELAY PRO MAX, lane R2: the /obs/ proxy on a Fastify app with Relay's helmet and
 // @fastify/websocket, against a stand-in CTD OBS Web that checks Relay's identity header the way CTD
-// OBS must (verifyIdentity, audience 'ctd-obs', its own secret). Covered: routing (prefix kept),
+// OBS must (verifyIdentity, audience 'ctd-obs', its own secret). What the proxy knows of CTD OBS is
+// R1's own service (createObs through startTestObs: its web port, state and key). Covered: routing (prefix kept),
 // who gets in (admin/operator/viewer/signed out), header stripping, replay, audience mix-up (both
 // ways, and against Overlay's own verifier), path traversal and smuggled paths, oversized requests,
 // cross-site requests, Server-Sent Events and WebSockets (both ended with the session), and the 503
@@ -25,8 +26,7 @@ import { createObsIdentity, createStudioIdentity, IDENTITY_HEADER, OBS_AUDIENCE,
 import { OBS_MAX_BODY_BYTES } from './obs-proxy.js';
 import obsRoutes, { obsTarget, setObsRecheckMs, smugglesPath } from './obs-routes.js';
 import { bindObs, createObs, type Obs } from './obs.js';
-import type { ObsWebStatus } from './obs-proxy.js';
-import { fakeObs } from './obs-test-helpers.js';
+import { startTestObs, type TestObs } from './obs-test-helpers.js';
 import { freePort, waitFor } from './test-helpers.js';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-'));
@@ -49,7 +49,8 @@ interface Seen {
   identity: ReturnType<typeof verifyIdentity>;
 }
 
-const OBS_SECRET_FILE = path.join(tmpDir, 'ctd-obs-config', 'relay-identity.key');
+// Where R1's supervisor writes CTD OBS's key under this DATA_DIR, and nowhere else.
+const OBS_SECRET_FILE = path.join(tmpDir, 'obs-config', 'relay-identity.key');
 const OVERLAY_SECRET_FILE = path.join(tmpDir, 'overlay-config', 'relay-identity.key');
 const seen: Seen[] = [];
 const obsSeenJti = new Map<string, number>();
@@ -119,14 +120,17 @@ afterEach(() => {
 interface RelayOptions {
   /** false: no CTD OBS bound (not installed). */
   bind?: boolean;
-  status?: () => ObsWebStatus | null;
+  /** false: CTD OBS is switched off. */
+  on?: boolean;
+  /** How long the supervisor waits before it restarts a child that exited (default: a minute). */
+  restartMs?: number;
   port?: number;
   alive?: () => boolean;
   role?: () => string;
 }
 
 /** The session cookie value names the user (the stand-in's "session token"). */
-async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: Obs | null }> {
+async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: Obs | null; child: TestObs | null }> {
   const alive = opts.alive ?? (() => true);
   const userById = (id: string): User | null => {
     const u = USERS.find((x) => x.id === id) ?? null;
@@ -137,18 +141,15 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
     users: { get: userById, list: () => USERS },
   };
   const services = { log: silentLog, repos } as unknown as AppServices;
-  let obs: Obs | null = null;
+  let child: TestObs | null = null;
   if (opts.bind !== false) {
-    obs = fakeObs({
-      webPort: opts.port ?? upstreamPort,
-      identityFile: OBS_SECRET_FILE,
-      users: () => USERS,
-      status: opts.status,
-      overlayIdentityFile: OVERLAY_SECRET_FILE,
-    });
-    bindObs(services, obs);
+    child = await startTestObs({ dataDir: tmpDir, webPort: opts.port ?? upstreamPort, users: () => USERS, on: opts.on, restartMs: opts.restartMs });
+    expect(child.identityFile).toBe(OBS_SECRET_FILE);
+    bindObs(services, child.obs);
   }
+  const obs = child?.obs ?? null;
   const app = Fastify({ bodyLimit: 1024 * 1024 });
+  app.addHook('onClose', async () => obs?.stop());
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
   app.decorateRequest('user', null);
@@ -165,7 +166,7 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
   app.get('/api/own', async () => ({ relay: true }));
   await app.register(obsRoutes, { services } as never);
   await app.listen({ host: '127.0.0.1', port: 0 });
-  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, obs };
+  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, obs, child };
 }
 
 const as = (u: User): string => `ctd_session=${u.id}`;
@@ -455,7 +456,7 @@ describe('/obs/ streams end with the session', () => {
 
 describe('/obs/ when CTD OBS is off or down: 503', () => {
   it('not installed (nothing bound) or turned off: 503 obs_disabled, as a page for a browser', async () => {
-    for (const opts of [{ bind: false }, { status: () => null }] as RelayOptions[]) {
+    for (const opts of [{ bind: false }, { on: false }] as RelayOptions[]) {
       const { app, url } = await relay(opts);
       try {
         const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
@@ -479,12 +480,13 @@ describe('/obs/ when CTD OBS is off or down: 503', () => {
   });
 
   it('down (its port closed): 503 obs_unavailable with its state and Retry-After, for requests and WebSockets', async () => {
-    const { app, url } = await relay({ port: await freePort(), status: () => ({ state: 'restarting', restarts: 3 }) });
+    const { app, url, child } = await relay({ port: await freePort() });
     try {
+      await child!.crash();
       const api = await raw(url, '/obs/api/x', { method: 'POST', headers: { cookie: as(OWNER), origin: url }, body: 'x'.repeat(10) });
       expect(api.status).toBe(503);
       expect(api.headers['retry-after']).toBe('5');
-      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'restarting', restarts: 3 } });
+      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'restarting', restarts: 0 } });
       const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
       expect(page.body).toContain('restarting');
       expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 503 });

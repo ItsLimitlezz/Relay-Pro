@@ -1,7 +1,7 @@
 // RELAY PRO MAX, lane R2: /obs/ on Relay's real app (buildApp: its auth plugin, helmet,
-// @fastify/websocket): signed out 401 / sign-in redirect, 503 while nothing is bound, and once bound
-// a signed-in operator's request and WebSocket reach a stand-in CTD OBS Web with a header it
-// verifies for audience ctd-obs.
+// @fastify/websocket): signed out 401 / sign-in redirect, 503 while nothing is bound, and once R1's
+// service is bound (createObs through startTestObs) a signed-in operator's request and WebSocket
+// reach a stand-in CTD OBS Web with a header it verifies for audience ctd-obs.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
 import { IDENTITY_HEADER, OBS_AUDIENCE, verifyIdentity } from './identity.js';
 import { bindObs } from './obs.js';
-import { fakeObs } from './obs-test-helpers.js';
+import { startTestObs, type TestObs } from './obs-test-helpers.js';
 
 let app: FastifyInstance;
 let services: AppServices;
@@ -84,7 +84,8 @@ describe('/obs/ on Relay\'s app', () => {
     expect(off.statusCode).toBe(503);
     expect(off.json()).toMatchObject({ code: 'obs_disabled' });
 
-    const secretFile = path.join(dir, 'ctd-obs-config', 'relay-identity.key');
+    const secretFile = path.join(dir, 'obs-config', 'relay-identity.key');
+    let child: TestObs | null = null;
     let got: ReturnType<typeof verifyIdentity> | null = null;
     const upstream = http.createServer((req, res) => {
       const secret = Buffer.from(fs.readFileSync(secretFile, 'utf8').trim(), 'hex');
@@ -100,7 +101,9 @@ describe('/obs/ on Relay\'s app', () => {
     });
     await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
     try {
-      bindObs(services, fakeObs({ webPort: (upstream.address() as AddressInfo).port, identityFile: secretFile, users: () => repos.users.list() }));
+      child = await startTestObs({ dataDir: dir, webPort: (upstream.address() as AddressInfo).port, users: () => repos.users.list() });
+      expect(child.identityFile).toBe(secretFile);
+      bindObs(services, child.obs);
       const res = await app.inject({ method: 'GET', url: '/obs/scenes?x=1', headers: { cookie, [IDENTITY_HEADER]: 'v1.forged.x' } });
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('obs');
@@ -115,6 +118,7 @@ describe('/obs/ on Relay\'s app', () => {
       ws.terminate();
       for (const c of wss.clients) c.terminate();
     } finally {
+      await child?.obs.stop();
       upstream.closeAllConnections();
       await new Promise((r) => upstream.close(r));
     }
