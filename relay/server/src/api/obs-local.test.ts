@@ -496,6 +496,121 @@ describe('server mode: phones reach the local CTD OBS', () => {
 // Server mode on, the child not running
 // ---------------------------------------------------------------------------
 
+describe('what a phone may ask of the CTD OBS on this server', () => {
+  const ask = async (ph: Peer, requestType: string, extra: Record<string, unknown> = {}) => {
+    const requestId = crypto.randomUUID();
+    ph.send({ op: 6, d: { requestType, requestId, ...extra } });
+    for (;;) {
+      const m = await ph.next();
+      if (m.op === 7 && m.d.requestId === requestId) return m.d as { requestType: string; requestStatus: { result: boolean; code: number; comment?: string } };
+    }
+  };
+
+  it('running a show passes; settings, files, outputs, hotkeys and vendor requests never reach the child', async () => {
+    await serverMode();
+    const ph = phone();
+    await ph.identify();
+    expect((await ask(ph, 'SetCurrentProgramScene', { requestData: { sceneName: 'Main' } })).requestStatus).toEqual({ result: true, code: 100 });
+    expect((await ask(ph, 'GetSceneList')).requestStatus.result).toBe(true);
+    expect(local.requests).toEqual(['SetCurrentProgramScene', 'GetSceneList']);
+
+    const refused = [
+      'SetStreamServiceSettings',
+      'GetStreamServiceSettings',
+      'SetRecordDirectory',
+      'SaveSourceScreenshot',
+      'CreateInput',
+      'SetInputSettings',
+      'GetInputSettings',
+      'SetSourceFilterSettings',
+      'SetCurrentSceneTransitionSettings',
+      'SetOutputSettings',
+      'StartOutput',
+      'StartRecord',
+      'StartStream',
+      'StopStream',
+      'TriggerHotkeyByName',
+      'TriggerHotkeyByKeySequence',
+      'CallVendorRequest',
+      'BroadcastCustomEvent',
+      'SetPersistentData',
+      'SetProfileParameter',
+      'OpenSourceProjector',
+      'getversion', // exact names only
+      'Echo',
+    ];
+    for (const type of refused) {
+      const res = await ask(ph, type, { requestData: { anything: '/data/app.db' } });
+      expect(res.requestStatus, type).toMatchObject({ result: false, code: 703 });
+      expect(res.requestStatus.comment, type).toContain(type);
+      expect(res.requestType).toBe(type);
+    }
+    expect(local.requests).toEqual(['SetCurrentProgramScene', 'GetSceneList']); // none of them arrived
+    expect((await ask(ph, 'GetStreamStatus')).requestStatus.result).toBe(true); // the session goes on
+  });
+
+  it('a batch runs whole or not at all, and a missing or non-string request type is refused', async () => {
+    await serverMode();
+    const ph = phone();
+    await ph.identify();
+    const batch = async (requests: unknown[]) => {
+      const requestId = crypto.randomUUID();
+      ph.send({ op: 8, d: { requestId, haltOnFailure: false, requests } } as never);
+      for (;;) {
+        const m = await ph.next();
+        if (m.op === 9 && m.d.requestId === requestId) return m.d.results as { requestType: string; requestStatus: { result: boolean; code: number } }[];
+      }
+    };
+    const ok = await batch([{ requestType: 'SetCurrentPreviewScene' }, { requestType: 'Sleep', requestData: { sleepMillis: 50 } }, { requestType: 'TriggerStudioModeTransition' }]);
+    expect(ok.map((r) => r.requestStatus.result)).toEqual([true, true, true]);
+    expect(local.requests).toEqual(['SetCurrentPreviewScene', 'Sleep', 'TriggerStudioModeTransition']);
+
+    const mixed = await batch([{ requestType: 'GetSceneList', requestId: 'a' }, { requestType: 'SetRecordDirectory', requestId: 'b' }, { requestId: 'c' }, 7]);
+    expect(mixed.map((r) => r.requestStatus)).toEqual(Array(4).fill(expect.objectContaining({ result: false, code: 703 })));
+    expect(local.requests).toHaveLength(3); // nothing of the second batch arrived
+
+    expect((await ask(ph, 'Sleep')).requestStatus.code).toBe(703); // outside a batch it is not a request
+    ph.send({ op: 6, d: { requestId: 'x' } });
+    expect((await ph.next()).d.requestStatus).toMatchObject({ result: false, code: 703 });
+    expect(local.requests).toHaveLength(3);
+  });
+
+  it('the child gets the frame as Relay read it, so it cannot read another request in it than the one checked', async () => {
+    await serverMode();
+    const ph = phone();
+    await ph.identify();
+    // Two requestType keys: a parser that takes the first would run SetRecordDirectory.
+    ph.ws.send('{"op":6,"d":{"requestType":"SetRecordDirectory","requestId":"dup","requestType":"GetVersion"}}');
+    expect((await ph.next()).d).toMatchObject({ requestId: 'dup', requestType: 'GetVersion' });
+    expect(local.frames).toEqual(['{"op":6,"d":{"requestType":"GetVersion","requestId":"dup"}}']);
+  });
+
+  it('a frame Relay cannot read ends the session: binary, not JSON, not a client op', async () => {
+    await serverMode();
+    for (const frame of [Buffer.from([0x82, 0xa2]), 'not json', '[6]', '{"op":"6","d":{}}', '{"op":6}', '{"op":1,"d":{"rpcVersion":1}}', '{"op":7,"d":{}}', `{"op":8,"d":{"requests":[${Array(101).fill('{"requestType":"GetVersion"}').join(',')}]}}`]) {
+      const ph = phone();
+      await ph.identify();
+      ph.ws.send(frame, { binary: Buffer.isBuffer(frame) });
+      expect((await ph.closed).code, String(frame).slice(0, 30)).toBe(4002);
+    }
+    expect(local.requests).toEqual([]);
+    // Reidentify (event subscriptions) is a client op and passes.
+    const ph = phone();
+    await ph.identify();
+    ph.send({ op: 3, d: { eventSubscriptions: 1 } });
+    expect(await ph.who()).toBe('server');
+  });
+
+  it('a desktop OBS still gets obs-websocket unchanged', async () => {
+    await serverMode();
+    await plugin().welcomed();
+    const ph = picking(DESKTOP_ID);
+    await ph.identify();
+    expect((await ask(ph, 'SetRecordDirectory')).requestStatus).toEqual({ result: true, code: 100 });
+    expect(desktop.requests).toEqual(['SetRecordDirectory']);
+  });
+});
+
 describe('server mode on, CTD OBS not running', () => {
   it('the local OBS is not dialled: not by default, not when picked, though something listens on its port', async () => {
     const c = await serverMode();
@@ -686,13 +801,45 @@ describe('which OBS a phone may pick (profile rules from #49 kept)', () => {
 
     expect(await picking('ctd-obs-plugin-club', studioPhone).rejected).toBe(403);
     expect(await picking('ctd-obs-plugin-club').rejected).toBe(403); // every-profile phone, profile-limited plugin
-    expect((await targets(studioPhone)).items.map((i) => i.appId)).toEqual([LOCAL_OBS_APP_ID]);
-    expect((await targets(clubPhone)).items.map((i) => i.appId)).toEqual([LOCAL_OBS_APP_ID, 'ctd-obs-plugin-club']);
+    // The server's CTD OBS runs the default profile's show: a phone limited to another profile
+    // neither sees it nor can pick it.
+    expect((await targets(studioPhone)).items.map((i) => i.appId)).toEqual([]);
+    expect((await targets(clubPhone)).items.map((i) => i.appId)).toEqual(['ctd-obs-plugin-club']);
+    expect(await picking(LOCAL_OBS_APP_ID, studioPhone).rejected).toBe(403);
+  });
 
-    // The local CTD OBS serves every profile, like a dialled OBS.
-    const viaServer = picking(LOCAL_OBS_APP_ID, studioPhone);
-    await viaServer.identify();
-    expect(await viaServer.who()).toBe('server');
+  it('the server’s CTD OBS is its own profile’s and every-profile phones’ only; another profile’s phone gets what it had with server mode off', async () => {
+    await serverMode(); // runs the default profile
+    const club = t.addProfile('Club');
+    const clubPhone = t.token(['obs:control'], 'club phone', club.id);
+    const mainPhone = t.token(['obs:control'], 'main phone', DEFAULT_PROFILE_ID);
+
+    // Its own profile's phone, and an every-profile phone: the server's OBS, by default and when picked.
+    for (const token of [mainPhone, phoneToken]) {
+      expect((await targets(token)).items.map((i) => [i.appId, i.default])).toEqual([[LOCAL_OBS_APP_ID, true]]);
+      const ph = phone(token);
+      await ph.identify();
+      expect(await ph.who()).toBe('server');
+    }
+    const before = local.sockets.length;
+
+    // Another profile's phone: not listed, not the default (4100: no OBS is set up for it), not pickable.
+    expect((await targets(clubPhone)).items).toEqual([]);
+    expect((await phone(clubPhone).closed).code).toBe(OBS_RELAY_CLOSE.notConfigured);
+    expect(await picking(LOCAL_OBS_APP_ID, clubPhone).rejected).toBe(403);
+    // Nor by dial-in to the child's own port, with whatever password is saved in Settings.
+    await relay().configure({ host: '127.0.0.1', port: local.port, password: local.password });
+    expect((await phone(clubPhone).closed).code).toBe(OBS_RELAY_CLOSE.notConfigured);
+    expect(local.sockets).toHaveLength(before);
+
+    // With its own profile's desktop plugin connected, that is what it reaches, as before Relay Pro Max.
+    const clubPlugin = t.token(['apps:write', 'obs:write'], 'Club plugin', club.id);
+    expect((await register(clubPlugin, 'ctd-obs-plugin-club', 'Club PC')).statusCode).toBe(200);
+    await plugin(clubPlugin, 'ctd-obs-plugin-club').welcomed();
+    const viaDesktop = phone(clubPhone);
+    await viaDesktop.identify();
+    expect(await viaDesktop.who()).toBe('desktop');
+    expect((await targets(clubPhone)).items.map((i) => [i.appId, i.default])).toEqual([['ctd-obs-plugin-club', true]]);
   });
 
   it('an every-profile phone may pick the default profile’s plugin', async () => {

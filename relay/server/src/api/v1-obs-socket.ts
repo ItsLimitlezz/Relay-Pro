@@ -71,6 +71,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
     if (id === LOCAL_OBS_APP_ID) {
       if (!relay.local.enabled) return sendProblem(reply, 404, 'not_found', 'CTD OBS isn\'t running on this server (server mode is off).');
+      if (!relay.local.serves(token.profileId ?? null)) return sendProblem(reply, 403, 'profile_forbidden', `"${id}" runs another profile's show.`);
       return;
     }
     const appRecord = services.apps.get(id);

@@ -34,7 +34,8 @@ import type { ObsRelayStatus, ObsRelayTestResult } from '../../../shared/api.js'
 import { DEFAULT_PROFILE_ID, type ApiTokenInfo } from '../../../shared/types.js';
 import type { AppServices } from '../services.js';
 import { obsOf } from '../studio/obs.js';
-import { assertLoopback, chooseObs, LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, type ObsChoice } from './obs-local.js';
+import { assertLoopback, chooseObs, dialIsLocalChild, LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, type ObsChoice } from './obs-local.js';
+import { screenLocalFrame } from './obs-local-requests.js';
 import { ObsUplinks, uplinkServes, type ObsUplink } from './obs-uplink.js';
 
 export const OBS_SUBPROTOCOL = 'obswebsocket.json';
@@ -572,7 +573,10 @@ export class ObsRelay {
    * `pick`: the app id the phone asked for, or null. Nothing is connected here.
    */
   private async decide(profileId: string | null, pick: string | null): Promise<{ choice: ObsChoice; uplink: ObsUplink | null; target: ObsTarget | null }> {
-    const local = this.local.reach();
+    // A phone limited to another profile than the one the server's CTD OBS runs has no local CTD
+    // OBS: for it the answer is what it would be with server mode off.
+    const real = this.local.reach();
+    const local = this.local.serves(profileId) ? real : { ...real, enabled: false, running: false };
     const kind = pick === null ? null : pick === LOCAL_OBS_APP_ID ? ('local' as const) : ('uplink' as const);
     // A picked desktop OBS must be one the caller may use (the profile rules of pick(), #49).
     const picked = kind === 'uplink' ? this.uplinks.get(pick!) : null;
@@ -592,6 +596,8 @@ export class ObsRelay {
       if (!local.enabled) throw err;
       target = null;
     }
+    // Whoever asks, the child's own obs-websocket is never dial-in's (chooseObs rule 3, by the real state).
+    if (target && dialIsLocalChild({ local: real, dial: target })) target = null;
     return { choice: chooseObs({ ...reach, dial: target }), uplink, target };
   }
 
@@ -622,9 +628,10 @@ export class ObsRelay {
     const out: ObsTargetInfo[] = [];
     const byUplink = this.uplinks.pick(profileId);
     // The default is chooseObs's answer too (dial-in is not a target a phone can pick, so it is left out).
-    const first = chooseObs({ local: this.local.reach(), uplink: byUplink !== null, dial: null, pick: null }).via;
+    const mine = this.local.serves(profileId); // never listed for a phone limited to another profile
+    const first = chooseObs({ local: mine ? this.local.reach() : { enabled: false, running: false, port: 0 }, uplink: byUplink !== null, dial: null, pick: null }).via;
     const def = first === 'local' ? LOCAL_OBS_APP_ID : first === 'uplink' ? byUplink!.owner.appId : null;
-    if (this.local.enabled) out.push({ appId: LOCAL_OBS_APP_ID, name: LOCAL_OBS_NAME, kind: 'server', profileId: null, obsVersion: null, default: def === LOCAL_OBS_APP_ID });
+    if (this.local.enabled && mine) out.push({ appId: LOCAL_OBS_APP_ID, name: LOCAL_OBS_NAME, kind: 'server', profileId: null, obsVersion: null, default: def === LOCAL_OBS_APP_ID });
     for (const u of this.uplinks.usableBy(profileId)) {
       out.push({ appId: u.owner.appId, name: u.owner.name, kind: 'desktop', profileId: u.owner.profileId, obsVersion: u.obsVersion, default: u.owner.appId === def });
     }
@@ -809,6 +816,16 @@ export class ObsRelay {
       session.phoneSeenAt = this.now();
       const obs = session.obs;
       if (phase === 'open' && obs) {
+        if (via === 'local') {
+          // The CTD OBS on this server never gets a phone's frame unscreened (obs-local-requests.ts).
+          const verdict = screenLocalFrame(isBinary ? null : rawText(data));
+          if (verdict.act === 'close') session.finish(verdict.code, verdict.reason);
+          else if (verdict.act === 'answer') {
+            log.warn({ refused: verdict.refused }, 'a request for the CTD OBS on this server was not passed on');
+            toPhone(Buffer.from(verdict.text), false);
+          } else if (obs.readyState === WebSocket.OPEN) obs.send(verdict.text);
+          return;
+        }
         if (obs.readyState === WebSocket.OPEN) obs.send(data, { binary: isBinary });
         return;
       }

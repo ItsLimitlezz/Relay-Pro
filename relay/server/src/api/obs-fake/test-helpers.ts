@@ -59,7 +59,7 @@ export class Peer {
   /** Which fake OBS answers: sends a request and returns its `who`. */
   async who(): Promise<string> {
     const id = crypto.randomUUID();
-    this.send({ op: 6, d: { requestType: 'Echo', requestId: id } });
+    this.send({ op: 6, d: { requestType: 'GetVersion', requestId: id } });
     for (;;) {
       const m = await this.next();
       if (m.op === 7 && m.d.requestId === id) return (m.d.responseData as { who: string }).who;
@@ -72,6 +72,9 @@ export class FakeObs {
   readonly server: WebSocketServer;
   readonly identifies: Record<string, unknown>[] = [];
   readonly sockets: WebSocket[] = [];
+  /** Every request type that reached this OBS (single requests and each one of a batch), and the raw frames. */
+  readonly requests: string[] = [];
+  readonly frames: string[] = [];
   private readonly salt = crypto.randomBytes(16).toString('base64');
 
   constructor(
@@ -95,7 +98,14 @@ export class FakeObs {
             return;
           }
           send({ op: 2, d: { negotiatedRpcVersion: 1 } });
+        } else if (m.op === 8) {
+          this.frames.push(data.toString());
+          const list = (m.d.requests as { requestType: string }[]) ?? [];
+          for (const r of list) this.requests.push(r.requestType);
+          send({ op: 9, d: { requestId: m.d.requestId, results: list.map((r) => ({ requestType: r.requestType, requestStatus: { result: true, code: 100 } })) } });
         } else if (m.op === 6) {
+          this.frames.push(data.toString());
+          this.requests.push(String(m.d.requestType));
           const responseData = m.d.requestType === 'GetVersion' ? { obsVersion: '31.1.2', obsWebSocketVersion: '5.6.2', who: this.label } : { who: this.label };
           send({ op: 7, d: { requestType: m.d.requestType, requestId: m.d.requestId, requestStatus: { result: true, code: 100 }, responseData } });
         }

@@ -188,6 +188,17 @@ export class LocalObs {
     return status?.enabled === true && status.state === 'running';
   }
 
+  /**
+   * Whether a token limited to `profileId` (null: every profile) may reach the local CTD OBS: it
+   * runs ONE profile's show, so only that profile's tokens and every-profile tokens. A token of
+   * another profile never sees it (GET /obs/targets), is never routed to it, and cannot pick it.
+   */
+  serves(profileId: string | null): boolean {
+    if (profileId === null) return true;
+    const status = this.obs()?.status();
+    return status?.enabled === true && status.profileId === profileId;
+  }
+
   /** The child's obs-websocket port (R1's config.wsPort). */
   get port(): number {
     return this.obs()?.config.wsPort ?? 0;
