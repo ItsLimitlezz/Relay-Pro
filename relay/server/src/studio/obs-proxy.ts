@@ -1,0 +1,299 @@
+// The /obs/ proxy (RELAY PRO MAX, lane R2): requests on Relay's port forwarded to CTD OBS Web over
+// loopback, as raw HTTP (no body parsing, no buffering): plain requests, Server-Sent Events as they
+// come, and WebSockets (the upgrade forwarded, then bytes both ways).
+//
+// What CTD OBS Web gets: the request as the client sent it, minus hop-by-hop headers (and those the
+// client's Connection header names, never an end-to-end one: connectionMayDrop), the client's
+// X-Forwarded-*/Forwarded/X-Real-IP/Via, every x-relaypro-* and x-ctd-* header, Authorization (Relay's
+// sign-in is the only one on /obs/), and Relay's session cookie. Plus: Host set to its own loopback
+// address; Origin set to its own when it was Relay's; X-Forwarded-For/-Proto/-Host as Relay saw the
+// client; X-Forwarded-Prefix: /obs; and a fresh x-relaypro-identity for audience 'ctd-obs'
+// (identity.ts), signed for this one request.
+// What the client gets: CTD OBS Web's answer as it is, with its own security headers. When CTD OBS
+// is off or not answering: a clear 503 (a page for a browser, JSON for a script).
+
+import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
+import type { Duplex } from 'node:stream';
+import type { FastifyRequest } from 'fastify';
+import type { Logger } from 'pino';
+import { clientScheme, connectionMayDrop, isRelayOrigin, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
+import type { StudioIdentity } from './identity.js';
+import { OBS_PREFIX, type ObsWebStatus } from './obs-web.js';
+
+/** The longest request target forwarded (it is signed into the identity header, which CTD OBS caps at 4 KiB). */
+export const OBS_MAX_URL_BYTES = 2048;
+/** The largest request body forwarded: CTD OBS Web is a control surface, not an upload service. */
+export const OBS_MAX_BODY_BYTES = 8 * 1024 * 1024;
+
+const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
+const FORWARDING = new Set(['forwarded', 'x-real-ip', 'via']);
+
+/** Whether a client's header never reaches CTD OBS Web. */
+export function obsStripped(name: string): boolean {
+  if (HOP_BY_HOP.has(name) || FORWARDING.has(name) || name.startsWith('x-forwarded-')) return true;
+  if (name.startsWith('x-relaypro-') || name.startsWith('x-ctd-')) return true;
+  return name === 'authorization' || name === 'host' || name === 'cookie' || name === 'origin';
+}
+
+/** The headers CTD OBS Web gets for this request (see the top of this file). `extra`: the identity header. */
+export function obsUpstreamHeaders(
+  req: Pick<FastifyRequest, 'headers' | 'ip' | 'host' | 'protocol'> & { raw?: IncomingMessage },
+  target: UpstreamTarget,
+  extra: Record<string, string>,
+  opts: { upgrade?: boolean } = {},
+): OutgoingHttpHeaders {
+  const incoming: IncomingHttpHeaders = req.headers;
+  const named = new Set(
+    String(incoming.connection ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s && connectionMayDrop(s)),
+  );
+  const scheme = clientScheme(req);
+  const out: OutgoingHttpHeaders = {};
+  for (const [name, value] of Object.entries(incoming)) {
+    if (value === undefined || obsStripped(name) || named.has(name)) continue;
+    out[name] = value;
+  }
+  const own = `${target.host}:${target.port}`;
+  out.host = own;
+  const cookie = withoutRelayCookie(incoming.cookie);
+  if (cookie) out.cookie = cookie;
+  if (typeof incoming.origin === 'string') out.origin = isRelayOrigin(incoming.origin, scheme, req.host) ? `http://${own}` : incoming.origin;
+  out['x-forwarded-for'] = req.ip;
+  out['x-forwarded-proto'] = scheme;
+  out['x-forwarded-host'] = req.host;
+  out['x-forwarded-prefix'] = OBS_PREFIX;
+  if (opts.upgrade) {
+    out.connection = 'upgrade';
+    out.upgrade = 'websocket';
+  }
+  for (const [name, value] of Object.entries(extra)) out[name.toLowerCase()] = value;
+  return out;
+}
+
+const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A refusal or error, as a page for a browser loading one, else as Relay's JSON ({ error, code }). */
+export interface ObsAnswer {
+  status: number;
+  code: string;
+  error: string;
+  /** For the page: a heading. */
+  title?: string;
+  headers?: OutgoingHttpHeaders;
+  extra?: Record<string, unknown>;
+}
+
+export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: OutgoingHttpHeaders; body: string } {
+  const common: OutgoingHttpHeaders = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...a.headers };
+  if (!asPage) {
+    return { headers: { ...common, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ error: a.error, code: a.code, ...a.extra }) };
+  }
+  const title = escapeHtml(a.title ?? 'CTD OBS');
+  const body = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem}h1{font-size:1.4rem}code{font-size:.9em}</style>
+</head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to CTD Relay</a></p><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></main></body></html>
+`;
+  return {
+    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" },
+    body,
+  };
+}
+
+/** The 503 when CTD OBS is off (status null) or not answering. */
+export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
+  if (!status) {
+    return {
+      status: 503,
+      code: 'obs_disabled',
+      title: 'CTD OBS is turned off',
+      error: 'CTD OBS is turned off on this server (or not installed), so its controls are not available here. Streaming through CTD Relay is not affected.',
+    };
+  }
+  const state = status.state === 'running' ? 'not answering' : status.state;
+  return {
+    status: 503,
+    code: 'obs_unavailable',
+    title: 'CTD OBS is not available right now',
+    error: `CTD OBS can't be reached right now (${state}). It restarts by itself, so try again in a few seconds. Streaming through CTD Relay is not affected.`,
+    headers: { 'retry-after': '5' },
+    extra: { obs: { state: status.state, restarts: status.restarts ?? 0 } },
+  };
+}
+
+/** Write an answer on a raw HTTP response (the request's body, if any, is dropped and the connection closed). */
+export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean): void {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  for (const name of res.getHeaderNames()) res.removeHeader(name);
+  const { headers, body } = renderAnswer(a, asPage);
+  const unread = res.req && !res.req.complete;
+  res.writeHead(a.status, { ...headers, 'content-length': Buffer.byteLength(body), ...(unread ? { connection: 'close' } : {}) });
+  res.end(body);
+  if (unread) res.req.resume();
+}
+
+/** Write an answer straight on an upgrade's socket (no HTTP response object exists for it), then close it. */
+export function sendSocket(socket: Duplex, a: ObsAnswer): void {
+  if (socket.destroyed) return;
+  const { headers, body } = renderAnswer(a, false);
+  const lines = [`HTTP/1.1 ${a.status} ${http.STATUS_CODES[a.status] ?? 'Error'}`];
+  for (const [k, v] of Object.entries({ ...headers, 'content-length': Buffer.byteLength(body), connection: 'close' })) {
+    if (v !== undefined) lines.push(`${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`);
+  }
+  socket.end(`${lines.join('\r\n')}\r\n\r\n${body}`);
+}
+
+export interface ObsProxyOptions {
+  target: UpstreamTarget;
+  /** CTD OBS's status: null when it is off. */
+  status: () => ObsWebStatus | null;
+  identity: StudioIdentity;
+  log: Pick<Logger, 'warn' | 'debug'>;
+  /** How often an open event stream or WebSocket re-checks that its sender may still use CTD OBS (ms). */
+  recheckMs?: number;
+  maxBodyBytes?: number;
+}
+
+export interface ObsForwardOptions {
+  asPage: boolean;
+  /** False once the person who opened a stream or socket may no longer use CTD OBS (signed out, removed, role changed): it then ends. */
+  stillAllowed?: () => boolean;
+}
+
+export interface ObsProxy {
+  /** Forward a plain (or event-stream) request; `path` is the request target as CTD OBS Web gets it (/obs/…). */
+  forward(req: FastifyRequest, res: http.ServerResponse, path: string, opts: ObsForwardOptions): void;
+  /** Forward a WebSocket upgrade on `socket` (with the bytes already read after its headers, `head`). */
+  upgrade(req: FastifyRequest, socket: Duplex, head: Buffer, path: string, opts: Omit<ObsForwardOptions, 'asPage'>): void;
+  close(): void;
+}
+
+export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
+  const maxBody = opts.maxBodyBytes ?? OBS_MAX_BODY_BYTES;
+  const recheckMs = opts.recheckMs ?? 30_000;
+
+  /** Ends `end` when `still` turns false; the timer stops when `closed` fires. */
+  const watch = (still: (() => boolean) | undefined, end: () => void, closed: { on(e: 'close', f: () => void): unknown }): void => {
+    if (!still) return;
+    const timer = setInterval(() => {
+      if (!still()) {
+        clearInterval(timer);
+        end();
+      }
+    }, recheckMs);
+    timer.unref();
+    closed.on('close', () => clearInterval(timer));
+  };
+
+  return {
+    forward(req, res, path, fwd) {
+      if (!opts.status()) return sendHttp(res, unavailableAnswer(null), fwd.asPage);
+      const declared = Number(req.headers['content-length'] ?? 0);
+      if (Number.isFinite(declared) && declared > maxBody) {
+        return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);
+      }
+      const headers = obsUpstreamHeaders(req, opts.target, opts.identity.headersFor(req, path));
+      const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent });
+      let answered = false;
+      let cutOff = false;
+      upstream.on('response', (up) => {
+        if (cutOff) return void up.resume();
+        answered = true;
+        for (const name of res.getHeaderNames()) res.removeHeader(name);
+        const out: OutgoingHttpHeaders = {};
+        for (const [name, value] of Object.entries(up.headers)) if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
+        res.writeHead(up.statusCode ?? 502, up.statusMessage, out);
+        if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+          res.socket?.setNoDelay(true);
+          res.flushHeaders();
+          watch(fwd.stillAllowed, () => {
+            upstream.destroy();
+            res.destroy();
+          }, res);
+        }
+        up.on('error', () => res.destroy());
+        up.pipe(res);
+      });
+      upstream.on('error', (err) => {
+        if (cutOff) return;
+        if (answered || res.headersSent) return void res.destroy();
+        opts.log.debug({ error: err.message }, 'obs proxy: CTD OBS Web not reachable');
+        req.raw.unpipe(upstream);
+        sendHttp(res, unavailableAnswer(opts.status()), fwd.asPage);
+      });
+      res.on('close', () => {
+        if (!res.writableFinished) upstream.destroy();
+      });
+      // The body streams through, counted: a chunked body past the limit is cut off with a 413.
+      let bytes = 0;
+      req.raw.on('data', (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > maxBody && !answered && !cutOff) {
+          cutOff = true;
+          req.raw.unpipe(upstream);
+          upstream.destroy();
+          sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);
+        }
+      });
+      req.raw.on('error', () => upstream.destroy());
+      req.raw.pipe(upstream);
+    },
+
+    upgrade(req, socket, head, path, fwd) {
+      socket.on('error', () => socket.destroy());
+      if (!opts.status()) return sendSocket(socket, unavailableAnswer(null));
+      const headers = obsUpstreamHeaders(req, opts.target, opts.identity.headersFor(req, path), { upgrade: true });
+      // No agent: an upgraded socket leaves the pool for good.
+      const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: 'GET', path, headers });
+      upstream.on('upgrade', (up, upSocket, upHead) => {
+        const lines = [`HTTP/1.1 ${up.statusCode ?? 101} ${up.statusMessage ?? 'Switching Protocols'}`];
+        for (let i = 0; i < up.rawHeaders.length; i += 2) lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
+        socket.write(`${lines.join('\r\n')}\r\n\r\n`);
+        if (upHead.length) socket.write(upHead);
+        if (head.length) upSocket.write(head);
+        upSocket.on('error', () => socket.destroy());
+        socket.on('close', () => upSocket.destroy());
+        upSocket.on('close', () => socket.destroy());
+        upSocket.pipe(socket);
+        socket.pipe(upSocket);
+        watch(fwd.stillAllowed, () => {
+          upSocket.destroy();
+          socket.destroy();
+        }, socket);
+      });
+      // CTD OBS Web answered without upgrading: its answer goes back as it is, then the socket closes.
+      upstream.on('response', (up) => {
+        const lines = [`HTTP/1.1 ${up.statusCode ?? 502} ${up.statusMessage ?? ''}`];
+        for (let i = 0; i < up.rawHeaders.length; i += 2) {
+          const name = up.rawHeaders[i]!.toLowerCase();
+          if (!HOP_BY_HOP.has(name) && name !== 'content-length') lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
+        }
+        const chunks: Buffer[] = [];
+        up.on('data', (c: Buffer) => chunks.push(c));
+        up.on('end', () => {
+          const body = Buffer.concat(chunks);
+          lines.push(`content-length: ${body.length}`, 'connection: close');
+          socket.end(Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`), body]));
+        });
+        up.on('error', () => socket.destroy());
+      });
+      upstream.on('error', (err) => {
+        opts.log.debug({ error: err.message }, 'obs proxy: CTD OBS Web not reachable (websocket)');
+        sendSocket(socket, unavailableAnswer(opts.status()));
+      });
+      socket.on('close', () => upstream.destroy());
+      upstream.end();
+    },
+
+    close() {
+      agent.destroy();
+    },
+  };
+}

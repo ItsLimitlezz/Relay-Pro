@@ -2,12 +2,12 @@ name: CI
 
 # Relay Pro: both halves' checks. Relay's (typecheck, tests, build) under relay/, Overlay's (its
 # suite, then its media tests inside its image) under overlay/. Runs on pull requests into main,
-# pushes to main, and by hand. Publishes nothing.
+# pushes to main, and by hand; RELAY PRO MAX's integration branch (max) the same. Publishes nothing.
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "max"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "max"]
   workflow_dispatch:
 
 permissions:
