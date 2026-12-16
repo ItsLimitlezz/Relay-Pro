@@ -17,7 +17,7 @@ import { HttpError, idParams, installErrorHandler } from '../validation.js';
 export const PROFILE_NAME_MAX = 60;
 
 /** Per-profile settings (keys as stored for the default profile; others get the `profile:<id>:` prefix). */
-export const PROFILE_SETTING_KEYS = ['session.title', 'session.autoGoLive', 'session.testMode'] as const;
+export const PROFILE_SETTING_KEYS = ['session.title', 'session.autoGoLive', 'session.autoGoLiveObs', 'session.testMode'] as const;
 
 // Control characters (incl. line breaks) are not allowed in a profile name.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;

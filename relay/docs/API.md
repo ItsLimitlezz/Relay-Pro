@@ -256,6 +256,15 @@ event stream.
   `message: "Skipped — Kick has no test mode"`, never `down`. Test mode never changes a channel
   title (Twitch, Kick), which is public even during a bandwidth test; `session.title` is applied
   when the stream goes live outside test mode.
+- `session.autoGoLive`: whether the profile goes live by itself when OBS starts sending. Read
+  only in `/api/v1`: no route of it changes auto go-live, with any token. The web UI's route is
+  `PUT /api/session/auto` `{ "autoGoLive": true | false }` (a signed-in person, with the CSRF
+  header; `?profile=<id>`). **Relay Pro Max:** for the profile that CTD OBS on this server feeds
+  (`GET /api/system/obs` → `profileId`, while `enabled`), it is `false` unless someone turned it
+  on for that profile, because CTD OBS sends all the time. Turning it on there needs
+  `{ "autoGoLive": true, "confirm": true }`; without `confirm: true` the answer is `409`
+  `{ "error": "…", "code": "confirm_required" }` and nothing changes. `confirm` is ignored where it
+  is not needed, and turning it off never needs it. docs/relay-pro/OBS.md → Auto go-live.
 - `viewers`: current viewers while live, as the platform reports them: Twitch, Kick and Facebook Page
   (polled every 30 s), YouTube (every 60 s), Instagram and TikTok (read from the live page). `null`
   when unknown: not live, not reported yet, hidden by the platform, or never reported (X, custom

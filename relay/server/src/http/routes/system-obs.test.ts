@@ -120,23 +120,11 @@ describe('/api/system/obs', () => {
   });
 });
 
-// Relay Pro Max R6: the auto go-live default, and the web UI's wire type.
-describe('/api/system/obs (R6: the auto go-live default)', () => {
-  /** The default profile's orchestrator with a working auto go-live switch (the test registry has none). */
-  function autoGoLive(initial: boolean) {
-    let value = initial;
-    const set = vi.fn((v: boolean) => {
-      value = v;
-    });
-    const real = t.services.orchestrators.get.bind(t.services.orchestrators);
-    vi.spyOn(t.services.orchestrators, 'get').mockImplementation((id: string) => {
-      const orch = real(id);
-      return { ...orch, state: () => ({ ...orch.state(), autoGoLive: value }), setAutoGoLive: set } as unknown as Orchestrator;
-    });
-    return { set, value: () => value };
-  }
-
-  it('the status names the profile CTD OBS feeds and matches the web UI’s shape', async () => {
+// Relay Pro Max R6: the web UI's wire type. What switching CTD OBS on and off means for auto
+// go-live is in session-obs.test.ts (Relay's real app and go-live engines) and
+// orchestrator/server-obs.test.ts: this file's app has stand-in engines.
+describe('/api/system/obs (R6: the web UI\u2019s wire type)', () => {
+  it('the status names the profile CTD OBS feeds and matches the web UI\u2019s shape', async () => {
     const st = obs.status();
     const wire: ServerObsStatus = st; // compile-time: the server's status stays assignable to the shared wire type
     expect(wire.profileId).toBe('default');
@@ -144,29 +132,14 @@ describe('/api/system/obs (R6: the auto go-live default)', () => {
     expect(OBS_HELD_PROBLEM.startsWith(SERVER_OBS_HELD_PREFIX)).toBe(true);
   });
 
-  it('turning it on turns auto go-live off for the profile it feeds (audited); turning it off leaves it', async () => {
+  it('the switch saves nothing for auto go-live and never calls a go-live engine\u2019s setAutoGoLive', async () => {
     const admin = login('admin');
-    const auto = autoGoLive(true);
-    await put(admin, { enabled: true });
-    expect(auto.set).toHaveBeenCalledWith(false);
-    expect(auto.value()).toBe(false);
-    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).toContain('session.auto');
-
-    // The operator turns it back on deliberately: saving the switch again (already on) doesn't undo that.
-    auto.set.mockClear();
-    auto.set(true);
-    auto.set.mockClear();
-    await put(admin, { enabled: true });
-    await put(admin, { enabled: false });
-    expect(auto.set).not.toHaveBeenCalled();
-    expect(auto.value()).toBe(true);
-  });
-
-  it('auto go-live already off: nothing changed, nothing audited for it', async () => {
-    const admin = login('admin');
-    const auto = autoGoLive(false);
-    await put(admin, { enabled: true });
-    expect(auto.set).not.toHaveBeenCalled();
-    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).not.toContain('session.auto');
+    const set = vi.fn();
+    const real = t.services.orchestrators.all.bind(t.services.orchestrators);
+    vi.spyOn(t.services.orchestrators, 'all').mockImplementation(() => real().map((orch) => ({ ...orch, state: () => orch.state(), setAutoGoLive: set }) as unknown as Orchestrator));
+    for (const enabled of [true, true, false]) expect((await put(admin, { enabled })).statusCode).toBe(200);
+    expect(set).not.toHaveBeenCalled();
+    expect(t.repos.settings.get('session.autoGoLive', null)).toBeNull();
+    expect(t.repos.settings.get('session.autoGoLiveObs', null)).toBeNull();
   });
 });

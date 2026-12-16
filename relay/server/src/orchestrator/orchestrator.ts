@@ -44,6 +44,7 @@ import {
   type StatePatch,
 } from './destination-runner.js';
 import { guestRoutesOf } from '../media/guest-routes.js';
+import { serverObsFeeds } from '../studio/obs.js'; // Relay Pro Max
 import { requiredFeedsOf } from './feeds.js';
 import { TEST_MODE_CHANNEL_TITLE, TEST_MODE_SETTING, testModeLockedError } from './test-mode.js';
 
@@ -62,6 +63,11 @@ export interface OrchestratorOptions {
 export const SESSION_SETTINGS = {
   title: 'session.title',
   autoGoLive: 'session.autoGoLive',
+  /**
+   * Relay Pro Max: auto go-live turned on, deliberately, for a profile this server's CTD OBS feeds
+   * (`true`, or no row). The profile's own 'session.autoGoLive' is never written for that.
+   */
+  autoGoLiveObs: 'session.autoGoLiveObs',
   testMode: TEST_MODE_SETTING,
 } as const;
 
@@ -145,7 +151,16 @@ export class SessionOrchestrator implements Orchestrator {
   private sessionId: string | null = null;
   private startedAt: string | null = null;
   private title = '';
+  /** The profile's own setting ('session.autoGoLive', on unless turned off): what counts while CTD OBS on this server does not feed it. */
   private autoGoLive = true;
+  /**
+   * Relay Pro Max (docs/relay-pro/OBS.md → Auto go-live): what counts while this server's CTD OBS
+   * feeds this profile. CTD OBS sends all the time, so there auto go-live is off unless someone
+   * turned it on for this profile ('session.autoGoLiveObs').
+   */
+  private autoGoLiveObs = false;
+  /** Whether this server's CTD OBS feeds this profile, as last looked at while no session ran (serverObsFed). */
+  private obsFed = false;
   /** Session test mode ('session.testMode'); only changes while offline, so it is fixed per session. */
   private testMode = false;
 
@@ -203,7 +218,7 @@ export class SessionOrchestrator implements Orchestrator {
       bus.on('feed', (f) => this.onFeed(f)),
       bus.on('push', (ev) => this.runners.get(ev.id)?.pushEvent(ev)),
     );
-    if (this.autoGoLive && this.anyObsFeedOnline()) await this.start('auto');
+    if (this.autoGoLiveNow() && this.anyObsFeedOnline()) await this.start('auto');
   }
 
   /**
@@ -265,7 +280,7 @@ export class SessionOrchestrator implements Orchestrator {
       sessionId: this.sessionId,
       startedAt: this.startedAt,
       title: this.title,
-      autoGoLive: this.autoGoLive,
+      autoGoLive: this.autoGoLiveNow(),
       testMode: this.testMode,
       feeds: FEEDS.map((f) => this.feeds.get(f) ?? offlineFeed(f, this.profileId)),
       destinations,
@@ -285,6 +300,7 @@ export class SessionOrchestrator implements Orchestrator {
     return this.lock.run(() => {
       this.ensureLoaded();
       if (this.status !== 'offline' || this.shuttingDown) return;
+      this.serverObsFed(); // looked at one last time: it stays as it is until this session has ended
       this.sessionId = randomUUID();
       this.startedAt = nowIso();
       this.status = 'starting';
@@ -365,12 +381,35 @@ export class SessionOrchestrator implements Orchestrator {
     return Promise.all(list.map((d) => this.setTitleOffline(d, next)));
   }
 
+  /**
+   * A person's own choice. It is saved as the profile's own setting, or, while this server's CTD
+   * OBS feeds the profile, as the choice made for that (kept only while it is on): the two never
+   * overwrite each other. Whether turning it on there was confirmed is the route's to check.
+   */
   setAutoGoLive(value: boolean): void {
     this.ensureLoaded();
-    this.services.repos.settings.set(this.settingKey('autoGoLive'), value);
-    this.autoGoLive = value;
+    const { settings } = this.services.repos;
+    if (this.serverObsFed()) {
+      if (value) settings.set(this.settingKey('autoGoLiveObs'), true);
+      else settings.delete(this.settingKey('autoGoLiveObs'));
+      this.autoGoLiveObs = value;
+    } else {
+      settings.set(this.settingKey('autoGoLive'), value);
+      this.autoGoLive = value;
+    }
     this.emitSession();
     if (value) this.maybeAutoStart();
+  }
+
+  /**
+   * What this server's CTD OBS feeds may have changed (studio/obs.ts: serverObsFeedChanged): look
+   * again, and tell the dashboards when auto go-live is another value for it. Nothing is started
+   * here: a show never goes live because a switch elsewhere was changed.
+   */
+  serverObsChanged(): void {
+    if (!this.loaded || this.shuttingDown) return;
+    const before = this.obsFed ? this.autoGoLiveObs : this.autoGoLive;
+    if (this.autoGoLiveNow() !== before) this.emitSession();
   }
 
   /**
@@ -537,8 +576,45 @@ export class SessionOrchestrator implements Orchestrator {
     return false;
   }
 
+  /**
+   * Whether this server's CTD OBS feeds this profile (studio/obs.ts: feedsProfile). Looked at
+   * again only while no session runs, so what decides auto go-live never changes under a show that
+   * is going live, live or ending: a switch made meanwhile counts once the profile is offline.
+   * When the profile is no longer fed, a choice made for it is forgotten: turning auto go-live on
+   * is asked again, with its confirmation, the next time CTD OBS feeds this profile. It lasts
+   * through a restart of Relay as long as CTD OBS still feeds the profile then.
+   */
+  private serverObsFed(): boolean {
+    if (this.status !== 'offline') return this.obsFed;
+    const fed = serverObsFeeds(this.services, this.profileId);
+    // null: no CTD OBS is bound to these services at all (tests, tools). Nothing is known, nothing is forgotten.
+    if (fed === false && this.autoGoLiveObs) {
+      this.autoGoLiveObs = false;
+      try {
+        this.services.repos.settings.delete(this.settingKey('autoGoLiveObs'));
+      } catch (err) {
+        this.log.warn({ error: errorMessage(err) }, 'could not forget the auto go-live choice made for CTD OBS on this server');
+      }
+    }
+    if ((fed === true) !== this.obsFed) {
+      this.obsFed = fed === true;
+      this.log.info(
+        { autoGoLive: this.obsFed ? this.autoGoLiveObs : this.autoGoLive },
+        this.obsFed
+          ? 'CTD OBS on this server feeds this profile: auto go-live is off unless it was turned on for it'
+          : 'CTD OBS on this server no longer feeds this profile: auto go-live is the profile\'s own setting again',
+      );
+    }
+    return this.obsFed;
+  }
+
+  /** Auto go-live as it counts now: the choice made for CTD OBS on this server while it feeds this profile, else the profile's own setting. */
+  private autoGoLiveNow(): boolean {
+    return this.serverObsFed() ? this.autoGoLiveObs : this.autoGoLive;
+  }
+
   private maybeAutoStart(): void {
-    if (!this.autoGoLive || this.status !== 'offline' || this.shuttingDown || !this.anyObsFeedOnline()) return;
+    if (!this.autoGoLiveNow() || this.status !== 'offline' || this.shuttingDown || !this.anyObsFeedOnline()) return;
     this.start('auto').catch((err: unknown) => this.log.error({ error: errorMessage(err) }, 'auto go-live failed'));
   }
 
@@ -709,6 +785,7 @@ export class SessionOrchestrator implements Orchestrator {
     const title = settings.get<unknown>(this.settingKey('title'), '');
     this.title = typeof title === 'string' ? title : '';
     this.autoGoLive = settings.get<unknown>(this.settingKey('autoGoLive'), true) !== false;
+    this.autoGoLiveObs = settings.get<unknown>(this.settingKey('autoGoLiveObs'), false) === true;
     this.testMode = settings.get<unknown>(this.settingKey('testMode'), false) === true;
     for (const f of this.mediaFeeds()) this.feeds.set(f.feed, f);
   }

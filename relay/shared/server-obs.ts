@@ -16,6 +16,19 @@ export const SERVER_OBS_HELD_PREFIX = 'stopped by an administrator';
 /** Environment variable that turns server mode on regardless of the setting ("1"). */
 export const SERVER_OBS_ENV = 'RELAY_PRO_OBS';
 
+/**
+ * PUT /api/session/auto answers 409 with this code when auto go-live is turned on for the profile
+ * this server's CTD OBS feeds and the body has no `confirm: true`. Nothing is changed.
+ */
+export const AUTO_GO_LIVE_CONFIRM_CODE = 'confirm_required';
+
+/**
+ * What turning auto go-live on means for the profile this server's CTD OBS feeds: the words of the
+ * 409 answer, and of the question the web UI asks before it sends `confirm: true`.
+ */
+export const AUTO_GO_LIVE_CONFIRM_MEANING =
+  'CTD OBS on this server feeds this profile and sends all the time. With auto go-live on, the show goes live to every enabled destination the moment CTD OBS starts sending (at once, if it is sending now).';
+
 /** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
 export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
 
