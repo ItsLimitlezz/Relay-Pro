@@ -18,6 +18,7 @@ import { CONTROL_RE, jsonBytes } from './json.js';
 import { PAIRING_POLL_INTERVAL_SEC, PAIRING_SCOPES, TOKEN_NAME_MAX } from './pairing.js';
 import { SCOPE_UPGRADE_APP_NAME_MAX, SCOPE_UPGRADE_REASON_MAX } from './scope-upgrade.js';
 import { apiProfile, buildApiIngest } from './profiles.js';
+import { buildObsBuiltinIngest, isObsBuiltinRequest } from './obs-builtin.js'; // Relay Pro Max
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
 import type { V1Context } from './v1.js';
@@ -206,7 +207,11 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     const id = pathProfile(req, reply);
     if (id === null) return reply;
     // Stream keys: never cached, never logged.
-    const ingest = await buildApiIngest(services, id, mediaHostname(req, () => services.tls.status().publicIp ?? null));
+    // Relay Pro Max: the CTD OBS on this server (its built-in token, on the internal link) gets
+    // loopback SRT addresses with its own keys instead; never RTMP, never the profile's OBS key.
+    const ingest = isObsBuiltinRequest(services, req, authOf(req).token)
+      ? await buildObsBuiltinIngest(services, id)
+      : await buildApiIngest(services, id, mediaHostname(req, () => services.tls.status().publicIp ?? null));
     return reply.header('cache-control', 'no-store').send(ingest);
   });
 

@@ -649,6 +649,8 @@ export interface ApiTokenInfo {
   lastUsedAt: string | null;
   /**
    * Relay Pro §3: the token Relay issues for its built-in Overlay ("Relay Pro Studio (built in)").
+   * Relay Pro Max: also the one it issues for the CTD OBS on this server ("Relay Pro Max OBS
+   * (built in)"), while that is switched on (server/src/studio/obs-link.ts).
    * Set (true) on GET /api/tokens only; it can't be revoked there (server/src/studio/internal-link.ts).
    */
   builtIn?: boolean;

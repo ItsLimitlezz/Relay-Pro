@@ -161,7 +161,17 @@ export interface ApiFeedProblem {
 }
 
 /** `problem` is always present in responses and events (null = the feed can be sent as it is). */
-export type ApiFeed = FeedState & { problem?: ApiFeedProblem | null };
+export type ApiFeed = FeedState & {
+  problem?: ApiFeedProblem | null;
+  /**
+   * Relay Pro Max (API 1.23, additive): `rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>`, where
+   * the CTD OBS on this server reads this input as a feed (a secret). Only in GET /status as
+   * answered to that OBS's built-in token on Relay's internal link, only while the loopback RTSP
+   * listener is on, and never on an input of the profile it runs or one marked as fed by it.
+   * Absent (never null) everywhere else, and in every event.
+   */
+  rtspReadUrl?: string;
+};
 
 export interface ApiDestination {
   id: string;
@@ -423,7 +433,12 @@ export interface ApiShowChanged {
 export interface ApiIngest {
   profileId: string;
   serverUrl: string;
-  /** srtUrl (API 1.18): the feed over SRT (docs/SRT.md); null when SRT is off. */
+  /**
+   * srtUrl (API 1.18): the feed over SRT (docs/SRT.md); null when SRT is off. For the built-in
+   * token of the CTD OBS on this server (Relay Pro Max, API 1.23; api/obs-builtin.ts) it is the
+   * loopback address into this input with that OBS's own key, or null while the input is not
+   * marked as fed by it; `serverUrl`, `streamKey` and `fullUrl` are then empty and `srtla` null.
+   */
   /** srtla (API 1.19): the feed for a bonded SRTLA sender (docs/SRTLA.md); null when SRTLA is off. */
   feeds: { feed: Feed; streamKey: string; fullUrl: string; srtUrl: string | null; srtla: SrtlaEndpoint | null }[];
   /** API 1.18: whether SRT works on this server. */

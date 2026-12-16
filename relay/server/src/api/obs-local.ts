@@ -7,8 +7,9 @@
 // Relay treats it as a built-in OBS target, the way the internal link treats "Relay Pro Studio
 // (built in)" (studio/internal-link.ts):
 // - It has a reserved app id, LOCAL_OBS_APP_ID ("ctd-obs-server", docs/relay-pro/MAX-INTEGRATION.md).
-//   No token can register that id (PUT /apps/ctd-obs-server answers 409 app_owned) or open an OBS
-//   uplink under it, so no app can pose as it or take it over, and nothing can revoke it.
+//   Only the built-in token Relay issues for the child (studio/obs-link.ts) can register that id
+//   (PUT /apps/ctd-obs-server answers 409 app_owned to every other token), and no token, that one
+//   included, can open an OBS uplink under it: so no app can pose as it or take it over.
 // - Phones reach it on GET /api/v1/obs/socket (the default while server mode is on and CTD OBS is
 //   running) or by picking it on GET /api/v1/apps/ctd-obs-server/obs/socket, exactly as they reach a
 //   desktop OBS: obs-websocket 5 passes through unchanged, the Hello carries no challenge, and Relay
@@ -25,6 +26,7 @@
 
 import type { ObsLocalInfo } from '../../../shared/api.js';
 import type { ApiTokenInfo } from '../../../shared/types.js';
+import type { SettingsRepo } from '../services.js';
 import type { Obs } from '../studio/obs.js';
 import { classifyIp } from '../tls/public-ip.js';
 
@@ -35,23 +37,38 @@ export const LOCAL_OBS_NAME = 'CTD OBS (server)';
 /** The only address the local dial connects to. */
 export const LOCAL_OBS_HOST = '127.0.0.1';
 /**
- * The name of the built-in token the CTD OBS child will call Relay with (CTD_OBS_RELAY_TOKEN_FILE,
- * docs/relay-pro/MAX-INTEGRATION.md → Names). Not issued yet: see mayRegisterLocalObs.
+ * The name of the built-in token the CTD OBS child calls Relay with (CTD_OBS_RELAY_TOKEN_FILE,
+ * docs/relay-pro/MAX-INTEGRATION.md → Names). Issued by studio/obs-link.ts while server mode is on.
  */
 export const LOCAL_OBS_TOKEN_NAME = 'Relay Pro Max OBS (built in)';
+/** Settings key: `{ tokenId }` of that built-in token. No row while server mode is off. */
+export const LOCAL_OBS_TOKEN_SETTING = 'obs.internalToken';
+
+/** The id of the built-in token of the CTD OBS on this server, or null (none issued: server mode is off). */
+export function localObsTokenId(settings: Pick<SettingsRepo, 'get'> | undefined): string | null {
+  if (!settings) return null;
+  try {
+    const v = settings.get<{ tokenId?: unknown } | null>(LOCAL_OBS_TOKEN_SETTING, null);
+    return v && typeof v.tokenId === 'string' && v.tokenId ? v.tokenId : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `tokenId` is the built-in token of the CTD OBS on this server (as isBuiltinToken says it of the Studio's). */
+export function isLocalObsToken(settings: Pick<SettingsRepo, 'get'> | undefined, tokenId: string): boolean {
+  return localObsTokenId(settings) === tokenId;
+}
 
 /**
- * Whether `token` may register the reserved app id LOCAL_OBS_APP_ID. Today no token may: the id is
- * reserved and nothing holds it.
- *
- * THE SEAM FOR THE BUILT-IN TOKEN (a later lane; modelled on studio/internal-link.ts): that lane
- * issues the token named LOCAL_OBS_TOKEN_NAME, writes its secret to
- * $DATA_DIR/obs-config/relay-internal.token (0600), records its id in a setting, and makes this
- * one function answer true for exactly that token id (as isBuiltinToken does for the Studio's).
- * Nothing else has to change for the child to register as `ctd-obs-server`: api/hub.ts asks here.
+ * Whether `token` may register the reserved app id LOCAL_OBS_APP_ID: only the built-in token of
+ * the CTD OBS on this server, by its id (the setting LOCAL_OBS_TOKEN_SETTING, written by
+ * studio/obs-link.ts when it issues the token). Every other token, and every token while none is
+ * issued (server mode off, or no settings given), gets false: api/hub.ts then answers 409
+ * `app_owned`, so no app can pose as the server's OBS or take the id over.
  */
-export function mayRegisterLocalObs(_token: Pick<ApiTokenInfo, 'id'>): boolean {
-  return false;
+export function mayRegisterLocalObs(token: Pick<ApiTokenInfo, 'id'>, settings?: Pick<SettingsRepo, 'get'>): boolean {
+  return isLocalObsToken(settings, token.id);
 }
 
 /** A host that can only be this machine: 127.0.0.0/8, ::1 (also as an IPv4-mapped address, in any spelling) or `localhost`. */

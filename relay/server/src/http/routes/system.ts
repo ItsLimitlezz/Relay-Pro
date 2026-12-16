@@ -13,10 +13,12 @@ import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/trans
 import type { AppServices } from '../../services.js';
 import { studioOf } from '../../studio/index.js';
 import { obsOf, serverObsFeedChanged } from '../../studio/obs.js';
+import { ObsProfileError, obsLinkOf } from '../../studio/obs-link.js';
 import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
 
 const obsBody = z.strictObject({ enabled: z.boolean() });
+const obsProfileBody = z.strictObject({ profileId: z.string().min(1).max(64) });
 
 /** Auto go-live of every profile as it counts now (SessionState.autoGoLive). Never throws. */
 function autoGoLiveNow(services: AppServices): Map<string, boolean> {
@@ -96,8 +98,33 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const autoBefore = autoGoLiveNow(services);
     const status = await obs.setEnabled(body.enabled);
     if (prev.setting !== body.enabled) audit(services, req, 'obs.settings', `enabled=${String(body.enabled)}`);
+    // The built-in connection follows the switch: off, its token and file are removed and the
+    // loopback RTSP listener goes; on, they are there for the child (studio/obs-link.ts).
+    await obsLinkOf(services)?.sync();
     followObsFeed(services, req, autoBefore);
     return reply.header('cache-control', 'no-store').send(status);
+  });
+
+  // The profile the CTD OBS on this server runs (its landscape and vertical inputs are where CTD
+  // OBS sends). Changed only while that profile and the new one are offline: the child is started
+  // anew for it. The answer is the status, whose `profileId` says what the child was told.
+  app.put('/api/system/obs/profile', { preHandler: requireAdmin }, async (req, reply) => {
+    const obs = obsOf(services);
+    const link = obsLinkOf(services);
+    if (!obs || !link) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    const parsed = obsProfileBody.safeParse(req.body ?? {});
+    if (!parsed.success) return sendError(reply, 400, 'Body must be { "profileId": "<a profile id>" }', 'invalid');
+    const autoBefore = autoGoLiveNow(services);
+    const before = link.profile();
+    try {
+      const result = await link.setProfile(parsed.data.profileId);
+      if (result.changed) audit(services, req, 'obs.profile', `from=${before} to=${result.profileId}`);
+    } catch (err) {
+      if (err instanceof ObsProfileError) return sendError(reply, err.statusCode, err.message, err.code);
+      throw err;
+    }
+    followObsFeed(services, req, autoBefore);
+    return reply.header('cache-control', 'no-store').send(obs.status());
   });
 
   // An admin runs, stops or restarts the child by hand. None of them switches CTD OBS on (that is
@@ -111,6 +138,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
       const autoBefore = autoGoLiveNow(services);
       const status = await (action === 'start' ? obs.startNow() : action === 'stop' ? obs.stopNow() : obs.restart());
       audit(services, req, `obs.${action}`, `state=${status.state}`);
+      await obsLinkOf(services)?.sync();
       followObsFeed(services, req, autoBefore); // a start is when the child is told its profile anew
       return reply.header('cache-control', 'no-store').send(status);
     });

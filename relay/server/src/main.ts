@@ -47,6 +47,7 @@ import { bindStudio, createStudio, describeStudio, studioOf } from './studio/ind
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, type Obs } from './studio/obs.js'; // Relay Pro Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Pro Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
@@ -477,6 +478,12 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // Relay Pro Max: CTD OBS, headless, supervised beside the Studio (docs/relay-pro/OBS.md). Off
   // unless RELAY_PRO_OBS=1 or the Settings toggle; never on the streaming path.
   bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
+  // Relay Pro Max: the built-in connection between that child and Relay (studio/obs-link.ts): at
+  // each start of the child its token is issued or reused and it is told Relay's loopback address,
+  // the token's file and the profile it runs. With CTD OBS off none of it exists.
+  const obsLink = createObsLink(services);
+  bindObsLink(services, obsLink);
+  obsOf(services)?.addChildEnv(obsLink.childEnv);
   appDatabases.set(services, db);
   return services;
 }
@@ -564,6 +571,9 @@ export async function main(): Promise<void> {
   const obs = obsOf(services);
   if (obs) {
     log.info({ obs: describeObs(obs) }, 'CTD OBS');
+    // Its built-in connection first: with CTD OBS off, whatever an earlier run left (a token, its
+    // file) is removed; with it on, the inputs it feeds are marked before the child asks.
+    await obsLinkOf(services)?.sync();
     obs.start();
   }
 

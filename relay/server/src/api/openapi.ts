@@ -290,7 +290,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           operationId: 'getProfileIngest',
           tags: ['profiles'],
           description:
-            'Needs `ingest:read`. The stream keys are secrets. The default profile keeps its pre-profiles keys (`landscape?key=…`); other profiles use `<slug>/landscape?key=…`. `serverUrl` uses the OBS host from Settings when set, else the host you called when it is public, else LAN_HTTP_HOST.',
+            'Needs `ingest:read`. The stream keys are secrets. The default profile keeps its pre-profiles keys (`landscape?key=…`); other profiles use `<slug>/landscape?key=…`. `serverUrl` uses the OBS host from Settings when set, else the host you called when it is public, else LAN_HTTP_HOST. v1.23, Relay Pro Max: the CTD OBS on this server (its built-in token, on Relay\'s internal link) gets `feeds[].srtUrl` as loopback SRT into the profile\'s own input with its own key (`srt://127.0.0.1:<port>?streamid=publish:<path>:key=<k>&latency=20000[&passphrase=…]`), or null with `srtUrlReason` while the input is not marked as fed by it or SRT is off; `serverUrl`, `streamKey` and `fullUrl` are then empty strings and `srtla` is null. Every other client gets what it always got.',
           parameters: [idPath],
           responses: { '200': { description: 'Ingest settings', content: json(ref('Ingest')) }, ...errors, ...profileErrors },
         },
@@ -932,6 +932,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
             video: nullable({ type: 'object', properties: { codec: str, width: int, height: int, fps: num } }),
             audio: nullable({ type: 'object', properties: { codec: str, sampleRate: int, channels: int } }),
             bitrateKbps: nullable(num),
+            rtspReadUrl: { type: 'string', description: 'v1.23, Relay Pro Max: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the CTD OBS on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
             problem: {
               ...nullable({
                 type: 'object',
@@ -1372,6 +1373,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
                     description:
                       'v1.18: the feed over SRT (docs/SRT.md), srt://<host>:<port>?streamid=publish:<path>:key=<k>&latency=<µs>: OBS Server field with the Stream Key empty (secret). v1.22: ends with &passphrase=<URL-encoded passphrase> while SRT encryption is on (srt.encrypted). Null when SRT is off.',
                   },
+                  srtUrlReason: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'v1.23, Relay Pro Max: only for the built-in token of the CTD OBS on this server: why srtUrl is null, to show; null when it has an address' },
                   srtla: {
                     oneOf: [{ $ref: '#/components/schemas/SrtlaEndpoint' }, { type: 'null' }],
                     description: 'v1.19: the feed for a bonded SRTLA sender (BELABOX, Moblin; docs/SRTLA.md), secret. Null when SRTLA is off.',
@@ -1691,6 +1693,7 @@ const guestFeedSchemas = {
       bitrateWarning: { type: 'boolean', description: 'bitrateKbps is above warnAboveKbps' },
       problem: { oneOf: [{ type: 'object', description: 'The codec guard (same shape as Feed.problem); blocking = it cannot be watched' }, { type: 'null' }] },
       limitedAt: { oneOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }], description: 'When Relay last disconnected this guest for going over maxKbps (kept 10 minutes)' },
+      rtspReadUrl: { type: 'string', description: 'v1.23, Relay Pro Max: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the CTD OBS on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
     },
   },
   GuestFeedList: {

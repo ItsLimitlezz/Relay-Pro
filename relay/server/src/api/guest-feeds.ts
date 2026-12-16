@@ -3,6 +3,7 @@
 // thumbnails are the live preview's machinery (media/live-preview.ts, previews.ts) keyed by slot id
 // instead of feed, with the guest feeds' own viewer cap.
 
+import { isObsBuiltinRequest, obsBuiltinGuestFeeds } from './obs-builtin.js'; // Relay Pro Max
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { GUEST_SLOT_RE, type GuestIngestInfo } from '../../../shared/guest-feeds.js';
 import { guestFeedProblem } from '../../../shared/feed-codec.js';
@@ -128,7 +129,10 @@ export function registerGuestFeedApiRoutes(app: FastifyInstance, ctx: V1Context)
     if (id === null) return reply;
     const guests = guestsOr503(reply);
     if (!guests) return reply;
-    return reply.header('cache-control', 'no-store').send(guests.list(id));
+    // Relay Pro Max: the CTD OBS on this server (its built-in token, on the internal link) also
+    // gets where it reads each feed (`rtspReadUrl`, loopback). Nobody else does.
+    const list = guests.list(id);
+    return reply.header('cache-control', 'no-store').send(isObsBuiltinRequest(services, req, authOf(req).token) ? await obsBuiltinGuestFeeds(services, list) : list);
   });
 
   // ?access_token= is accepted too, like the feed previews (image loaders can't set headers).

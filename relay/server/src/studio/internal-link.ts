@@ -136,6 +136,23 @@ export function ensureInternalToken({ repos, dataDir, log }: EnsureTokenDeps): {
   return { token: created.token, file, created: true };
 }
 
+const internalRequests = new WeakSet<http.IncomingMessage>();
+
+/** The loopback listener marks each request it accepts, before the app sees it (as the tunnel's listener marks its own). */
+export function markInternalLinkRequest(req: http.IncomingMessage): void {
+  internalRequests.add(req);
+}
+
+/**
+ * Whether this request came in on the loopback internal link: from a process on this machine that
+ * was told the link's port, which no other listener can stand in for (the tunnel's and the LAN
+ * port's requests are never marked). Relay Pro Max: the built-in token of the CTD OBS on this
+ * server works here and nowhere else (api/obs-builtin.ts).
+ */
+export function isInternalLinkRequest(req: http.IncomingMessage | null | undefined): boolean {
+  return !!req && internalRequests.has(req);
+}
+
 /** Paths the loopback listener hands to the app: /api/v1 and below. */
 export function isInternalPath(url: string | undefined): boolean {
   const p = (url ?? '').split('?')[0] ?? '';
@@ -162,6 +179,7 @@ export function createInternalListener(opts: {
       return;
     }
     try {
+      markInternalLinkRequest(req);
       lan.request(req, res);
     } catch (err) {
       opts.log?.error({ err }, 'internal link request handoff failed');
@@ -242,6 +260,15 @@ export async function startInternalLink(
 /** Whether startInternalLink() has run (and not been closed). */
 export function internalLinkReady(): boolean {
   return current !== null;
+}
+
+/**
+ * The link's address (http://127.0.0.1:<port>/api/v1) while it is started, else null. Relay Pro
+ * Max gives the same listener to the CTD OBS child (studio/obs-link.ts): one loopback listener for
+ * both children, never a second one.
+ */
+export function internalLinkUrl(): string | null {
+  return current?.SKP_RELAY_INTERNAL_URL ?? null;
 }
 
 /**

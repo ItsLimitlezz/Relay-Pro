@@ -38,6 +38,8 @@ import { registerShowRoutes } from './v1-show.js';
 import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
 import { registerObsLocalApiRoutes } from './obs-local-media.js'; // Relay Pro Max: CTD OBS on the server, its media (§21)
 import { apiObsStatusOf } from '../studio/obs.js'; // Relay Pro Max: CTD OBS run by Relay
+import { isInternalLinkRequest } from '../studio/internal-link.js';
+import { isObsBuiltinRequest, isObsBuiltinToken, obsBuiltinStatus } from './obs-builtin.js'; // Relay Pro Max: the built-in token's answers
 
 export const API_PREFIX = '/api/v1';
 export const RATE_LIMIT_PER_MINUTE = 600;
@@ -219,6 +221,12 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
       const found = services.repos.apiTokens.verify(secret);
       if (!found) return sendProblem(reply, 401, 'unauthenticated', 'Unknown or revoked token. Create a new one in Settings → API.');
       const token: ApiTokenInfo = { ...found, profileId: found.profileId ?? null };
+      // Relay Pro Max: the built-in token of the CTD OBS on this server works on the loopback
+      // internal link and nowhere else. On Relay's own port, the LAN port or the tunnel it is
+      // refused, whoever holds it: the child never calls Relay any other way.
+      if (isObsBuiltinToken(services, token) && !isInternalLinkRequest(req.raw)) {
+        return sendProblem(reply, 403, 'internal_only', "This token is Relay Pro's own, for the CTD OBS it runs: it works on Relay's internal link only.");
+      }
       const rate = (budget === 'live' ? liveLimiter : limiter).hit(token.id);
       if (!rate.ok) {
         reply.header('retry-after', String(rate.retryAfterSec));
@@ -292,7 +300,11 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
     // Relay Pro Max (additive): `obs`, CTD OBS run by Relay (server-wide), while it is switched on.
     // With it off the answer is what it was before.
     const obs = apiObsStatusOf(services);
-    return reply.header('cache-control', 'no-store').send({ ...hub().status(p.profile ?? DEFAULT_PROFILE_ID), ...(obs ? { obs } : {}) });
+    const profileId = p.profile ?? DEFAULT_PROFILE_ID;
+    const body = { ...hub().status(profileId), ...(obs ? { obs } : {}) };
+    // Relay Pro Max: the CTD OBS on this server (its built-in token, on the internal link) also
+    // gets where it reads each input it may read (`rtspReadUrl`, loopback). Nobody else does.
+    return reply.header('cache-control', 'no-store').send(isObsBuiltinRequest(services, req, token) ? await obsBuiltinStatus(services, profileId, body) : body);
   });
 
   // The last 7 days of issues (v1.18, §17.7): newest first; `?profile=*` for every profile the token can see.
