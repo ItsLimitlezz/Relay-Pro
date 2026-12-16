@@ -564,8 +564,10 @@ export interface ObsLocalInfo {
   /** Its reserved app id, `ctd-obs-server`. */
   appId: string;
   name: string;
-  /** Server mode is on: phones reach this OBS unless they pick a desktop one. */
+  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle): phones can pick this OBS. */
   enabled: boolean;
+  /** On and running: phones reach this OBS unless they pick a desktop one. */
+  running: boolean;
   /** Its obs-websocket port on 127.0.0.1. */
   port: number;
   /** Phone sessions on it now. */

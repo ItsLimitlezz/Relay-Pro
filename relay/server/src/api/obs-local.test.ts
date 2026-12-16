@@ -12,7 +12,8 @@ import WebSocket from 'ws';
 import { DEFAULT_PROFILE_ID } from '../../../shared/types.js';
 import { isLanUpgradePath } from '../tls/http-listener.js';
 import { FakeObs, FakePlugin, Peer } from './obs-fake/test-helpers.js';
-import { DEFAULT_LOCAL_OBS_PORT, LOCAL_OBS_APP_ID, LocalObs, LocalObsPasswordError, localObsConfigFromEnv } from './obs-local.js';
+import { fixedSource, LOCAL_OBS_APP_ID, LocalObs, LocalObsPasswordError, supervisorSource } from './obs-local.js';
+import { bindObs, type Obs, type ObsStatus } from '../studio/obs.js';
 import { MAX_SOCKETS_PER_TOKEN, OBS_RELAY_CLOSE, OBS_SUBPROTOCOL, obsRelayFor } from './obs-relay.js';
 import { createTestApi, type TestApi } from './test-helpers.js';
 
@@ -58,10 +59,10 @@ function writePassword(text: string, mode = 0o600): void {
   fs.chmodSync(passwordFile, mode);
 }
 
-/** Server mode on, pointing at the fake local CTD OBS (what the supervisor sets up). */
-function serverMode(on = true): LocalObs {
+/** Server mode on (and CTD OBS running unless `running` says otherwise), pointing at the fake local CTD OBS. */
+function serverMode(on = true, running = on): LocalObs {
   const l = obsRelayFor(t.services).local;
-  l.configure({ enabled: on, port: local.port, passwordFile });
+  l.configure({ enabled: on, running, port: local.port, passwordFile });
   return l;
 }
 
@@ -97,21 +98,35 @@ afterEach(async () => {
 });
 
 describe('LocalObs settings', () => {
-  it('reads CTD_OBS_SERVER_MODE, CTD_OBS_WS_PORT and CTD_OBS_WS_PASSWORD_FILE', () => {
-    expect(localObsConfigFromEnv({})).toEqual({ enabled: false, port: DEFAULT_LOCAL_OBS_PORT, passwordFile: null });
-    for (const on of ['1', 'true', 'ON', 'yes']) expect(localObsConfigFromEnv({ CTD_OBS_SERVER_MODE: on }).enabled).toBe(true);
-    expect(localObsConfigFromEnv({ CTD_OBS_SERVER_MODE: '0' }).enabled).toBe(false);
-    expect(localObsConfigFromEnv({ CTD_OBS_SERVER_MODE: '1', CTD_OBS_WS_PORT: '4466', CTD_OBS_WS_PASSWORD_FILE: '/run/ctd-obs/pw' })).toEqual({
-      enabled: true,
-      port: 4466,
-      passwordFile: '/run/ctd-obs/pw',
-    });
-    expect(() => localObsConfigFromEnv({ CTD_OBS_WS_PORT: '70000' })).toThrow(/CTD_OBS_WS_PORT/);
-    expect(() => localObsConfigFromEnv({ CTD_OBS_WS_PORT: 'abc' })).toThrow(/CTD_OBS_WS_PORT/);
+  it('follows R1’s supervisor (obsOf): on with its switch, the default only while running, its port and password file', async () => {
+    let status: Pick<ObsStatus, 'enabled' | 'state'> = { enabled: false, state: 'disabled' };
+    const fake = { status: () => status, config: { wsPort: local.port, passwordFile } } as unknown as Obs;
+    const src = supervisorSource(() => fake);
+    expect([src.enabled(), src.running(), src.port(), src.passwordFile()]).toEqual([false, false, local.port, passwordFile]);
+    status = { enabled: true, state: 'starting' };
+    expect([src.enabled(), src.running()]).toEqual([true, false]);
+    status = { enabled: true, state: 'running' };
+    expect([src.enabled(), src.running()]).toEqual([true, true]);
+    expect(supervisorSource(() => null).enabled()).toBe(false); // no CTD OBS bound: server mode off
+
+    // The app's relay reads the CTD OBS bound to its services (main.ts bindObs), as it is now.
+    const t2 = await createTestApi();
+    try {
+      bindObs(t2.services, fake);
+      const relay = obsRelayFor(t2.services);
+      expect(relay.local.isDefault).toBe(true);
+      expect(relay.local.target()).toEqual({ host: '127.0.0.1', port: local.port });
+      expect(relay.local.password()).toBe(LOCAL_PASSWORD);
+      expect(await relay.test()).toMatchObject({ ok: true, via: 'local', port: local.port });
+      status = { enabled: false, state: 'disabled' };
+      expect((await relay.status()).local).toMatchObject({ enabled: false, running: false });
+    } finally {
+      await t2.close();
+    }
   });
 
   it('reads the password file on every call, and refuses a missing, empty or loose one', () => {
-    const l = new LocalObs({ enabled: true, port: 4455, passwordFile });
+    const l = new LocalObs(fixedSource({ enabled: true, port: 4455, passwordFile }));
     expect(l.password()).toBe(LOCAL_PASSWORD);
     writePassword('rotated');
     expect(l.password()).toBe('rotated');
@@ -123,7 +138,7 @@ describe('LocalObs settings', () => {
     }
     fs.rmSync(passwordFile);
     expect(() => l.password()).toThrow(/missing/);
-    expect(new LocalObs({ enabled: true, port: 4455, passwordFile: null }).password()).toBeNull();
+    expect(new LocalObs(fixedSource({ enabled: true, port: 4455, passwordFile: null })).password()).toBeNull();
   });
 });
 
@@ -223,10 +238,29 @@ describe('server mode off', () => {
     const before = phone();
     await before.identify();
     expect(await before.who()).toBe('server');
-    l.configure({ enabled: false });
+    l.configure({ enabled: false, port: local.port, passwordFile });
     const after = phone();
     await after.identify();
     expect(await after.who()).toBe('desktop');
+  });
+});
+
+describe('server mode on, CTD OBS not running yet', () => {
+  it('phones keep the desktop uplink as the default until it runs; it can still be picked (4101 while it is down)', async () => {
+    serverMode(true, false);
+    await plugin().welcomed();
+    const ph = phone();
+    await ph.identify();
+    expect(await ph.who()).toBe('desktop');
+    expect((await obsRelayFor(t.services).status()).local).toMatchObject({ enabled: true, running: false });
+    expect((await targets()).items.map((i) => [i.appId, i.default])).toEqual([
+      [LOCAL_OBS_APP_ID, false],
+      [DESKTOP_ID, true],
+    ]);
+    await local.close();
+    const down = await picking(LOCAL_OBS_APP_ID).closed;
+    expect(down.code).toBe(OBS_RELAY_CLOSE.unreachable);
+    expect(down.reason).toMatch(/isn't answering/);
   });
 });
 

@@ -8,9 +8,10 @@
 //   local (RELAY PRO MAX, server mode; obs-local.ts, docs/API.md §12.4):
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + the password file──▶ CTD OBS 127.0.0.1:4455 (same image)
 //
-// Which OBS (API 1.23): while server mode is on, the local CTD OBS, unless the phone picked another
-// one by app id (GET /api/v1/apps/{appId}/obs/socket: a desktop CTD OBS's uplink, under the same
-// profile rules as pick()). Server mode off: the uplink, else dialling, as before.
+// Which OBS (API 1.23): the one the phone picked by app id (GET /api/v1/apps/{appId}/obs/socket:
+// the local CTD OBS, or a desktop CTD OBS's uplink under the same profile rules as pick()), and only
+// that one. No pick: the local CTD OBS while server mode is on and it is running; else the uplink,
+// else dialling, as before (docs/relay-pro/MAX-INTEGRATION.md → OBS control).
 //
 // The phone signs in with its token (scope obs:control) before the upgrade. When the CTD OBS plugin
 // keeps an uplink open, Relay opens a session over it and the plugin answers OBS's challenge on the
@@ -25,7 +26,8 @@ import WebSocket, { type RawData } from 'ws';
 import type { ObsRelayStatus, ObsRelayTestResult } from '../../../shared/api.js';
 import { DEFAULT_PROFILE_ID, type ApiTokenInfo } from '../../../shared/types.js';
 import type { AppServices } from '../services.js';
-import { LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, LocalObsPasswordError, localObsConfigFromEnv } from './obs-local.js';
+import { obsOf } from '../studio/obs.js';
+import { LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, LocalObsPasswordError, supervisorSource } from './obs-local.js';
 import { ObsUplinks, uplinkServes, type ObsUplink } from './obs-uplink.js';
 
 export const OBS_SUBPROTOCOL = 'obswebsocket.json';
@@ -284,7 +286,7 @@ export interface ObsRelayDeps {
   uplinkPingIntervalMs?: number;
   uplinkTimeoutMs?: number;
   uplinkHelloTimeoutMs?: number;
-  /** The local CTD OBS (server mode); default: from CTD_OBS_SERVER_MODE, CTD_OBS_WS_PORT, CTD_OBS_WS_PASSWORD_FILE. */
+  /** The local CTD OBS (server mode); default: R1's supervisor bound to these services (studio/obs.ts obsOf). */
   local?: LocalObs;
 }
 
@@ -337,7 +339,7 @@ export class ObsRelay {
     this.idleTimeoutMs = deps.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
     this.timer = setInterval(() => this.maintain(), deps.maintenanceIntervalMs ?? MAINTENANCE_INTERVAL_MS);
     this.timer.unref();
-    this.local = deps.local ?? this.localFromEnv();
+    this.local = deps.local ?? new LocalObs(supervisorSource(() => obsOf(services)));
     this.uplinks = new ObsUplinks({
       log: this.log.child({ part: 'uplink' }),
       now: this.now,
@@ -362,15 +364,6 @@ export class ObsRelay {
       const apps = this.services.apps;
       if (apps) this.uplinks.revalidate((o) => apps.get(o.appId)?.tokenId !== o.tokenId);
     });
-  }
-
-  private localFromEnv(): LocalObs {
-    try {
-      return new LocalObs(localObsConfigFromEnv());
-    } catch (err) {
-      this.log.error({ err }, 'obs relay: bad CTD OBS server settings; server mode stays off');
-      return new LocalObs({ enabled: false, port: 4455, passwordFile: null });
-    }
   }
 
   // ---- settings ----
@@ -563,8 +556,8 @@ export class ObsRelay {
    */
   async route(profileId: string | null, pick: string | null = null): Promise<ObsRoute | null> {
     if (pick !== null) return this.picked(profileId, pick);
-    // Server mode: the CTD OBS inside Relay Pro is the default (API 1.23).
-    if (this.local.enabled) return { via: 'local', local: this.local };
+    // Server mode, CTD OBS running: the CTD OBS inside Relay Pro is the default (API 1.23).
+    if (this.local.isDefault) return { via: 'local', local: this.local };
     const uplink = this.uplinks.pick(profileId);
     if (uplink) return { via: 'uplink', uplink };
     const target = await this.target(profileId);
@@ -589,8 +582,8 @@ export class ObsRelay {
   /** The OBSes a phone limited to `profileId` can reach, and which one /obs/socket picks (API 1.23). */
   targets(profileId: string | null): ObsTargetInfo[] {
     const out: ObsTargetInfo[] = [];
-    const def = this.local.enabled ? LOCAL_OBS_APP_ID : (this.uplinks.pick(profileId)?.owner.appId ?? null);
-    if (this.local.enabled) out.push({ appId: LOCAL_OBS_APP_ID, name: LOCAL_OBS_NAME, kind: 'server', profileId: null, obsVersion: null, default: true });
+    const def = this.local.isDefault ? LOCAL_OBS_APP_ID : (this.uplinks.pick(profileId)?.owner.appId ?? null);
+    if (this.local.enabled) out.push({ appId: LOCAL_OBS_APP_ID, name: LOCAL_OBS_NAME, kind: 'server', profileId: null, obsVersion: null, default: def === LOCAL_OBS_APP_ID });
     for (const u of this.uplinks.usableBy(profileId)) {
       out.push({ appId: u.owner.appId, name: u.owner.name, kind: 'desktop', profileId: u.owner.profileId, obsVersion: u.obsVersion, default: u.owner.appId === def });
     }
