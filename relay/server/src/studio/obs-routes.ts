@@ -16,7 +16,8 @@
 // - The path: dot segments resolved, and it must stay under /obs/ (else 404); an encoded slash,
 //   backslash or NUL, which a server could decode into a different path from the one Relay
 //   checked, gets 400; a target over OBS_MAX_URL_BYTES gets 414; a body over the limit 413.
-// - CTD OBS off, not installed or not answering: 503 (a page for a browser, JSON for a script).
+// - CTD OBS off or not installed: 503 obs_disabled. On, but its child not running or not answering:
+//   502 obs_unavailable (a page for a browser, JSON for a script).
 
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';

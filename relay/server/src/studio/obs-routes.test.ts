@@ -56,6 +56,8 @@ const seen: Seen[] = [];
 const obsSeenJti = new Map<string, number>();
 let upstream: http.Server;
 let upstreamPort: number;
+/** TCP connections the stand-in CTD OBS Web has accepted: "nothing reached the child" is this not moving. */
+let upstreamConnections = 0;
 let wss: WebSocketServer;
 let releaseSse: (() => void) | null = null;
 let sseClosed = false;
@@ -99,6 +101,9 @@ beforeAll(async () => {
       ws.send(JSON.stringify({ hello: identity.claims.name, role: identity.claims.role, aud: identity.claims.aud }));
       ws.on('message', (m) => ws.send(`echo:${String(m)}`));
     });
+  });
+  upstream.on('connection', () => {
+    upstreamConnections++;
   });
   await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
   upstreamPort = (upstream.address() as AddressInfo).port;
@@ -454,7 +459,7 @@ describe('/obs/ streams end with the session', () => {
   });
 });
 
-describe('/obs/ when CTD OBS is off or down: 503', () => {
+describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
   it('not installed (nothing bound) or turned off: 503 obs_disabled, as a page for a browser', async () => {
     for (const opts of [{ bind: false }, { on: false }] as RelayOptions[]) {
       const { app, url } = await relay(opts);
@@ -479,17 +484,68 @@ describe('/obs/ when CTD OBS is off or down: 503', () => {
     }
   });
 
-  it('down (its port closed): 503 obs_unavailable with its state and Retry-After, for requests and WebSockets', async () => {
+  it('down (its port closed): 502 obs_unavailable with its state and Retry-After, for requests and WebSockets', async () => {
     const { app, url, child } = await relay({ port: await freePort() });
     try {
+      // Running as far as the supervisor knows, but nothing answers on its port.
+      const dead = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
+      expect(dead.status).toBe(502);
+      expect(JSON.parse(dead.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'running' } });
+      expect(JSON.parse(dead.body).error).toContain('not answering');
       await child!.crash();
       const api = await raw(url, '/obs/api/x', { method: 'POST', headers: { cookie: as(OWNER), origin: url }, body: 'x'.repeat(10) });
-      expect(api.status).toBe(503);
+      expect(api.status).toBe(502);
       expect(api.headers['retry-after']).toBe('5');
       expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'restarting', restarts: 0 } });
       const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect(page.status).toBe(502);
       expect(page.body).toContain('restarting');
-      expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 503 });
+      expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 502 });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('while the supervisor says its child is not there, whatever holds the web port gets no connection and no signed header', async () => {
+    // The stand-in CTD OBS Web keeps listening: it plays some other process on the child's port.
+    const { app, url, child } = await relay();
+    try {
+      expect((await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+      const wsUrl = `${url.replace('http', 'ws')}/obs/ws`;
+      // Between restarts, then stopped by an admin: in neither state is the port CTD OBS's.
+      for (const [state, down] of [['restarting', () => child!.crash()], ['stopped', () => child!.obs.stopNow()]] as const) {
+        await down();
+        expect(child!.obs.status()).toMatchObject({ enabled: true, state, pid: null });
+        seen.length = 0;
+        const before = upstreamConnections;
+        const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER), connection: 'close' } });
+        expect(api.status, state).toBe(502);
+        expect(JSON.parse(api.body), state).toMatchObject({ code: 'obs_unavailable', obs: { state } });
+        expect(await wsOpen(wsUrl, { cookie: as(OWNER), origin: url }), state).toMatchObject({ status: 502 });
+        expect(seen, state).toHaveLength(0);
+        expect(upstreamConnections, state).toBe(before);
+      }
+      // Started again, it is CTD OBS's port again.
+      await child!.obs.startNow();
+      await waitFor(() => child!.obs.status().state === 'running', 5000, 'CTD OBS to run again');
+      expect((await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('nothing is forwarded without an identity header: a signer with nothing to give is a 500, never an unsigned request', async () => {
+    const { app, url, child } = await relay();
+    try {
+      (child!.obs.identity as { headersFor: unknown }).headersFor = () => ({});
+      const before = upstreamConnections;
+      const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER), connection: 'close' } });
+      expect(api.status).toBe(500);
+      expect(JSON.parse(api.body)).toEqual({ error: 'Internal error', code: 'obs_proxy' });
+      const socket = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url });
+      expect(socket).toMatchObject({ status: 500 });
+      expect(seen).toHaveLength(0);
+      expect(upstreamConnections).toBe(before);
     } finally {
       await app.close();
     }

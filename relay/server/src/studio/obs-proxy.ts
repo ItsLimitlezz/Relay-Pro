@@ -8,16 +8,22 @@
 // sign-in is the only one on /obs/), and Relay's session cookie. Plus: Host set to its own loopback
 // address; Origin set to its own when it was Relay's; X-Forwarded-For/-Proto/-Host as Relay saw the
 // client; X-Forwarded-Prefix: /obs; and a fresh x-relaypro-identity for audience 'ctd-obs'
-// (identity.ts), signed for this one request.
+// (identity.ts), signed for this one request. Nothing is forwarded without one.
 // What the client gets: CTD OBS Web's answer as it is, with its own security headers. When CTD OBS
-// is off or not answering: a clear 503 (a page for a browser, JSON for a script).
+// is off: 503 obs_disabled. When its child is not running, not reachable or not answering: 502
+// obs_unavailable (a page for a browser, JSON for a script).
+//
+// Where it connects: 127.0.0.1:<the child's web port> and nowhere else, and only while R1's
+// supervisor (obs.ts) says its own child is there (state starting or running). Whatever else may
+// hold that port while the child is stopped or between restarts never gets a request, or a header
+// Relay signed.
 
 import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { clientScheme, connectionMayDrop, isRelayOrigin, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
-import type { StudioIdentity } from './identity.js';
+import { IDENTITY_HEADER, type StudioIdentity } from './identity.js';
 import { OBS_PREFIX } from './obs-config.js';
 
 /** What the proxy needs to know of CTD OBS (R1's supervisor, obs.ts): null when it is off. */
@@ -33,6 +39,11 @@ export const OBS_MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 const FORWARDING = new Set(['forwarded', 'x-real-ip', 'via']);
+
+/** Whether CTD OBS's own child is there to be asked, by R1's supervisor: starting (spawned, not ready yet) or running. */
+export function obsReachable(status: ObsWebStatus): boolean {
+  return status.state === 'running' || status.state === 'starting';
+}
 
 /** Whether a client's header never reaches CTD OBS Web. */
 export function obsStripped(name: string): boolean {
@@ -121,7 +132,10 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
   };
 }
 
-/** The 503 when CTD OBS is off (status null) or not answering. */
+/**
+ * CTD OBS is off (status null): 503 obs_disabled. It is on, but its child is not running, not
+ * reachable or not answering: 502 obs_unavailable (docs/relay-pro/MAX-INTEGRATION.md).
+ */
 export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
   if (!status) {
     return {
@@ -132,15 +146,19 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
     };
   }
   const state = status.state === 'running' ? 'not answering' : status.state;
+  // Stopped (by an admin, or for a configuration error) stays stopped: there is nothing to wait for.
+  const hint = status.state === 'stopped' ? 'An admin can start it again.' : 'It restarts by itself, so try again in a few seconds.';
   return {
-    status: 503,
+    status: 502,
     code: 'obs_unavailable',
     title: 'CTD OBS is not available right now',
-    error: `CTD OBS can't be reached right now (${state}). It restarts by itself, so try again in a few seconds. Streaming through CTD Relay is not affected.`,
+    error: `CTD OBS can't be reached right now (${state}). ${hint} Streaming through CTD Relay is not affected.`,
     headers: { 'retry-after': '5' },
     extra: { obs: { state: status.state, restarts: status.restarts ?? 0 } },
   };
 }
+
+const PROXY_ERROR: ObsAnswer = { status: 500, code: 'obs_proxy', title: 'Internal error', error: 'Internal error' };
 
 /** Write an answer on a raw HTTP response (the request's body, if any, is dropped and the connection closed). */
 export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean): void {
@@ -210,14 +228,34 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
     closed.on('close', () => clearInterval(timer));
   };
 
+  /**
+   * What stands between a request and CTD OBS Web, before anything is connected: the refusal, or
+   * the identity header to send. Off: 503. Its child not there (R1's state): 502, with no
+   * connection made. No header to give (the key is read before the child's every start, so this
+   * is a fault): 500, never a request without one.
+   */
+  const admit = (req: FastifyRequest, method: string, path: string): ObsAnswer | Record<string, string> => {
+    const status = opts.status();
+    if (!status) return unavailableAnswer(null);
+    if (!obsReachable(status)) return unavailableAnswer(status);
+    const identity = opts.identity.headersFor({ user: req.user, authSession: req.authSession, method }, path);
+    if (typeof identity[IDENTITY_HEADER] !== 'string' || !identity[IDENTITY_HEADER]) {
+      opts.log.warn({ state: status.state }, 'obs proxy: no identity header could be signed; nothing was forwarded');
+      return PROXY_ERROR;
+    }
+    return identity;
+  };
+  const refused = (a: ObsAnswer | Record<string, string>): a is ObsAnswer => typeof (a as ObsAnswer).status === 'number';
+
   return {
     forward(req, res, path, fwd) {
-      if (!opts.status()) return sendHttp(res, unavailableAnswer(null), fwd.asPage);
+      const identity = admit(req, req.method, path);
+      if (refused(identity)) return sendHttp(res, identity, fwd.asPage);
       const declared = Number(req.headers['content-length'] ?? 0);
       if (Number.isFinite(declared) && declared > maxBody) {
         return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);
       }
-      const headers = obsUpstreamHeaders(req, opts.target, opts.identity.headersFor(req, path));
+      const headers = obsUpstreamHeaders(req, opts.target, identity);
       const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent });
       let answered = false;
       let cutOff = false;
@@ -266,8 +304,10 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
 
     upgrade(req, socket, head, path, fwd) {
       socket.on('error', () => socket.destroy());
-      if (!opts.status()) return sendSocket(socket, unavailableAnswer(null));
-      const headers = obsUpstreamHeaders(req, opts.target, opts.identity.headersFor(req, path), { upgrade: true });
+      // Signed as the child gets it: an upgrade goes upstream as a GET.
+      const identity = admit(req, 'GET', path);
+      if (refused(identity)) return sendSocket(socket, identity);
+      const headers = obsUpstreamHeaders(req, opts.target, identity, { upgrade: true });
       // No agent: an upgraded socket leaves the pool for good.
       const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: 'GET', path, headers });
       upstream.on('upgrade', (up, upSocket, upHead) => {
