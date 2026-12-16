@@ -767,7 +767,15 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
    * so it starts or closes its RTSP server alone: no feed, push or reader is touched. It is never
    * restarted for this. If it can't be told, RTSP stays as it was, with the reason on the status.
    */
-  async function syncRtsp(): Promise<void> {
+  let rtspSyncing: Promise<void> = Promise.resolve();
+  function syncRtsp(): Promise<void> {
+    // One at a time: the child's start and the route that switched it both ask, close together,
+    // and the second must see what the first did (its port check would find the port "taken").
+    rtspSyncing = rtspSyncing.then(applyRtsp, applyRtsp);
+    return rtspSyncing;
+  }
+
+  async function applyRtsp(): Promise<void> {
     if (!obsLocal || !running) return; // start() decides
     const was = rtspOn;
     const want = await decideRtsp();

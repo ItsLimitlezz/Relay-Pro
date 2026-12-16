@@ -52,7 +52,7 @@ interface Rig {
   allowed: (o: Partial<MediaMtxAuthRequest>) => boolean;
 }
 
-async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean; patchFails?: boolean; forced?: boolean }): Promise<Rig> {
+async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean | (() => boolean); patchFails?: boolean; forced?: boolean }): Promise<Rig> {
   const bin = path.join(tmp, 'bin', 'mediamtx');
   await fs.mkdir(path.dirname(bin), { recursive: true });
   await fs.writeFile(bin, '');
@@ -88,7 +88,7 @@ async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean; p
   const sp = fakeSpawn();
   const media = createMediaServer(
     { config, bus: new EventBus(), log: cap.log, repos, obsLocal },
-    { spawn: sp.spawn, fetch: fetchImpl, readyTimeoutMs: 0, pollIntervalMs: 10_000, udpPortFree: async () => true, tcpPortFree: async () => opts.portFree ?? true, probe: null },
+    { spawn: sp.spawn, fetch: fetchImpl, readyTimeoutMs: 0, pollIntervalMs: 10_000, udpPortFree: async () => true, tcpPortFree: async () => (typeof opts.portFree === 'function' ? opts.portFree() : (opts.portFree ?? true)), probe: null },
   );
   const test = await startTestObs({ dataDir: tmp, webPort: await freePort(), users: () => [], on: opts.on, ...(opts.forced ? {} : { settings: repos.settings }) });
   bindObs(services, test.obs);
@@ -181,6 +181,18 @@ describe('CTD OBS on: the RTSP listener is loopback only and follows the switch'
     expect(r.obsLocal.readPassword('guest/q7m2x9k4tb')).toBeNull();
     await r.obsLocal.sync(); // told twice: nothing more to do
     expect(r.patches).toHaveLength(2);
+  });
+
+  it('asked twice at once (the child\'s start and the route that switched it): MediaMTX is told once, and RTSP is on', async () => {
+    let taken = false; // once MediaMTX listens on the port, a port check finds it taken
+    const r = await rig({ on: false, portFree: () => !taken });
+    await r.test.obs.setEnabled(true);
+    await Promise.all([r.obsLocal.sync(), r.obsLocal.sync()]);
+    expect(r.patches).toEqual([{ url: 'http://127.0.0.1:9997/v3/config/global/patch', body: { rtsp: true } }]);
+    taken = true;
+    await r.obsLocal.sync(); // asked again later: the port is MediaMTX's own, not "in use"
+    expect(r.obsLocal.rtsp()).toEqual({ enabled: true, port: 8554, reason: null });
+    expect(r.patches).toHaveLength(1);
   });
 
   it('the port is taken: RTSP stays off with the reason, RTMP is not touched', async () => {
