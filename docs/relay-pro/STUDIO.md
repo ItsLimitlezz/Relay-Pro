@@ -177,6 +177,15 @@ browser). The Studio gets it from Relay:
 logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
 everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
 apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
+**Relay Pro Max:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
+`{ "id": "obs", "label": "CTD OBS", "href": "/obs/" }`, after Media and before Chat: with the
+Studio's pages it is what makes the picture, and like them it is another program's page behind
+Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
+`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
+off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
+on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
+down to 1101 px, where the menu goes behind its button, in both halves
+(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
 `account` is more links of the account menu for this person. `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.
