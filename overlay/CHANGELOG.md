@@ -28,6 +28,8 @@ is set.
   `/o/~p.…`, which Relay forwards without saying who is signed in, so it stayed empty (401). It is
   asked for under the base path now, like the preview images.
 - The page as served is titled "Loading…" until the app sets "<page> · <product>".
+- The built-in connection is made as **"Relay Pro (built in)"**. One still named "CTD Relay (built
+  in)", as it was made before, is renamed at the next start; a name someone gave it stays.
 - **`SKP_BASE_PATH`** (#41): the admin UI and API work behind a trusted proxy under a path (Relay
   Pro's `/studio/`). A request the proxy (`SKP_TRUST_PROXY`, required with it) forwards with
   `X-Forwarded-Prefix` gets its redirects under the path, and the overlay URLs it gives are at the
@@ -43,7 +45,7 @@ is set.
   unique-local only, so TEST-NET and other reserved addresses (Relay Pro's `192.0.2.1` for a tunnel
   visitor it can't name) are nobody's LAN.
 - **The built-in CTD Relay connection** (#39): with `SKP_RELAY_INTERNAL_URL` (a loopback address)
-  and `SKP_RELAY_INTERNAL_TOKEN_FILE` set, Overlay keeps one connection, **CTD Relay (built in)**,
+  and `SKP_RELAY_INTERNAL_TOKEN_FILE` set, Overlay keeps one connection, **Relay Pro (built in)**,
   following every profile, with no pairing. It can be turned off or renamed, not deleted or paired;
   its address and token are Relay Pro's. The token file is re-read when Relay answers 401 and every
   30 s. Set both variables or neither.

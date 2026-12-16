@@ -218,7 +218,7 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
 | `SKP_HOSTS` | unless set (in Relay's environment or `hosts` in Overlay's `config.json`), what Relay knows: the OBS ingest host setting, `LAN_HTTP_HOST`, this machine's LAN addresses (not inside a container), the public address' host; LAN ones first (`studio/hosts.ts`, read at every start). Overlay builds the overlay URLs it shares with CTD OBS for them |
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
-| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **CTD Relay (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
+| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
 | `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token "Relay Pro Studio (built in)" Relay issues at startup. Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the

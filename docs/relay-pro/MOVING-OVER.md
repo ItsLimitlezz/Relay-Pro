@@ -112,7 +112,7 @@ in the **copy** (the old directories keep their pairing, for a rollback):
   profiles) stay bound. It follows every profile from then on. Which one, if there are several: an
   enabled one whose token the imported Relay issued, following every profile, the oldest first.
   Every other CTD Relay connection is **turned off** (kept, with its settings). With no connection
-  at all, Relay Pro makes "CTD Relay (built in)" at its first start.
+  at all, Relay Pro makes "Relay Pro (built in)" at its first start.
 - **Relay:** the tokens those connections held are found by their hash (the import decrypts them
   with Overlay's key and compares them with Relay's stored SHA-256), **revoked**, and the hub apps
   they registered **removed**, with an audit entry ("relay-pro import"). The built-in token then

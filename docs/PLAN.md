@@ -113,7 +113,7 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
     never superseded by the hub, and is recreated at the next start when its file or row is gone
     (rotate: delete the file, restart).
   - Overlay: `overlay/src/connectors/builtin-relay.js`. With both variables set it makes (or brings
-    up to date) one "CTD Relay (built in)" connection following every profile; it can't be deleted
+    up to date) one "Relay Pro (built in)" connection following every profile; it can't be deleted
     or paired, its address/token/pin/profile are Relay Pro's, the rest is the operator's. The token
     file is re-read when Relay answers 401 and every 30 s. A non-loopback URL is a startup error.
   - OBS webhook: `POST /api/v1/hooks/obs/<secret>` (relay `server/src/api/obs-webhook.ts`, admin
