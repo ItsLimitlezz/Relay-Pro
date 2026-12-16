@@ -1,12 +1,14 @@
 // obs-websocket 5 behaviour, against the stub running in-process.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { startStub, parseConfig } from '../lib/stub.mjs';
 import { connectObs, authString } from '../client.mjs';
 import { authString as serverAuth } from '../lib/obs.mjs';
-import { tmpdir, getJson } from './helpers.mjs';
+import { tmpdir, getJson, sleep } from './helpers.mjs';
 
 const PASSWORD = 'test-only-password';
 let stub, dir, url;
@@ -174,4 +176,23 @@ test('control API: scene, custom event, vendor event, and crashed health drops s
   const good = await getJson(stub.webPort, '/__stub/health', { method: 'POST', body: JSON.stringify({ unhealthy: [] }) });
   assert.equal(good.body.ok, true);
   (await connectObs(url, { password: PASSWORD })).close();
+});
+
+test('a client that goes away without a close frame (a plain FIN) leaves no session behind', async () => {
+  const before = new Set(stub.obs.sessions);
+  const socket = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: stub.wsPort, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': crypto.randomBytes(16).toString('base64') } });
+    req.on('error', reject);
+    req.on('upgrade', (_res, s) => resolve(s));
+    req.end();
+  });
+  socket.on('error', () => {});
+  const mine = () => [...stub.obs.sessions].find((x) => !before.has(x));
+  for (let i = 0; i < 50 && !mine(); i++) await sleep(10);
+  const session = mine();
+  assert.ok(session);
+  socket.end(); // half-close: no WebSocket close frame, no reset
+  for (let i = 0; i < 100 && stub.obs.sessions.has(session); i++) await sleep(10);
+  assert.equal(stub.obs.sessions.has(session), false);
+  socket.destroy();
 });
