@@ -327,7 +327,7 @@ export function serverObsHealth(status: ServerObsStatus, now: number = Date.now(
       return 'CTD OBS runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.';
     case 'running':
       if (!status.health) return 'Running. Waiting for its first health report.';
-      return status.restarts > 0 ? `Running. Restarted ${restartsText(status.restarts)} since Relay started${crashesText(status)}.` : 'Running.';
+      return runningText(status);
   }
 }
 
@@ -335,11 +335,16 @@ function restartsText(n: number): string {
   return n === 1 ? 'once' : `${n} times`;
 }
 
-/** How many of the restarts Relay made by itself (CTD OBS exited or hung), for the line and the card. */
-function crashesText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
+/**
+ * "Running", with what happened since Relay started: restarts (an admin's count too) and crashes
+ * (CTD OBS exited by itself, hung, or crashed while being stopped, so there can be a crash without
+ * a restart and a restart without a crash).
+ */
+function runningText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
   const crashes = status.crashes ?? 0;
-  if (crashes === 0) return ', none after a crash';
-  return crashes === status.restarts ? (crashes === 1 ? ', after a crash' : ', each after a crash') : `, ${crashes} after a crash`;
+  const crashed = crashes > 0 ? `CTD OBS crashed ${restartsText(crashes)}` : null;
+  if (status.restarts === 0) return crashed ? `Running. ${crashed} since Relay started.` : 'Running.';
+  return `Running. Restarted ${restartsText(status.restarts)} since Relay started; ${crashed ?? 'no crash'}.`;
 }
 
 /** The card's "Restarts" value: "3 (1 crash)", so it never reads 0 right after an admin pressed Restart. */

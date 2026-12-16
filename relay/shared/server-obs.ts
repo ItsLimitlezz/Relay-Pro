@@ -62,7 +62,7 @@ export interface ServerObsStatus {
   state: ServerObsState;
   /** New processes since Relay started: an admin's restarts plus `crashes`. */
   restarts: number;
-  /** The restarts Relay made by itself: CTD OBS exited (a crash) or hung and was killed. */
+  /** How often CTD OBS ended badly: it exited by itself, hung and was killed, or crashed while being stopped. */
   crashes: number;
   /** Why it isn't running when it should; null otherwise. Plain words, no addresses or keys. */
   problem: string | null;

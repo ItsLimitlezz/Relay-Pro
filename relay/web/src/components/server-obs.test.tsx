@@ -125,7 +125,7 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('CTD OBS on this server');
     expect(out).toContain('Relay Pro Max');
     expect(out).toContain('Running');
-    expect(out).toContain('Restarted 2 times since Relay started, 1 after a crash.');
+    expect(out).toContain('Restarted 2 times since Relay started; CTD OBS crashed once.');
     expect(out).toContain('2 (1 crash)'); // the Restarts row: an admin's restart counts, crashes apart
     expect(out).toContain('59.9 fps');
     expect(out).toContain('23%');
@@ -415,12 +415,14 @@ describe('"CTD OBS" nav item and helpers', () => {
   });
 
   it('health lines', () => {
-    expect(serverObsHealth(st({ restarts: 0 }))).toBe('Running.');
-    expect(serverObsHealth(st({ restarts: 1, crashes: 1 }))).toBe('Running. Restarted once since Relay started, after a crash.');
+    expect(serverObsHealth(st({ restarts: 0, crashes: 0 }))).toBe('Running.');
+    expect(serverObsHealth(st({ restarts: 1, crashes: 1 }))).toBe('Running. Restarted once since Relay started; CTD OBS crashed once.');
     // An admin pressed Restart: it reads 1, not 0, and says it was no crash.
-    expect(serverObsHealth(st({ restarts: 1, crashes: 0 }))).toBe('Running. Restarted once since Relay started, none after a crash.');
-    expect(serverObsHealth(st({ restarts: 3, crashes: 3 }))).toBe('Running. Restarted 3 times since Relay started, each after a crash.');
-    expect(serverObsHealth(st({ restarts: 5, crashes: 2 }))).toBe('Running. Restarted 5 times since Relay started, 2 after a crash.');
+    expect(serverObsHealth(st({ restarts: 1, crashes: 0 }))).toBe('Running. Restarted once since Relay started; no crash.');
+    expect(serverObsHealth(st({ restarts: 5, crashes: 2 }))).toBe('Running. Restarted 5 times since Relay started; CTD OBS crashed 2 times.');
+    // It crashed while being stopped and was started again: a crash without a restart.
+    expect(serverObsHealth(st({ restarts: 0, crashes: 1 }))).toBe('Running. CTD OBS crashed once since Relay started.');
+    expect(restartsValue({ restarts: 0, crashes: 1 })).toBe('0 (1 crash)');
     expect(restartsValue({ restarts: 1, crashes: 0 })).toBe('1 (0 crashes)');
     expect(restartsValue({ restarts: 4, crashes: 1 })).toBe('4 (1 crash)');
     expect(serverObsHealth(st({ state: 'stopped', problem: null }))).toBe('CTD OBS can’t run. The server log says why.');

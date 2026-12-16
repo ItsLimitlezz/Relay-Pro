@@ -701,15 +701,22 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   `relay/server/src/orchestrator/server-obs-stops.test.ts` states today's behaviour.
 - **Restarts and crashes.** `restarts` (the supervisor's status, `/api/system/obs`, `/api/v1/status`
   → `obs`) counts every new process that replaced one since Relay started: an admin's Restart, and
-  the ones Relay made by itself. `crashes` is that second part (the process exited, or hung and was
-  killed). The dashboard card shows "Restarts 3 (1 crash)". A start after a stop, or after it was
-  switched on, is neither.
+  the ones Relay made by itself. `crashes` counts how often CTD OBS ended badly: it exited by
+  itself and was restarted, it hung and was killed, or it **crashed while being stopped**, whoever
+  asked for the stop (`isCrashExit`: it died of SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP,
+  or its launcher passed that on as exit code 128 + signal; not 0, not SIGTERM or 143, not Relay's
+  own SIGKILL). So there can be a crash without a restart. The dashboard card shows
+  "Restarts 3 (1 crash)". A start after a stop, or after it was switched on, is neither.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with
   this profile's stream key is refused here; unlink to send from another OBS." An admin gets
   Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
   profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.
+  **CTD OBS is told when a link changes:** Relay publishes `guest.feeds.changed` for that profile
+  (what CTD OBS may read changes with the links too: it never reads an input it feeds), and the
+  plugin asks `/ingest` again on that event. Without it a relinked input stayed "unset" until the
+  next event or restart (found with the real CTD OBS: more than 90 s).
 - **A hung CTD OBS** (there, but answering nothing) is restarted by Relay once its `/healthz` has
   been silent for 15 s AND nothing of it arrives in Relay (`OBS_SILENT_RESTART_MS`,
   `obs.setSendingCheck`). It gets 3 s after SIGTERM, then SIGKILL, and it counts in `restarts`. A

@@ -24,6 +24,7 @@ import {
   OBS_FIXED_ENV,
   OBS_HELD_PROBLEM,
   OBS_SILENT_STOP_TIMEOUT_MS,
+  isCrashExit,
   OBS_SETTINGS_KEY,
   OBS_STOP_TIMEOUT_MS,
   type CreateObsOptions,
@@ -658,6 +659,43 @@ describe('the restart count: an admin\'s restarts count, crashes apart', () => {
     await obs.restart(); // and it keeps counting across those
     await running(obs);
     expect(obs.status()).toMatchObject({ restarts: 3, crashes: 1 });
+  });
+
+  it('a crash while it is being stopped is a crash, whoever asked for the stop; a clean stop and Relay\'s own kill are not', async () => {
+    expect(isCrashExit({ code: null, signal: 'SIGSEGV' })).toBe(true);
+    expect(isCrashExit({ code: 139, signal: null })).toBe(true); // a launcher passing SIGSEGV on
+    expect(isCrashExit({ code: 134, signal: null })).toBe(true);
+    for (const exit of [{ code: 0, signal: null }, { code: 143, signal: null }, { code: null, signal: 'SIGTERM' }, { code: null, signal: 'SIGKILL' }, { code: 137, signal: null }, { code: 1, signal: null }, null]) {
+      expect(isCrashExit(exit), JSON.stringify(exit)).toBe(false);
+    }
+
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' }, stubborn: true });
+    obs.start();
+    await running(obs);
+    // An admin's stop: SIGTERM arrives, and CTD OBS segfaults on its way out (its launcher says 139).
+    const stopping = obs.stopNow();
+    await waitFor(() => spawned[0]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[0]!.child.exit(139);
+    expect(await stopping).toMatchObject({ state: 'stopped', restarts: 0, crashes: 1, lastExit: { code: 139 } });
+    await obs.startNow();
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 0, crashes: 1 });
+
+    // An admin's restart that dies of SIGABRT while stopping: one restart, and one more crash.
+    const restarting = obs.restart();
+    await waitFor(() => spawned[1]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[1]!.child.exit(null, 'SIGABRT');
+    await restarting;
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 1, crashes: 2 });
+
+    // A clean exit at a stop adds nothing.
+    const clean = obs.restart();
+    await waitFor(() => spawned[2]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[2]!.child.exit(0);
+    await clean;
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 2, crashes: 2 });
   });
 
   it('Restart while it is held stopped starts it and is not counted: there was no process to replace', async () => {
