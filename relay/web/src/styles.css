@@ -2896,8 +2896,22 @@ img {
 .server-obs-output-target {
   color: var(--text-muted);
 }
+.server-obs-auto {
+  margin: 14px 0 0;
+}
+/* The room a line will take once it is known: there, not seen (ServerObsCard.tsx: AutoNoteSpace). */
+.server-obs-reserve {
+  visibility: hidden;
+}
 .server-obs-actions {
   margin-top: 16px;
+}
+/* The question before auto go-live is turned on for the profile CTD OBS on this server feeds. */
+.status-auto-confirm {
+  margin-top: 14px;
+}
+.status-auto-confirm p {
+  margin: 0 0 8px;
 }
 @media (max-width: 560px) {
   .server-obs-output {

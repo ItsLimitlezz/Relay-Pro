@@ -12,6 +12,7 @@ import type {
   TitleResult,
 } from '@shared/types';
 import { FEEDS } from '@shared/types';
+import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Pro Max
 import { api } from '../api';
 import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
@@ -55,11 +56,12 @@ import { cx, safeHttpUrl, type Tone } from '../components/utils';
 import { Link } from '../router';
 import { useAuth } from '../state/auth';
 import { PullLinkPanel } from '../components/PullLink';
-import { errorMessage } from '../state/errors';
+import { errorMessage, isApiError } from '../state/errors';
 import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
 import { useAccountsVersion, useChat, useLiveActions, useOpenIssues, useSession, type LiveActions } from '../state/live';
-import { useProfileId } from '../state/profile';
+import { useProfileContext, useProfileId } from '../state/profile';
+import { autoGoLiveHelp, useFedByServerObs } from '../state/server-obs'; // Relay Pro Max
 import {
   destinationViewers,
   formatViewers,
@@ -278,6 +280,39 @@ export function applySessionResult(
   else actions.applySession(res);
 }
 
+/**
+ * Relay Pro Max: the question before auto go-live is turned on for the profile CTD OBS on this
+ * server feeds (docs/relay-pro/OBS.md → Auto go-live). It says what it means; the answer that
+ * changes nothing has the focus.
+ */
+export function AutoGoLiveConfirm({ name, busy, onConfirm, onCancel }: { name: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const id = useId();
+  return (
+    <div
+      className="alert alert-warn status-auto-confirm"
+      role="alertdialog"
+      aria-labelledby={`${id}-q`}
+      aria-describedby={`${id}-what`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel();
+      }}
+    >
+      <p id={`${id}-q`}>
+        <strong>Turn on auto go-live for {name}?</strong>
+      </p>
+      <p id={`${id}-what`}>{AUTO_GO_LIVE_CONFIRM_MEANING}</p>
+      <div className="row">
+        <Button size="sm" variant="danger" loading={busy} onClick={onConfirm}>
+          Turn on auto go-live
+        </Button>
+        <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function StatusCard({ session }: { session: SessionState | null }) {
   const actions = useLiveActions();
   const profileId = useProfileId();
@@ -285,6 +320,13 @@ export function StatusCard({ session }: { session: SessionState | null }) {
   const live = session?.status === 'live';
   const now = useNow(live ? 1000 : null);
   const testId = useId();
+  // Relay Pro Max: for the profile CTD OBS on this server feeds, auto go-live is off unless turned
+  // on for it, and turning it on asks first. The status is shared with the card below (no request
+  // of its own), and only asked for while the shell says CTD OBS is on.
+  const fed = useFedByServerObs(profileId);
+  const profileName = useProfileContext().current?.name ?? 'this profile';
+  const [askAuto, setAskAuto] = useState(false);
+  useEffect(() => setAskAuto(false), [profileId]);
 
   if (!session) {
     return (
@@ -300,11 +342,19 @@ export function StatusCard({ session }: { session: SessionState | null }) {
     setBusy(kind);
     try {
       applySessionResult(kind, await fn(), actions);
+      if (kind === 'auto') setAskAuto(false);
     } catch (err) {
-      toast.error(errorMessage(err));
+      // The server asks for the confirmation where this page did not know to (the status of CTD
+      // OBS not read yet): the question is asked now, nothing was changed.
+      if (kind === 'auto' && isApiError(err, 409, AUTO_GO_LIVE_CONFIRM_CODE)) setAskAuto(true);
+      else toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
+  };
+  const setAuto = (on: boolean) => {
+    if (on && fed) setAskAuto(true);
+    else void run('auto', () => api.setAutoGoLive(on, profileId));
   };
 
   const ui = STATUS_TEXT[session.status];
@@ -377,15 +427,14 @@ export function StatusCard({ session }: { session: SessionState | null }) {
         </div>
       </div>
       <div className="status-auto status-toggles">
-        <Field label="Auto go-live" help="Start automatically when OBS starts streaming" inline>
-          <Toggle
-            checked={session.autoGoLive}
-            busy={busy === 'auto'}
-            onChange={(v) => void run('auto', () => api.setAutoGoLive(v, profileId))}
-          />
+        <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive)} inline>
+          <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
         </Field>
         <AlertToggle help="Sound + notification in this browser when a platform ends the live" />
       </div>
+      {askAuto && !session.autoGoLive && (
+        <AutoGoLiveConfirm name={profileName} busy={busy === 'auto'} onConfirm={() => void run('auto', () => api.setAutoGoLive(true, profileId, true))} onCancel={() => setAskAuto(false)} />
+      )}
     </Card>
   );
 }

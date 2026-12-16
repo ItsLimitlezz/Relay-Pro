@@ -1,15 +1,27 @@
-// CTD OBS on this server (Relay Pro Max): one shared, polled copy of GET /api/system/obs for the
-// "CTD OBS" nav item, the dashboard card and Settings → OBS, plus the pure helpers they render with.
+// CTD OBS on this server (Relay Pro Max): one shared copy of GET /api/system/obs for the dashboard
+// card and Settings → OBS, plus the pure helpers they render with.
+//
+// What it costs. Whether CTD OBS is on comes with the shell's answer every page already asks for
+// (state/shell.ts), so with CTD OBS off this file asks nothing: no card, no menu item, no request.
+// The one exception is Settings → OBS, which shows the switch: it reads the status once when it
+// opens (one GET: the session lookup every request has, one settings row, about 300 bytes of
+// JSON) and does not ask again while the answer is "off". While CTD OBS is on, the status is read
+// every 5 s by whichever of the two is on screen, not while the tab is hidden, and not at all once
+// neither is shown (another page, signed out).
 
-import { useSyncExternalStore } from 'react';
-import type { Feed } from '@shared/types';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { Feed, SessionStatus } from '@shared/types';
 import { SERVER_OBS_HELD_PREFIX, type ServerObsOutputHealth, type ServerObsStatus } from '@shared/server-obs';
 import { api } from '../api';
 import type { Tone } from '../components/utils';
+import { useAuth } from './auth';
 import { errorMessage, isApiError } from './errors';
+import { setServerObsOn, useServerObsOn } from './shell';
 
 /** How often the status is re-read while something on screen shows it (the server reads CTD OBS every 5 s). */
 export const SERVER_OBS_POLL_MS = 5000;
+/** A status older than this is not shown as the present: the card says it is checking until the next answer. */
+export const SERVER_OBS_STALE_MS = 3 * SERVER_OBS_POLL_MS;
 
 export interface ServerObsSnapshot {
   data: ServerObsStatus | null;
@@ -21,57 +33,201 @@ export interface ServerObsSnapshot {
 }
 
 const INITIAL: ServerObsSnapshot = { data: null, available: true, error: null, loading: true };
-let snapshot: ServerObsSnapshot = INITIAL;
-const listeners = new Set<() => void>();
-let timer: ReturnType<typeof setInterval> | null = null;
-let inFlight = false;
 
-function emit(next: Partial<ServerObsSnapshot>): void {
-  snapshot = { ...snapshot, ...next };
-  for (const l of listeners) l();
+type Interval = { set: (fn: () => void, ms: number) => unknown; clear: (id: unknown) => void };
+const browserInterval: Interval = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id as ReturnType<typeof setInterval>) };
+const tabVisible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+function whenTabShown(fn: () => void): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const on = () => {
+    if (document.visibilityState !== 'hidden') fn();
+  };
+  document.addEventListener('visibilitychange', on);
+  return () => document.removeEventListener('visibilitychange', on);
 }
 
-/** Re-read now (after a change, or "Try again"). */
-export async function refreshServerObs(): Promise<void> {
-  if (inFlight) return;
-  inFlight = true;
-  try {
-    emit({ data: await api.serverObs(), available: true, error: null, loading: false });
-  } catch (err) {
-    if (isApiError(err, 404)) emit({ data: null, available: false, error: null, loading: false });
-    else emit({ error: errorMessage(err), loading: false });
-  } finally {
-    inFlight = false;
-  }
+export interface ServerObsStoreOptions {
+  /** GET /api/system/obs. */
+  fetch: () => Promise<ServerObsStatus>;
+  /** Whether it is on, each time this store learns it (the menu and the dashboard follow: state/shell.ts). */
+  onEnabled?: (enabled: boolean) => void;
+  /** Each status as it is learned (null: this server has no CTD OBS). */
+  onStatus?: (data: ServerObsStatus | null) => void;
+  interval?: Interval;
+  visible?: () => boolean;
+  /** Calls back when the tab is shown again; returns how to stop. */
+  onShown?: (fn: () => void) => () => void;
+  now?: () => number;
 }
 
-/** Put a response from PUT/POST in place without waiting for the next poll. */
-export function setServerObs(data: ServerObsStatus): void {
-  emit({ data, available: true, error: null, loading: false });
+export interface ServerObsStore {
+  get(): ServerObsSnapshot;
+  /** Something on screen shows the status: read it now, and every SERVER_OBS_POLL_MS while it is worth asking. */
+  subscribe(listener: () => void): () => void;
+  /** Re-read now (after a change, or "Try again"). */
+  refresh(): Promise<void>;
+  /** Put a response from PUT/POST in place without waiting for the next read. */
+  set(data: ServerObsStatus): void;
+  /** Whose status this is: when another person signs in, it starts from nothing. */
+  forUser(userId: string | null): void;
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  if (listeners.size === 1 && typeof window !== 'undefined') {
-    void refreshServerObs();
-    timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void refreshServerObs();
-    }, SERVER_OBS_POLL_MS);
-  }
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0 && timer) {
-      clearInterval(timer);
-      timer = null;
-    }
+export function createServerObsStore(opts: ServerObsStoreOptions): ServerObsStore {
+  const interval = opts.interval ?? browserInterval;
+  const visible = opts.visible ?? tabVisible;
+  const onShown = opts.onShown ?? whenTabShown;
+  const now = opts.now ?? Date.now;
+  let snapshot: ServerObsSnapshot = INITIAL;
+  const listeners = new Set<() => void>();
+  let timer: unknown = null;
+  let stopShown: (() => void) | null = null;
+  let inFlight: Promise<void> | null = null;
+  let readAt = 0;
+  let owner: string | null = null;
+  /** An answer that was asked for an earlier person is dropped. */
+  let generation = 0;
+
+  const emit = (next: Partial<ServerObsSnapshot>): void => {
+    snapshot = { ...snapshot, ...next };
+    for (const l of listeners) l();
+  };
+  /** Off, or no CTD OBS on this server: nothing changes by itself, so nothing is asked again. Unknown or on: keep reading. */
+  const worthAsking = (): boolean => snapshot.available && snapshot.data?.enabled !== false;
+
+  const refresh = (): Promise<void> => {
+    if (inFlight) return inFlight;
+    const mine = generation;
+    const read = (async () => {
+      try {
+        const data = await opts.fetch();
+        if (mine !== generation) return;
+        readAt = now();
+        emit({ data, available: true, error: null, loading: false });
+        opts.onEnabled?.(data.enabled);
+        opts.onStatus?.(data);
+      } catch (err) {
+        if (mine !== generation) return;
+        if (isApiError(err, 404)) {
+          emit({ data: null, available: false, error: null, loading: false });
+          opts.onEnabled?.(false);
+          opts.onStatus?.(null);
+        } else emit({ error: errorMessage(err), loading: false });
+      }
+    })();
+    inFlight = read;
+    void read.finally(() => {
+      if (inFlight === read) inFlight = null;
+    });
+    return read;
+  };
+
+  const tick = (): void => {
+    if (visible() && worthAsking()) void refresh();
+  };
+
+  return {
+    get: () => snapshot,
+    subscribe(listener) {
+      const first = listeners.size === 0;
+      listeners.add(listener);
+      if (first) {
+        // Back on screen after a while: what was read then is not shown as the present.
+        if (snapshot.data && now() - readAt > SERVER_OBS_STALE_MS) snapshot = { ...snapshot, data: null, loading: true };
+        void refresh();
+        timer = interval.set(tick, SERVER_OBS_POLL_MS);
+        stopShown = onShown(tick);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        if (timer !== null) interval.clear(timer);
+        timer = null;
+        stopShown?.();
+        stopShown = null;
+      };
+    },
+    refresh,
+    set(data) {
+      readAt = now();
+      emit({ data, available: true, error: null, loading: false });
+      opts.onEnabled?.(data.enabled);
+      opts.onStatus?.(data);
+    },
+    forUser(userId) {
+      if (userId === null || userId === owner) return;
+      const first = owner === null;
+      owner = userId;
+      if (first) return; // nothing of anyone else's to drop
+      generation += 1;
+      inFlight = null;
+      readAt = 0;
+      emit(INITIAL);
+      if (listeners.size > 0) void refresh();
+    },
   };
 }
 
-const getSnapshot = () => snapshot;
+/** localStorage key of the profile CTD OBS fed at the last status read in this browser (absent: none, or off). */
+export const FED_PROFILE_STORAGE_KEY = 'relaypro.obs.profile';
 
-/** The shared status; polls while at least one component uses it. */
-export function useServerObs(): ServerObsSnapshot {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+type FedStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+function fedStorage(): FedStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null; // blocked storage throws on access
+  }
+}
+
+/** Remember which profile CTD OBS feeds, for a page's first paint (rememberedFedProfile). */
+export function rememberFedProfile(data: ServerObsStatus | null, storage: FedStorage | null = fedStorage()): void {
+  try {
+    if (data?.enabled) storage?.setItem(FED_PROFILE_STORAGE_KEY, data.profileId);
+    else storage?.removeItem(FED_PROFILE_STORAGE_KEY);
+  } catch {
+    /* blocked storage: the words under the switch settle once the status is read */
+  }
+}
+
+/** The profile CTD OBS fed when this browser last read its status, or null. A hint for words only: the server decides. */
+export function rememberedFedProfile(storage: FedStorage | null = fedStorage()): string | null {
+  try {
+    return storage?.getItem(FED_PROFILE_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+const store = createServerObsStore({ fetch: () => api.serverObs(), onEnabled: setServerObsOn, onStatus: rememberFedProfile });
+const noSubscribe = () => () => undefined;
+
+/** Re-read now (after a change, or "Try again"). */
+export const refreshServerObs = (): Promise<void> => store.refresh();
+/** Put a response from PUT/POST in place without waiting for the next read. */
+export const setServerObs = (data: ServerObsStatus): void => store.set(data);
+
+/**
+ * The shared status. It is read (now, then every 5 s while CTD OBS is on and the tab is shown)
+ * only while a component asks with `want`: the dashboard card passes whether the shell says CTD
+ * OBS is on, so a server with it off is never asked; Settings → OBS always wants it.
+ */
+export function useServerObs(want = true): ServerObsSnapshot {
+  const userId = useAuth().user?.id ?? null;
+  useEffect(() => store.forUser(userId), [userId]);
+  return useSyncExternalStore(want ? store.subscribe : noSubscribe, store.get, store.get);
+}
+
+/**
+ * Whether the profile on screen is the one CTD OBS on this server feeds, for the dashboard's auto
+ * go-live switch. From the status once it is read; until then from what this browser remembers, so
+ * the words under the switch are the same from the first paint. Never true while the shell says CTD
+ * OBS is off, and nothing is asked then.
+ */
+export function useFedByServerObs(profileId: string | null): boolean {
+  const on = useServerObsOn();
+  const snap = useServerObs(on);
+  if (!on || !profileId) return false;
+  return snap.data ? fedByServerObs(snap.data, profileId) : rememberedFedProfile() === profileId;
 }
 
 // ---------------------------------------------------------------------------
@@ -84,17 +240,30 @@ export function serverObsOn(data: ServerObsStatus | null | undefined): boolean {
 }
 
 /**
- * What the badge shows: the supervisor's state, with "crashed" when OBS inside CTD OBS crashed and
- * "held" while an admin's stop holds it stopped (as opposed to "stopped": on, but it can't run).
+ * What the badge shows. The supervisor's state, and while its process runs what CTD OBS itself
+ * reports: "crashed" when OBS inside it crashed, "problem" when its health check says it is not
+ * OK, "silent" when it gives no report (it stopped answering). "held" is an admin's stop, as
+ * opposed to "stopped": on, but it can't run.
  */
-export type ServerObsUiState = 'running' | 'starting' | 'restarting' | 'held' | 'stopped' | 'crashed' | 'off';
+export type ServerObsUiState = 'running' | 'problem' | 'silent' | 'starting' | 'restarting' | 'held' | 'stopped' | 'crashed' | 'off';
 
-export function serverObsUiState(status: ServerObsStatus): ServerObsUiState {
+/** How long a CTD OBS that just came up may take over its first health report before "not answering" is said. */
+export const SERVER_OBS_FIRST_REPORT_MS = 15_000;
+
+export function serverObsUiState(status: ServerObsStatus, now: number = Date.now()): ServerObsUiState {
   switch (status.state) {
     case 'disabled':
       return 'off';
-    case 'running':
-      return status.health?.obs === 'crashed' ? 'crashed' : 'running';
+    case 'running': {
+      const health = status.health;
+      if (!health) {
+        // No report: it has only just come up (its first one is on the way), or it stopped answering.
+        const since = Date.parse(status.since);
+        return Number.isFinite(since) && now - since < SERVER_OBS_FIRST_REPORT_MS ? 'running' : 'silent';
+      }
+      if (health.obs === 'crashed') return 'crashed';
+      return health.ok ? 'running' : 'problem';
+    }
     case 'stopped':
       return status.problem?.startsWith(SERVER_OBS_HELD_PREFIX) ? 'held' : 'stopped';
     default:
@@ -104,6 +273,8 @@ export function serverObsUiState(status: ServerObsStatus): ServerObsUiState {
 
 export const SERVER_OBS_STATE_UI: Record<ServerObsUiState, { label: string; tone: Tone; pulse: boolean }> = {
   running: { label: 'Running', tone: 'success', pulse: false },
+  problem: { label: 'Problem', tone: 'warn', pulse: false },
+  silent: { label: 'Not answering', tone: 'warn', pulse: false },
   starting: { label: 'Starting', tone: 'warn', pulse: true },
   restarting: { label: 'Restarting', tone: 'warn', pulse: true },
   held: { label: 'Stopped', tone: 'neutral', pulse: false },
@@ -113,14 +284,31 @@ export const SERVER_OBS_STATE_UI: Record<ServerObsUiState, { label: string; tone
 };
 
 /** A problem worth an alert (role="alert"): CTD OBS can't run, or OBS inside it crashed. */
-export function serverObsAlert(status: ServerObsStatus): boolean {
-  const ui = serverObsUiState(status);
+export function serverObsAlert(status: ServerObsStatus, now: number = Date.now()): boolean {
+  const ui = serverObsUiState(status, now);
   return ui === 'stopped' || ui === 'crashed';
 }
 
+/** It runs, but not well (a warning, said politely: role="status"): its health check says not OK, or it stopped answering. */
+export function serverObsWarning(status: ServerObsStatus, now: number = Date.now()): boolean {
+  const ui = serverObsUiState(status, now);
+  return ui === 'problem' || ui === 'silent';
+}
+
+/** What a health report that says "not OK" is about, in plain words. */
+function problemText(status: ServerObsStatus): string {
+  const health = status.health;
+  if (!health) return 'CTD OBS reports a problem.';
+  if (health.obs === 'starting') return 'CTD OBS is up, but OBS inside it is still starting. Its outputs are not sending yet.';
+  if (health.obs === 'unknown') return 'CTD OBS answered its health check with something Relay couldn’t read, so its state is unknown. Open CTD OBS to see it.';
+  const failed = (['landscape', 'vertical'] as const).filter((f) => typeof health.outputs[f] === 'string' && String(health.outputs[f]).toLowerCase() === 'error');
+  if (failed.length > 0) return `CTD OBS reports a problem: the ${failed.join(' and ')} ${failed.length === 1 ? 'output has' : 'outputs have'} an error. Open CTD OBS to see it.`;
+  return 'CTD OBS reports a problem: its health check says it is not OK. Open CTD OBS to see it.';
+}
+
 /** Plain-words health line under the state. */
-export function serverObsHealth(status: ServerObsStatus): string {
-  switch (serverObsUiState(status)) {
+export function serverObsHealth(status: ServerObsStatus, now: number = Date.now()): string {
+  switch (serverObsUiState(status, now)) {
     case 'off':
       return 'Off.';
     case 'starting':
@@ -133,6 +321,10 @@ export function serverObsHealth(status: ServerObsStatus): string {
       return status.problem ? `CTD OBS can’t run: ${status.problem}` : 'CTD OBS can’t run. The server log says why.';
     case 'crashed':
       return 'OBS inside CTD OBS crashed. Restart CTD OBS to bring it back.';
+    case 'problem':
+      return problemText(status);
+    case 'silent':
+      return 'CTD OBS runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.';
     case 'running':
       if (!status.health) return 'Running. Waiting for its first health report.';
       return status.restarts > 0 ? `Running. Restarted ${restartsText(status.restarts)} since Relay started.` : 'Running.';
@@ -171,6 +363,9 @@ export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: To
   return { label: 'Idle', tone: 'neutral' };
 }
 
+/** The badge for an output while CTD OBS runs but gave no report to read it from: not "Idle", which would be a claim. */
+export const OUTPUT_UNKNOWN: { label: string; tone: Tone } = { label: 'Unknown', tone: 'neutral' };
+
 const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'vertical' };
 
 /** "Main · landscape input": the profile input an output feeds. */
@@ -180,27 +375,47 @@ export function outputTarget(feed: Feed, profileId: string, profileName: (id: st
 
 /** "the landscape output feeding Main", for each output that is sending now. */
 export function sendingOutputs(status: ServerObsStatus, profileName: (id: string) => string | null): string[] {
-  if (serverObsUiState(status) !== 'running' || !status.health) return [];
+  if (status.state !== 'running' || !status.health || status.health.obs === 'crashed') return [];
   const name = profileName(status.profileId) ?? status.profileId;
   return (['landscape', 'vertical'] as const).filter((f) => outputSending(status.health!.outputs[f])).map((f) => `the ${f} output feeding ${name}`);
 }
 
-/** The question before turning server mode off, only while an output is sending (else null: one click). */
-export function turnOffQuestion(status: ServerObsStatus, profileName: (id: string) => string | null): string | null {
+/**
+ * What stopping CTD OBS now would take off air, or might: for the question before turning it off
+ * or restarting it. Null when nothing is being sent as far as anyone can tell (one click then).
+ * - an output that reports sending;
+ * - the profile it feeds is live or going live (`fedStatus`), whatever the outputs say;
+ * - its process runs but gave no report to tell from (it is not answering).
+ */
+export function atStake(status: ServerObsStatus, profileName: (id: string) => string | null, fedStatus: SessionStatus | null = null): string | null {
+  const name = profileName(status.profileId) ?? status.profileId;
   const sending = sendingOutputs(status, profileName);
-  if (sending.length === 0) return null;
-  return `Turn off CTD OBS? It stops ${sending.join(' and ')} now.`;
+  const live = fedStatus === 'live' || fedStatus === 'starting';
+  if (sending.length > 0) return `It stops ${sending.join(' and ')} now${live ? `, and ${name} is live` : ''}.`;
+  if (live && (status.state === 'running' || status.state === 'starting')) return `${name} is live, and CTD OBS is what feeds it.`;
+  if (status.state === 'running' && !status.health) return 'CTD OBS is not answering its health check, so it may be sending now.';
+  return null;
 }
 
-/** The restart button's armed label: says what a restart drops while an output is sending. */
-export function restartQuestion(status: ServerObsStatus): string {
-  return sendingOutputs(status, () => null).length > 0 ? 'Restart CTD OBS? Its outputs stop for a few seconds.' : 'Restart CTD OBS now?';
+/** The question before turning server mode off, while something is at stake (else null: one click). */
+export function turnOffQuestion(status: ServerObsStatus, profileName: (id: string) => string | null, fedStatus: SessionStatus | null = null): string | null {
+  const stake = atStake(status, profileName, fedStatus);
+  return stake === null ? null : `Turn off CTD OBS? ${stake}`;
 }
+
+/** The restart button's armed label: says what a restart drops while something is at stake. */
+export function restartQuestion(status: ServerObsStatus, fedStatus: SessionStatus | null = null): string {
+  if (atStake(status, () => null, fedStatus) === null) return 'Restart CTD OBS now?';
+  return fedStatus === 'live' || fedStatus === 'starting' ? 'Restart CTD OBS? The live show loses its picture until it is back.' : 'Restart CTD OBS? Its outputs stop for a few seconds.';
+}
+
+/** Where auto go-live is turned on and off: the stream status card on that profile's dashboard. */
+export const AUTO_GO_LIVE_WHERE = 'Auto go-live in the stream status card on the dashboard';
 
 /**
- * The auto go-live line for the profile CTD OBS feeds. Off is the default once server mode is on
- * (the server turns it off when CTD OBS is switched on): CTD OBS sends all the time, so auto go-live
- * would go live the moment it starts.
+ * The auto go-live line for the profile CTD OBS feeds: why it is off and how to turn it on, or a
+ * warning while it is on. Off is the default there (the server's rule, docs/relay-pro/OBS.md →
+ * Auto go-live): CTD OBS sends all the time, so auto go-live would go live the moment it starts.
  */
 export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, profileName: (id: string) => string | null): { text: string; tone: 'muted' | 'warn' } | null {
   if (autoGoLive === null) return null;
@@ -211,7 +426,20 @@ export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, pr
         tone: 'warn',
       }
     : {
-        text: `Auto go-live is off for ${name} (the default with CTD OBS on this server). CTD OBS sends all the time, so Relay doesn’t go live by itself: press Go live when you’re ready.`,
+        text: `Auto go-live is off for ${name} (the default with CTD OBS on this server). CTD OBS sends all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
         tone: 'muted',
       };
+}
+
+/** Whether this profile is the one CTD OBS on this server feeds, as far as the page knows (the status may not be read yet). */
+export function fedByServerObs(status: ServerObsStatus | null | undefined, profileId: string | null | undefined): boolean {
+  return !!status && status.enabled && !!profileId && status.profileId === profileId;
+}
+
+/** The help under the dashboard's auto go-live switch: as it always was, except for the profile CTD OBS on this server feeds. */
+export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean): string {
+  if (!fed) return 'Start automatically when OBS starts streaming';
+  return autoGoLive
+    ? 'On: the show goes live the moment CTD OBS on this server starts sending'
+    : 'Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the moment CTD OBS starts sending';
 }

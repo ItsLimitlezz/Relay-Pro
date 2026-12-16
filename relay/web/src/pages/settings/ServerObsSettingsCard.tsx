@@ -1,18 +1,21 @@
 // Settings → OBS → "CTD OBS on this server" (Relay Pro Max): the on/off switch, the state, a restart
 // button and the auto go-live default. Server-wide, not per profile. RELAY_PRO_OBS=1 keeps it on
 // whatever the switch says. Hidden when this server has no CTD OBS (GET /api/system/obs is 404).
+// The status is read once when this opens, and again every 5 s only while CTD OBS is on.
 
 import { useState } from 'react';
 import { SERVER_OBS_ENV, SERVER_OBS_PATH, SERVER_OBS_PRODUCT } from '@shared/server-obs';
+import type { SessionStatus } from '@shared/types';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Button, buttonClass } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmButton } from '../../components/ConfirmButton';
-import { restartServerObs, useAutoGoLive, useProfileName } from '../../components/ServerObsCard';
+import { restartServerObs, useAutoGoLive, useFedStatus, useProfileName } from '../../components/ServerObsCard';
 import { Spinner } from '../../components/Spinner';
 import { toast } from '../../components/Toast';
 import { Toggle } from '../../components/Toggle';
+import { cx } from '../../components/utils';
 import { errorMessage } from '../../state/errors';
 import {
   autoGoLiveNote,
@@ -22,6 +25,7 @@ import {
   serverObsAlert,
   serverObsHealth,
   serverObsUiState,
+  serverObsWarning,
   setServerObs,
   turnOffQuestion,
   useServerObs,
@@ -33,17 +37,20 @@ const TITLE = 'CTD OBS on this server';
 export function ServerObsSettingsCard() {
   const snap = useServerObs();
   const profileName = useProfileName();
-  const autoGoLive = useAutoGoLive(snap.data?.profileId ?? null, snap.data?.enabled === true);
+  const enabled = snap.data?.enabled === true;
+  const fedId = enabled ? (snap.data?.profileId ?? null) : null;
+  const autoGoLive = useAutoGoLive(fedId, enabled);
+  const fedStatus = useFedStatus(fedId);
   const [saving, setSaving] = useState(false);
-  const toggle = async (enabled: boolean) => {
+  const toggle = async (on: boolean) => {
     setSaving(true);
     try {
-      const next = await api.putServerObs(enabled);
-      setServerObs(next);
-      const name = profileName(next.profileId) ?? next.profileId;
-      toast.success(enabled ? `CTD OBS on this server is on. Auto go-live is off for ${name}.` : 'CTD OBS on this server is off.');
+      setServerObs(await api.putServerObs(on));
+      // What that means for auto go-live is on this card once it is read (the line under the state): not claimed here.
+      toast.success(on ? 'CTD OBS on this server is on.' : 'CTD OBS on this server is off.');
     } catch (err) {
       toast.error(errorMessage(err));
+      void refreshServerObs();
     } finally {
       setSaving(false);
     }
@@ -54,6 +61,7 @@ export function ServerObsSettingsCard() {
       saving={saving}
       profileName={profileName}
       autoGoLive={autoGoLive}
+      fedStatus={fedStatus}
       onToggle={toggle}
       onRestart={restartServerObs}
       onRetry={() => void refreshServerObs()}
@@ -67,15 +75,19 @@ export interface ServerObsSettingsViewProps {
   profileName: (id: string) => string | null;
   /** Auto go-live of the profile CTD OBS feeds (null: unknown). */
   autoGoLive: boolean | null;
+  /** Whether that profile is live now (null: unknown). */
+  fedStatus?: SessionStatus | null;
   onToggle: (enabled: boolean) => void;
   onRestart: () => void | Promise<unknown>;
   onRetry: () => void;
   /** Tests: start with the turn-off question open. */
   initialAsk?: boolean;
+  /** Tests: the time "now" (how long a running CTD OBS has gone without a health report). */
+  now?: number;
 }
 
-export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, onToggle, onRestart, onRetry, initialAsk = false }: ServerObsSettingsViewProps) {
-  // Turning off while an output is sending asks first; an idle server keeps the one-click switch.
+export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, fedStatus = null, onToggle, onRestart, onRetry, initialAsk = false, now = Date.now() }: ServerObsSettingsViewProps) {
+  // Turning off while something is at stake asks first; an idle server keeps the one-click switch.
   const [askOff, setAskOff] = useState(initialAsk);
   if (!snap.available) return null; // this server has no CTD OBS
   const status = snap.data;
@@ -90,7 +102,7 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, o
             </Button>
           </p>
         ) : (
-          <div className="row muted">
+          <div className="row muted" role="status">
             <Spinner size="sm" /> Loading…
           </div>
         )}
@@ -99,10 +111,11 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, o
   }
 
   const on = status.enabled;
-  const ui = SERVER_OBS_STATE_UI[serverObsUiState(status)];
-  const alert = serverObsAlert(status);
+  const ui = SERVER_OBS_STATE_UI[serverObsUiState(status, now)];
+  const alert = serverObsAlert(status, now);
+  const warning = serverObsWarning(status, now);
   const name = profileName(status.profileId) ?? status.profileId;
-  const offQuestion = turnOffQuestion(status, profileName);
+  const offQuestion = turnOffQuestion(status, profileName, fedStatus);
   const auto = on ? autoGoLiveNote(autoGoLive, status.profileId, profileName) : null;
   const change = (enabled: boolean) => {
     if (!enabled && offQuestion) setAskOff(true);
@@ -133,11 +146,19 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, o
             ? `On because ${SERVER_OBS_ENV}=1 is set for this server. Remove it to control this here.`
             : on
               ? `CTD OBS sends ${name}’s landscape and vertical inputs. Turning it off stops CTD OBS and whatever it is sending.`
-              : `Off unless you turn it on. When on, CTD OBS sends ${name}’s landscape and vertical inputs, and auto go-live for ${name} is turned off so Relay doesn’t go live the moment CTD OBS starts.`}
+              : `Off unless you turn it on. When on, CTD OBS sends ${name}’s landscape and vertical inputs, and auto go-live for ${name} is turned off so Relay doesn’t go live the moment CTD OBS starts. You can turn it on for ${name} on the dashboard; you are asked to confirm.`}
         </p>
         {askOff && offQuestion && (
-          <div className="alert alert-warn" role="alertdialog" aria-label="Confirm turning off CTD OBS on this server">
-            <p>{offQuestion}</p>
+          <div
+            className="alert alert-warn"
+            role="alertdialog"
+            aria-label="Confirm turning off CTD OBS on this server"
+            aria-describedby="server-obs-off-question"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAskOff(false);
+            }}
+          >
+            <p id="server-obs-off-question">{offQuestion}</p>
             <div className="row">
               <Button
                 size="sm"
@@ -150,7 +171,8 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, o
               >
                 Turn off
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setAskOff(false)}>
+              {/* Focus goes to the safe answer: Enter or Space on arrival changes nothing. */}
+              <Button size="sm" variant="ghost" autoFocus onClick={() => setAskOff(false)}>
                 Cancel
               </Button>
             </div>
@@ -161,13 +183,17 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, o
             Couldn’t refresh: {snap.error}. Showing the last known status.
           </p>
         )}
-        <p className={alert ? 'small text-danger' : 'small muted'} role={alert ? 'alert' : 'status'}>
-          {serverObsHealth(status)}
+        <p className={cx('small', alert ? 'text-danger' : warning ? 'text-warn' : 'muted')} role={alert ? 'alert' : 'status'}>
+          {serverObsHealth(status, now)}
         </p>
-        {auto && <p className={auto.tone === 'warn' ? 'small text-warn' : 'small muted'}>{auto.text}</p>}
+        {auto && (
+          <p className={auto.tone === 'warn' ? 'small text-warn' : 'small muted'} role={auto.tone === 'warn' ? 'status' : undefined}>
+            {auto.text}
+          </p>
+        )}
         {on && (
           <div className="row">
-            <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status)} onConfirm={onRestart}>
+            <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status, fedStatus)} onConfirm={onRestart}>
               Restart CTD OBS
             </ConfirmButton>
             <a className={buttonClass('secondary', 'sm')} href={SERVER_OBS_PATH}>

@@ -3,9 +3,13 @@
 // person. The last answer is remembered in this browser, so the menu has its final shape as soon
 // as a page loads: coming back from a Studio page is a full page load. With nothing remembered the
 // menu waits for the answer (createStudioStateStore).
+//
+// Relay Pro Max: the same answer says whether CTD OBS on this server is on (its menu has the CTD
+// OBS item: shellHasObs), remembered the same way. So with CTD OBS off the web UI asks nothing more
+// than it did before: no request of its own, on any page.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import type { ShellResponse } from '@shared/shell';
+import { shellHasObs, type ShellResponse } from '@shared/shell';
 import { api } from '../api';
 import { useAuth } from './auth';
 
@@ -45,6 +49,26 @@ export function storeStudio(enabled: boolean, storage: StorageLike | null = brow
   }
 }
 
+/** localStorage key of the last answer about CTD OBS on this server ('1' on, '0' off). Relay Pro Max. */
+export const OBS_STORAGE_KEY = 'relaypro.obs';
+
+/** Whether CTD OBS on this server was on at the last answer in this browser; off when there is none. */
+export function readStoredObs(storage: StorageLike | null = browserStorage()): boolean {
+  try {
+    return storage?.getItem(OBS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function storeObs(enabled: boolean, storage: StorageLike | null = browserStorage()): void {
+  try {
+    storage?.setItem(OBS_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    /* blocked storage: the item is drawn once the server has answered, on every page load */
+  }
+}
+
 /** Whether the Studio is on, and whether that is known yet (remembered, answered, or given up on). */
 export interface StudioState {
   enabled: boolean;
@@ -58,6 +82,14 @@ export interface StudioStateStore {
   subscribe(listener: () => void): () => void;
   /** Ask the server, once per signed-in person (again after a failed request). */
   load(userId: string): Promise<void>;
+  /**
+   * Relay Pro Max: whether CTD OBS on this server is on, for the menu's CTD OBS item and the
+   * dashboard card. The remembered answer at once, the server's with the same answer as the
+   * Studio's (one change for both).
+   */
+  obs(): boolean;
+  /** This page learned it another way (the Settings switch it just changed, the status it reads while on). */
+  setObs(enabled: boolean): void;
 }
 
 /** How long the menu waits for the first answer before it is drawn without the Studio's items. */
@@ -79,16 +111,26 @@ export function createStudioStateStore(
 ): StudioStateStore {
   const remembered = readStoredStudioAnswer(storage);
   let current: StudioState = { enabled: remembered === true, known: remembered !== null };
+  let obs = readStoredObs(storage);
   let askedFor: string | null = null;
   const listeners = new Set<() => void>();
-  const set = (next: StudioState) => {
-    if (next.enabled === current.enabled && next.known === current.known) return;
-    current = next;
+  // One call to the listeners for an answer, whatever it changed: the menu is drawn once.
+  const set = (next: StudioState, nextObs: boolean = obs) => {
+    const same = next.enabled === current.enabled && next.known === current.known;
+    if (same && nextObs === obs) return;
+    if (!same) current = next;
+    obs = nextObs;
     for (const l of listeners) l();
   };
   return {
     get: () => current.enabled,
     state: () => current,
+    obs: () => obs,
+    setObs: (enabled) => {
+      if (enabled === obs) return;
+      storeObs(enabled, storage);
+      set(current, enabled);
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -98,9 +140,12 @@ export function createStudioStateStore(
       askedFor = userId;
       const giveUp = current.known ? null : timers.set(() => set({ enabled: current.enabled, known: true }), holdMs);
       try {
-        const next = (await fetchShell()).studio.enabled === true;
+        const shell = await fetchShell();
+        const next = shell.studio.enabled === true;
+        const nextObs = shellHasObs(shell);
         storeStudio(next, storage);
-        set({ enabled: next, known: true });
+        storeObs(nextObs, storage);
+        set({ enabled: next, known: true }, nextObs);
       } catch {
         askedFor = null; // keep the last answer; the next page asks again
         set({ enabled: current.enabled, known: true });
@@ -126,4 +171,23 @@ export function useStudioState(): StudioState {
 /** Whether the Studio is on (off until it is known). */
 export function useStudioEnabled(): boolean {
   return useStudioState().enabled;
+}
+
+const NO_OBS = () => false;
+
+/**
+ * Relay Pro Max: whether CTD OBS on this server is on, as the shell's answer (and this browser's
+ * memory of it) says. It costs no request of its own.
+ */
+export function useServerObsOn(): boolean {
+  const userId = useAuth().user?.id ?? null;
+  useEffect(() => {
+    if (userId) void store.load(userId);
+  }, [userId]);
+  return useSyncExternalStore(store.subscribe, store.obs, NO_OBS);
+}
+
+/** This page learned whether CTD OBS on this server is on (state/server-obs.ts): the menu and the dashboard follow at once. */
+export function setServerObsOn(enabled: boolean): void {
+  store.setObs(enabled);
 }
