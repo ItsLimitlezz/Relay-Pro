@@ -953,7 +953,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
         ObsStatus: {
           type: 'object',
-          description: 'Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present when this server can run CTD OBS. docs/relay-pro/OBS.md',
+          description: 'Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present only while CTD OBS is switched on (RELAY_PRO_OBS=1 or the Settings toggle); with it off the answer has no `obs`. docs/relay-pro/OBS.md',
           required: ['enabled', 'state', 'since', 'restarts', 'problem', 'health'],
           properties: {
             enabled: { type: 'boolean', description: 'RELAY_PRO_OBS=1 or the Settings toggle' },
