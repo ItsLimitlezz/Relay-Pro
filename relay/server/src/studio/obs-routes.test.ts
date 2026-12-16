@@ -65,11 +65,19 @@ let wss: WebSocketServer;
 let releaseSse: (() => void) | null = null;
 let sseClosed = false;
 
+// What a CTD OBS Web with a bug (or one taken over) might set: Relay's own session cookie, spelled
+// every way a browser would still store under that name, beside cookies that are its own business.
+const CHILD_COOKIES = ['ctd_session=evil; Path=/', ' ctd_session = evil2; Path=/obs; HttpOnly', 'ctd_session=; Max-Age=0; Path=/', '=ctd_session=nameless', 'obs_pref=dark; Path=/obs', 'CTD_SESSION=another-name', 'xctd_session=also-another'];
+const OWN_COOKIES = ['obs_pref=dark; Path=/obs', 'CTD_SESSION=another-name', 'xctd_session=also-another'];
+
 const obsSecret = (): Buffer => Buffer.from(fs.readFileSync(OBS_SECRET_FILE, 'utf8').trim(), 'hex');
 const check = (req: http.IncomingMessage) => verifyIdentity(req.headers[IDENTITY_HEADER], { secret: obsSecret(), audience: OBS_AUDIENCE, method: req.method ?? '', path: req.url ?? '', seen: obsSeenJti });
 
 beforeAll(async () => {
   wss = new WebSocketServer({ noServer: true });
+  wss.on('headers', (headers: string[]) => {
+    for (const c of CHILD_COOKIES) headers.push(`Set-Cookie: ${c}`);
+  });
   upstream = http.createServer((req, res) => {
     const identity = check(req);
     if (req.url === '/events') {
@@ -82,6 +90,11 @@ beforeAll(async () => {
         res.write('event: hello\ndata: two\n\n');
         res.end();
       };
+      return;
+    }
+    if (req.url === '/cookies') {
+      res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': CHILD_COOKIES });
+      res.end('cookies');
       return;
     }
     let bytes = 0;
@@ -98,7 +111,7 @@ beforeAll(async () => {
     upgradesSeen.push(req.headers);
     const identity = check(req);
     if (!('claims' in identity) || req.url !== '/ws') {
-      socket.end('HTTP/1.1 401 Unauthorized\r\ncontent-type: text/plain\r\ncontent-length: 6\r\n\r\nrefuse');
+      socket.end(`HTTP/1.1 401 Unauthorized\r\ncontent-type: text/plain\r\n${CHILD_COOKIES.map((c) => `Set-Cookie: ${c}\r\n`).join('')}content-length: 6\r\n\r\nrefuse`);
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -352,6 +365,31 @@ describe('/obs/ proxy', () => {
     expect(h.via).toBeUndefined();
     // Connection may drop a hop-by-hop header, never an end-to-end one.
     expect(h['x-custom']).toBeUndefined();
+  });
+
+  it('the child cannot set Relay\'s session cookie: not on an answer, not on a WebSocket\'s 101, not on its refusal of one', async () => {
+    const res = await raw(url, '/obs/cookies', { headers: { cookie: as(OWNER) } });
+    expect(res.status).toBe(200);
+    expect(res.headers['set-cookie']).toEqual(OWN_COOKIES);
+    const setCookies = (answer: string): string[] => answer.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^set-cookie:/i.test(l)).map((l) => l.slice(l.indexOf(':') + 1).trim());
+    const opened = await rawUpgradeOpen(url, '/obs/ws', { cookie: as(OWNER), origin: url });
+    expect(opened).toMatch(/^HTTP\/1\.1 101 /);
+    expect(setCookies(opened)).toEqual(OWN_COOKIES);
+    const refusedByChild = await rawUpgrade(url, '/obs/not-a-socket', { cookie: as(OWNER), origin: url });
+    expect(refusedByChild).toMatch(/^HTTP\/1\.1 401 /);
+    expect(setCookies(refusedByChild)).toEqual(OWN_COOKIES);
+  });
+
+  it('who the client is reaches CTD OBS Web in X-Forwarded-For only: not in the headers Cloudflare names a visitor in', async () => {
+    const claims = { 'cf-connecting-ip': '198.51.100.66', 'CF-Connecting-IPv6': '2001:db8::66', 'cf-pseudo-ipv4': '198.51.100.66', 'true-client-ip': '198.51.100.66' };
+    await raw(url, '/obs/api/h', { headers: { cookie: as(OWNER), ...claims } });
+    const open = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url, ...claims });
+    if (!('ws' in open)) throw new Error(`no websocket: ${open.status} ${open.body}`);
+    open.ws.terminate();
+    for (const h of [seen.at(-1)!.headers, upgradesSeen.at(-1)!]) {
+      expect(h['x-forwarded-for']).toBe('127.0.0.1');
+      for (const name of Object.keys(claims)) expect(h[name.toLowerCase()], name).toBeUndefined();
+    }
   });
 
   it('a header CTD OBS has seen is refused when replayed, and for any other request', async () => {

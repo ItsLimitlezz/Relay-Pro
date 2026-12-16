@@ -4,12 +4,14 @@
 //
 // What CTD OBS Web gets: the request as the client sent it, minus hop-by-hop headers (and those the
 // client's Connection header names, never an end-to-end one: connectionMayDrop), the client's
-// X-Forwarded-*/Forwarded/X-Real-IP/Via, every x-relaypro-* and x-ctd-* header, Authorization (Relay's
+// X-Forwarded-*/Forwarded/X-Real-IP/Via and the headers Cloudflare names a visitor in
+// (CF-Connecting-IP, True-Client-IP), every x-relaypro-* and x-ctd-* header, Authorization (Relay's
 // sign-in is the only one on /obs/), and Relay's session cookie. Plus: Host set to its own loopback
 // address; Origin set to its own when it was Relay's; X-Forwarded-For/-Proto/-Host as Relay saw the
 // client; X-Forwarded-Prefix: /obs; and a fresh x-relaypro-identity for audience 'ctd-obs'
 // (identity.ts), signed for this one request. Nothing is forwarded without one.
-// What the client gets: CTD OBS Web's answer as it is, with its own security headers. When CTD OBS
+// What the client gets: CTD OBS Web's answer as it is, with its own security headers, minus any
+// Set-Cookie that names Relay's own session cookie (isRelaySetCookie). When CTD OBS
 // is off: 503 obs_disabled. When its child is not running, not reachable or not answering: 502
 // obs_unavailable (a page for a browser, JSON for a script).
 //
@@ -30,6 +32,7 @@ import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
+import { SESSION_COOKIE } from '../../../shared/api.js';
 import { clientScheme, connectionMayDrop, isRelayOrigin, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
 import { IDENTITY_HEADER, type StudioIdentity } from './identity.js';
 import { OBS_PREFIX } from './obs-config.js';
@@ -65,7 +68,9 @@ export const OBS_MAX_TUNNELS = 256;
 export const OBS_MAX_REFUSAL_BYTES = 64 * 1024;
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
-const FORWARDING = new Set(['forwarded', 'x-real-ip', 'via']);
+// Who the client is reaches CTD OBS Web in X-Forwarded-For only, as Relay saw it: also not in the
+// headers Cloudflare names a visitor in, which any client can send on any of Relay's ports.
+const FORWARDING = new Set(['forwarded', 'x-real-ip', 'via', 'cf-connecting-ip', 'cf-connecting-ipv6', 'cf-pseudo-ipv4', 'true-client-ip']);
 /** A WebSocket upgrade goes upstream as a GET with no body: these never go with it. */
 const BODY_HEADERS = new Set(['content-length', 'expect']);
 
@@ -74,6 +79,32 @@ export function declaresBody(headers: IncomingHttpHeaders): boolean {
   if (headers['transfer-encoding'] !== undefined) return true;
   const length = headers['content-length'];
   return length !== undefined && String(length).trim() !== '0';
+}
+
+/**
+ * Whether a Set-Cookie line from the child names Relay's own session cookie. CTD OBS Web is served
+ * on Relay's origin, so a cookie it sets is a cookie of Relay's: a child with a bug (or one taken
+ * over) could otherwise sign a person out, or put their browser in a session of its choosing. The
+ * name is read as a browser reads it (up to the first "=", spaces trimmed), and a cookie with no
+ * name whose value begins with the name counts too: browsers send that one back as "name=…".
+ */
+export function isRelaySetCookie(line: string): boolean {
+  const pair = line.split(';')[0]!;
+  const eq = pair.indexOf('=');
+  const name = eq < 0 ? '' : pair.slice(0, eq).trim();
+  if (name) return name === SESSION_COOKIE;
+  return (eq < 0 ? pair : pair.slice(eq + 1)).split('=')[0]!.trim() === SESSION_COOKIE;
+}
+
+/** The child's raw header pairs (name, value, …) as lines for an answer written on a socket, without `drop`'s names and Relay's cookie. */
+function rawHeaderLines(rawHeaders: readonly string[], drop: (name: string) => boolean = () => false): string[] {
+  const lines: string[] = [];
+  for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
+    const name = rawHeaders[i]!.toLowerCase();
+    if (drop(name) || (name === 'set-cookie' && isRelaySetCookie(rawHeaders[i + 1]!))) continue;
+    lines.push(`${rawHeaders[i]}: ${rawHeaders[i + 1]}`);
+  }
+  return lines;
 }
 
 /** Whether CTD OBS's own child is there to be asked, by R1's supervisor: starting (spawned, not ready yet) or running. */
@@ -332,6 +363,9 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         for (const name of res.getHeaderNames()) res.removeHeader(name);
         const out: OutgoingHttpHeaders = {};
         for (const [name, value] of Object.entries(up.headers)) if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
+        const cookies = (up.headers['set-cookie'] ?? []).filter((line) => !isRelaySetCookie(line));
+        if (cookies.length) out['set-cookie'] = cookies;
+        else delete out['set-cookie'];
         res.writeHead(up.statusCode ?? 502, up.statusMessage, out);
         if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
           res.socket?.setNoDelay(true);
@@ -424,8 +458,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         settled = true;
         clearTimeout(timer);
         upSocket = sock;
-        const lines = [`HTTP/1.1 ${up.statusCode ?? 101} ${up.statusMessage ?? 'Switching Protocols'}`];
-        for (let i = 0; i < up.rawHeaders.length; i += 2) lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
+        const lines = [`HTTP/1.1 ${up.statusCode ?? 101} ${up.statusMessage ?? 'Switching Protocols'}`, ...rawHeaderLines(up.rawHeaders)];
         socket.write(`${lines.join('\r\n')}\r\n\r\n`);
         if (upHead.length) socket.write(upHead);
         if (head.length) sock.write(head);
@@ -442,11 +475,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
       // OBS_MAX_REFUSAL_BYTES of it, and in the handshake's time), then both connections close.
       upstream.on('response', (up) => {
         if (settled) return void up.destroy();
-        const lines = [`HTTP/1.1 ${up.statusCode ?? 502} ${up.statusMessage ?? ''}`];
-        for (let i = 0; i < up.rawHeaders.length; i += 2) {
-          const name = up.rawHeaders[i]!.toLowerCase();
-          if (!HOP_BY_HOP.has(name) && name !== 'content-length') lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`);
-        }
+        const lines = [`HTTP/1.1 ${up.statusCode ?? 502} ${up.statusMessage ?? ''}`, ...rawHeaderLines(up.rawHeaders, (name) => HOP_BY_HOP.has(name) || name === 'content-length')];
         const chunks: Buffer[] = [];
         let size = 0;
         const pass = (): void => {
