@@ -66,29 +66,29 @@ test('two streams at once: the streams page, a show\'s console and its overlays,
   // solo is fed by every connection: on air too, so before the offline one.
   assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] .stream-card h2")].map((x) => x.textContent)'), ['Main room', 'solo', 'Second room'], 'on air first');
   const mainCard = await cardText(page, 'Main room');
-  assert.match(mainCard, /On air/);
+  assert.match(mainCard, /ON AIR/);
   assert.match(mainCard, /214 viewers/);
   assert.match(mainCard, /Twitch · live · 214/);
   assert.match(mainCard, /Main feed: Connected/);
-  assert.doesNotMatch(mainCard, /Second feed/);
+  assert.doesNotMatch(mainCard, /Second feed/i);
   const second = await cardText(page, 'Second room');
-  assert.match(second, /Offline/);
+  assert.match(second, /OFFLINE/);
   assert.match(second, /YouTube · offline/);
-  assert.doesNotMatch(second, /viewer/, 'no count is no count, not 0');
-  assert.match(await cardText(page, 'solo'), /Overlay outside a show[\s\S]*On air[\s\S]*Main feed: Connected[\s\S]*Second feed: Connected/);
+  assert.doesNotMatch(second, /viewer/i, 'no count is no count, not 0');
+  assert.match(await cardText(page, 'solo'), /Overlay outside a show[\s\S]*ON AIR[\s\S]*Main feed: Connected[\s\S]*Second feed: Connected/);
   // The badge says it in words, not colour alone.
   assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] .stream-card .badge")].map((b) => b.textContent)'), ['On air', 'On air', 'Offline']);
 
   // The second stream goes live: its card follows (polled, or at once on a connection's change).
   ctxB.setState('stream.youtube.live', true);
   ctxB.setState('viewers.youtube', 30);
-  await page.waitFor(`/On air[\\s\\S]*30 viewers/.test([...document.querySelectorAll('[data-view] .stream-card')].find((c) => c.querySelector('h2').textContent === 'Second room').innerText)`, 8000);
+  await page.waitFor(`/ON AIR[\\s\\S]*30 viewers/.test([...document.querySelectorAll('[data-view] .stream-card')].find((c) => c.querySelector('h2').textContent === 'Second room').innerText)`, 8000);
 
   // ---- Open: the show's console, with its status ---------------------------------------------------
   await click(page, '[data-view] .stream-card a', 'Open Main room');
   await page.waitFor(`location.hash === ${JSON.stringify(`#/live?show=${main.id}`)} && document.querySelector("[data-view] h1")?.textContent === "Main room" && !document.querySelector("[data-view] > .loading")`, 15000);
-  await page.waitFor('document.querySelector("[data-view] .stream-status")?.innerText.includes("On air")', 8000);
-  assert.match(await page.eval('document.querySelector("[data-view] .crumbs").innerText'), /All streams/);
+  await page.waitFor('document.querySelector("[data-view] .stream-status")?.innerText.includes("ON AIR")', 8000);
+  assert.match(await page.eval('document.querySelector("[data-view] .crumbs").innerText'), /ALL STREAMS/);
 
   // The overlay selector: one member's panel, with its actions and Simulate, kept in the address.
   await page.waitFor('[...document.querySelectorAll("[data-view] button[aria-pressed]")].some((b) => b.getAttribute("aria-label") === "Overlay main-v")', 8000);
@@ -96,9 +96,9 @@ test('two streams at once: the streams page, a show\'s console and its overlays,
   await page.waitFor('document.querySelector("[data-view] [role=group][aria-label=\'Actions of main-v\']")', 10000);
   assert.equal(await page.eval('location.hash'), `#/live?show=${main.id}&overlay=main-v`);
   const panel = await page.eval('document.querySelector("[data-view]").innerText');
-  assert.match(panel, /Title card/);
+  assert.match(panel, /TITLE CARD/);
   assert.match(panel, /Scenes belong to the show/);
-  assert.match(panel, /Landscape · 1920 × 1080/);
+  assert.match(panel, /LANDSCAPE · 1920 × 1080/);
   assert.equal(await page.eval('document.querySelectorAll("[data-view] .preview").length'), 1, 'one preview: the overlay\'s');
   assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] [role=group][aria-label=\'Simulate on main-v\'] button")].map((b) => b.textContent)').then((x) => x.slice(0, 3)), ['Chat message', 'Follow', 'Subscription']);
   await click(page, '[data-view] [role=group][aria-label="Actions of main-v"] button', 'Title card');
@@ -118,8 +118,8 @@ test('two streams at once: the streams page, a show\'s console and its overlays,
   await page.eval('location.hash = "#/live?overlay=solo"');
   await page.waitFor('document.querySelector("[data-view] h1")?.textContent === "solo" && document.querySelector("[data-view] [role=group][aria-label=\'Scenes of solo\']")', 15000);
   const solo = await page.eval('document.querySelector("[data-view]").innerText');
-  assert.match(solo, /On air/);
-  assert.match(solo, /Title card/);
+  assert.match(solo, /ON AIR/);
+  assert.match(solo, /TITLE CARD/);
   assert.match(solo, /Every connection, including new ones/);
   await click(page, '[data-view] [role=group][aria-label="Scenes of solo"] button', 'Be Right Back');
   await toastSeen(page, '/solo: scene changed to Be Right Back/');
@@ -200,13 +200,13 @@ test('the streams page on a phone: one column, no sideways scrolling; nothing to
   const before = page.problems.length;
   await page.goto(`${platform.url}/?signed=1#/live`);
   await page.waitFor('document.querySelector("[data-view] .empty")', 15000);
-  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Nothing to go live with yet[\s\S]*Go to Templates[\s\S]*Go to Shows/);
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Nothing to go live with yet[\s\S]*GO TO TEMPLATES[\s\S]*GO TO SHOWS/);
   // One overlay: a card, a finger-sized Open, nothing sideways; the stream is Unknown (nothing feeds it).
   platform.overlays.create({ slug: 'alone', template: TESTBED, settings: {} });
   await page.waitFor('document.querySelector("[data-view] .stream-card")', 8000);
   const state = await page.eval('({ sideways: document.documentElement.scrollWidth > innerWidth + 1, open: document.querySelector("[data-view] .stream-card a.btn").getBoundingClientRect().height, text: document.querySelector("[data-view] .stream-card").innerText })');
   assert.equal(state.sideways, false);
   assert.ok(state.open >= 44, `Open is ${state.open} px tall`);
-  assert.match(state.text, /Unknown[\s\S]*No connection feeds it/);
+  assert.match(state.text, /UNKNOWN[\s\S]*No connection feeds it/);
   assert.deepEqual(page.problems.slice(before), []);
 });

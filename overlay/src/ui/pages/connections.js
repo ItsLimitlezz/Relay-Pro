@@ -20,6 +20,7 @@
 // fields that are never filled in (the API never sends them); leaving one empty keeps it.
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
+import { relayName } from '../names.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
 
@@ -73,8 +74,8 @@ function profileLine(c) {
   if (everyProfile(c)) {
     const list = profilesOf(c);
     return h('div.stack.profiles',
-      h('p.small', list.length ? `Follows every CTD Relay profile (${list.length}), each a stream of its own:` : 'Follows every CTD Relay profile: none yet.'),
-      list.length ? h('div.stack', { role: 'list', 'aria-label': 'CTD Relay profiles' }, list.map(profileItem)) : null);
+      h('p.small', list.length ? `Follows every ${relayName()} profile (${list.length}), each a stream of its own:` : `Follows every ${relayName()} profile: none yet.`),
+      list.length ? h('div.stack', { role: 'list', 'aria-label': `${relayName()} profiles` }, list.map(profileItem)) : null);
   }
   const p = c.info?.profile || (Array.isArray(c.profiles) && c.profiles.length === 1 ? c.profiles[0] : undefined);
   if (!p || typeof p !== 'object') return null;
@@ -305,7 +306,7 @@ async function operatorList(view) {
         const [kind, label] = statusOf(c);
         const profiles = Array.isArray(c.profiles) ? c.profiles : [];
         return h('li', statusDot(kind, label), h('div.grow', h('strong', c.name), h('div.small.muted', [label, c.detail].filter(Boolean).join(' · ')),
-          profiles.length ? h('div.chips', { role: 'list', 'aria-label': 'CTD Relay profiles' }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
+          profiles.length ? h('div.chips', { role: 'list', 'aria-label': `${relayName()} profiles` }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
         Number.isFinite(c.viewers) ? h('span', `${c.viewers.toLocaleString()} viewers`) : null);
       }))
       : empty('Nothing connected yet', 'Ask an owner or admin to connect your services.'));

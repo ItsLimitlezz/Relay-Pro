@@ -18,7 +18,8 @@ import {
   turnOffQuestion,
   type ServerObsSnapshot,
 } from '../state/server-obs';
-import { ObsNavLink } from './AppShell';
+import { shellNav } from '@shared/shell';
+import { MainNav } from './AppShell';
 import { ServerObsCardView } from './ServerObsCard';
 
 const noop = () => undefined;
@@ -28,7 +29,7 @@ const profileName = (id: string) => names[id] ?? null;
 const health: ServerObsHealth = {
   ok: true,
   obs: 'running',
-  outputs: { landscape: 'active', vertical: 'inactive' },
+  outputs: { landscape: 'live', vertical: 'off' },
   fps: 59.94,
   cpu: 23.4,
   skippedFrames: 1234,
@@ -118,6 +119,14 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('Can’t start');
     expect(out).toContain('role="alert"');
     expect(out).toContain('CTD OBS can’t run: the CTD OBS program is missing');
+  });
+
+  it('an admin’s stop reads Stopped (not an alert), with how to run it again', () => {
+    const out = card(snap(st({ state: 'stopped', health: null, problem: 'stopped by an administrator; start CTD OBS to run it again' })));
+    expect(out).toContain('>Stopped<');
+    expect(out).not.toContain('Can’t start');
+    expect(out).not.toContain('role="alert"');
+    expect(out).toContain('Stopped by an administrator. Restart CTD OBS to run it again.');
   });
 
   it('starting and restarting say so plainly; outputs read idle', () => {
@@ -220,10 +229,15 @@ describe('live safety: turning off and restarting while sending', () => {
 });
 
 describe('"CTD OBS" nav item and helpers', () => {
-  it('nav item is a full-page link to /obs/', () => {
-    const out = renderToStaticMarkup(<ObsNavLink />);
-    expect(out).toContain('href="/obs/"');
-    expect(out).toContain('>CTD OBS<');
+  it('the menu has a "CTD OBS" item (a full-page link to /obs/) only while CTD OBS on this server is on', () => {
+    const on = renderToStaticMarkup(<MainNav items={shellNav('operator', true, true)} currentPath="/" open={false} />);
+    expect(on).toContain('<a href="/obs/" class="nav-link">CTD OBS</a>');
+    // After the Studio's items, before Chat.
+    expect(on.indexOf('>Media<')).toBeLessThan(on.indexOf('>CTD OBS<'));
+    expect(on.indexOf('>CTD OBS<')).toBeLessThan(on.indexOf('>Chat<'));
+    expect(renderToStaticMarkup(<MainNav items={shellNav('admin', true, false)} currentPath="/" open={false} />)).not.toContain('CTD OBS');
+    expect(shellNav('admin', false).map((i) => i.id)).not.toContain('obs'); // the default: off
+    expect(shellNav('operator', false, true).map((i) => i.id)).toContain('obs'); // independent of the Studio
   });
 
   it('serverObsOn follows the effective on/off', () => {
@@ -254,6 +268,11 @@ describe('"CTD OBS" nav item and helpers', () => {
     expect(outputBadge(false)).toEqual({ label: 'Idle', tone: 'neutral' });
     expect(outputBadge(null)).toEqual({ label: 'Idle', tone: 'neutral' });
     expect(outputBadge('reconnecting')).toEqual({ label: 'Reconnecting', tone: 'warn' });
+    // CTD OBS's contract words: off, starting, live, error.
+    expect(outputBadge('live')).toEqual({ label: 'Sending', tone: 'live' });
+    expect(outputBadge('off')).toEqual({ label: 'Idle', tone: 'neutral' });
+    expect(outputBadge('starting')).toEqual({ label: 'Starting', tone: 'warn' });
+    expect(outputBadge('error')).toEqual({ label: 'Error', tone: 'danger' });
   });
 
   it('health lines', () => {

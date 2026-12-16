@@ -12,12 +12,12 @@ import type { ChildProcess } from 'node:child_process';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
-import type { ServerObsStatus } from '../../../../shared/server-obs.js';
+import { SERVER_OBS_HELD_PREFIX, type ServerObsStatus } from '../../../../shared/server-obs.js';
 import type { Orchestrator } from '../../services.js';
 import type { Role } from '../../../../shared/types.js';
 import { createTestApi, silentLog, type TestApi } from '../../api/test-helpers.js';
 import { parseObsHealth } from '../../studio/obs-health.js';
-import { bindObs, createObs, OBS_SETTINGS_KEY, type Obs } from '../../studio/obs.js';
+import { bindObs, createObs, OBS_HELD_PROBLEM, OBS_SETTINGS_KEY, type Obs } from '../../studio/obs.js';
 import { waitFor } from '../../studio/test-helpers.js';
 import type { RouteOptions } from '../guards.js';
 import healthRoutes from './health.js';
@@ -120,11 +120,8 @@ describe('/api/system/obs', () => {
   });
 });
 
-// Relay Pro Max R6: the web UI's restart and the auto go-live default.
-describe('/api/system/obs (R6: restart, auto go-live default)', () => {
-  const restart = (s: ReturnType<typeof login> | null, csrf = true) =>
-    t.app.inject({ method: 'POST', url: '/api/system/obs/restart', headers: { ...(s ? { cookie: s.cookie } : {}), ...(s && csrf ? { [CSRF_HEADER]: s.csrf } : {}) } });
-
+// Relay Pro Max R6: the auto go-live default, and the web UI's wire type.
+describe('/api/system/obs (R6: the auto go-live default)', () => {
   /** The default profile's orchestrator with a working auto go-live switch (the test registry has none). */
   function autoGoLive(initial: boolean) {
     let value = initial;
@@ -143,28 +140,8 @@ describe('/api/system/obs (R6: restart, auto go-live default)', () => {
     const st = obs.status();
     const wire: ServerObsStatus = st; // compile-time: the server's status stays assignable to the shared wire type
     expect(wire.profileId).toBe('default');
-  });
-
-  it('POST restart: admin only with CSRF; 409 while off; restarts, counts and audits while on', async () => {
-    const op = login('operator');
-    expect((await restart(null)).statusCode).toBe(401);
-    expect((await restart(op)).statusCode).toBe(403);
-    const admin = login('admin');
-    expect((await restart(admin, false)).statusCode).toBe(403);
-    const off = await restart(admin);
-    expect(off.statusCode).toBe(409);
-    expect(off.json()).toMatchObject({ code: 'obs_disabled' });
-
-    autoGoLive(false);
-    await put(admin, { enabled: true });
-    await waitFor(() => obs.status().state === 'running', 5000, 'running');
-    const firstPid = obs.status().pid;
-    const res = await restart(admin);
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ enabled: true, restarts: 1 });
-    await waitFor(() => obs.status().state === 'running', 5000, 'running again');
-    expect(obs.status().pid).not.toBe(firstPid);
-    expect(t.repos.audit.list({ limit: 1 })[0]).toMatchObject({ action: 'obs.restart' });
+    // The web UI tells an admin's stop from "can't run" by how `problem` starts.
+    expect(OBS_HELD_PROBLEM.startsWith(SERVER_OBS_HELD_PREFIX)).toBe(true);
   });
 
   it('turning it on turns auto go-live off for the profile it feeds (audited); turning it off leaves it', async () => {

@@ -3,7 +3,8 @@
 In Relay Pro Max, **CTD OBS** runs headless inside the one image, as a child process of CTD Relay,
 the way Relay already runs CTD Overlay (the Studio: [STUDIO.md](STUDIO.md)). Code:
 `relay/server/src/studio/obs.ts` (the service), `obs-config.ts` (settings, environment, files),
-`obs-health.ts` (its `/healthz`), on the same supervisor as Overlay (`supervisor.ts`).
+`obs-health.ts` (its `/healthz`), on the same supervisor as Overlay (`supervisor.ts`). Until the
+real CTD OBS is in the image, the stand-in at `relay/tools/ctd-obs-stub` is the child.
 
 This page covers the supervisor (R1). The `/obs/` proxy, the local OBS link, the media loopback and
 the dashboard are their own parts and link here.
@@ -13,10 +14,14 @@ the dashboard are their own parts and link here.
 - **Off by default.** It runs when `RELAY_PRO_OBS=1` is set or the Settings toggle is on.
 - The toggle is saved in Relay's settings (`relayPro.obs` → `{ "enabled": true }`), so it stays
   set across restarts. Switching it takes effect at once: on starts CTD OBS, off stops it (SIGTERM,
-  then SIGKILL after 10 s). Relay does not restart.
+  then SIGKILL after 30 s). Relay does not restart.
 - `RELAY_PRO_OBS=1` (or `on`, `true`, `yes`) **forces it on**. The toggle is still saved but
   can't turn it off, and the status shows `forced: true`. Empty, `0`, `off`, `false` or `no` leave it
   to the toggle. Any other value counts as a problem (see below).
+- **Off means inert.** While it is off Relay runs no process for it, opens no port, writes no file
+  or directory under `DATA_DIR`, and answers `/healthz` and `GET /api/v1/status` exactly as it did
+  before Relay Pro Max (no `obs` in either). Only `GET /api/system/obs`, which is new, says
+  `"state": "disabled"`.
 
 ## How it runs
 
@@ -29,17 +34,29 @@ the dashboard are their own parts and link here.
   - writes the obs-websocket password (32 random bytes, base64url) to
     `$DATA_DIR/obs-config/ws-password` (0600) if it isn't there, and keeps it;
   - writes the identity secret (32 random bytes, hex) to `$DATA_DIR/obs-config/relay-identity.key`
-    (0600) if it isn't there, and keeps it. This is the same scheme as the Studio's signed identity
-    header (`studio/identity.ts`, [SIGN-IN.md](SIGN-IN.md)).
+    (0600) if it isn't there, and keeps it. This is the Studio's signed identity header scheme
+    (`studio/identity.ts`) for its own audience, `ctd-obs` ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
   - To rotate either one, delete the file and switch CTD OBS off and on.
 - CTD OBS is **starting** until `GET http://127.0.0.1:<web port>/healthz` answers 200, then
-  **running**. If it exits, Relay starts it again after 1 s, then 2, 4, 8 and 16 s, and 30 s at most
+  **running** (a 503 is a report on the status, not "up" yet). If it exits, Relay starts it again after 1 s, then 2, 4, 8 and 16 s, and 30 s at most
   (**restarting**). A run that lasted a minute resets the count. Exit code 78 (a configuration
-  error) **stops** it; switching CTD OBS off and on tries again.
+  error) **stops** it and it is not restarted: `problem` says so and what to do (fix the `CTD_OBS_*`
+  setting, then restart CTD OBS: the Restart or Start action below; switching it off and on works
+  too, where `RELAY_PRO_OBS=1` doesn't force it on).
 - Its log lines go into Relay's log under `mod: "obs"`. JSON lines (`{ level, msg, component,
-  context }`) keep their level; other lines are logged as text, with stderr as a warning.
-- When Relay shuts down it sends SIGTERM, then SIGKILL after 10 s, beside the Studio. It never holds
-  up the end of a stream.
+  context }`) keep their level; other lines are logged as text, with stderr as a warning. Relay
+  takes **at most 8 KiB of a line and 500 lines a second** from it (stdout and stderr together):
+  a longer line is cut (with `…`), and what is over the 500 is not logged but counted, with one
+  line a second saying how many bytes were not (`droppedBytes`). Its output is always read, so
+  CTD OBS is never held up by its own logging, and a flood or a line without an end costs Relay
+  neither memory nor time.
+- **Stopping** it is SIGTERM, then SIGKILL after **30 s** (CTD OBS needs up to 30 s to quit
+  cleanly; the Studio keeps its 10 s).
+- When Relay shuts down, the order is: the lives end, the pushes stop, **then** CTD OBS is told to
+  stop (it is where the picture comes from), while the rest of Relay closes. The Studio is told at
+  the start, as before. While CTD OBS is switched on, Relay's own forced exit comes after 58 s
+  instead of 28 s (its usual teardown plus CTD OBS's 30 s), so **the container needs a stop grace
+  period of 60 s** (`stop_grace_period: 60s`). With CTD OBS off the limit is 28 s, as it always was.
 - **CTD OBS never affects restreams.** Nothing on the go-live path waits on it. Its crash, a missing
   program or a bad setting is only a state on the status. Relay's `/healthz` stays `ok`, so the
   container is never restarted for it.
@@ -60,8 +77,14 @@ the dashboard are their own parts and link here.
 
 Relay always sets the first seven itself; an operator's value never replaces them. Apart from
 these, CTD OBS gets only what the OS needs (`PATH`, `HOME`, `TZ`, locale and the like). Relay's
-own secrets stay with Relay. Other parts add variables, read at every start, with
-`obs.addChildEnv()`: for example, the media loopback's feed and return addresses.
+own secrets (the tunnel token, the master key, platform keys) stay with Relay, and so do the
+Studio's `SKP_*` settings. It runs with no arguments, so nothing is on its command line either.
+
+Other parts of Relay add variables, read at every start, with `obs.addChildEnv(fn)` (type
+`ObsChildEnv`). Only `CTD_OBS_*` names are taken, never one of the seven above; what such a part
+gives wins over the same name set on the container. `ObsRelayLinkEnv` is the type for the built-in
+link's three: `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and (optional)
+`CTD_OBS_RELAY_PROFILE`. The media loopback's feed and return addresses go the same way.
 
 CTD OBS must listen on loopback (`127.0.0.1`) only when `CTD_OBS_SUPERVISED=1`. Neither port is
 published by the image or the compose files, and no new port is forwarded.
@@ -89,8 +112,8 @@ says what to fix. Relay itself always starts.
   "restarts": 0, "lastExit": null, "problem": null, "since": "2026-12-16T12:00:00.000Z",
   "health": {
     "ok": true, "obs": "running",
-    "outputs": { "landscape": "active", "vertical": "active" },
-    "fps": 60, "cpu": 12.5, "skippedFrames": 0,
+    "outputs": { "landscape": "live", "vertical": "live" },
+    "fps": 30, "cpu": 12.5, "skippedFrames": 0,
     "at": "2026-12-16T12:00:05.000Z"
   }
 }
@@ -98,18 +121,40 @@ says what to fix. Relay itself always starts.
 
 - `state` is one of `starting`, `running`, `restarting`, `stopped` (on, but it can't run: see
   `problem`) or `disabled` (off).
-- `health` comes from CTD OBS's `/healthz`, read every 5 s while it runs. It is `null` while it
+- `health` comes from CTD OBS's `/healthz`, read every 5 s while it runs. CTD OBS answers 200 when
+  it is `ok` and 503 when it is not; both are reports and both are shown, so `ok: false` with an
+  output in `error` is on the status while the process keeps `running`. It is `null` while CTD OBS
   isn't running or didn't answer. Only the contract's fields are kept, and each one is type-checked:
-  - `obs` is `running`, `starting` or `crashed`; OBS itself can crash while CTD OBS's web server
-    still answers;
-  - each output is a state word or `true`/`false`, as CTD OBS reports it.
+  - `obs` is `running`, `starting` or `crashed` (OBS itself can crash while CTD OBS's web server
+    still answers), or `unknown` when the answer didn't say;
+  - each output is a state word (`off`, `starting`, `live`, `error`) or `true`/`false`, as CTD OBS
+    reports it; `null` when it didn't say.
+  - A malformed answer (not JSON, not the contract's object, longer than 64 KiB) is a report that
+    says so: `ok: false`, `obs: "unknown"`, everything else `null`.
+- A read never holds Relay up: it takes 2 s at most from start to finish, whatever CTD OBS does
+  (no answer, an answer without end), one read runs at a time, and its connection is always closed.
+
+None of it holds a secret or a path: not the obs-websocket password, not the identity key, not
+where either file is.
 
 `PUT /api/system/obs` `{ "enabled": true | false }` (admins, with CSRF) is the Settings toggle. It
 saves the setting, applies it, and answers with the status above. A change is audited
-(`obs.settings`).
+(`obs.settings`). Switching it off answers once CTD OBS has stopped, which can take up to 30 s.
 
-`POST /api/system/obs/restart` (admins, with CSRF) stops CTD OBS and starts it again. It answers
-`409 obs_disabled` while CTD OBS is off, counts as one restart, and is audited (`obs.restart`).
+`POST /api/system/obs/start`, `/stop` and `/restart` (admins, with CSRF, no body; audited as
+`obs.start`, `obs.stop`, `obs.restart`) answer with the status too:
+
+- **stop** stops CTD OBS and keeps it stopped (`state: "stopped"`, `problem: "stopped by an
+  administrator; …"`) until a start, a restart, the toggle switched on, or Relay's next start. The
+  saved toggle is not changed.
+- **start** runs it again after a stop, and tries again after a configuration error (exit 78).
+- **restart** stops it if it runs, then starts it.
+- None of them switches CTD OBS on: while it is off they answer **409** `{ "code": "obs_disabled" }`.
+
+While CTD OBS is switched on, `GET /api/v1/status` (`status:read`) has `obs` (additive, the same for
+every profile): `{ enabled, state, since, restarts, problem, health }`, the status without the pid
+or ports, and Relay's `/healthz` has `"obs": "<state>"`. `/healthz` stays `ok: true` and 200
+whatever CTD OBS does. With CTD OBS off neither answer has `obs`.
 
 `profileId` in the status is the profile whose landscape and vertical inputs CTD OBS sends to:
 `CTD_OBS_RELAY_PROFILE`, else the default profile.
@@ -129,28 +174,44 @@ warning shows instead.
   asks first, naming what stops. Hidden when this server has no CTD OBS (`404`).
 - Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
   and the profile input it feeds, auto go-live, Open CTD OBS (`/obs/`), Restart for admins.
-- Navigation: a **CTD OBS** item (a full page load to `/obs/`) while CTD OBS is on.
-
-`GET /api/v1/status` (`status:read`) gains `obs` (additive, the same for every profile):
-`{ enabled, state, since, restarts, problem, health }`. That is the status without the pid or
-ports. Relay's `/healthz` adds `"obs": "<state>"`.
+- Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
+  too, from `GET /api/pro/shell`): a full page load to `/obs/`, while CTD OBS is on.
 
 ## For the other parts
 
 The service is `obsOf(services)` (`studio/obs.ts`):
 
 - `identity.headersFor(req, path)`: the signed identity header for the `/obs/` proxy, with
-  `config.webPort` as its target.
-- `wsPassword()` and `config.wsPort`: for the local OBS link to obs-websocket. `wsPassword()` is
-  `null` until CTD OBS first started.
-- `addChildEnv(fn)`: more environment for CTD OBS (the media loopback's addresses).
-- `status()` / `apiStatus()`: for the dashboard.
+  `config.webPort` as its target. It is signed with the OBS child's own key
+  (`$DATA_DIR/obs-config/relay-identity.key`), which is another secret than the Studio's.
+- `wsPassword()` and `config.wsPort`: for the local OBS link to obs-websocket. `wsPassword()` reads
+  the file each time; it is `null` until CTD OBS first started. Never log it.
+- `addChildEnv(fn)`: more environment for CTD OBS, `CTD_OBS_*` only (the built-in link's
+  `ObsRelayLinkEnv`, the media loopback's addresses).
+- `status()` / `apiStatus()`: for the dashboard. `startNow()`, `stopNow()`, `restart()`,
+  `setEnabled()`: what the routes above call.
+- `OBS_PREFIX` (`/obs`), `OBS_SETTINGS_KEY` (`relayPro.obs`), `OBS_FIXED_ENV`, `OBS_STOP_TIMEOUT_MS`,
+  `OBS_OUTPUT_LIMITS`, and the types `Obs`, `ObsStatus`, `ApiObsStatus`, `ObsHealth`, `ObsConfig`,
+  `ObsChildEnv`, `ObsChildEnvVars`, `ObsRelayLinkEnv` are all exported from `studio/obs.ts`.
+
+The names and rules shared with the other parts: [MAX-INTEGRATION.md](MAX-INTEGRATION.md).
 
 ## Tests
 
 - `relay/server/src/studio/obs.test.ts`:
   - with a fake child process: on/off, the environment, file modes, the toggle, restarts, exit 78,
     a missing program, shutdown, health;
-  - with a real stand-in child (`fixtures/fake-ctd-obs.mjs`) and its real `/healthz`.
-- `relay/server/src/http/routes/system-obs.test.ts`: `GET`/`PUT /api/system/obs`, `/healthz`, and
-  `GET /api/v1/status` → `obs`.
+  - with a small stand-in child (`fixtures/fake-ctd-obs.mjs`) and its real `/healthz`.
+- `relay/server/src/studio/obs-supervision.test.ts`: one group for each thing the seams page asks
+  of the OBS child: off means inert, the switch and the command, the environment allow-list and its
+  typed way in, the files and their modes, 30 s to stop against the Studio's 10 s, exit 78, start,
+  stop and restart, nothing secret shown.
+- `relay/server/src/studio/obs-health.test.ts`: the `/healthz` read against a listener that hangs,
+  drips, floods, resets and answers rubbish.
+- `relay/server/src/studio/supervisor-output.test.ts`: the limits on a child's output.
+- `relay/server/src/studio/obs.e2e.test.ts`: Relay's app with the **real stand-in CTD OBS**
+  (`relay/tools/ctd-obs-stub`) as its supervised child, started through `RELAY_PRO_OBS_CMD`: off,
+  on, health, a crash, a flood, stop, exit 78 (about 15 s; not on Windows).
+- `relay/server/src/http/routes/system-obs.test.ts` and `system-obs-admin.test.ts`: the routes,
+  `/healthz` and `GET /api/v1/status` → `obs`, with CTD OBS on and off.
+- `relay/server/src/main-shutdown.test.ts`: the order of Relay's shutdown and its forced exit.

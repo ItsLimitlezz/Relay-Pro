@@ -6,6 +6,9 @@ address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.m
 section 1. Code: `relay/server/src/studio/`. Relay Pro Max runs CTD OBS the same way, beside it:
 [OBS.md](OBS.md).
 
+"The Studio" is this document's name for that half. People see one product, **Relay Pro**, with
+one header and one menu on every page of both halves: [One interface](#one-interface) below.
+
 ## How it runs
 
 - Once Relay is listening, it starts `node <OVERLAY_DIR>/src/main.js` with its own Node.
@@ -61,7 +64,12 @@ What the proxy does (`studio/proxy.ts`):
   its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
-  prefix after `..` is resolved: **404**.
+  prefix after `..` is resolved: **404**. A person's browser loading a page under `/studio/` (a
+  GET with `Sec-Fetch-Dest: document`, or accepting `text/html` where that header isn't sent)
+  gets the same status as a small page in Relay Pro's name instead of the JSON: what happened,
+  that streaming is not affected, a link back to `/`, and while Overlay is down a reload every 5 s
+  (`studio/unavailable-page.ts`; static, with its own strict CSP). Scripts, the API's clients and
+  overlay pages at Relay's root (`/o/…`, which OBS loads as a document) get the JSON as before.
 - `/studio/…` needs a Relay sign-in (signed out: a page load goes to `/login?next=/studio/…`, an
   API call gets Relay's 401; Overlay's own `skp_pat_` tokens on `/studio/api/` pass through for
   Overlay to check, except to its setup, sign-in, session and account routes). `/o/`, `/sdk/` and `/media/` need none. One sign-in:
@@ -76,6 +84,167 @@ alike. Overlay sees the real client address, so its LAN-only rules hold: with
 `SKP_EXPOSURE=lan`, someone reaching Relay from the internet gets Overlay's "local network only",
 except on a request Relay signed for a signed-in person (section 2: Relay has authenticated them,
 through its tunnel too).
+
+## CTD OBS Web under `/obs/` (RELAY PRO MAX)
+
+RELAY PRO MAX runs CTD OBS headless in the same image, as a second child Relay supervises (lane
+R1). Its web UI, **CTD OBS Web**, is served on Relay's port under `/obs/` only. The proxy is
+`studio/obs-routes.ts` and `studio/obs-proxy.ts`. It finds CTD OBS through R1's supervisor
+(`obsOf(services)`, `studio/obs.ts`, [OBS.md](OBS.md)): its web port, its status, and its
+signer (`obs.identity`, audience `ctd-obs`).
+
+The contract with CTD OBS Web:
+
+- It listens on loopback (`127.0.0.1`) on `CTD_OBS_WEB_PORT` (default **4860**, Relay's
+  `RELAY_PRO_OBS_WEB_PORT`), with base path
+  `CTD_OBS_WEB_BASE_PATH=/obs` (for the links it builds). Relay forwards `/obs/…` with **the
+  prefix stripped**, as for `/studio/` ([MAX-INTEGRATION.md](MAX-INTEGRATION.md)): `/obs/x` arrives
+  as `/x` with `X-Forwarded-Prefix: /obs`, and the page's WebSocket `/obs/ws` as `/ws`. `/obs`
+  redirects to `/obs/`.
+- It answers `GET /healthz` on that port. That is the supervisor's readiness check, and Relay never
+  proxies it.
+- It trusts only Relay's signed `x-relaypro-identity` header for audience `ctd-obs`, with the secret
+  in the file `CTD_OBS_IDENTITY_FILE` names: `$DATA_DIR/obs-config/relay-identity.key`
+  ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
+
+What the proxy does:
+
+- Forwards plain HTTP, **Server-Sent Events** (each event as it comes) and **WebSockets** (the
+  upgrade goes upstream with its own identity header, then bytes flow both ways). Bodies stream up
+  to **8 MiB** (`OBS_MAX_BODY_BYTES`). It does not use Relay's 1 MiB body limit.
+- Strips hop-by-hop headers, the client's `X-Forwarded-*`/`Forwarded`/`X-Real-IP`/`Via`, every
+  `x-relaypro-*` and `x-ctd-*`, `Authorization`, and Relay's session cookie. It sets `Host`,
+  `Origin` (when it was Relay's own), `X-Forwarded-For/-Proto/-Host/-Prefix`, and a fresh identity
+  header for this one request.
+- Answers with CTD OBS Web's own headers.
+- An event stream or WebSocket ends within 30 s once the person signs out of Relay, is removed, or
+  their role changes.
+
+| Request | Answer |
+| --- | --- |
+| Signed out, a page load | 302 to `/login?next=/obs/…` |
+| Signed out, anything else (a bearer token included) | 401 `unauthenticated` |
+| Signed in, a role without CTD OBS (see SIGN-IN.md) | 403 `forbidden` |
+| A change (not GET/HEAD/OPTIONS), or any WebSocket, from a foreign `Origin` or `Sec-Fetch-Site: cross-site`; a WebSocket with no `Origin` | 403 `origin` |
+| A path that leaves `/obs/` after `..` (`%2e%2e` too) | 404 `not_found` |
+| An encoded `/`, `\` or NUL (`%2f`, `%5c`, `%00`) or a `\` in the path | 400 `bad_path` |
+| A request target over 2 KiB / a body over 8 MiB / headers over Node's 16 KiB | 414 / 413 `too_large` / 431 |
+| CTD OBS off (neither `RELAY_PRO_OBS=1` nor the Settings toggle), or not bound | **503** `obs_disabled` |
+| CTD OBS not answering (starting, restarting, stopped, crashed) | **503** `obs_unavailable`, `Retry-After: 5`, `{ obs: { state, restarts } }` |
+
+Every refusal and error is JSON (`{ error, code }`), except for a browser loading a page, which
+gets a short HTML page saying the same thing. A WebSocket's refusal is written on its socket
+before the upgrade.
+
+Settings: CTD OBS's own (`RELAY_PRO_OBS`, `RELAY_PRO_OBS_WEB_PORT`, the Settings toggle) are the
+supervisor's: [OBS.md](OBS.md). The proxy adds none.
+
+## One interface
+
+Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page of Relay's web UI
+have the same header, the same menu and the same look, and each item of the menu leads to its
+page in whichever half it is.
+
+**The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
+Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile.
+Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
+signed-in person while the Studio is on; the rest are Relay's pages, with Destinations, Accounts
+and Settings for Relay admins. Relay's web UI renders it from that file (Studio pages are full
+page loads; `web/src/state/shell.ts` asks whether the Studio is on and remembers the answer in the
+browser). The Studio gets it from Relay:
+
+`GET /api/pro/shell` (Relay's session cookie; `401` signed out; `cache-control: no-store`) →
+`{ brand, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
+logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
+everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
+apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
+`account` is more links of the account menu for this person. `live` says where the live side of
+the header is read from (below); `version` is the build, for the footer. The whole answer for an
+admin is in the plan, section 9.
+
+`GET /api/pro/status` (the same session; `no-store`; read-only) → `{ profiles: [{ id, name,
+color, status, startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }`: every
+streaming profile with its live situation, the default one first, and for an admin the pairing
+requests still waiting (nobody else gets any). Relay's web UI has these from its live socket; a
+Studio page asks this route every `live.everyMs` (5 s) while its tab shows.
+
+**The Studio's side.** In managed mode ([SIGN-IN.md](SIGN-IN.md)) the admin UI fetches
+`/api/pro/shell` at the origin's root with the session cookie and draws Relay's header from it
+instead of its own brand and menu. It uses only `href`s that start with one `/` and have no
+backslash or control character, and sets labels as text. When the fetch fails (Overlay opened on
+its own port 4848, the owner's break-glass sign-in) it keeps its own header. Its own Settings and
+Connections pages are not items of the menu: an admin reaches them from Relay's Settings page
+(**Overlays and shows**, shown while the Studio is on), and on them the menu marks Settings (the
+item with id `settings`). Someone who is not an admin has no Settings item and no Settings page:
+for them the two pages are in the account menu under their name (**Overlay settings**,
+**Connections**: the shell's `account`), in both halves, and the menu marks nothing on them.
+
+The live side of the header (the profile switcher, who is live, test mode, the stream's status
+with the time on air, the pairing banner) is drawn from `GET /api/pro/status`, checked like the
+shell (a profile's colour is six hex digits or none, names are text). The profile on screen is
+the one Relay's web UI remembers in this browser (`localStorage`, the shell's `live.profileKey`);
+choosing another in the Studio's switcher is remembered there too, so Relay's pages open on it.
+While Relay doesn't answer the status says "Reconnecting…", as Relay's own does. The footer is
+drawn from the shell's `version`; its build link is Relay Pro's repository with the commit.
+Under Relay Pro's header the tab's icon is Relay's (`/favicon.svg`), the page's own words say
+Relay Pro (`overlay/src/ui/names.js`), and a theme or an accent chosen in the Studio is not
+applied (the page, like its header, has Relay's colours and follows the system).
+
+**The page frame**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; the
+header's rules are the block "The header, the same in both halves" in `relay/web/src/styles.css`).
+The Studio draws the same structure with the same look, each class with `pro-` before it
+(`.pro-topbar` is `.topbar`; a state class such as `.is-live` keeps its name) and each token with
+`--pro-` before it, in the block **RELAY PRO HEADER** of `overlay/src/ui/styles.css`. A change to
+one half's frame is a change to both; `overlay/test/ui-pro-shell.test.js` compares the two part by
+part on Relay's own stylesheet.
+
+```
+header.topbar                       sticky; two rows on wide screens (--topbar-h = --bar-h + --nav-h)
+  div.topbar-inner                  the top bar (--bar-h, 56px)
+    button.icon-btn.nav-toggle      the menu button, shown at 1100px and below (aria-controls="main-nav", aria-expanded)
+    a.brand[href="/"]               img (/favicon.svg, 26×26) + span.brand-text "Relay Pro"
+    div.profile-switcher            button.profile-button (dot, name, a live dot when another profile is on air)
+                                    + div.menu.profile-menu (every profile with its status; "Manage profiles" for admins)
+    div.spacer
+    a.live-pill.live-summary        "2 live: …", when a profile other than the one on screen is on air
+    a.live-pill.is-test             "TEST MODE", while the profile on screen is in test mode
+    a.live-pill                     the stream's status; .is-live with span.live-elapsed (the time on air)
+    div.user-menu
+      button.user-button            span.avatar (first letter) + span.user-name.truncate
+      div.menu[role="menu"]         div.menu-header (name, "Administrator" / "Operator"),
+                                    a.menu-item "Profile & security" (/profile),
+                                    a.menu-item … the shell's `account` links (not an admin, the Studio on),
+                                    button.menu-item.is-danger "Log out"
+  nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below
+    div.nav-inner
+      a.nav-link …                  one per item, in order; aria-current="page" on the current one
+      div.nav-mobile-footer         in the drop-down only: "Signed in as <name> (<role>)" + Log out
+main.main
+  div.pairing-banner                admins, while an app asks to pair: its words + a.btn "Review"
+  …                                 the page
+footer.app-footer                   "Relay Pro v… · build … · API …"
+```
+
+In the Studio the banner is in `div.pro-banners` between the header and the page's `<main>`, and
+the footer (`footer.pro-app-footer`) after it (the page's `<main>` is replaced on every route).
+
+The menu has its own row because thirteen items do not fit beside the brand, the profile switcher
+and the user menu in a 1280 px window. From 1101 to 1240 px the items are a little tighter; at
+1100 px and below the row is gone (`--nav-h: 0px`) and the menu opens under the top bar from the
+menu button; at 760 px and below the brand is its mark alone.
+
+**Log out** signs out of Relay, from either half, the way Relay's web UI does it
+(`relay/web/src/api.ts`): `GET /api/auth/me` gives the session's `csrfToken`; `POST
+/api/auth/logout` with it in the `x-csrf-token` header and the session cookie (no body) ends the
+session and clears the cookie; then the page goes to `/login`, Relay's sign-in. The shell's
+`logout` says exactly this, so the Studio does not hard-code it. A `/studio/` page loaded after
+that is sent to Relay's sign-in like any signed-out page load.
+
+**The look.** Overlay's admin stylesheet uses Relay's design tokens (`:root` in
+`relay/web/src/styles.css`: Night by default, Paper with `prefers-color-scheme: light`) and Relay's
+fonts from `/fonts/*.woff2`, which Relay serves on the same origin; with fallbacks for when the
+admin UI is opened on Overlay's own port. Overlay pages for OBS (`/o/`, `/sdk/`, templates) keep
+their own styles.
 
 ## Settings
 
@@ -104,7 +273,7 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
 | `SKP_HOSTS` | unless set (in Relay's environment or `hosts` in Overlay's `config.json`), what Relay knows: the OBS ingest host setting, `LAN_HTTP_HOST`, this machine's LAN addresses (not inside a container), the public address' host; LAN ones first (`studio/hosts.ts`, read at every start). Overlay builds the overlay URLs it shares with CTD OBS for them |
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
-| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **CTD Relay (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
+| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
 | `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token "Relay Pro Studio (built in)" Relay issues at startup. Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
@@ -119,8 +288,9 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 
 | Port | What |
 | --- | --- |
-| 8443 | Relay's web UI and API; the Studio under `/studio/`; `/o/`, `/sdk/`, `/media/` |
+| 8443 | Relay's web UI and API; the Studio under `/studio/`; `/o/`, `/sdk/`, `/media/`; CTD OBS Web under `/obs/` |
 | 4848 | Overlay's own port, published for OBS on the LAN (`OVERLAY_PORT`). Never forwarded on the router |
+| 4860 | CTD OBS Web (`RELAY_PRO_OBS_WEB_PORT`): loopback inside the container only, reached through `/obs/` on 8443. Never published |
 | `RELAY_INTERNAL_PORT` | Loopback inside the container only (the internal link); never published |
 
 ## Running it
@@ -137,7 +307,14 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 
 - `relay/server/src/studio/*.test.ts` (Vitest): the supervisor with a stand-in child, the
   proxy, the settings.
+- `relay/server/src/studio/obs-routes.test.ts` (Vitest): the `/obs/` proxy against a stand-in CTD OBS
+  Web that checks the identity header as CTD OBS must, and against the real stub (R5). It covers roles, header stripping, replay,
+  audience mix-up (against Overlay's own verifier too), path traversal, oversized requests,
+  cross-site requests, SSE and WebSockets (both ended with the session), and the 503s.
 - `relay/server/src/studio/studio.e2e.test.ts`: Relay's app with the real Overlay (a few
   seconds). `SKIP_STUDIO_E2E=1` skips it.
+- One interface: `relay/server/src/http/routes/shell.test.ts` (`GET /api/pro/shell`: signed out,
+  per role, the Studio off, the sign-out it describes), `relay/web/src/components/app-shell.test.tsx`
+  (the menu Relay's web UI draws), `relay/web/src/router.test.ts` (the menu and Relay's pages agree).
 - `overlay/test/base-path.test.js` (`node --test`): `SKP_BASE_PATH`, and the admin UI signing in
   through a proxy at `/studio/` in a real browser.

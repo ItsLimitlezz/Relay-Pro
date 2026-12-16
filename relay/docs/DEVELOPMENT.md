@@ -44,7 +44,7 @@ For the web UI, run the Vite dev server in a second terminal:
 npm run dev:web     # http://localhost:5173
 ```
 
-It proxies `/api` and `/overlay` (including WebSockets) to `http://127.0.0.1:8443`. Set `CTD_DEV_API` to use another backend address. Alternatively, `npm run build:web` once and open `http://localhost:8443`: the server serves `dist/web` when it exists.
+It proxies `/api`, `/overlay`, the Studio (`/studio/`) and Overlay's own paths (`/o/`, `/sdk/`, `/media/`), WebSockets included, to `http://127.0.0.1:8443`. Set `CTD_DEV_API` to use another backend address. Alternatively, `npm run build:web` once and open `http://localhost:8443`: the server serves `dist/web` when it exists.
 
 Useful environment variables while developing (all in [`.env.example`](../.env.example)):
 

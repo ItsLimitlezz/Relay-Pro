@@ -2,6 +2,7 @@
 // connected apps and their resources, and profile pickers for tokens (Settings → API).
 
 import type { ApiScope, AppResource, ConnectedApp, PairingRequest, Profile, ScopeUpgradeRequest } from '@shared/types';
+import { PRODUCT_NAME } from '@shared/shell';
 import { ADMIN_ONLY_SCOPES, API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
 import { formatAgo, plural } from '../components/format';
 import { findProfile, profileLabel, sortProfiles } from './profiles';
@@ -120,9 +121,9 @@ export function pairingBannerText(pending: readonly Pick<PairingRequest, 'appNam
   if (pending.length === 0) return '';
   if (pending.length === 1) {
     const p = pending[0] as Pick<PairingRequest, 'appName' | 'code'>;
-    return `${p.appName || 'An app'} wants to connect to CTD Relay (code ${p.code}).`;
+    return `${p.appName || 'An app'} wants to connect to ${PRODUCT_NAME} (code ${p.code}).`;
   }
-  return `${pending.length} apps want to connect to CTD Relay.`;
+  return `${pending.length} apps want to connect to ${PRODUCT_NAME}.`;
 }
 
 // ---------------------------------------------------------------------------

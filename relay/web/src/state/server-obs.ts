@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Feed } from '@shared/types';
-import type { ServerObsOutputHealth, ServerObsStatus } from '@shared/server-obs';
+import { SERVER_OBS_HELD_PREFIX, type ServerObsOutputHealth, type ServerObsStatus } from '@shared/server-obs';
 import { api } from '../api';
 import type { Tone } from '../components/utils';
 import { errorMessage, isApiError } from './errors';
@@ -83,8 +83,11 @@ export function serverObsOn(data: ServerObsStatus | null | undefined): boolean {
   return data?.enabled === true;
 }
 
-/** What the badge shows: the supervisor's state, with "crashed" when OBS inside CTD OBS crashed. */
-export type ServerObsUiState = 'running' | 'starting' | 'restarting' | 'stopped' | 'crashed' | 'off';
+/**
+ * What the badge shows: the supervisor's state, with "crashed" when OBS inside CTD OBS crashed and
+ * "held" while an admin's stop holds it stopped (as opposed to "stopped": on, but it can't run).
+ */
+export type ServerObsUiState = 'running' | 'starting' | 'restarting' | 'held' | 'stopped' | 'crashed' | 'off';
 
 export function serverObsUiState(status: ServerObsStatus): ServerObsUiState {
   switch (status.state) {
@@ -92,6 +95,8 @@ export function serverObsUiState(status: ServerObsStatus): ServerObsUiState {
       return 'off';
     case 'running':
       return status.health?.obs === 'crashed' ? 'crashed' : 'running';
+    case 'stopped':
+      return status.problem?.startsWith(SERVER_OBS_HELD_PREFIX) ? 'held' : 'stopped';
     default:
       return status.state;
   }
@@ -101,6 +106,7 @@ export const SERVER_OBS_STATE_UI: Record<ServerObsUiState, { label: string; tone
   running: { label: 'Running', tone: 'success', pulse: false },
   starting: { label: 'Starting', tone: 'warn', pulse: true },
   restarting: { label: 'Restarting', tone: 'warn', pulse: true },
+  held: { label: 'Stopped', tone: 'neutral', pulse: false },
   stopped: { label: 'Can’t start', tone: 'danger', pulse: false },
   crashed: { label: 'Crashed', tone: 'danger', pulse: false },
   off: { label: 'Off', tone: 'neutral', pulse: false },
@@ -121,6 +127,8 @@ export function serverObsHealth(status: ServerObsStatus): string {
       return 'Starting CTD OBS…';
     case 'restarting':
       return status.problem ? `CTD OBS stopped and is starting again: ${status.problem}` : 'CTD OBS stopped and is starting again.';
+    case 'held':
+      return 'Stopped by an administrator. Restart CTD OBS to run it again.';
     case 'stopped':
       return status.problem ? `CTD OBS can’t run: ${status.problem}` : 'CTD OBS can’t run. The server log says why.';
     case 'crashed':
@@ -150,14 +158,15 @@ export function formatCount(n: number | null | undefined): string {
 /** Output words that mean it isn't sending (CTD OBS reports a word or true/false). */
 const IDLE_WORDS = new Set(['inactive', 'stopped', 'idle', 'off', 'disabled']);
 
-/** Whether an output is sending now. */
+/** Whether an output is sending now (CTD OBS says `live`; `active` from earlier builds). */
 export function outputSending(v: ServerObsOutputHealth): boolean {
-  return v === true || v === 'active';
+  return v === true || v === 'live' || v === 'active';
 }
 
 /** The badge for one output: Sending, Idle, or the state word CTD OBS reports ("Reconnecting"). */
 export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: Tone } {
   if (outputSending(v)) return { label: 'Sending', tone: 'live' };
+  if (typeof v === 'string' && v.toLowerCase() === 'error') return { label: 'Error', tone: 'danger' };
   if (typeof v === 'string' && !IDLE_WORDS.has(v.toLowerCase())) return { label: v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]/g, ' '), tone: 'warn' };
   return { label: 'Idle', tone: 'neutral' };
 }

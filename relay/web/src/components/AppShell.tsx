@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
+import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
-import { Link, ROUTES, useRoute } from '../router';
+import { isServerPage, Link, useRoute } from '../router';
 import { useAuth } from '../state/auth';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
-import { serverObsOn, useServerObs } from '../state/server-obs';
-import { SERVER_OBS_PATH } from '@shared/server-obs';
+import { useStudioState } from '../state/shell';
+import { serverObsOn, useServerObs } from '../state/server-obs'; // Relay Pro Max
 import { Button } from './Button';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
@@ -19,13 +20,23 @@ import { LiveProfilesIndicator, ProfileSwitcher } from './ProfileSwitcher';
 import { StatusDot } from './StatusDot';
 import { cx, type Tone } from './utils';
 
-/** Top bar (brand, profile switcher, live indicators, nav, user menu) + main content area. */
+/**
+ * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
+ * screens, brand, profile switcher, live indicators, user menu) and under it the menu
+ * (shared/shell.ts), full width. The Studio (CTD Overlay's admin UI under /studio/) draws the same
+ * frame (this header, the pairing banner, the footer) from GET /api/pro/shell and /api/pro/status:
+ * the same structure, each class with "pro-" before it (.pro-topbar, .pro-nav-link) and each token
+ * with "--pro-", in overlay/src/ui/pro-shell.js and the block "RELAY PRO HEADER" of
+ * overlay/src/ui/styles.css. Keep them in step (docs/relay-pro/STUDIO.md → One interface);
+ * overlay/test/ui-pro-shell.test.js compares the two part by part.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { current } = useProfileContext();
   const route = useRoute();
+  const studio = useStudioState();
   const [navOpen, setNavOpen] = useState(false);
-  // The current profile's colour underlines the top bar, so it's clear which set-up is on screen.
+  // The current profile's colour underlines the header, so it's clear which set-up is on screen.
   const accent = profileColor(current);
   const appStyle = accent ? ({ '--profile-color': accent } as CSSProperties) : undefined;
 
@@ -40,9 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
-  const items = ROUTES.filter((r) => r.nav && (!r.adminOnly || isAdmin));
-  // Relay Pro Max: CTD OBS Web (/obs/, a server page behind Relay's sign-in) while server mode is on.
+  // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
+  // there with nothing in it, so the menu is drawn once, complete.
+  // Relay Pro Max: a "CTD OBS" item (/obs/, CTD OBS Web behind Relay's sign-in) while CTD OBS on this server is on.
   const obsOn = serverObsOn(useServerObs().data);
+  const items = studio.known ? shellNav(user?.role ?? 'operator', studio.enabled, obsOn) : [];
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -58,35 +71,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             {navOpen ? <CloseIcon /> : <MenuIcon />}
           </button>
-          <Link to="/" className="brand" aria-label="CTD Relay home">
+          <Link to="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
             <img src="/favicon.svg" alt="" width={26} height={26} />
-            <span className="brand-text">CTD Relay</span>
+            <span className="brand-text">{PRODUCT_NAME}</span>
           </Link>
           <ProfileSwitcher />
-          <nav id="main-nav" className={cx('nav', navOpen && 'is-open')} aria-label="Main">
-            {items.map((r) => (
-              <Link key={r.name} to={r.path} className="nav-link" aria-current={route.name === r.name ? 'page' : undefined}>
-                {r.label}
-              </Link>
-            ))}
-            {obsOn && <ObsNavLink />}
-            {user && (
-              <div className="nav-mobile-footer">
-                <span className="muted small truncate">
-                  Signed in as <strong>{user.username}</strong> ({user.role})
-                </span>
-                <Button size="sm" onClick={() => void logout()}>
-                  Log out
-                </Button>
-              </div>
-            )}
-          </nav>
           <div className="spacer" />
           <LiveProfilesIndicator />
           <TestModeIndicator />
           <LiveIndicator />
-          {user && <UserMenu username={user.username} role={user.role} onLogout={() => void logout()} />}
+          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled)} onLogout={() => void logout()} />}
         </div>
+        <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
+          {user && (
+            <div className="nav-mobile-footer">
+              <span className="muted small truncate">
+                Signed in as <strong>{user.username}</strong> ({user.role})
+              </span>
+              <Button size="sm" onClick={() => void logout()}>
+                Log out
+              </Button>
+            </div>
+          )}
+        </MainNav>
       </header>
       <main className="main" id="main">
         <PairingBanner />
@@ -98,16 +105,31 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The "CTD OBS" nav item: CTD OBS Web on this server, a full page load (Relay's server serves it). */
-export function ObsNavLink() {
+/**
+ * The menu: one row under the top bar, a drop-down behind the menu button on small screens.
+ * Relay's own pages are in-app links; Studio pages (/studio/#/…) are full page loads.
+ * `children` come after the items (the small-screen footer: who is signed in, Log out).
+ */
+export function MainNav({ items, currentPath, open, busy = false, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; busy?: boolean; children?: ReactNode }) {
   return (
-    <a href={SERVER_OBS_PATH} className="nav-link" title="CTD OBS on this server (Relay Pro Max)">
-      CTD OBS
-    </a>
+    <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main" aria-busy={busy || undefined}>
+      <div className="nav-inner">
+        {items.map((item) =>
+          isServerPage(item.href) ? (
+            <a key={item.id} href={item.href} className="nav-link">
+              {item.label}
+            </a>
+          ) : (
+            <Link key={item.id} to={item.href} className="nav-link" aria-current={item.href === currentPath ? 'page' : undefined}>
+              {item.label}
+            </Link>
+          ),
+        )}
+        {children}
+      </div>
+    </nav>
   );
 }
-
-const REPO_URL = 'https://github.com/ItsLimitlezz/ctd-relay';
 
 /** "v0.1.0 · build d6b0c9e (Oct 17, 01:30)" — which server build is running, so tests name it. */
 export function versionLabel(v: VersionResponse): { version: string; build: string } {
@@ -141,7 +163,7 @@ function AppFooter() {
   const label = versionLabel(info);
   return (
     <footer className="app-footer muted small">
-      CTD Relay {label.version} ·{' '}
+      {PRODUCT_NAME} {label.version} ·{' '}
       {info.commit ? (
         <a href={`${REPO_URL}/commit/${info.commit}`} target="_blank" rel="noreferrer">
           {label.build}
@@ -209,8 +231,13 @@ export function LiveIndicator() {
   );
 }
 
-function UserMenu({ username, role, onLogout }: { username: string; role: string; onLogout: () => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * The account menu under the person's name. `links` come between "Profile & security" and Log
+ * out (shared/shell.ts: the Studio's own Settings and Connections pages for someone who has no
+ * Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
+ */
+export function UserMenu({ username, role, links = [], onLogout, defaultOpen = false }: { username: string; role: string; links?: readonly ShellNavItem[]; onLogout: () => void; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
   const route = useRoute();
 
@@ -257,6 +284,17 @@ function UserMenu({ username, role, onLogout }: { username: string; role: string
           <Link to="/profile" className="menu-item" role="menuitem">
             Profile &amp; security
           </Link>
+          {links.map((item) =>
+            isServerPage(item.href) ? (
+              <a key={item.id} href={item.href} className="menu-item" role="menuitem">
+                {item.label}
+              </a>
+            ) : (
+              <Link key={item.id} to={item.href} className="menu-item" role="menuitem">
+                {item.label}
+              </Link>
+            ),
+          )}
           <button type="button" className="menu-item is-danger" role="menuitem" onClick={onLogout}>
             Log out
           </button>

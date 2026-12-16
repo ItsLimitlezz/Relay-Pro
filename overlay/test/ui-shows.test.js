@@ -321,7 +321,7 @@ test('the timeline: a card picks its act and puts them on as one cue, changed an
   await page.waitFor('document.querySelector("[data-view] ul.list") && document.querySelector("[data-view] details.menu > summary[aria-label=\'More for the timeline\']")', 10000);
   await choose(page, 'More for the timeline', 'Re-arm all cues still to come');
   await page.waitFor('document.querySelector("dialog[open]")', 5000);
-  assert.match(await text(page, 'dialog[open]'), /Re-arm 2 cues still to come\?[\s\S]*The 2 cues still to come that were skipped or fired early fire again at their time[\s\S]*Cues whose time has passed stay as they are/);
+  assert.match(await text(page, 'dialog[open]'), /RE-ARM 2 CUES STILL TO COME\?[\s\S]*The 2 cues still to come that were skipped or fired early fire again at their time[\s\S]*Cues whose time has passed stay as they are/);
   await click(page, 'dialog[open] button', 'Re-arm 2 cues');
   await page.waitFor('[...document.querySelectorAll(".toast span")].some((t) => t.textContent.startsWith("Re-armed 2 cues"))', 10000);
   const after = (await call('GET', '/shows/Night/cues?limit=200')).body.items;
@@ -339,7 +339,7 @@ test('the timeline: a card picks its act and puts them on as one cue, changed an
   for (const at of ['2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z']) assert.equal((await call('POST', `/shows/${fall.id}/cues`, { at, action: { type: 'show.scene', scene: 'brb' } })).status, 201);
   await go(page, `/shows/${fall.id}?tab=timeline`, 'document.querySelectorAll("[data-view] ul.list li").length === 2');
   const rows = await page.eval('[...document.querySelectorAll("[data-view] ul.list li")].map((li) => li.innerText)');
-  assert.doesNotMatch(rows[0], /The second/);
+  assert.doesNotMatch(rows[0], /The second/i);
   assert.match(rows[1], /The second 1:30\sAM that night, after the clocks go back\./);
   assert.deepEqual(problems(page), []);
 });
@@ -402,7 +402,7 @@ test('a plan has a lineup of its own: planned, changed (If-Match), made the show
   // Another tab asks first, as Cancel does: cancelled, the change is still here.
   await page.eval('document.querySelector("#tab-lineup").click()');
   await page.waitFor('document.querySelector("dialog[open]")', 5000);
-  assert.match(await text(page, 'dialog[open]'), /Leave without saving\?[\s\S]*Your changes are lost; the plan stays as it was saved/);
+  assert.match(await text(page, 'dialog[open]'), /LEAVE WITHOUT SAVING\?[\s\S]*Your changes are lost; the plan stays as it was saved/);
   await click(page, 'dialog[open] button', 'Cancel');
   await page.waitFor('!document.querySelector("dialog[open]")', 5000);
   assert.equal(await page.eval('document.querySelector("#tab-plans").getAttribute("aria-selected")'), 'true');
@@ -440,7 +440,7 @@ test('a plan has a lineup of its own: planned, changed (If-Match), made the show
   await type(page, '[data-view] input[type=date]', tonight());
   await click(page, '[data-view] button', 'Save plan');
   await page.waitFor('document.querySelector("dialog[open]")', 5000);
-  assert.match(await text(page, 'dialog[open]'), /Make it the show now\?[\s\S]*has begun, so the plan becomes the show as soon as it is saved/);
+  assert.match(await text(page, 'dialog[open]'), /MAKE IT THE SHOW NOW\?[\s\S]*has begun, so the plan becomes the show as soon as it is saved/);
   await click(page, 'dialog[open] button', 'Cancel');
   await page.waitFor('!document.querySelector("dialog[open]")', 5000);
   assert.equal((await call('GET', `/shows/${id}/plans`)).body.items.length, 1, 'nothing saved');
@@ -574,7 +574,7 @@ test('a show made before, its lineup typed and no overlays yet, is where the ove
   await go(page, `/shows/${made.id}?tab=lineup`, '[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Add an act")');
   const rows = await page.eval('[...document.querySelectorAll("[data-view] fieldset")].map((f) => f.innerText)');
   assert.match(rows[0], /Before the show goes live at 10:15\sPM: on Auto the countdown covers this set\./);
-  assert.doesNotMatch(rows[1], /Before the show goes live/);
+  assert.doesNotMatch(rows[1], /Before the show goes live/i);
   assert.equal(await sideways(page), false);
   assert.deepEqual(problems(page), []);
 });

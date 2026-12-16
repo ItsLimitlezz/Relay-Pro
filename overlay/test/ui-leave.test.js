@@ -113,7 +113,7 @@ test('a show with edits not saved: a link and Back ask first, Stay keeps them an
 
   // A link in the navigation: asked, with what is lost, before the address changes.
   await click(page, '[data-nav] a', 'Live');
-  assert.match(await question(page), /^Leave without saving\?\s+Your changes to the lineup are lost; it stays as it was saved\./);
+  assert.match(await question(page), /^LEAVE WITHOUT SAVING\?\s+Your changes to the lineup are lost; it stays as it was saved\./);
   assert.equal(await hash(page), lineup);
   // Back while it is open: put back, not asked again.
   await back(page);
@@ -321,7 +321,7 @@ test('an overlay\'s settings not saved: leaving asks from the phone\'s menu, whi
   // From the phone's menu: asked, the menu closed behind the question, nothing sideways.
   await page.eval('document.querySelector("[data-menu-toggle]").click()');
   await click(page, '[data-nav] a', 'Shows');
-  assert.match(await question(page), /^Leave without saving\?\s+Your changes to its settings are lost; the overlay stays as it was saved\./);
+  assert.match(await question(page), /^LEAVE WITHOUT SAVING\?\s+Your changes to its settings are lost; the overlay stays as it was saved\./);
   assert.deepEqual(await page.eval('[document.querySelector("[data-nav]").classList.contains("open"), document.documentElement.scrollWidth > innerWidth + 1, (() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()]'), [false, false, true]);
   await answer(page, 'Cancel');
   assert.equal(await hash(page), '#/overlays/tk-h?tab=settings');

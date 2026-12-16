@@ -90,8 +90,33 @@ export function obsCommandProblem(command: string): string | null {
   return fs.existsSync(command) ? null : `CTD OBS was not found at ${command}; set RELAY_PRO_OBS_CMD`;
 }
 
-/** More environment for the CTD OBS child, read at every start (R3's link, R4's feeds). */
-export type ObsChildEnv = () => Record<string, string | undefined>;
+/** A variable for the CTD OBS child: its name starts with CTD_OBS_. Nothing else is ever added to its environment. */
+export type ObsEnvName = `CTD_OBS_${string}`;
+/** CTD_OBS_* variables and their values (undefined: not set). */
+export type ObsChildEnvVars = { readonly [name: ObsEnvName]: string | undefined };
+/**
+ * More environment for the CTD OBS child, read at every start: how another part of Relay gives it a
+ * variable (`obs.addChildEnv(fn)`, or `childEnv` when it is created). Only CTD_OBS_* names are
+ * taken, and never one of OBS_FIXED_ENV, which Relay sets itself. Say what the function gives
+ * (`(): ObsRelayLinkEnv => …`, `(): ObsChildEnvVars => …`) and the compiler checks the names; a
+ * name that gets past it is left out when the environment is built.
+ */
+export type ObsChildEnv = () => ObsChildEnvVars;
+
+/**
+ * The child's link to Relay's own API (docs/relay-pro/MAX-INTEGRATION.md, "Environment Relay gives
+ * the child"), for the part that issues the built-in token: `obs.addChildEnv((): ObsRelayLinkEnv => …)`.
+ */
+export type ObsRelayLinkEnv = {
+  /** Relay's API on the loopback internal link: http://127.0.0.1:<port>/api/v1 */
+  CTD_OBS_RELAY_URL: string;
+  /** The built-in token's file (0600). Its path, never the token. */
+  CTD_OBS_RELAY_TOKEN_FILE: string;
+  /** The profile this server's OBS runs (optional). */
+  CTD_OBS_RELAY_PROFILE?: string;
+};
+
+const OBS_ENV_PREFIX = 'CTD_OBS_';
 
 /** The CTD_OBS_* variables Relay always sets itself: an operator's own value never replaces them. */
 export const OBS_FIXED_ENV = ['CTD_OBS_SUPERVISED', 'CTD_OBS_DATA_DIR', 'CTD_OBS_WEB_PORT', 'CTD_OBS_WEB_BASE_PATH', 'CTD_OBS_WS_PORT', 'CTD_OBS_WS_PASSWORD_FILE', 'CTD_OBS_IDENTITY_FILE'] as const;
@@ -99,9 +124,11 @@ export const OBS_FIXED_ENV = ['CTD_OBS_SUPERVISED', 'CTD_OBS_DATA_DIR', 'CTD_OBS
 const PINO_TO_OBS: Record<string, string> = { trace: 'debug', debug: 'debug', info: 'info', warn: 'warn', error: 'error', fatal: 'error' };
 
 /**
- * The child's environment: what Node and the OS need (never Relay's own secrets), CTD_OBS_LOG_LEVEL
- * from LOG_LEVEL, the operator's own CTD_OBS_* settings, then `extra` (later wins), and last the
- * contract's variables (OBS_FIXED_ENV).
+ * The child's environment, an allow-list: what Node and the OS need (INHERITED), CTD_OBS_LOG_LEVEL
+ * from LOG_LEVEL, the operator's own CTD_OBS_* settings, then the CTD_OBS_* variables of `extra`
+ * (later wins), and last the contract's variables (OBS_FIXED_ENV). Nothing else of Relay's
+ * environment gets there: not its secrets (tunnel token, master key, platform keys), not the
+ * Studio's SKP_* settings. A name from `extra` that isn't CTD_OBS_* is left out.
  */
 export function obsChildEnv(
   obs: Pick<ObsConfig, 'dataDir' | 'webPort' | 'wsPort' | 'passwordFile' | 'identityFile'>,
@@ -112,9 +139,9 @@ export function obsChildEnv(
   const env: NodeJS.ProcessEnv = {};
   for (const name of INHERITED) if (parentEnv[name] !== undefined) env[name] = parentEnv[name];
   env.CTD_OBS_LOG_LEVEL = PINO_TO_OBS[appConfig.logLevel] ?? 'info';
-  for (const [name, value] of Object.entries(parentEnv)) if (name.startsWith('CTD_OBS_') && value !== undefined && value !== '') env[name] = value;
+  for (const [name, value] of Object.entries(parentEnv)) if (name.startsWith(OBS_ENV_PREFIX) && value !== undefined && value !== '') env[name] = value;
   for (const more of extra) {
-    for (const [name, value] of Object.entries(more())) if (value !== undefined) env[name] = value;
+    for (const [name, value] of Object.entries(more())) if (name.startsWith(OBS_ENV_PREFIX) && typeof value === 'string') env[name] = value;
   }
   return {
     ...env,

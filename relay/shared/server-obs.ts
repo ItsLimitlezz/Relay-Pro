@@ -10,14 +10,17 @@ export const SERVER_OBS_PRODUCT = 'Relay Pro Max';
 /** Where CTD OBS Web is reached, through Relay's sign-in. */
 export const SERVER_OBS_PATH = '/obs/';
 
+/** How `problem` starts while an admin's stop holds CTD OBS stopped (server: OBS_HELD_PROBLEM). */
+export const SERVER_OBS_HELD_PREFIX = 'stopped by an administrator';
+
 /** Environment variable that turns server mode on regardless of the setting ("1"). */
 export const SERVER_OBS_ENV = 'RELAY_PRO_OBS';
 
 /** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
 export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
 
-/** OBS itself inside CTD OBS (its web server can answer while OBS has crashed). */
-export type ServerObsEngineState = 'running' | 'starting' | 'crashed';
+/** OBS itself inside CTD OBS (its web server can answer while OBS has crashed); `unknown` when it didn't say. */
+export type ServerObsEngineState = 'running' | 'starting' | 'crashed' | 'unknown';
 
 /** One output as CTD OBS reports it: a state word ('active', 'reconnecting' …) or true/false. */
 export type ServerObsOutputHealth = string | boolean | null;

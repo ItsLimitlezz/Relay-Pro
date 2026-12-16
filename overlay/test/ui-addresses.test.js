@@ -39,7 +39,7 @@ test('Settings → Security and the CTD Relay card show both addresses, and whic
   await page.waitFor('/Overlays on the internet/.test(document.querySelector("[data-view]")?.innerText || "")', 15000);
   const text = await page.eval(viewText);
   assert.match(text, new RegExp(`Overlays on your network\\s+${LAN.replace(/[.]/g, '\\.')}`));
-  assert.match(text, new RegExp(`Overlays on the internet\\s+${PUBLIC.replace(/[.]/g, '\\.')}\\s+default for apps`));
+  assert.match(text, new RegExp(`Overlays on the internet\\s+${PUBLIC.replace(/[.]/g, '\\.')}\\s+DEFAULT FOR APPS`));
 
   // A connection that shares its overlays with the OBS plugin through CTD Relay says where.
   platform.overlays.create({ slug: 'chat', template: { id: 'com.dprtmnt.chat', version: '1.0.0' }, settings: {}, connections: 'all' });
@@ -60,6 +60,6 @@ test('Settings → Security without a public address says how to set one', { ski
   await page.goto(`${platform.url}/?signed=1#/settings/security`);
   await page.waitFor('/Overlays on the internet/.test(document.querySelector("[data-view]")?.innerText || "")', 15000);
   const text = await page.eval(viewText);
-  assert.match(text, /Overlays on your network\s+http:\/\/192\.168\.1\.50:4850\s+default for apps/);
+  assert.match(text, /Overlays on your network\s+http:\/\/192\.168\.1\.50:4850\s+DEFAULT FOR APPS/);
   assert.match(text, /Overlays on the internet\s+Not set: set SKP_PUBLIC_URL \(https:\/\/\)/);
 });

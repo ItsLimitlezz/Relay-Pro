@@ -184,14 +184,14 @@ describe('CTD OBS health', () => {
     });
     expect(parseObsHealth({ ok: 'yes', obs: 'exploded', outputs: { landscape: { x: 1 }, vertical: 'a b <script>' }, fps: 'NaN', cpu: Infinity }, 'T')).toEqual({
       ok: false,
-      obs: null,
+      obs: 'unknown',
       outputs: { landscape: null, vertical: null },
       fps: null,
       cpu: null,
       skippedFrames: null,
       at: 'T',
     });
-    expect(parseObsHealth(null, 'T')).toMatchObject({ ok: false, obs: null });
+    expect(parseObsHealth(null, 'T')).toMatchObject({ ok: false, obs: 'unknown' });
   });
 
   it('nothing listening: null, no throw', async () => {

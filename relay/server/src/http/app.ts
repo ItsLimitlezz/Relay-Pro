@@ -14,6 +14,7 @@ import overlayModeration from '../chat/overlay-moderation.js';
 import { DriverError } from '../platforms/types.js';
 import type { AppServices, TlsMaterial } from '../services.js';
 import studioRoutes from '../studio/routes.js';
+import obsRoutes from '../studio/obs-routes.js';
 import authPlugin from './auth-plugin.js';
 import { sendError, type RouteOptions } from './guards.js';
 import accountRoutes from './routes/accounts.js';
@@ -38,6 +39,7 @@ import profileRoutes from './routes/profiles.js';
 import reportRoutes from './routes/reports.js';
 import sessionRoutes from './routes/session.js';
 import settingsRoutes from './routes/settings.js';
+import shellRoutes from './routes/shell.js'; // Relay Pro §9: one interface
 import setupRoutes from './routes/setup.js';
 import systemRoutes from './routes/system.js';
 import tokenRoutes from './routes/tokens.js';
@@ -141,6 +143,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(remoteAccessRoutes, opts); // Relay Pro §5: Settings → Remote access
   await app.register(reportRoutes, opts);
   await app.register(systemRoutes, opts);
+  await app.register(shellRoutes, opts); // Relay Pro §9: the menu both halves show (GET /api/pro/shell)
   await app.register(browserRoutes, opts);
   await app.register(wsRoutes, opts);
   await app.register(tokenRoutes, opts);
@@ -156,6 +159,8 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(dockRoutes, opts);
   // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
   await app.register(studioRoutes, opts);
+  // RELAY PRO MAX: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
+  await app.register(obsRoutes, opts);
 
   const dir = webDir();
   if (dir) {

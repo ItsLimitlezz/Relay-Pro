@@ -1,6 +1,7 @@
 // Tiny pushState router (no dependency): navigate(), useRoute(), useQuery(), <Link>.
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { SHELL_NAV } from '@shared/shell';
 
 export type RouteName =
   | 'dashboard'
@@ -20,24 +21,28 @@ export interface RouteDef {
   path: string;
   label: string;
   adminOnly: boolean;
-  /** Shown in the main navigation. */
+  /** In the main menu. The menu itself is defined once, in shared/shell.ts (Relay Pro §9). */
   nav: boolean;
 }
 
-export const ROUTES: readonly RouteDef[] = [
-  { name: 'dashboard', path: '/', label: 'Dashboard', adminOnly: false, nav: true },
-  { name: 'chat', path: '/chat', label: 'Chat', adminOnly: false, nav: true },
-  { name: 'reports', path: '/reports', label: 'Reports', adminOnly: false, nav: true },
-  { name: 'destinations', path: '/destinations', label: 'Destinations', adminOnly: true, nav: true },
-  { name: 'accounts', path: '/accounts', label: 'Accounts', adminOnly: true, nav: true },
-  { name: 'assets', path: '/assets', label: 'Assets', adminOnly: false, nav: true },
-  { name: 'settings', path: '/settings', label: 'Settings', adminOnly: true, nav: true },
-  // Streaming profiles (reached from the profile switcher and Settings, not the main nav).
-  { name: 'profiles', path: '/profiles', label: 'Profiles', adminOnly: true, nav: false },
-  { name: 'profile', path: '/profile', label: 'Profile', adminOnly: false, nav: true },
-  { name: 'login', path: '/login', label: 'Sign in', adminOnly: false, nav: false },
-  { name: 'setup', path: '/setup', label: 'Setup', adminOnly: false, nav: false },
+const IN_MENU = new Set(SHELL_NAV.map((item) => item.href));
+
+const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
+  { name: 'dashboard', path: '/', label: 'Dashboard', adminOnly: false },
+  { name: 'chat', path: '/chat', label: 'Chat', adminOnly: false },
+  { name: 'reports', path: '/reports', label: 'Reports', adminOnly: false },
+  { name: 'destinations', path: '/destinations', label: 'Destinations', adminOnly: true },
+  { name: 'accounts', path: '/accounts', label: 'Accounts', adminOnly: true },
+  { name: 'assets', path: '/assets', label: 'Assets', adminOnly: false },
+  { name: 'settings', path: '/settings', label: 'Settings', adminOnly: true },
+  // Streaming profiles (reached from the profile switcher and Settings, not the main menu).
+  { name: 'profiles', path: '/profiles', label: 'Profiles', adminOnly: true },
+  { name: 'profile', path: '/profile', label: 'Profile', adminOnly: false },
+  { name: 'login', path: '/login', label: 'Sign in', adminOnly: false },
+  { name: 'setup', path: '/setup', label: 'Setup', adminOnly: false },
 ];
+
+export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: IN_MENU.has(page.path) }));
 
 const BY_PATH = new Map(ROUTES.map((r) => [r.path, r]));
 const BY_NAME = new Map(ROUTES.map((r) => [r.name, r]));
@@ -148,11 +153,16 @@ export function isServerPage(pathname: string): boolean {
 /**
  * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
  * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ * `hash` is the sign-in page's own fragment: the Studio's pages are fragments (/studio/#/overlays),
+ * which the server never sees, and the browser carries one over the redirect to here. It is put
+ * back when `next` has none of its own, so the person lands on the page they asked for.
  */
-export function nextFromQuery(search: string): string | null {
+export function nextFromQuery(search: string, hash = ''): string | null {
   const next = new URLSearchParams(search).get('next');
   const safe = safeReturnPath(next);
-  return safe && isServerPage(safe.split(/[?#]/)[0] ?? '') ? safe : null;
+  if (!safe || !isServerPage(safe.split(/[?#]/)[0] ?? '')) return null;
+  const page = !safe.includes('#') && hash.length <= 512 && /^#\/[^\s\\\u0000-\u001f]*$/.test(hash) ? hash : '';
+  return safe + page;
 }
 
 /**

@@ -1,7 +1,8 @@
 // Relay Pro Max: CTD OBS, headless, as a child process Relay supervises beside the Studio
 // (docs/relay-pro/OBS.md). Off unless RELAY_PRO_OBS=1 or the Settings toggle (settings key
 // 'relayPro.obs') is on; switched on and off at runtime without restarting Relay. The same
-// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL on shutdown.
+// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL (after 30 s
+// for this child) on shutdown, and its output read within limits (OBS_OUTPUT_LIMITS).
 // While it runs, its GET /healthz is read every few seconds into Relay's status (GET
 // /api/system/obs, GET /api/v1/status → obs, /healthz → obs).
 //
@@ -16,17 +17,32 @@ import type { Logger } from 'pino';
 import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
-import { createStudioIdentity, type StudioIdentity } from './identity.js';
+import { createObsIdentity, type StudioIdentity } from './identity.js';
 import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsCommandProblem, prepareObsDirs, readObsWsPassword, type ObsChildEnv, type ObsConfig } from './obs-config.js';
-import { fetchObsHealth, type ObsHealth } from './obs-health.js';
-import { createStudioSupervisor, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
+import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
+import { createStudioSupervisor, type ChildOutputLimits, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
-export { OBS_PREFIX, OBS_SETTINGS_KEY, type ObsChildEnv, type ObsConfig } from './obs-config.js';
-export type { ObsHealth } from './obs-health.js';
+export { DEFAULT_OBS_COMMAND, OBS_FIXED_ENV, OBS_PREFIX, OBS_SETTINGS_KEY, OBS_WS_PASSWORD_FILE, type ObsChildEnv, type ObsChildEnvVars, type ObsConfig, type ObsEnvName, type ObsRelayLinkEnv } from './obs-config.js';
+export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
 
 export const OBS_NAME = 'CTD OBS';
+/** The status' `problem` after CTD OBS exited with code 78: it is not restarted until an admin restarts it. */
+export const OBS_CONFIG_PROBLEM = 'CTD OBS stopped with a configuration error (exit code 78) and is not restarted. Its log says which setting; fix it (the CTD_OBS_* variables on the container), then restart CTD OBS';
+/** The status' `problem` while an admin's stop holds. */
+export const OBS_HELD_PROBLEM = 'stopped by an administrator; start CTD OBS to run it again';
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
+/**
+ * How long CTD OBS gets to stop after SIGTERM before SIGKILL: it needs up to 30 s to quit cleanly
+ * (docs/relay-pro/MAX-INTEGRATION.md). The Studio keeps the supervisor's 10 s.
+ */
+export const OBS_STOP_TIMEOUT_MS = 30_000;
+/**
+ * What Relay takes from CTD OBS's stdout and stderr: 8 KiB of a line (what the log keeps of one)
+ * and 500 lines a second. OBS's start-up burst fits; a flood or a line without an end costs Relay
+ * neither memory nor its log.
+ */
+export const OBS_OUTPUT_LIMITS: ChildOutputLimits = { maxLineBytes: 8192, maxLinesPerSecond: 500 };
 
 export interface ObsStatus {
   /** Whether Relay runs it: RELAY_PRO_OBS=1, or the Settings toggle. */
@@ -45,7 +61,7 @@ export interface ObsStatus {
   /** Why it isn't running when it should (bad setting, program missing, configuration error); null otherwise. */
   problem: string | null;
   since: string;
-  /** The last /healthz read while it runs; null when it isn't running or didn't answer. */
+  /** The last /healthz report while it runs (a 200 or a 503 answer); null when it isn't running or didn't answer. */
   health: ObsHealth | null;
   /** The profile whose landscape and vertical inputs CTD OBS sends to (CTD_OBS_RELAY_PROFILE, else the default profile). */
   profileId: string;
@@ -63,7 +79,7 @@ export interface ApiObsStatus {
 
 export interface Obs {
   readonly config: ObsConfig;
-  /** The signed identity header R2's /obs/ proxy adds (the same scheme as the Studio's: identity.ts). */
+  /** The signed identity header R2's /obs/ proxy adds (the Studio's scheme, audience 'ctd-obs': identity.ts). */
   readonly identity: StudioIdentity;
   /** Once Relay listens: runs CTD OBS if it is on. */
   start(): void;
@@ -71,11 +87,25 @@ export interface Obs {
   stop(): Promise<void>;
   /** The Settings toggle: saved, then applied (started or stopped); resolves with the new status. */
   setEnabled(enabled: boolean): Promise<ObsStatus>;
-  /** Stop and start it again (only while it is on; otherwise nothing happens); resolves with the new status. */
+  /**
+   * An admin's "start": runs it if it is on and isn't running (after an admin's stop, or after it
+   * stopped for a configuration error). It never switches CTD OBS on: that is setEnabled.
+   */
+  startNow(): Promise<ObsStatus>;
+  /**
+   * An admin's "stop": stops it (SIGTERM, SIGKILL after 30 s) and keeps it stopped until startNow,
+   * restart, the toggle switched on, or Relay's next start. The toggle is left as it is.
+   */
+  stopNow(): Promise<ObsStatus>;
+  /** An admin's "restart": stops it if it runs, then runs it if it is on. */
   restart(): Promise<ObsStatus>;
   status(): ObsStatus;
   apiStatus(): ApiObsStatus;
-  /** More environment for the child from its next start on. */
+  /**
+   * More environment for the child from its next start on: CTD_OBS_* variables only (ObsChildEnv).
+   * How the built-in link's CTD_OBS_RELAY_URL, CTD_OBS_RELAY_TOKEN_FILE and CTD_OBS_RELAY_PROFILE
+   * (ObsRelayLinkEnv) and the media loopback's addresses reach it.
+   */
   addChildEnv(more: ObsChildEnv): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
@@ -91,7 +121,7 @@ export interface CreateObsOptions {
   users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   childEnv?: ObsChildEnv[];
   healthIntervalMs?: number;
-  /** Tests: the health read (default fetchObsHealth on the web port). */
+  /** Tests: the health read (default: probeObsHealth on the web port). A report counts as a 200 answer, null as none. */
   fetchHealth?: () => Promise<ObsHealth | null>;
   now?: () => number;
   /** Tests: supervisor options (timings, the command, a stand-in spawn). */
@@ -109,10 +139,17 @@ export function createObs(opts: CreateObsOptions): Obs {
   const config = loadObsConfig(env, opts.config);
   const profileId = env.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
-  const identity = createStudioIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
+  // Audience 'ctd-obs' (identity.ts): its own key, aud claim and MAC input, so an Overlay header is no good here.
+  const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
-  const fetchHealth = opts.fetchHealth ?? (() => fetchObsHealth(config.webPort, { now }));
+  const testHealth = opts.fetchHealth;
+  const probe: () => Promise<ObsHealthProbe> = testHealth
+    ? async () => {
+        const h = await testHealth();
+        return { status: h ? 200 : null, health: h };
+      }
+    : () => probeObsHealth(config.webPort, { now });
 
   const readSetting = (): boolean => {
     try {
@@ -127,14 +164,16 @@ export function createObs(opts: CreateObsOptions): Obs {
   let started = false; // Relay listens (start() was called) and hasn't shut down
   let shutDown = false;
   let offProblem: string | null = null; // why it is off when it should be on
+  let held = false; // an admin stopped it: on, but kept stopped until asked to run again (not saved)
   let since = new Date(now()).toISOString();
   let restartsBefore = 0;
   let lastExit: StudioExit | null = null;
   let health: ObsHealth | null = null;
+  let healthPid: number | null = null; // the process that gave `health`: never shown for the one after it
   let healthTimer: NodeJS.Timeout | null = null;
   let applying: Promise<void> = Promise.resolve();
 
-  const wanted = (): boolean => started && !shutDown && (config.forced || readSetting());
+  const wanted = (): boolean => started && !shutDown && !held && (config.forced || readSetting());
 
   const stopHealth = (): void => {
     if (healthTimer) clearInterval(healthTimer);
@@ -142,16 +181,33 @@ export function createObs(opts: CreateObsOptions): Obs {
     health = null;
   };
 
-  const readHealth = async (): Promise<ObsHealth | null> => {
-    let h: ObsHealth | null = null;
-    try {
-      h = await fetchHealth();
-    } catch {
-      h = null;
-    }
-    // Only kept while a run is current: a read that comes back after a stop is dropped.
-    if (sup && ['starting', 'running'].includes(sup.status().state)) health = h;
-    return h;
+  /**
+   * One read of the child's /healthz, kept on the status. One at a time: while a read is under way
+   * the next asker gets the same one, so a child that answers slowly never has requests pile up.
+   */
+  let reading: Promise<ObsHealthProbe> | null = null;
+  const readHealth = (): Promise<ObsHealthProbe> => {
+    if (reading) return reading;
+    const forRun = sup;
+    const read = (async (): Promise<ObsHealthProbe> => {
+      let p: ObsHealthProbe;
+      try {
+        p = await probe();
+      } catch {
+        p = { status: null, health: null };
+      }
+      // Only kept while that run is current: a read that comes back after a stop is dropped.
+      if (sup && sup === forRun && ['starting', 'running'].includes(sup.status().state)) {
+        health = p.health;
+        healthPid = sup.status().pid;
+      }
+      return p;
+    })();
+    reading = read;
+    void read.finally(() => {
+      if (reading === read) reading = null;
+    });
+    return read;
   };
 
   const startHealth = (): void => {
@@ -173,20 +229,22 @@ export function createObs(opts: CreateObsOptions): Obs {
     }
     sup = createStudioSupervisor({
       name: OBS_NAME,
-      configProblem: 'configuration error (see the log); fix the CTD_OBS_* settings and switch CTD OBS off and on',
+      configProblem: OBS_CONFIG_PROBLEM,
       enabled: true,
       command: config.command,
       args: [],
       env: () => obsChildEnv(config, opts.config, env, childEnv),
       port: config.webPort,
       log,
+      stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
+      outputLimits: OBS_OUTPUT_LIMITS,
       prepare: () => {
         prepareObsDirs(config);
         ensureObsWsPassword(config.passwordFile);
         identity.ensure();
       },
-      // Up once /healthz answers 200 (OBS itself may still be starting: its health says so).
-      ready: async () => (await readHealth()) !== null,
+      // Up once /healthz answers 200. A 503 is a report too (kept on the status), not "up" yet.
+      ready: async () => (await readHealth()).status === 200,
       now,
       ...opts.supervisor,
     });
@@ -206,10 +264,16 @@ export function createObs(opts: CreateObsOptions): Obs {
     since = new Date(now()).toISOString();
   };
 
-  /** Bring the child in line with what is wanted; calls run one after another. */
-  const apply = (): Promise<void> => {
+  /**
+   * Bring the child in line with what is wanted; calls run one after another. `before` runs in its
+   * turn (an admin's hold or release); `fresh` stops a child that is there first (a restart), and
+   * `retry` one that stopped for good (a configuration error), so it is started anew.
+   */
+  const apply = (how: { before?: () => void; fresh?: boolean; retry?: boolean } = {}): Promise<void> => {
     applying = applying
       .then(async () => {
+        how.before?.();
+        if (how.fresh || (how.retry && sup?.status().state === 'stopped')) await halt();
         if (wanted()) {
           if (!sup) launch();
         } else {
@@ -227,10 +291,10 @@ export function createObs(opts: CreateObsOptions): Obs {
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
-      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: s.state === 'running' || s.state === 'starting' ? health : null };
+      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
     }
-    // Not running: switched off (disabled), or on but unable to start (stopped, with the reason).
-    const problem = enabled ? (offProblem ?? config.problem) : null;
+    // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
+    const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
     return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore, lastExit, problem, since, health: null };
   };
 
@@ -250,20 +314,21 @@ export function createObs(opts: CreateObsOptions): Obs {
     async setEnabled(enabled) {
       opts.settings?.set(OBS_SETTINGS_KEY, { enabled } satisfies ObsSetting);
       log.info({ enabled, forced: config.forced }, `${OBS_NAME} switched ${enabled ? 'on' : 'off'} in Settings${!enabled && config.forced ? ' (RELAY_PRO_OBS=1 keeps it on)' : ''}`);
-      await apply();
+      // Switching it (either way) ends an admin's stop: the switch says what is wanted from here on.
+      await apply({ before: () => (held = false) });
+      return status();
+    },
+    async startNow() {
+      await apply({ before: () => (held = false), retry: true });
+      return status();
+    },
+    async stopNow() {
+      // Only something that is on can be held stopped; off stays plain off.
+      await apply({ before: () => (held = !shutDown && (config.forced || readSetting())) });
       return status();
     },
     async restart() {
-      applying = applying
-        .then(async () => {
-          if (!wanted()) return;
-          await halt();
-          restartsBefore += 1; // an admin's restart counts as one
-          if (wanted()) launch();
-        })
-        .catch((err: unknown) => log.error({ error: err instanceof Error ? err.message : String(err) }, `${OBS_NAME}: restart failed`));
-      await applying;
-      log.info({}, `${OBS_NAME} restarted from Settings`);
+      await apply({ before: () => (held = false), fresh: true });
       return status();
     },
     status,
@@ -287,6 +352,20 @@ export function bindObs(services: object, obs: Obs): void {
 /** CTD OBS of these services, or null when none is bound (tests, tools). */
 export function obsOf(services: object): Obs | null {
   return bound.get(services) ?? null;
+}
+
+/**
+ * The `obs` block for GET /api/v1/status: CTD OBS's status while it is switched on, else null (off,
+ * or no CTD OBS bound), so that with it off the answer is what it was before. Never throws: the
+ * child's state is never a reason for Relay's own status to fail.
+ */
+export function apiObsStatusOf(services: object): ApiObsStatus | null {
+  try {
+    const status = obsOf(services)?.apiStatus();
+    return status?.enabled ? status : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Where CTD OBS is and whether it is on, for a log line (no secrets: file paths only). */

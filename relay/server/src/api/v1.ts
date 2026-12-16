@@ -36,7 +36,7 @@ import { registerPlatformRoutes } from './v1-platforms.js';
 import { registerReportApiRoutes } from './v1-reports.js';
 import { registerShowRoutes } from './v1-show.js';
 import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
-import { obsOf } from '../studio/obs.js'; // Relay Pro Max: CTD OBS run by Relay
+import { apiObsStatusOf } from '../studio/obs.js'; // Relay Pro Max: CTD OBS run by Relay
 
 export const API_PREFIX = '/api/v1';
 export const RATE_LIMIT_PER_MINUTE = 600;
@@ -288,9 +288,10 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
     const { token } = authOf(req);
     const p = resolveProfile(token, query(req).profile, DEFAULT_PROFILE_ID);
     if (!p.ok) return sendProblem(reply, p.status, p.code, p.detail);
-    // Relay Pro Max (additive): `obs`, CTD OBS run by Relay (server-wide), when this Relay has it.
-    const obs = obsOf(services);
-    return reply.header('cache-control', 'no-store').send({ ...hub().status(p.profile ?? DEFAULT_PROFILE_ID), ...(obs ? { obs: obs.apiStatus() } : {}) });
+    // Relay Pro Max (additive): `obs`, CTD OBS run by Relay (server-wide), while it is switched on.
+    // With it off the answer is what it was before.
+    const obs = apiObsStatusOf(services);
+    return reply.header('cache-control', 'no-store').send({ ...hub().status(p.profile ?? DEFAULT_PROFILE_ID), ...(obs ? { obs } : {}) });
   });
 
   // The last 7 days of issues (v1.18, §17.7): newest first; `?profile=*` for every profile the token can see.

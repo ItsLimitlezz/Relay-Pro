@@ -953,7 +953,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
         ObsStatus: {
           type: 'object',
-          description: 'Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present when this server can run CTD OBS. docs/relay-pro/OBS.md',
+          description: 'Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present only while CTD OBS is switched on (RELAY_PRO_OBS=1 or the Settings toggle); with it off the answer has no `obs`. docs/relay-pro/OBS.md',
           required: ['enabled', 'state', 'since', 'restarts', 'problem', 'health'],
           properties: {
             enabled: { type: 'boolean', description: 'RELAY_PRO_OBS=1 or the Settings toggle' },
@@ -963,10 +963,10 @@ export function openApiDocument(version: string): Record<string, unknown> {
             problem: { ...nullable(str), description: 'Why it is not running when it should' },
             health: nullable({
               type: 'object',
-              description: "CTD OBS's own GET /healthz, read every 5 s while it runs; null when it is not running or did not answer",
+              description: "CTD OBS's own GET /healthz report (its 200 or its 503 answer), read every 5 s while it runs; null when it is not running or did not answer",
               properties: {
                 ok: { type: 'boolean' },
-                obs: nullable({ enum: ['running', 'starting', 'crashed'] }),
+                obs: { enum: ['running', 'starting', 'crashed', 'unknown'], description: "OBS itself inside CTD OBS; 'unknown' when the answer did not say (a malformed answer)" },
                 outputs: {
                   type: 'object',
                   properties: { landscape: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] }, vertical: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] } },

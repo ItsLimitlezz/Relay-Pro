@@ -208,7 +208,7 @@ test('signing out mid-upload drops the queue: the next person neither sends nor 
   await sleep(1500);
   assert.equal(posts.length, 1, 'the second file is never sent');
   const text = await page.eval('document.querySelector("[data-view]").innerText + document.querySelector("[data-toasts]").innerText');
-  assert.doesNotMatch(text, /secret-|Uploading/);
+  assert.doesNotMatch(text, /secret-|Uploading/i);
   assert.equal(await page.eval('location.hash'), '#/media', 'ad stays signed in');
   assert.deepEqual((await owner('GET', '/media')).body.items, []);
   await page.send('Fetch.disable');
@@ -552,7 +552,7 @@ test('something deleted elsewhere: saving says so plainly and shows it missing (
   await click(page, '[data-view] button', 'Save lineup');
   await page.waitFor('document.querySelector("[data-view]").innerText.includes("There is no show \\"Doomed\\"")', 8000);
   const said = (await toasts(page)).join(' | ');
-  assert.doesNotMatch(said, /ovl_|shw_/, said);
+  assert.doesNotMatch(said, /ovl_|shw_/i, said);
   assert.match(said, /"Doomed" was deleted meanwhile/);
   assert.deepEqual(problems(page), []);
 });
@@ -597,7 +597,7 @@ test('what each role is offered and sees: the key (C4), everyone\'s tokens (C5),
   await page.waitFor('[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Sign out")', 10000);
   await click(page, '[data-view] button', 'Sign out');
   await signIn(page, 'juan', '/settings/tokens');
-  await page.waitFor('document.querySelector("[data-view]").innerText.includes("Belongs to op")', 8000);
+  await page.waitFor('document.querySelector("[data-view]").innerText.includes("BELONGS TO OP")', 8000);
   await choose(page, 'More for token op deck of op', 'Revoke…');
   await page.waitFor('document.querySelector("dialog[open]")', 5000);
   await click(page, 'dialog[open] button', 'Revoke');
@@ -617,7 +617,7 @@ test('what each role is offered and sees: the key (C4), everyone\'s tokens (C5),
   // The audit log in words: no internal ids, a choice of what to show rather than action names.
   await go(page, '/settings/audit', 'document.querySelector("[data-view] ul.list li")');
   const audit = await page.eval('({ text: document.querySelector("[data-view] ul.list").innerText, options: [...document.querySelectorAll("[data-view] select[name=action] option")].map((o) => o.textContent) })');
-  assert.doesNotMatch(audit.text, /\b[a-z]{3}_[0-9A-Z]{26}\b|user\.create|token\.revoke/);
+  assert.doesNotMatch(audit.text, /\b[a-z]{3}_[0-9A-Z]{26}\b|user\.create|token\.revoke/i);
   assert.match(audit.text, /Revoked an API token/);
   assert.ok(audit.options.includes('Sign-ins, and failed ones'), audit.options.join(', '));
   await page.eval('(() => { const s = document.querySelector("[data-view] select[name=action]"); s.value = "token"; s.closest("form").requestSubmit(); })()');

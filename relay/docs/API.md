@@ -263,11 +263,13 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
-- `obs` (Relay Pro Max, additive; only on a server that can run CTD OBS): CTD OBS run headless by
-  Relay, the same for every profile: `{ enabled, state, since, restarts, problem, health }`, with
-  `state` one of `starting`, `running`, `restarting`, `stopped`, `disabled`, and `health` CTD OBS's own
-  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (or `null`).
-  docs/relay-pro/OBS.md in Relay Pro.
+- `obs` (Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
+  otherwise): CTD OBS run headless by Relay, the same for every profile:
+  `{ enabled, state, since, restarts, problem, health }`, with `state` one of `starting`, `running`,
+  `restarting`, `stopped`, and `health` CTD OBS's own report
+  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (`obs` is `running`,
+  `starting`, `crashed` or `unknown`; `ok: false` is a report too), or `null` while it isn't running
+  or didn't answer. docs/relay-pro/OBS.md in Relay Pro.
 
 ### `GET /api/v1/clock?t0=<your time>&profile=<id>` — `status:read` (v1.3)
 
@@ -2751,7 +2753,7 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
   `HTTP_PORT` say. Every request still needs its token; it grants nothing a loopback peer doesn't
   already get on `HTTP_PORT`.
 - Overlay is started with `SKP_RELAY_INTERNAL_URL` (`http://127.0.0.1:<port>/api/v1`) and
-  `SKP_RELAY_INTERNAL_TOKEN_FILE`, and keeps one connection, **"CTD Relay (built in)"**, following
+  `SKP_RELAY_INTERNAL_TOKEN_FILE`, and keeps one connection, **"Relay Pro (built in)"**, following
   every profile; it registers as `ctd-overlay` (§9.2) and sends its summary (§9.5) like a paired
   Overlay, so CTD OBS needs no change. It re-reads the file when Relay answers 401.
 

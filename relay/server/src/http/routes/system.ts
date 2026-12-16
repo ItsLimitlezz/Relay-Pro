@@ -2,7 +2,7 @@
 // every signed-in user (Settings → About / Transcoding), the admin's "check again", and the
 // server-wide transcoding switch (settings key 'transcode'). The probe itself starts in main.ts.
 // Also the Studio's state (CTD Overlay, run by Relay: studio/), and CTD OBS's (studio/obs.ts):
-// its state and health for everyone signed in, its Settings toggle for admins.
+// its state and health for everyone signed in; its Settings toggle, start, stop and restart for admins.
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -88,15 +88,19 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     return reply.header('cache-control', 'no-store').send(status);
   });
 
-  // Restart CTD OBS (Settings → OBS, the dashboard card). 409 while it is off.
-  app.post('/api/system/obs/restart', { preHandler: requireAdmin }, async (req, reply) => {
-    const obs = obsOf(services);
-    if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
-    if (!obs.status().enabled) return sendError(reply, 409, 'CTD OBS on this server is off. Turn it on first.', 'obs_disabled');
-    const status = await obs.restart();
-    audit(services, req, 'obs.restart', null);
-    return reply.header('cache-control', 'no-store').send(status);
-  });
+  // An admin runs, stops or restarts the child by hand. None of them switches CTD OBS on (that is
+  // the toggle above): while it is off they answer 409. A stop holds until a start, a restart, the
+  // toggle switched on, or Relay's next start; it can take up to 30 s (SIGTERM, then SIGKILL).
+  for (const action of ['start', 'stop', 'restart'] as const) {
+    app.post(`/api/system/obs/${action}`, { preHandler: requireAdmin }, async (req, reply) => {
+      const obs = obsOf(services);
+      if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+      if (!obs.status().enabled) return sendError(reply, 409, 'CTD OBS is switched off; switch it on first', 'obs_disabled');
+      const status = await (action === 'start' ? obs.startNow() : action === 'stop' ? obs.stopNow() : obs.restart());
+      audit(services, req, `obs.${action}`, `state=${status.state}`);
+      return reply.header('cache-control', 'no-store').send(status);
+    });
+  }
 
   app.get('/api/system/transcode', { preHandler: requireUser }, async (_req, reply) => {
     return reply.header('cache-control', 'no-store').send(transcodeResponse(services));

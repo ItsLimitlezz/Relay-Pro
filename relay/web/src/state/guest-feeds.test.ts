@@ -43,6 +43,7 @@ describe('guest feeds (web)', () => {
   it('copy text holds the details only when there is a key', () => {
     const info = { profileId: 'default', slot: 'q7m2x9k4tb', serverUrl: 'rtmp://relay.example:1935/guest', streamKey: 'q7m2x9k4tb?key=abc', fullUrl: 'rtmp://relay.example:1935/guest/q7m2x9k4tb?key=abc' };
     expect(ingestText('Cam', info)).toContain('Stream key: q7m2x9k4tb?key=abc');
+    expect(ingestText('Cam', info)).toMatch(/^Relay Pro guest feed: Cam\n/);
     expect(ingestText('Cam', { ...info, streamKey: null, fullUrl: null })).toBeNull();
     expect(ingestText('Cam', info)).not.toContain('SRT');
   });

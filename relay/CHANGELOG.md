@@ -7,6 +7,51 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One interface (docs/PLAN.md §9).** No external API revision (`/api/pro/shell` is a web-session
+route). No database change.
+
+### Added
+- **`GET /api/pro/shell`** (any signed-in session, `no-store`): the product name, the menu for this
+  person (by role, Studio items only while the Studio is on), who is signed in and how to sign
+  out; more links of their account menu (`account`), the build (`version`) and where the live
+  side of the header is read from (`live`). The Studio draws Relay Pro's header and footer from
+  it. The menu is defined once, in `shared/shell.ts`.
+- **`GET /api/pro/status`** (any signed-in session, `no-store`): every profile with its status,
+  start time, colour and test mode, and for an admin the pairing requests still waiting. The
+  Studio draws the profile switcher, the live indicators and the pairing banner from it.
+- **Settings → Overlays and shows**: links to the Studio's own settings and connections, while the
+  Studio is on. Someone who is not an admin has them in the account menu under their name
+  (**Overlay settings**, **Connections**).
+- **A page, not JSON, when the Studio can't be reached**: a browser loading a page under
+  `/studio/` while Overlay is down (502) or the Studio is off (503) gets a small page in Relay
+  Pro's name with a link back to the dashboard; while Overlay is down it tries again every 5 s.
+  Scripts, API clients and overlay pages at `/o/` get the JSON as before.
+
+### Changed
+- **The product is named Relay Pro** in the web UI: the top bar, the tab title, the sign-in and
+  setup pages, the footer, Settings → About, browser notifications, the app manifest.
+- **One menu, on its own row under the top bar**: Dashboard, Live, Shows, Overlays, Templates,
+  Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile. Live to Media open the
+  Studio (`/studio/#/…`). At 1100 px and below it stays the drop-down behind the menu button. The
+  brand's name and the signed-in person's name now show from 1101 px up (they were hidden below
+  1360 px to make room for the menu).
+- **The menu is drawn once.** On a first visit (nothing remembered in the browser) the menu row
+  and the Settings page wait for `/api/pro/shell` instead of growing from Relay's items to all of
+  them; a failed request, or 4 s without an answer, ends the wait with the Studio's items off.
+- **A text field's edge is brighter on Night** (`--input-border`, 3:1 against the field and the
+  page): the same edge as the Studio's fields.
+- **Relay Pro in its own words**: "through Relay Pro" in Settings → API and the scope help, "Relay
+  Pro guest feed" in the copied ingest details.
+
+### Fixed
+- **The footer's build link and the API guide link** go to Relay Pro's repository: a build's commit
+  is one of its commits, not ctd-relay's.
+- **`npm run dev:web`** proxies `/studio` and Overlay's root paths (`/o/`, `/sdk/`, `/media/`) to
+  the backend, so the menu's Studio items open the Studio in development.
+- **Signing in from a Studio page goes back to that page.** A Studio page is a fragment
+  (`/studio/#/overlays`), which the server never sees: opened signed out, the person signed in and
+  landed on Live. The sign-in page now puts the fragment the browser carried over back on `next`.
+
 **Audit fixes (#48, #49).** No API revision of its own (the OBS uplink's limits are in API.md §12.3).
 No database schema change.
 
