@@ -47,8 +47,6 @@ import wsRoutes from './routes/ws.js';
 // Relay Pro §5: remote access through a Cloudflare tunnel (server/src/tunnel/).
 import remoteAccessRoutes from '../tunnel/routes.js';
 import srtEncryptionRoutes from './routes/srt-encryption.js';
-// Relay Pro Max: CTD OBS on this server (Settings → OBS, dashboard card).
-import serverObsRoutes from '../server-obs/routes.js';
 import { tunnelTrustPlugin } from '../tunnel/trust.js';
 
 /** Where the built web UI lives (vite build output). Missing in dev — the Vite dev server serves it. */
@@ -141,7 +139,6 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(musicRoutes, opts);
   await app.register(settingsRoutes, opts);
   await app.register(remoteAccessRoutes, opts); // Relay Pro §5: Settings → Remote access
-  await app.register(serverObsRoutes, opts); // Relay Pro Max: CTD OBS on this server
   await app.register(reportRoutes, opts);
   await app.register(systemRoutes, opts);
   await app.register(browserRoutes, opts);

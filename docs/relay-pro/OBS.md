@@ -108,6 +108,29 @@ says what to fix. Relay itself always starts.
 saves the setting, applies it, and answers with the status above. A change is audited
 (`obs.settings`).
 
+`POST /api/system/obs/restart` (admins, with CSRF) stops CTD OBS and starts it again. It answers
+`409 obs_disabled` while CTD OBS is off, counts as one restart, and is audited (`obs.restart`).
+
+`profileId` in the status is the profile whose landscape and vertical inputs CTD OBS sends to:
+`CTD_OBS_RELAY_PROFILE`, else the default profile.
+
+**Auto go-live is off by default once CTD OBS feeds a profile.** CTD OBS sends all the time, so
+auto go-live would go live the moment it starts. Switching CTD OBS on in Settings (`PUT` from off to
+on) turns auto go-live off for that profile, audited as `session.auto`. The operator presses Go live,
+and may turn auto go-live back on deliberately on the dashboard: saving the switch again doesn't
+undo that. The dashboard card and Settings show the profile's auto go-live with this explanation,
+and warn while it is on. With `RELAY_PRO_OBS=1` and no switch change, nothing is turned off; the
+warning shows instead.
+
+## In the web UI (R6)
+
+- Settings → OBS → **CTD OBS on this server**: the switch (disabled with a note under
+  `RELAY_PRO_OBS=1`), the state, Restart, Open CTD OBS. Turning it off while an output is sending
+  asks first, naming what stops. Hidden when this server has no CTD OBS (`404`).
+- Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
+  and the profile input it feeds, auto go-live, Open CTD OBS (`/obs/`), Restart for admins.
+- Navigation: a **CTD OBS** item (a full page load to `/obs/`) while CTD OBS is on.
+
 `GET /api/v1/status` (`status:read`) gains `obs` (additive, the same for every profile):
 `{ enabled, state, since, restarts, problem, health }`. That is the status without the pid or
 ports. Relay's `/healthz` adds `"obs": "<state>"`.

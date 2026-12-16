@@ -10,8 +10,10 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import Fastify from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
+import type { ServerObsStatus } from '../../../../shared/server-obs.js';
+import type { Orchestrator } from '../../services.js';
 import type { Role } from '../../../../shared/types.js';
 import { createTestApi, silentLog, type TestApi } from '../../api/test-helpers.js';
 import { parseObsHealth } from '../../studio/obs-health.js';
@@ -115,5 +117,79 @@ describe('/api/system/obs', () => {
     const auditCount = t.repos.audit.list({ limit: 50 }).length;
     await put(admin, { enabled: false }); // no change: no audit line
     expect(t.repos.audit.list({ limit: 50 })).toHaveLength(auditCount);
+  });
+});
+
+// Relay Pro Max R6: the web UI's restart and the auto go-live default.
+describe('/api/system/obs (R6: restart, auto go-live default)', () => {
+  const restart = (s: ReturnType<typeof login> | null, csrf = true) =>
+    t.app.inject({ method: 'POST', url: '/api/system/obs/restart', headers: { ...(s ? { cookie: s.cookie } : {}), ...(s && csrf ? { [CSRF_HEADER]: s.csrf } : {}) } });
+
+  /** The default profile's orchestrator with a working auto go-live switch (the test registry has none). */
+  function autoGoLive(initial: boolean) {
+    let value = initial;
+    const set = vi.fn((v: boolean) => {
+      value = v;
+    });
+    const real = t.services.orchestrators.get.bind(t.services.orchestrators);
+    vi.spyOn(t.services.orchestrators, 'get').mockImplementation((id: string) => {
+      const orch = real(id);
+      return { ...orch, state: () => ({ ...orch.state(), autoGoLive: value }), setAutoGoLive: set } as unknown as Orchestrator;
+    });
+    return { set, value: () => value };
+  }
+
+  it('the status names the profile CTD OBS feeds and matches the web UI’s shape', async () => {
+    const st = obs.status();
+    const wire: ServerObsStatus = st; // compile-time: the server's status stays assignable to the shared wire type
+    expect(wire.profileId).toBe('default');
+  });
+
+  it('POST restart: admin only with CSRF; 409 while off; restarts, counts and audits while on', async () => {
+    const op = login('operator');
+    expect((await restart(null)).statusCode).toBe(401);
+    expect((await restart(op)).statusCode).toBe(403);
+    const admin = login('admin');
+    expect((await restart(admin, false)).statusCode).toBe(403);
+    const off = await restart(admin);
+    expect(off.statusCode).toBe(409);
+    expect(off.json()).toMatchObject({ code: 'obs_disabled' });
+
+    autoGoLive(false);
+    await put(admin, { enabled: true });
+    await waitFor(() => obs.status().state === 'running', 5000, 'running');
+    const firstPid = obs.status().pid;
+    const res = await restart(admin);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ enabled: true, restarts: 1 });
+    await waitFor(() => obs.status().state === 'running', 5000, 'running again');
+    expect(obs.status().pid).not.toBe(firstPid);
+    expect(t.repos.audit.list({ limit: 1 })[0]).toMatchObject({ action: 'obs.restart' });
+  });
+
+  it('turning it on turns auto go-live off for the profile it feeds (audited); turning it off leaves it', async () => {
+    const admin = login('admin');
+    const auto = autoGoLive(true);
+    await put(admin, { enabled: true });
+    expect(auto.set).toHaveBeenCalledWith(false);
+    expect(auto.value()).toBe(false);
+    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).toContain('session.auto');
+
+    // The operator turns it back on deliberately: saving the switch again (already on) doesn't undo that.
+    auto.set.mockClear();
+    auto.set(true);
+    auto.set.mockClear();
+    await put(admin, { enabled: true });
+    await put(admin, { enabled: false });
+    expect(auto.set).not.toHaveBeenCalled();
+    expect(auto.value()).toBe(true);
+  });
+
+  it('auto go-live already off: nothing changed, nothing audited for it', async () => {
+    const admin = login('admin');
+    const auto = autoGoLive(false);
+    await put(admin, { enabled: true });
+    expect(auto.set).not.toHaveBeenCalled();
+    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).not.toContain('session.auto');
   });
 });

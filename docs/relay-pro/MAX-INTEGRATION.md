@@ -12,7 +12,7 @@ lane already chose differently, say so in your pull request and we settle it the
 | Relay's code for the OBS child | `relay/server/src/obs-server/` |
 | URL prefix | `/obs` |
 | The stand-in CTD OBS | `relay/tools/ctd-obs-stub/` |
-| On switch | `RELAY_PRO_OBS=1` (also `on`, `true`, `yes`), or the setting `obsServer.enabled` |
+| On switch | `RELAY_PRO_OBS=1` (also `on`, `true`, `yes`), or the setting `relayPro.obs` → `{ "enabled": true }` (settled with R1's merged code) |
 | The child's command | `CTD_OBS_BIN`; in the image `/opt/ctd-obs/ctd-obs-supervised.sh` |
 | CTD OBS's own data | `$DATA_DIR/obs` (0700) |
 | Relay's files for the child | `$DATA_DIR/obs-config/` (0700) |

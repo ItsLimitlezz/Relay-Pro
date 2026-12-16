@@ -13,7 +13,7 @@
 // return addresses with `addChildEnv()`.
 
 import type { Logger } from 'pino';
-import type { User } from '../../../shared/types.js';
+import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
 import { createStudioIdentity, type StudioIdentity } from './identity.js';
@@ -47,6 +47,8 @@ export interface ObsStatus {
   since: string;
   /** The last /healthz read while it runs; null when it isn't running or didn't answer. */
   health: ObsHealth | null;
+  /** The profile whose landscape and vertical inputs CTD OBS sends to (CTD_OBS_RELAY_PROFILE, else the default profile). */
+  profileId: string;
 }
 
 /** The `obs` block of GET /api/v1/status (additive): what an app needs, no pid or ports. */
@@ -69,6 +71,8 @@ export interface Obs {
   stop(): Promise<void>;
   /** The Settings toggle: saved, then applied (started or stopped); resolves with the new status. */
   setEnabled(enabled: boolean): Promise<ObsStatus>;
+  /** Stop and start it again (only while it is on; otherwise nothing happens); resolves with the new status. */
+  restart(): Promise<ObsStatus>;
   status(): ObsStatus;
   apiStatus(): ApiObsStatus;
   /** More environment for the child from its next start on. */
@@ -103,6 +107,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const now = opts.now ?? Date.now;
   const log = opts.log;
   const config = loadObsConfig(env, opts.config);
+  const profileId = env.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
   const identity = createStudioIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
@@ -219,7 +224,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const status = (): ObsStatus => {
     const setting = readSetting();
     const enabled = config.forced || setting;
-    const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort };
+    const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
       return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: s.state === 'running' || s.state === 'starting' ? health : null };
@@ -246,6 +251,19 @@ export function createObs(opts: CreateObsOptions): Obs {
       opts.settings?.set(OBS_SETTINGS_KEY, { enabled } satisfies ObsSetting);
       log.info({ enabled, forced: config.forced }, `${OBS_NAME} switched ${enabled ? 'on' : 'off'} in Settings${!enabled && config.forced ? ' (RELAY_PRO_OBS=1 keeps it on)' : ''}`);
       await apply();
+      return status();
+    },
+    async restart() {
+      applying = applying
+        .then(async () => {
+          if (!wanted()) return;
+          await halt();
+          restartsBefore += 1; // an admin's restart counts as one
+          if (wanted()) launch();
+        })
+        .catch((err: unknown) => log.error({ error: err instanceof Error ? err.message : String(err) }, `${OBS_NAME}: restart failed`));
+      await applying;
+      log.info({}, `${OBS_NAME} restarted from Settings`);
       return status();
     },
     status,

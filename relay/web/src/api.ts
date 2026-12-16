@@ -9,7 +9,7 @@ import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Re
 import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
-import type { ServerObsResponse } from '@shared/server-obs'; // Relay Pro Max
+import type { ServerObsStatus } from '@shared/server-obs'; // Relay Pro Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -356,10 +356,11 @@ export const api = {
   putRemoteAccess: (publicAddress: string) => put<RemoteAccessResponse>('/api/remote-access', { publicAddress }),
   putTunnelToken: (token: string) => put<RemoteAccessResponse>('/api/remote-access/token', { token }),
   deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
-  // Relay Pro Max: CTD OBS on this server. Reading: any signed-in user; switch and restart: admin.
-  serverObs: () => get<ServerObsResponse>('/api/obs/server'),
-  putServerObs: (enabled: boolean) => put<ServerObsResponse>('/api/obs/server', { enabled }),
-  restartServerObs: () => post<ServerObsResponse>('/api/obs/restart'),
+  // Relay Pro Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
+  // Reading: any signed-in user; the switch and restart: admin.
+  serverObs: () => get<ServerObsStatus>('/api/system/obs'),
+  putServerObs: (enabled: boolean) => put<ServerObsStatus>('/api/system/obs', { enabled }),
+  restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
   srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),
   putSrtEncryption: (body: SrtEncryptionUpdate) => put<SrtEncryptionResponse>('/api/srt/encryption', body),

@@ -1,10 +1,23 @@
-// Relay Pro Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item, helpers.
+// Relay Pro Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item,
+// helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts).
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { offServerObsStatus, type ServerObsResponse, type ServerObsStatus } from '@shared/server-obs';
+import type { ServerObsHealth, ServerObsStatus } from '@shared/server-obs';
 import { ServerObsSettingsView } from '../pages/settings/ServerObsSettingsCard';
-import { formatCount, formatCpu, formatFps, outputTarget, restartQuestion, serverObsHealth, serverObsOn, turnOffQuestion, type ServerObsSnapshot } from '../state/server-obs';
+import {
+  autoGoLiveNote,
+  formatCount,
+  formatCpu,
+  formatFps,
+  outputBadge,
+  restartQuestion,
+  serverObsHealth,
+  serverObsOn,
+  serverObsUiState,
+  turnOffQuestion,
+  type ServerObsSnapshot,
+} from '../state/server-obs';
 import { ObsNavLink } from './AppShell';
 import { ServerObsCardView } from './ServerObsCard';
 
@@ -12,35 +25,56 @@ const noop = () => undefined;
 const names: Record<string, string> = { default: 'Main', p2: 'Podcast' };
 const profileName = (id: string) => names[id] ?? null;
 
-const running: ServerObsStatus = {
-  enabled: true,
-  state: 'running',
+const health: ServerObsHealth = {
+  ok: true,
+  obs: 'running',
+  outputs: { landscape: 'active', vertical: 'inactive' },
   fps: 59.94,
   cpu: 23.4,
   skippedFrames: 1234,
-  outputs: {
-    landscape: { active: true, profileId: 'default', feed: 'landscape' },
-    vertical: { active: false, profileId: 'p2', feed: 'vertical' },
-  },
-  restarts: 2,
-  lastError: null,
+  at: '2026-12-16T00:00:05.000Z',
 };
 
-function resp(status: Partial<ServerObsStatus> = {}, over: Partial<ServerObsResponse> = {}): ServerObsResponse {
-  return { setting: true, envForced: false, available: true, status: { ...running, ...status }, ...over };
-}
-const snap = (data: ServerObsResponse | null, error: string | null = null): ServerObsSnapshot => ({ data, error, loading: false });
+const running: ServerObsStatus = {
+  enabled: true,
+  forced: false,
+  setting: true,
+  state: 'running',
+  restarts: 2,
+  problem: null,
+  since: '2026-12-16T00:00:00.000Z',
+  health,
+  profileId: 'default',
+};
 
-const card = (s: ServerObsSnapshot, isAdmin = true) =>
-  renderToStaticMarkup(<ServerObsCardView snap={s} isAdmin={isAdmin} profileName={profileName} onRestart={noop} />);
-const settings = (s: ServerObsSnapshot, initialAsk = false) =>
+const off: ServerObsStatus = { ...running, enabled: false, setting: false, state: 'disabled', restarts: 0, health: null };
+
+function st(over: Partial<ServerObsStatus> = {}): ServerObsStatus {
+  return { ...running, ...over };
+}
+const snap = (data: ServerObsStatus | null, error: string | null = null, available = true): ServerObsSnapshot => ({ data, available, error, loading: false });
+
+const card = (s: ServerObsSnapshot, opts: { isAdmin?: boolean; autoGoLive?: boolean | null } = {}) =>
   renderToStaticMarkup(
-    <ServerObsSettingsView snap={s} saving={false} profileName={profileName} onToggle={noop} onRestart={noop} onRetry={noop} initialAsk={initialAsk} />,
+    <ServerObsCardView snap={s} isAdmin={opts.isAdmin ?? true} profileName={profileName} autoGoLive={'autoGoLive' in opts ? (opts.autoGoLive ?? null) : false} onRestart={noop} />,
+  );
+const settings = (s: ServerObsSnapshot, opts: { initialAsk?: boolean; autoGoLive?: boolean | null } = {}) =>
+  renderToStaticMarkup(
+    <ServerObsSettingsView
+      snap={s}
+      saving={false}
+      profileName={profileName}
+      autoGoLive={opts.autoGoLive ?? false}
+      onToggle={noop}
+      onRestart={noop}
+      onRetry={noop}
+      initialAsk={opts.initialAsk}
+    />,
   );
 
 describe('dashboard card: CTD OBS on this server', () => {
   it('running: health, fps, CPU, skipped frames, outputs → profile inputs, Open CTD OBS at /obs/', () => {
-    const out = card(snap(resp()));
+    const out = card(snap(st()));
     expect(out).toContain('CTD OBS on this server');
     expect(out).toContain('Relay Pro Max');
     expect(out).toContain('Running');
@@ -49,7 +83,7 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('23%');
     expect(out).toContain('1,234');
     expect(out).toContain('Main · landscape input');
-    expect(out).toContain('Podcast · vertical input');
+    expect(out).toContain('Main · vertical input');
     expect(out).toContain('Sending');
     expect(out).toContain('Idle');
     expect(out).toContain('href="/obs/"');
@@ -57,74 +91,65 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('Restart CTD OBS');
   });
 
-  it('hidden while off, and while the status has never loaded', () => {
-    expect(card(snap(resp({ ...offServerObsStatus(false) }, { setting: false })))).toBe('');
+  it('follows the profile CTD OBS feeds (CTD_OBS_RELAY_PROFILE)', () => {
+    expect(card(snap(st({ profileId: 'p2' })))).toContain('Podcast · landscape input');
+  });
+
+  it('hidden while off, while never loaded, and when this server has no CTD OBS', () => {
+    expect(card(snap(off))).toBe('');
     expect(card(snap(null))).toBe('');
     expect(card(snap(null, 'Network error'))).toBe('');
+    expect(card(snap(null, null, false))).toBe('');
   });
 
-  it('crashed: the error as an alert, numbers blanked, restart offered to admins only', () => {
-    const out = card(snap(resp({ state: 'crashed', lastError: 'the GPU driver is missing' })));
+  it('OBS inside CTD OBS crashed: an alert, numbers blanked, restart offered to admins only', () => {
+    const crashed = st({ health: { ...health, obs: 'crashed' } });
+    const out = card(snap(crashed));
     expect(out).toContain('Crashed');
     expect(out).toContain('role="alert"');
-    expect(out).toContain('CTD OBS stopped: the GPU driver is missing');
+    expect(out).toContain('OBS inside CTD OBS crashed');
     expect(out).not.toContain('59.9 fps');
     expect(out).toContain('Restart CTD OBS');
-    expect(card(snap(resp({ state: 'crashed' })), false)).not.toContain('Restart CTD OBS');
+    expect(card(snap(crashed), { isAdmin: false })).not.toContain('Restart CTD OBS</span></button>');
   });
 
-  it('starting and no outputs: says so plainly', () => {
-    const out = card(snap(resp({ state: 'starting', outputs: { landscape: null, vertical: null } })));
-    expect(out).toContain('Starting CTD OBS…');
-    expect(out).toContain('Not feeding a profile');
+  it('can’t start: the problem as an alert', () => {
+    const out = card(snap(st({ state: 'stopped', health: null, problem: 'the CTD OBS program is missing' })));
+    expect(out).toContain('Can’t start');
+    expect(out).toContain('role="alert"');
+    expect(out).toContain('CTD OBS can’t run: the CTD OBS program is missing');
+  });
+
+  it('starting and restarting say so plainly; outputs read idle', () => {
+    expect(card(snap(st({ state: 'starting', health: null })))).toContain('Starting CTD OBS…');
+    const out = card(snap(st({ state: 'restarting', health: null })));
+    expect(out).toContain('Restarting');
+    expect(out).toContain('CTD OBS stopped and is starting again.');
+    expect(out).not.toContain('Sending');
+  });
+
+  it('running with no health report yet', () => {
+    expect(card(snap(st({ health: null })))).toContain('Waiting for its first health report.');
   });
 
   it('a failed refresh keeps the last status and says so', () => {
-    expect(card(snap(resp(), 'Network error'))).toContain('Couldn’t refresh: Network error. Showing the last known status.');
+    expect(card(snap(st(), 'Network error'))).toContain('Couldn’t refresh: Network error. Showing the last known status.');
   });
 
-  it('on but no CTD OBS in the image: no stats, no link', () => {
-    const out = card(snap(resp({ ...offServerObsStatus(true) }, { available: false })));
-    expect(out).toContain('can’t run CTD OBS');
-    expect(out).not.toContain('href="/obs/"');
-    expect(out).not.toContain('Frame rate');
-  });
-});
-
-describe('live safety: turning off and restarting while sending', () => {
-  it('asks before turning off only while an output is sending, naming it', () => {
-    expect(turnOffQuestion(running, profileName)).toBe('Turn off CTD OBS? It stops the landscape output feeding Main now.');
-    const both = { ...running, outputs: { ...running.outputs, vertical: { active: true, profileId: 'p2', feed: 'vertical' as const } } };
-    expect(turnOffQuestion(both, profileName)).toBe('Turn off CTD OBS? It stops the landscape output feeding Main and the vertical output feeding Podcast now.');
-    const idle = { ...running, outputs: { landscape: { ...running.outputs.landscape!, active: false }, vertical: null } };
-    expect(turnOffQuestion(idle, profileName)).toBeNull();
-    expect(turnOffQuestion({ ...running, state: 'crashed' }, profileName)).toBeNull();
-  });
-
-  it('the turn-off question renders as an alertdialog with Turn off / Cancel', () => {
-    const out = settings(snap(resp()), true);
-    expect(out).toContain('role="alertdialog"');
-    expect(out).toContain('It stops the landscape output feeding Main now.');
-    expect(out).toContain('Turn off');
-    expect(out).toContain('Cancel');
-    expect(settings(snap(resp()))).not.toContain('role="alertdialog"');
-  });
-
-  it('restart says what it drops while sending', () => {
-    expect(restartQuestion(running)).toBe('Restart CTD OBS? Its outputs stop for a few seconds.');
-    expect(restartQuestion({ ...running, outputs: { landscape: null, vertical: null } })).toBe('Restart CTD OBS now?');
-  });
-
-  it('an active output feeding no profile reads Sending on the card', () => {
-    const out = card(snap(resp({ outputs: { landscape: { active: true, profileId: null, feed: null }, vertical: null } })));
-    expect(out).toContain('Not feeding a profile');
-    expect(out).toContain('Sending');
+  it('auto go-live: off is explained as the default; on is a warning', () => {
+    const offOut = card(snap(st()), { autoGoLive: false });
+    expect(offOut).toContain('Auto go-live is off for Main (the default with CTD OBS on this server)');
+    expect(offOut).toContain('press Go live when you’re ready');
+    const onOut = card(snap(st()), { autoGoLive: true });
+    expect(onOut).toContain('Auto go-live is on for Main: Relay goes live as soon as CTD OBS sends.');
+    expect(onOut).toContain('text-warn');
+    expect(card(snap(st()), { autoGoLive: null })).not.toContain('Auto go-live');
   });
 });
 
 describe('Settings → OBS → CTD OBS on this server', () => {
-  it('on: switch checked, state, restart and the link', () => {
-    const out = settings(snap(resp()));
+  it('on: switch checked, state, restart, the link and the auto go-live line', () => {
+    const out = settings(snap(st()));
     expect(out).toContain('CTD OBS on this server');
     expect(out).toContain('Relay Pro Max');
     expect(out).toContain('role="switch"');
@@ -133,32 +158,64 @@ describe('Settings → OBS → CTD OBS on this server', () => {
     expect(out).toContain('Running');
     expect(out).toContain('Restart CTD OBS');
     expect(out).toContain('href="/obs/"');
+    expect(out).toContain('Auto go-live is off for Main');
   });
 
-  it('off (the default): switch unchecked, no restart', () => {
-    const out = settings(snap(resp({ ...offServerObsStatus(false) }, { setting: false })));
+  it('off (the default): switch unchecked, no restart, says turning it on turns auto go-live off', () => {
+    const out = settings(snap(off));
     expect(out).toContain('aria-checked="false"');
     expect(out).toContain('Off unless you turn it on.');
+    expect(out).toContain('auto go-live for Main is turned off');
     expect(out).not.toContain('Restart CTD OBS');
+    expect(out).not.toContain('Auto go-live is off for Main (the default');
   });
 
   it('RELAY_PRO_OBS=1: the switch is on and can’t be turned off here', () => {
-    const out = settings(snap(resp({}, { setting: false, envForced: true })));
+    const out = settings(snap(st({ setting: false, forced: true })));
     expect(out).toContain('aria-checked="true"');
     expect(out).toMatch(/role="switch"[^>]*disabled=""/);
     expect(out).toContain('RELAY_PRO_OBS=1');
   });
 
+  it('no CTD OBS on this server: the section is hidden', () => {
+    expect(settings(snap(null, null, false))).toBe('');
+  });
+
   it('loading and error states', () => {
-    expect(settings({ data: null, error: null, loading: true })).toContain('Loading…');
+    expect(settings({ data: null, available: true, error: null, loading: true })).toContain('Loading…');
     const err = settings(snap(null, 'Network error'));
     expect(err).toContain('Couldn’t load CTD OBS on this server: Network error');
     expect(err).toContain('Try again');
   });
 
   it('never shows addresses: only the /obs/ path', () => {
-    expect(settings(snap(resp()))).not.toMatch(/https?:\/\//);
-    expect(card(snap(resp()))).not.toMatch(/https?:\/\//);
+    expect(settings(snap(st()))).not.toMatch(/https?:\/\//);
+    expect(card(snap(st()))).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe('live safety: turning off and restarting while sending', () => {
+  it('asks before turning off only while an output is sending, naming it', () => {
+    expect(turnOffQuestion(running, profileName)).toBe('Turn off CTD OBS? It stops the landscape output feeding Main now.');
+    const both = st({ health: { ...health, outputs: { landscape: true, vertical: 'active' } } });
+    expect(turnOffQuestion(both, profileName)).toBe('Turn off CTD OBS? It stops the landscape output feeding Main and the vertical output feeding Main now.');
+    expect(turnOffQuestion(st({ health: { ...health, outputs: { landscape: false, vertical: 'inactive' } } }), profileName)).toBeNull();
+    expect(turnOffQuestion(st({ health: { ...health, obs: 'crashed' } }), profileName)).toBeNull();
+    expect(turnOffQuestion(st({ state: 'restarting', health: null }), profileName)).toBeNull();
+  });
+
+  it('the turn-off question renders as an alertdialog with Turn off / Cancel', () => {
+    const out = settings(snap(st()), { initialAsk: true });
+    expect(out).toContain('role="alertdialog"');
+    expect(out).toContain('It stops the landscape output feeding Main now.');
+    expect(out).toContain('Turn off');
+    expect(out).toContain('Cancel');
+    expect(settings(snap(st()))).not.toContain('role="alertdialog"');
+  });
+
+  it('restart says what it drops while sending', () => {
+    expect(restartQuestion(running)).toBe('Restart CTD OBS? Its outputs stop for a few seconds.');
+    expect(restartQuestion(st({ health: { ...health, outputs: { landscape: 'inactive', vertical: null } } }))).toBe('Restart CTD OBS now?');
   });
 });
 
@@ -170,26 +227,44 @@ describe('"CTD OBS" nav item and helpers', () => {
   });
 
   it('serverObsOn follows the effective on/off', () => {
-    expect(serverObsOn(resp())).toBe(true);
-    expect(serverObsOn(resp({ enabled: false }))).toBe(false);
+    expect(serverObsOn(running)).toBe(true);
+    expect(serverObsOn(off)).toBe(false);
     expect(serverObsOn(null)).toBe(false);
+  });
+
+  it('maps the supervisor’s states to the badge', () => {
+    expect(serverObsUiState(off)).toBe('off');
+    expect(serverObsUiState(running)).toBe('running');
+    expect(serverObsUiState(st({ health: { ...health, obs: 'crashed' } }))).toBe('crashed');
+    expect(serverObsUiState(st({ state: 'stopped' }))).toBe('stopped');
+    expect(serverObsUiState(st({ state: 'restarting' }))).toBe('restarting');
   });
 
   it('formats unknown numbers as a dash', () => {
     expect(formatFps(null)).toBe('—');
     expect(formatCpu(Number.NaN)).toBe('—');
-    expect(formatCount(null)).toBe('—');
+    expect(formatCount(undefined)).toBe('—');
     expect(formatFps(30)).toBe('30 fps');
   });
 
-  it('health and output lines', () => {
-    expect(serverObsHealth({ ...running, restarts: 0 }, true)).toBe('Running.');
-    expect(serverObsHealth({ ...running, restarts: 1 }, true)).toContain('once');
-    expect(serverObsHealth({ ...running, state: 'crashed', lastError: null }, true)).toBe('CTD OBS stopped unexpectedly.');
-    expect(serverObsHealth(offServerObsStatus(true), true)).toContain('isn’t running yet');
-    expect(outputTarget({ active: true, profileId: 'gone', feed: 'vertical' }, profileName).text).toBe('gone · vertical input');
-    // A live output with no profile is still sending, never idle.
-    expect(outputTarget({ active: true, profileId: null, feed: null }, profileName)).toEqual({ text: 'Not feeding a profile', active: true });
-    expect(outputTarget(null, profileName)).toEqual({ text: 'Not feeding a profile', active: false });
+  it('output badges: sending, idle, or CTD OBS’s own word', () => {
+    expect(outputBadge('active')).toEqual({ label: 'Sending', tone: 'live' });
+    expect(outputBadge(true)).toEqual({ label: 'Sending', tone: 'live' });
+    expect(outputBadge('inactive')).toEqual({ label: 'Idle', tone: 'neutral' });
+    expect(outputBadge(false)).toEqual({ label: 'Idle', tone: 'neutral' });
+    expect(outputBadge(null)).toEqual({ label: 'Idle', tone: 'neutral' });
+    expect(outputBadge('reconnecting')).toEqual({ label: 'Reconnecting', tone: 'warn' });
+  });
+
+  it('health lines', () => {
+    expect(serverObsHealth(st({ restarts: 0 }))).toBe('Running.');
+    expect(serverObsHealth(st({ restarts: 1 }))).toContain('once');
+    expect(serverObsHealth(st({ state: 'stopped', problem: null }))).toBe('CTD OBS can’t run. The server log says why.');
+    expect(serverObsHealth(off)).toBe('Off.');
+  });
+
+  it('auto go-live note uses the profile id when the name is unknown', () => {
+    expect(autoGoLiveNote(false, 'gone', profileName)?.text).toContain('Auto go-live is off for gone');
+    expect(autoGoLiveNote(null, 'default', profileName)).toBeNull();
   });
 });

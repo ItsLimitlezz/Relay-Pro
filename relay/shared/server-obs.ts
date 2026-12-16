@@ -1,11 +1,8 @@
-// CTD OBS on this server (Relay Pro Max): CTD OBS runs headless inside the image as a child process
-// Relay supervises. Shared by the server (server/src/server-obs/) and the web UI (Settings → OBS,
-// the dashboard card, the "OBS" nav item).
-//
-// `ServerObsStatus` is the `obs` block of GET /api/v1/status (R1, additive). The supervisor owns
-// the data; the web UI reads it through GET /api/obs/server with a Relay sign-in.
-
-import type { Feed } from './types.js';
+// CTD OBS on this server (Relay Pro Max, docs/relay-pro/OBS.md): CTD OBS runs headless inside the
+// image as a child process Relay supervises (server/src/studio/obs.ts). These are the wire shapes
+// of GET /api/system/obs, PUT /api/system/obs and POST /api/system/obs/restart, for the web UI
+// (Settings → OBS, the dashboard card, the "CTD OBS" nav item). The server's own types must stay
+// assignable to them (checked in system-obs.test.ts).
 
 /** Product name shown where the server-OBS feature appears (working name). */
 export const SERVER_OBS_PRODUCT = 'Relay Pro Max';
@@ -16,55 +13,43 @@ export const SERVER_OBS_PATH = '/obs/';
 /** Environment variable that turns server mode on regardless of the setting ("1"). */
 export const SERVER_OBS_ENV = 'RELAY_PRO_OBS';
 
-export type ServerObsState = 'running' | 'starting' | 'crashed' | 'off';
+/** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
+export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
 
-/** One CTD OBS output and the profile input it feeds (null when it feeds none). */
-export interface ServerObsOutput {
-  /** Whether the output is sending now. */
-  active: boolean;
-  /** The profile whose ingest it sends to. */
-  profileId: string | null;
-  /** Which of that profile's inputs. */
-  feed: Feed | null;
+/** OBS itself inside CTD OBS (its web server can answer while OBS has crashed). */
+export type ServerObsEngineState = 'running' | 'starting' | 'crashed';
+
+/** One output as CTD OBS reports it: a state word ('active', 'reconnecting' …) or true/false. */
+export type ServerObsOutputHealth = string | boolean | null;
+
+/** CTD OBS's own /healthz, read by Relay every few seconds while it runs. */
+export interface ServerObsHealth {
+  ok: boolean;
+  obs: ServerObsEngineState | null;
+  outputs: { landscape: ServerObsOutputHealth; vertical: ServerObsOutputHealth };
+  fps: number | null;
+  /** CPU use in percent. */
+  cpu: number | null;
+  skippedFrames: number | null;
+  /** When Relay read it (ISO 8601). */
+  at: string;
 }
 
-/** The `obs` block of GET /api/v1/status. */
+/** GET /api/system/obs [user]; PUT /api/system/obs { enabled } and POST /api/system/obs/restart [admin]. */
 export interface ServerObsStatus {
+  /** Whether Relay runs it: RELAY_PRO_OBS=1, or the Settings toggle. */
   enabled: boolean;
+  /** RELAY_PRO_OBS=1: on whatever the toggle says. */
+  forced: boolean;
+  /** The Settings toggle as saved. */
+  setting: boolean;
   state: ServerObsState;
-  /** Frames per second CTD OBS renders (null while unknown). */
-  fps: number | null;
-  /** CTD OBS's CPU use in percent (null while unknown). */
-  cpu: number | null;
-  /** Frames skipped by the encoder since it started. */
-  skippedFrames: number | null;
-  outputs: { landscape: ServerObsOutput | null; vertical: ServerObsOutput | null };
   /** Restarts since Relay started. */
   restarts: number;
-  /** Plain words; never contains addresses, keys or tokens. */
-  lastError: string | null;
-}
-
-/** GET /api/obs/server [user]; PUT /api/obs/server [admin] { enabled }; POST /api/obs/restart [admin]. */
-export interface ServerObsResponse {
-  /** The Settings switch. */
-  setting: boolean;
-  /** RELAY_PRO_OBS=1: on whatever the setting says (the switch can't turn it off). */
-  envForced: boolean;
-  /** Whether this server can run CTD OBS at all (a supervisor is present). */
-  available: boolean;
-  status: ServerObsStatus;
-}
-
-export function offServerObsStatus(enabled = false): ServerObsStatus {
-  return {
-    enabled,
-    state: 'off',
-    fps: null,
-    cpu: null,
-    skippedFrames: null,
-    outputs: { landscape: null, vertical: null },
-    restarts: 0,
-    lastError: null,
-  };
+  /** Why it isn't running when it should; null otherwise. Plain words, no addresses or keys. */
+  problem: string | null;
+  since: string;
+  health: ServerObsHealth | null;
+  /** The profile whose landscape and vertical inputs CTD OBS sends to. */
+  profileId: string;
 }
