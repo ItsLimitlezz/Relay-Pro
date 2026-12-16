@@ -1539,8 +1539,10 @@ Example (`→` plugin to Relay, `←` Relay to plugin):
 ### 12.4 The CTD OBS on the server, and picking an OBS (v1.23, Relay Pro server mode)
 
 In **server mode** CTD OBS runs headless inside the Relay Pro image, as a child process Relay Pro
-supervises. Phones control it through the same OBS socket relay, and **can't tell it from a desktop
-OBS**: obs-websocket 5 unchanged, a Hello without `authentication`, the same close codes.
+supervises. Phones control it through the same OBS socket relay: obs-websocket 5, a Hello without
+`authentication`, the same close codes. Two things differ from a desktop OBS, because this one runs
+on the server as the same user as Relay: **which requests pass** and **whose phones reach it** (both
+below).
 
 ```
 phone ──/api/v1/obs/socket──────────────────────▶ Relay Pro ──ws 127.0.0.1:4455──▶ CTD OBS (server, default)
@@ -1561,6 +1563,36 @@ new password applies to the next session. Three rules hold for this link and no 
   refused in code before a socket is made.
 - **Never without the password.** If the supervisor has no usable password (the file is missing, or
   is not one Relay wrote), nothing is connected and the phone gets 4102 with a reason.
+
+**Which requests pass.** A desktop OBS gets every frame unchanged. The CTD OBS on the server gets
+only request types on Relay's allow-list (`relay/server/src/api/obs-local-requests.ts`): what
+running a show takes.
+
+| Passed | Never passed (answered by Relay, see below) |
+| --- | --- |
+| `GetVersion`, `GetStats`, `GetVideoSettings`, the scene collection and profile lists | Anything that takes settings, a file path or a URL: `CreateInput`, `SetInputSettings`, `GetInputSettings`, filter and transition settings, `SetStreamServiceSettings`, `GetStreamServiceSettings`, `SetRecordDirectory`, `SaveSourceScreenshot`, `SetPersistentData`, `SetProfileParameter` |
+| Scenes: lists, program and preview scene (get and set) | Creating, removing or renaming scenes, inputs, items and filters |
+| Scene items: lists, enabled, locked, index, transform | Outputs: `StartStream`, `StopStream`, `StartRecord`, `StartOutput`, `SetOutputSettings` and the like (Relay starts and ends the show; a recording would fill the server's disk) |
+| Audio: mute, volume, balance, sync offset; monitor type and tracks (read) | `TriggerHotkeyByName`, `TriggerHotkeyByKeySequence` |
+| Transitions: lists, current transition and its duration, T-bar, `TriggerStudioModeTransition` | `CallVendorRequest`, `BroadcastCustomEvent` |
+| Filters: `GetSourceFilterList`, `SetSourceFilterEnabled` | Projectors and dialogs |
+| `GetSourceActive`, `GetSourceScreenshot` | |
+| Status: `GetStreamStatus`, `GetRecordStatus`, `GetVirtualCamStatus`, `GetReplayBufferStatus` | |
+| Media inputs: status, cursor, `TriggerMediaInputAction` | |
+| Studio mode: get and set | |
+
+A request that is not passed never reaches CTD OBS. Relay answers it itself with a normal
+`RequestResponse` (op 7): `requestStatus: { result: false, code: 703, comment: "<a sentence to show>" }`.
+A `RequestBatch` (op 8, at most 100 requests) runs whole or not at all: with one request that is
+not passed, every result of the batch is that refusal. `Reidentify` passes. Any other frame (not
+JSON, binary, not a client op) closes the socket with 4002. Events from CTD OBS are not filtered.
+Scenes and sources are set up by an admin in Relay Pro, under CTD OBS.
+
+**Whose phones reach it.** The CTD OBS on the server runs one profile's show. A token limited to
+another profile does not see it in `GET /obs/targets`, is never routed to it by `GET /obs/socket`
+(for that token the answer is what it would be with server mode off), and gets `403
+profile_forbidden` when it picks `ctd-obs-server`. That profile's tokens and every-profile tokens
+reach it.
 
 **Server mode** is on while Relay runs CTD OBS: `RELAY_PRO_OBS=1` or the Settings toggle
 ([relay-pro/OBS.md](../../docs/relay-pro/OBS.md)); Relay follows the supervisor's state as it
@@ -3000,7 +3032,9 @@ is reserved everywhere.
   WebSocket; a desktop CTD OBS plugin's uplink under the §12.2 profile rules). The order is: the
   server's while it runs, then the uplink, then dialling. While server mode is on, the server's is
   not running and nothing else can be reached, the socket closes with 4101 (not 4100). New
-  `GET /obs/targets` (`obs:control`) lists what a phone may pick and the default.
+  `GET /obs/targets` (`obs:control`) lists what a phone may pick and the default. The CTD OBS on
+  the server gets allow-listed request types only (others are answered `703` by Relay), and only
+  from tokens of the profile it runs or every-profile tokens.
   `PUT /apps/ctd-obs-server` and an uplink under that id are `409 app_owned`, in every Relay (the
   built-in token of §21.4 alone registers the id). Admin
   `GET /api/obs-relay`: `via` may be `"local"`, plus `local`, only while server mode is on.

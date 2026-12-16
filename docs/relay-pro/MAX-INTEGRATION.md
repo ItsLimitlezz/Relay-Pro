@@ -370,7 +370,19 @@ When nothing is chosen:
   dial. `starting` does not count (the proxy's `obsReachable` takes `starting` too, because the
   child's web port answers before `/healthz` says 200; obs-websocket belongs to the OBS inside, so
   this link waits for `running`, as "The OBS child's supervisor" above says). A hung child still
-  counts as `running`, as R1 defines it.
+  counts as `running`, as R1 defines it, until the supervisor restarts it (below).
+- **Allow-listed requests only.** After Identified, every frame a phone sends for the local OBS is
+  screened (`api/obs-local-requests.ts`, `screenLocalFrame`): request types on the allow-list are
+  forwarded, re-serialised from what Relay parsed (never the phone's bytes); anything else is
+  answered by Relay with status 703 and never reaches the child; a batch runs whole or not at all;
+  a frame Relay cannot read closes the session with 4002. The list is what running a show takes
+  (scenes, items, audio, transitions, media, studio mode, status). Nothing that takes settings, a
+  file path, a URL, an output's configuration, a hotkey or a vendor name is on it, because the
+  child runs on the server as the same user as Relay. A desktop OBS still gets every frame
+  unchanged. Adding a request type is a security decision, made in that file.
+- **Its own profile's phones only.** `LocalObs.serves(profileId)`: a token limited to another
+  profile than `status().profileId` has no local OBS (not listed, not routed to, 403
+  `profile_forbidden` when picked, and never by dial-in to the child's port either).
 - **Loopback only.** `assertLoopback(target)` refuses any host that is not loopback
   (`LocalObsNotLoopbackError`, no socket is made); the target is `127.0.0.1` from a constant.
 - **Never without the password.** `obs.wsPassword()` is read for each connection. Null (the file
@@ -400,7 +412,7 @@ reach desktop OBSes by uplink only.
 
 | Endpoint | Change |
 | --- | --- |
-| `GET /api/v1/obs/socket` (`obs:control`) | Reaches the local OBS by the order above. Auth, the four sockets per token, close codes and frames are unchanged |
+| `GET /api/v1/obs/socket` (`obs:control`) | Reaches the local OBS by the order above. Auth, the four sockets per token and close codes are unchanged; frames to the local OBS are screened (above) |
 | `GET /api/v1/apps/{appId}/obs/socket` (`obs:control`, WebSocket) | New: the picked OBS. Refused before the upgrade with 400, 401, 403 `missing_scope`, 403 `profile_forbidden`, 404, 429. Also handed over on the LAN plain-HTTP port (`isLanUpgradePath`) |
 | `GET /api/v1/obs/targets` (`obs:control`) | New: `{ items: [{ appId, name, kind: 'server' \| 'desktop', profileId, obsVersion, default }] }`. The local one is listed while server mode is on, `default` only while it runs |
 | `GET /api/obs-relay` (admin) → `ObsRelayStatus` | `via` may be `'local'`; optional `local: ObsLocalInfo` `{ appId, name, enabled, running, port, sessions }`, present only while server mode is on |
@@ -563,6 +575,13 @@ input, only over SRT, only from a loopback address, and only while server mode i
 the loopback address proves nothing, so the key is the lock; the SRT passphrase applies as to
 every SRT sender. These publishes take no SRTLA group.
 
+**One publisher per marked input.** While server mode is on, the profile's own OBS key is refused
+on an input marked as fed by CTD OBS (server) (`media/authorize.ts`). MediaMTX lets the last
+publisher win, so a desktop OBS with the profile's key and the child would otherwise kick each
+other off the input for as long as both reconnect (seen in the audit: the platform push retrying
+for 8 s mid-show). To publish to an input from a desktop, unmark it. A guest route into a marked
+input still takes it over, as before.
+
 **Marks** (`obsLocal.inputs`): both inputs of the profile CTD OBS runs are marked when server mode
 is switched on for it, once (`obsLocal.markedFor` remembers for which profile), so both outputs
 work out of the box; an admin's later unmark is kept until the next switch-on. An input is never
@@ -620,11 +639,15 @@ it by hand: delete the file and restart CTD OBS in Settings.
 
 That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview.
 It has no `obs:control`, `reports:read` or `system:admin`. It cannot turn auto go-live on, start
-or stop a show, mark inputs or reach `/obs/`: no token can.
+or stop a show, mark inputs or reach `/obs/`: no token can. The list is fixed: `POST
+/pairing/upgrade` answers 403 `denied` for it, and at every start of the child its scopes are set
+back to exactly this list. The same two rules now hold for the Studio's built-in token, which is
+also refused outside the internal link (403 `internal_only`).
 
 | Rule | What the plugin sees |
 | --- | --- |
 | It works on the internal link only | On `CTD_OBS_RELAY_URL`: as any token. On any other address of Relay: 403 `internal_only` |
+| `show:secrets` is for the profile it runs | `GET /profiles/{id}/show/revisions/{rev}/secrets` → 200 for `CTD_OBS_RELAY_PROFILE`, 403 `profile_forbidden` for any other profile |
 | It registers `ctd-obs-server` and nothing else | `PUT /apps/ctd-obs-server` → 200. Any other app id → 409 `app_owned`. Every other token → 409 `app_owned` for `ctd-obs-server` |
 | No uplink under that id | `GET /apps/ctd-obs-server/obs/uplink` → 409 `app_owned` (and the internal link refuses every WebSocket upgrade with 404). Relay reaches this OBS's obs-websocket itself, on loopback |
 | It is removed when CTD OBS is switched off | Its row, its setting, its file and the hub entry `ctd-obs-server`. A new one is issued at the next switch-on |
@@ -676,6 +699,19 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   good, the inputs were offline 1.1 s later and the show ended 14.9 s after that. A holding
   picture, or a longer grace for this case, is **pending with the owner**; neither is built.
   `relay/server/src/orchestrator/server-obs-stops.test.ts` states today's behaviour.
+- **A hung CTD OBS** (there, but answering nothing) is restarted by Relay once its `/healthz` has
+  been silent for 15 s AND nothing of it arrives in Relay (`OBS_SILENT_RESTART_MS`,
+  `obs.setSendingCheck`). It gets 3 s after SIGTERM, then SIGKILL, and it counts in `restarts`. A
+  child that is silent but still sending is never restarted under a show. Frozen mid-show, its
+  inputs go offline after about 10 s, so the restart comes at about 15 s; whether it feeds again
+  before the 15 s grace ends the show is close, and not measured with the real CTD OBS.
+- **After a SIGKILL of Relay** outside a container, the children survive it and the next start can
+  find the SRT port taken and leave SRT off for that process. In the image this does not arise
+  (tini ends the container). Open: children that exit when their parent dies, and a retry of the
+  SRT port.
+- **One user for everything.** Relay, MediaMTX, the Studio and CTD OBS run as one uid, so the
+  child's allow-listed environment is hygiene, not isolation: the child can read `app.db` and the
+  master key file. A second uid for the child is a product decision, not taken.
 - **The profile choice has no control in the web UI.** `PUT /api/system/obs/profile` is the
   setting. The marks have R4's admin routes (`GET` and `PUT /api/obs-local/:profileId`) and no
   control either.
