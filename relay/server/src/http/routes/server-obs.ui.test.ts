@@ -430,6 +430,54 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(colours[0]).not.toBe(colours[1]); // Night and Paper are not the same card
   }, 120_000);
 
+  it('a phone, test mode on, a long profile name: nothing in the top bar covers anything else', async () => {
+    // Found on the dev machine: at 390 px the profile button ran over the TEST pill. Its box was
+    // squeezed to nothing between the pills, and the button stuck out of it.
+    services.repos.profiles.update('default', { name: 'Friday Night Showcase' });
+    services.orchestrators.get('default').setTestMode(true);
+    try {
+      for (const width of [390, 360, 320]) {
+        const t = await signedIn('admin', { width, height: 844 });
+        await dashboard(t);
+        await t.page.locator('.live-pill.is-test').waitFor({ timeout: 20_000 });
+        const measure = () =>
+          t.js<{ overlaps: string[]; outside: string[]; names: string[]; profile: number; test: number }>(`(() => {
+            const items = [...document.querySelectorAll('.topbar-inner > *')]
+              .map((el) => ({ el, b: (el.querySelector('.profile-button') ?? el).getBoundingClientRect(), name: String(el.className).split(' ').slice(0, 2).join('.') }))
+              .filter((x) => x.b.width > 0 && !x.name.startsWith('spacer'));
+            const overlaps = [];
+            for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+              const a = items[i].b, b = items[j].b;
+              if (a.right > b.left + 0.5 && b.right > a.left + 0.5) overlaps.push(items[i].name + ' over ' + items[j].name);
+            }
+            const outside = items.filter((x) => x.b.right > innerWidth + 0.5 || x.b.left < -0.5).map((x) => x.name);
+            return { overlaps, outside, names: items.map((x) => x.name), profile: document.querySelector('.profile-button').getBoundingClientRect().width, test: document.querySelector('.live-pill.is-test').getBoundingClientRect().width };
+          })()`);
+        // As it is (offline), and as it is while a show runs: "LIVE" and the running clock, the widest the status pill gets.
+        for (const state of ['offline', 'live'] as const) {
+          if (state === 'live') {
+            await t.js(`(() => {
+              const pill = [...document.querySelectorAll('.topbar-inner > .live-pill')].find((el) => !el.classList.contains('is-test'));
+              pill.classList.add('is-live');
+              pill.lastChild.textContent = 'LIVE';
+              pill.insertAdjacentHTML('beforeend', '<span class="live-elapsed">01:23:45</span>');
+            })()`);
+          }
+          const bar = await measure();
+          expect(bar.names, `top bar at ${width}px, ${state}`).toEqual(expect.arrayContaining(['profile-switcher', 'live-pill.is-test']));
+          expect({ overlaps: bar.overlaps, outside: bar.outside }, `top bar at ${width}px, ${state}`).toEqual({ overlaps: [], outside: [] });
+          // The profile button keeps its arrow and a touch target; the TEST pill keeps at least its flask.
+          expect(bar.profile, `profile button at ${width}px, ${state}`).toBeGreaterThanOrEqual(40);
+          expect(bar.test, `TEST pill at ${width}px, ${state}`).toBeGreaterThanOrEqual(30);
+        }
+        expect(t.errors).toEqual([]);
+      }
+    } finally {
+      services.orchestrators.get('default').setTestMode(false);
+      services.repos.profiles.update('default', { name: 'Main' });
+    }
+  }, 120_000);
+
   it('turning it off while an output is sending asks first, naming what stops; then the menu item and the card are gone', async () => {
     const t = await signedIn('admin');
     await t.page.goto(`${base}/settings?tab=obs`);
