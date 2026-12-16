@@ -73,4 +73,13 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/studio\\evil')).toBeNull();
     expect(nextFromQuery('')).toBeNull();
   });
+
+  it('CTD OBS Web (/obs/, Relay Pro Max) is a server page too, and a sign-in can go back there', () => {
+    expect(isServerPage('/obs')).toBe(true);
+    expect(isServerPage('/obs/')).toBe(true);
+    expect(isServerPage('/obs/scenes')).toBe(true);
+    expect(isServerPage('/obstacles')).toBe(false);
+    expect(nextFromQuery('?next=/obs/')).toBe('/obs/');
+    expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
+  });
 });

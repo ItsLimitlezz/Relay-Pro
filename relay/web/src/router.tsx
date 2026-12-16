@@ -137,9 +137,12 @@ export interface NavigateOptions {
   sticky?: boolean;
 }
 
-/** Pages Relay's server serves itself, outside this app (Relay Pro's Studio): reached with a full page load. */
+/**
+ * Pages Relay's server serves itself, outside this app (Relay Pro's Studio; Relay Pro Max's CTD OBS
+ * Web at /obs/): reached with a full page load.
+ */
 export function isServerPage(pathname: string): boolean {
-  return pathname === '/studio' || pathname.startsWith('/studio/');
+  return pathname === '/studio' || pathname.startsWith('/studio/') || pathname === '/obs' || pathname.startsWith('/obs/');
 }
 
 /**

@@ -18,6 +18,7 @@ import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { FEED_LABEL } from '../destinations/destination-form';
 import { ObsWebhookCard } from './ObsWebhookCard'; // Relay Pro §3
+import { ServerObsSettingsCard } from './ServerObsSettingsCard'; // Relay Pro Max
 import { SrtEncryptionCard } from './SrtEncryptionCard';
 
 /** Recommended OBS encoder settings per feed (the app relays without re-encoding). */
@@ -77,6 +78,7 @@ export function ObsTab() {
         rotating={rotating}
         onRotate={rotate}
       />
+      <ServerObsSettingsCard />
       <SrtEncryptionCard />
       <ObsWebhookCard profileId={profileId} profileName={current?.name ?? null} />
       <div className="settings-grid">

@@ -8,6 +8,8 @@ import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
+import { serverObsOn, useServerObs } from '../state/server-obs';
+import { SERVER_OBS_PATH } from '@shared/server-obs';
 import { Button } from './Button';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
@@ -39,6 +41,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [navOpen]);
 
   const items = ROUTES.filter((r) => r.nav && (!r.adminOnly || isAdmin));
+  // Relay Pro Max: CTD OBS Web (/obs/, a server page behind Relay's sign-in) while server mode is on.
+  const obsOn = serverObsOn(useServerObs().data);
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -65,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {r.label}
               </Link>
             ))}
+            {obsOn && <ObsNavLink />}
             {user && (
               <div className="nav-mobile-footer">
                 <span className="muted small truncate">
@@ -90,6 +95,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       <AppFooter />
     </div>
+  );
+}
+
+/** The "OBS" nav item: CTD OBS Web on this server, a full page load (Relay's server serves it). */
+export function ObsNavLink() {
+  return (
+    <a href={SERVER_OBS_PATH} className="nav-link" title="CTD OBS on this server (Relay Pro Max)">
+      OBS
+    </a>
   );
 }
 
