@@ -185,45 +185,57 @@ camera / phone / guest ──SRT · SRTLA · RTMP──▶ MediaMTX ──loopba
                     the profile's landscape / vertical input ──▶ Relay's restreams
 ```
 
+- **Only while CTD OBS is switched on** (`RELAY_PRO_OBS=1` or the Settings toggle; the supervisor
+  says, [docs/relay-pro/OBS.md](../../docs/relay-pro/OBS.md)). With it off there is no RTSP
+  listener, no credential that works and no route below; MediaMTX's config says `rtsp: false`.
+  Switching it on while Relay runs brings the listener up without touching a feed that is in.
 - **Reading feeds** (CTD OBS's "CTD Relay Feed" source): RTSP on a listener bound to
   **127.0.0.1** (`OBS_LOCAL_RTSP_PORT`, default 8554; 0 turns it off), **TCP only** (MediaMTX opens
   no RTP/RTCP UDP ports), as user `ctdobs` with a **password per path** (an HMAC of one install
   secret and the path). The auth hook accepts it for `read` only, over RTSP only, from loopback only.
   RTSP and not SRT on purpose: over SRT a loopback source address proves nothing (srtla_rec forwards
   bonded senders from 127.0.0.1), over RTSP it does, because nothing forwards into that listener.
-  It reads the profile's guest feeds and the profile inputs CTD OBS doesn't feed itself (reading
-  its own output back would be a loop, so that read is refused).
-- **Or over loopback SRT** (the seams' optional `srtReadUrl`, docs/relay-pro/MAX-INTEGRATION.md):
-  `srt://127.0.0.1:8890?streamid=read:<path>:key=<the same password>&latency=20000&passphrase=<p>`.
-  Over SRT the per-path password is the lock (like a pull link's read key), the loopback check only
-  an extra guard.
+  **There is no read over SRT for it.** It reads the profile's guest feeds, and the unmarked inputs
+  of a profile it does not run. It never reads what it sends: not an input marked as fed by it,
+  and not either input of the profile it runs (reading its own output back would be a loop, so
+  that read is refused, and those inputs are never offered to it as feeds).
 - **Publishing outputs:** SRT to `127.0.0.1:<SRT_PORT>`,
   `srt://127.0.0.1:8890?streamid=publish:live/landscape:key=<its own key>&latency=20000&passphrase=<p>`.
   The key is CTD OBS's own, one per input (an HMAC of the install secret, the profile id and the
-  feed), **never the profile's OBS key**, and works only on an input an admin **marked as fed by CTD
+  feed), **never the profile's OBS key**, and works only on an input **marked as fed by CTD
   OBS (server)**, only over SRT and only from a loopback address. Because loopback means little over
-  SRT, the key is the lock: it is only handed out by the loopback-only API below. These publishes
+  SRT, the key is the lock: it is only handed out on loopback (below). These publishes
   take no SRTLA group.
 - **The passphrase on loopback (decision):** yes. MediaMTX sets the passphrase per path, not per
   connection, so a loopback sender needs it like any other while encryption is on; the output
   addresses carry it. That is also the safe default: nothing is unencrypted on any SRT path. When
-  the passphrase is regenerated or encryption is turned on/off, the API's `revision` changes and
-  CTD OBS fetches its addresses again.
-- **Marking inputs:** Settings (admin) or `PUT /api/v1/profiles/{id}/obs/local` (`system:admin`).
+  the passphrase is regenerated or encryption is turned on/off, CTD OBS asks for its addresses
+  again.
+- **Marking inputs:** both inputs of the profile CTD OBS runs are marked by Relay when CTD OBS is
+  switched on, so both outputs work at once. An admin unmarks or marks one in Settings (admin
+  route `PUT /api/obs-local/<profile>`) or with `PUT /api/v1/profiles/{id}/obs/local`
+  (`system:admin`). **An input is never marked while its profile is live** (`409 session_live`);
+  unmarking is always allowed, and unmarking an input CTD OBS is publishing into disconnects it.
   A marked input shows `fedBy: "ctd-obs-server"` (and `publishing` while CTD OBS is let in) in
-  `GET /api/v1/profiles/{id}/obs/local` (`status:read`), for the dashboard and reports. Unmarking
-  an input CTD OBS is publishing into disconnects it. If someone publishes into a marked input with
-  the profile's own key (a remote OBS), MediaMTX lets the newest publisher in, as always, and the
-  input stops counting as `publishing` by CTD OBS.
+  `GET /api/v1/profiles/{id}/obs/local` (`status:read`), for the dashboard and reports. If someone
+  publishes into a marked input with the profile's own key (a remote OBS), MediaMTX lets the newest
+  publisher in, as always, and the input stops counting as `publishing` by CTD OBS.
 - **Auto go-live:** while CTD OBS on the server is on, auto go-live is **off** for the profile it
   runs, unless someone turned it on for that profile with a confirmation. One rule, in one place
-  (`obs.feedsProfile`, [OBS.md → Auto go-live](../../docs/relay-pro/OBS.md)); the marks below do not
+  (`obs.feedsProfile`, [OBS.md → Auto go-live](../../docs/relay-pro/OBS.md)); the marks do not
   change it.
-- **Where CTD OBS learns its URLs:** `GET /api/v1/obs/local/media?profile=<id>` (`ingest:read`;
-  answered only to a loopback peer that didn't come through the tunnel, 404 to anything else). See
-  [API.md §21](API.md#21-ctd-obs-on-the-server-v123).
-- **Storage:** the install secret in the encrypted secrets (scope `obs-local`, key `secret`); the
-  marked inputs in the setting `obsLocal.inputs`. Never logged.
+- **Where CTD OBS learns its addresses:** from the endpoints a paired CTD OBS uses, with the token
+  Relay gives it, on Relay's loopback internal link: `GET /api/v1/profiles/{id}/ingest`
+  (`feeds[].srtUrl`), `GET /api/v1/profiles/{id}/guest-feeds` and `GET /api/v1/status`
+  (`rtspReadUrl` on each feed it may read). See [API.md §21.4](API.md#21-ctd-obs-on-the-server-v123).
+  The same in one answer, for the stand-in and tests: `GET /api/v1/obs/local/media?profile=<id>`
+  (`ingest:read`; a loopback peer that didn't come through the tunnel, 404 to anything else).
+- **When CTD OBS stops during a show** the profile's inputs go offline and the disconnect grace
+  runs as for any OBS (15 s by default), then the show ends:
+  [OBS.md → When CTD OBS stops during a show](../../docs/relay-pro/OBS.md).
+- **Storage:** the install secret in the encrypted secrets (scope `obs-local`, key `secret`), made
+  the first time CTD OBS is switched on; the marked inputs in the setting `obsLocal.inputs`.
+  Never logged.
 
 Measured by `npm run e2e:obs-local` (in CI, real MediaMTX + FFmpeg, all loopback): an FFmpeg camera
 over encrypted SRT into a guest feed, an FFmpeg stand-in for CTD OBS reading it over loopback RTSP

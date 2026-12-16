@@ -10,22 +10,26 @@ lane already chose differently, say so in your pull request and we settle it the
 - **Merged:** R5, the stand-in CTD OBS (`relay/tools/ctd-obs-stub`); R1, the supervisor of the
   OBS child (`relay/server/src/studio/obs.ts`); R2, the `/obs/` proxy
   (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`); R3, the Live apps' socket to the
-  local OBS (`relay/server/src/api/obs-local.ts`, `obs-relay.ts`, `v1-obs-socket.ts`); and R6, the
+  local OBS (`relay/server/src/api/obs-local.ts`, `obs-relay.ts`, `v1-obs-socket.ts`); R6, the
   web UI (`relay/web/src/state/server-obs.ts`, `components/ServerObsCard.tsx`,
-  `pages/settings/ServerObsSettingsCard.tsx`, the menu item in `relay/shared/shell.ts`), each with
-  its post-merge review (R2's was a security review; R3 was integrated onto R1 and R2 after they
-  merged). What they provide is written down below as built: "The OBS child's supervisor, as built
-  (R1)", "The `/obs/` proxy, as built (R2)", "The local OBS link, as built (R3)", "The web UI, as
-  built (R6)", "Auto go-live and the profile CTD OBS feeds, as built" and "The stand-in CTD OBS, as
-  merged (R5)". Where R1 chose another name than this page first had, the page now has R1's.
-- **To come:** R4 (loopback media, and the built-in token). Its sections below are still the plan;
-  what it must know of what is built is under "For R3 and R4" and in R3's section.
+  `pages/settings/ServerObsSettingsCard.tsx`, the menu item in `relay/shared/shell.ts`); and R4,
+  the loopback media (`relay/server/src/media/obs-local.ts`, `api/obs-local-media.ts`), each with
+  its post-merge review (R2's was a security review; R3 and R4 were integrated onto what had
+  merged before them). With R4 came the part no lane had built: the built-in connection between
+  the child and Relay (`relay/server/src/studio/obs-link.ts`, `api/obs-builtin.ts`). What they
+  provide is written down below as built: "The OBS child's supervisor, as built (R1)", "The
+  `/obs/` proxy, as built (R2)", "The local OBS link, as built (R3)", "The loopback media, as
+  built (R4)", "For Lucia: the built-in connection as built", "The web UI, as built (R6)", "Auto
+  go-live and the profile CTD OBS feeds, as built" and "The stand-in CTD OBS, as merged (R5)".
+  Where a lane chose another name than this page first had, the page now has the lane's.
+- **Nothing is to come.** Every lane of the build contract is merged. What is open is listed under
+  "Open after R4".
 
 ## Names
 
 | Thing | Value |
 | --- | --- |
-| Relay's code for the OBS child | The supervisor (R1), as built: `relay/server/src/studio/obs.ts`, `obs-config.ts`, `obs-health.ts`, beside the `supervisor.ts` it reuses. The proxy (R2), as built: `relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`, beside the Studio's `routes.ts` and `proxy.ts`. The parts to come: `relay/server/src/obs-server/` |
+| Relay's code for the OBS child | The supervisor (R1): `relay/server/src/studio/obs.ts`, `obs-config.ts`, `obs-health.ts`, beside the `supervisor.ts` it reuses. The proxy (R2): `relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`, beside the Studio's `routes.ts` and `proxy.ts`. The built-in connection: `relay/server/src/studio/obs-link.ts`, `relay/server/src/api/obs-builtin.ts`. The loopback media (R4): `relay/server/src/media/obs-local.ts`, `relay/server/src/api/obs-local-media.ts`. (This page first planned a folder `relay/server/src/obs-server/`: there is none) |
 | URL prefix | `/obs` (`OBS_PREFIX`) |
 | The stand-in CTD OBS | `relay/tools/ctd-obs-stub/` |
 | On switch | `RELAY_PRO_OBS=1` (also `on`, `true`, `yes`) forces it on; else the setting. As built the settings key is **`relayPro.obs`** with the value `{ "enabled": true \| false }` (`OBS_SETTINGS_KEY`; this page first said `obsServer.enabled`). Written only by `PUT /api/system/obs` |
@@ -35,19 +39,31 @@ lane already chose differently, say so in your pull request and we settle it the
 | Relay's files for the child | `$DATA_DIR/obs-config/` (0700) |
 | obs-websocket password | `$DATA_DIR/obs-config/ws-password` (0600) |
 | Identity key | `$DATA_DIR/obs-config/relay-identity.key` (0600). Its own key, never Overlay's |
-| Built-in token | `$DATA_DIR/obs-config/relay-internal.token` (0600) |
-| Built-in app id | `ctd-obs-server` (`LOCAL_OBS_APP_ID`). As built (R3) it is reserved: no token can register it or open an OBS uplink under it |
-| Built-in token's name | "Relay Pro Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`). Not issued yet: R4 |
+| Built-in token | `$DATA_DIR/obs-config/relay-internal.token` (0600), only while CTD OBS is on |
+| Built-in app id | `ctd-obs-server` (`LOCAL_OBS_APP_ID`). Reserved: only the built-in token registers it, and no token opens an OBS uplink under it |
+| Built-in token's name | "Relay Pro Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`); its id in the setting `obs.internalToken` |
+| RTSP listener for the child | `127.0.0.1:8554` (`OBS_LOCAL_RTSP_PORT`; 0 turns it off), TCP only, only while CTD OBS is on. Never a published port |
+| The profile CTD OBS runs | The setting `relayPro.obs.profile` (`PUT /api/system/obs/profile`), else `CTD_OBS_RELAY_PROFILE` on the container, else the default profile |
+| The inputs CTD OBS feeds | The setting `obsLocal.inputs` (`{ [profileId]: Feed[] }`), "marked as fed by CTD OBS (server)" |
 
 ## Environment Relay gives the child
 
-The contract's variables, plus three agreed with Lucia on 2026-12-16:
+The contract's variables, plus three agreed with Lucia on 2026-12-16. As built
+(`relay/server/src/studio/obs-link.ts`, given through `obs.addChildEnv` at every start of the
+child):
 
 - `CTD_OBS_RELAY_URL`: Relay's API on the loopback internal link, `http://127.0.0.1:<port>/api/v1`.
-- `CTD_OBS_RELAY_TOKEN_FILE`: the built-in token's file.
-- `CTD_OBS_RELAY_PROFILE` (optional): the profile this server's OBS runs. Relay goes by the same
+  It is the Studio's internal listener (`studio/internal-link.ts`, `RELAY_INTERNAL_PORT`, a free
+  port by default): no second one is opened. Anything that is not plain `http` to a loopback host
+  is refused in code (`obsRelayUrl`), and then the child is started with an empty value.
+- `CTD_OBS_RELAY_TOKEN_FILE`: the built-in token's file, an absolute path.
+- `CTD_OBS_RELAY_PROFILE`: the profile this server's OBS runs. Always given. Relay goes by the same
   value: it is `profileId` in the status, and that profile's auto go-live is off unless turned on
   for it ("Auto go-live and the profile CTD OBS feeds, as built", below).
+
+A value set on the container for the first two is never used: Relay's own wins, and when Relay has
+none to give (its internal link did not start, the token could not be written) both are empty,
+never the container's. Detail: "For Lucia: the built-in connection as built".
 
 The environment is an allow-list, as `studioChildEnv` is. Relay's own secrets never reach the
 child. A `CTD_OBS_*` set on the container is passed on; Relay's own values win.
@@ -87,7 +103,10 @@ As built:
   rest of Relay closes (`stopServices` in `main.ts`). The Studio is told at the start, as before.
   Relay's forced exit comes after 28 s as ever while CTD OBS is off, and after **58 s** while it is
   switched on. **Every deploy file for an image that runs CTD OBS needs `stop_grace_period: 60s`**
-  (the files in this repository still say 30 s; with 30 s Docker ends CTD OBS before it has quit).
+  (with 30 s Docker ends CTD OBS before it has quit). This repository has no deploy file for a
+  Relay Pro Max install: `docker-compose.yml` and `deploy/truenas/relay-pro.yaml` are the normal
+  Relay Pro install and keep 30 s, with a comment that says 60 s is needed once `RELAY_PRO_OBS`
+  is on. The file for the `max-*` image must say 60 s.
 - **Exit code 78:** `state: "stopped"`, `problem` says it was a configuration error and is not
   restarted. An admin's Restart or Start tries again; so does switching it off and on.
 - **Off means inert,** also for the answers that existed before: with CTD OBS off, `/healthz` and
@@ -103,6 +122,7 @@ As built:
 - `GET /api/system/obs` (any signed-in user): the supervisor's state, as `/api/system/studio`
   gives it, plus the child's last `/healthz` report.
 - `POST /api/system/obs/start`, `/stop`, `/restart` and `PUT /api/system/obs { enabled }`: admin.
+- `PUT /api/system/obs/profile { profileId }`: admin; the profile CTD OBS runs (as built, below).
 - `GET /healthz` gains `"obs": "<state>"` and never fails because of it.
 
 As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types in `studio/obs.ts`):
@@ -132,6 +152,16 @@ As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types i
   `ok: true`, whatever the child does.
 - **`GET /api/v1/status`** (`status:read`): an additive `obs` block, `ApiObsStatus`
   `{ enabled, state, since, restarts, problem, health }`, only while CTD OBS is switched on.
+- **`PUT /api/system/obs/profile`** body `{ "profileId": "<id>" }` (nothing else) → `ObsStatus`.
+  Admin, CSRF, audited `obs.profile` (`from=<id> to=<id>`). 404 `unknown_profile`; **409
+  `session_live`** unless both the profile it runs and the new one are offline. Saved as
+  `relayPro.obs.profile`; the old profile's inputs are unmarked, the new one's marked; a child
+  that runs is started anew so that `profileId` in the answer is the new one (one an admin stopped
+  is told at its next start); the go-live engines are told (`serverObsFeedChanged`). There is no
+  control for it in the web UI yet: the route is the setting.
+- `PUT /api/system/obs` and the three `POST`s also tell the built-in connection
+  (`obsLinkOf(services).sync()`): switched off, the built-in token, its file and its hub entry are
+  removed and the RTSP listener goes.
 - A Relay with no OBS service bound (tests, tools) answers 404 on `/api/system/obs*`.
 
 ## The `/obs/` proxy
@@ -158,13 +188,18 @@ As built: [The local OBS link, as built (R3)](#the-local-obs-link-as-built-r3), 
 
 ## Media
 
+As built: [The loopback media, as built (R4)](#the-loopback-media-as-built-r4), below. In short:
+
 - For the built-in token only, every media address Relay hands out is on `127.0.0.1`.
-- A feed object may carry an optional `srtReadUrl`: a loopback SRT read address with that feed's
-  read credentials. The plugin plays it when present.
+- A feed object carries an optional **`rtspReadUrl`**: a loopback RTSP read address with that
+  feed's own read credentials. The plugin plays it when present. (This page first planned
+  `srtReadUrl`, a read over loopback SRT. There is none: over SRT a loopback address proves
+  nothing, because `srtla_rec` forwards bonded senders from 127.0.0.1, and the SRT port is the one
+  that may be forwarded. Nothing forwards into the RTSP listener.)
 - Send stream uses each feed's `srtUrl` on loopback, into the profile's own landscape and vertical
   inputs. Never RTMP. H.264 and AAC, 2 s keyframes.
-- The OBS child is never offered its own outputs (the profile's landscape and vertical feeds) as
-  inputs.
+- The OBS child is never offered its own outputs (the landscape and vertical inputs of the profile
+  it runs) as inputs, and Relay refuses to let it read them.
 - Loopback grants nothing by itself: the existing keys and the SRT passphrase still apply.
 
 ## The OBS child's supervisor, as built (R1)
@@ -177,7 +212,7 @@ and uses:
 | --- | --- |
 | The `/obs/` proxy (R2) | `obs.config.webPort` (the child on `127.0.0.1`); `obs.identity.headersFor(req, pathAsTheChildReceivesIt)` for `x-relaypro-identity`, signed with the OBS child's own key; `obs.status().enabled` and `.state` for 503 `obs_disabled` and 502 `obs_unavailable`; `OBS_PREFIX` |
 | The local OBS link (R3) | `obs.config.wsPort` on `127.0.0.1`; `obs.wsPassword()`, read from the file at each call (`null` before the child first started); `obs.status().state === 'running'` for "the local one first" |
-| The built-in token and media (R3, R4) | `obs.addChildEnv((): ObsRelayLinkEnv => …)` for `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`, `CTD_OBS_RELAY_PROFILE`; the same call with an `ObsChildEnv` for any other `CTD_OBS_*`. They reach the child at its next start: call `obs.restart()` after a change that must take effect now. The token's file goes in `obs.config.configDir` |
+| The built-in connection and the loopback media (`studio/obs-link.ts`, `media/obs-local.ts`) | `obs.addChildEnv(obsLink.childEnv)` for `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`, `CTD_OBS_RELAY_PROFILE` (type `ObsRelayLinkEnv`); `obs.status().enabled` for "off means inert"; `obs.status().profileId` for the profile it runs; `obs.config.configDir` for the token's file; `obs.restart()` after the profile was changed |
 | The web UI (R6) | `GET /api/system/obs`, `PUT /api/system/obs`, `POST /api/system/obs/start` \| `stop` \| `restart` (above). The setting is `relayPro.obs`, and only Relay writes it: the page calls the `PUT`, it stores nothing of its own |
 | Auto go-live, and whatever else depends on which profile CTD OBS feeds | `obs.feedsProfile(profileId)`, or `serverObsFeeds(services, profileId)` (`null` when no CTD OBS is bound); after a change of the answer, `serverObsFeedChanged(services)` |
 
@@ -190,6 +225,7 @@ what Relay wrote, an empty one too, is replaced; a mode that was opened up is cl
 | `$DATA_DIR/obs-config/` | 0700 | Relay's files for the child (`obs.config.configDir`) |
 | `$DATA_DIR/obs-config/ws-password` | 0600 | 32 random bytes as base64url (43 characters) and a newline |
 | `$DATA_DIR/obs-config/relay-identity.key` | 0600 | 32 random bytes as 64 hex characters and a newline. Its own key, never the one in `overlay-config/` |
+| `$DATA_DIR/obs-config/relay-internal.token` | 0600 | The built-in token's secret (`ctd_pat_…`) and a newline, written by `studio/obs-link.ts` at the child's start with a temp file in the same directory and a rename. Removed when CTD OBS is switched off |
 
 Tests: `relay/server/src/studio/obs*.test.ts`, `supervisor-output.test.ts`,
 `relay/server/src/http/routes/system-obs*.test.ts`, `relay/server/src/main-shutdown.test.ts`.
@@ -369,26 +405,26 @@ reach desktop OBSes by uplink only.
 | `GET /api/v1/obs/targets` (`obs:control`) | New: `{ items: [{ appId, name, kind: 'server' \| 'desktop', profileId, obsVersion, default }] }`. The local one is listed while server mode is on, `default` only while it runs |
 | `GET /api/obs-relay` (admin) → `ObsRelayStatus` | `via` may be `'local'`; optional `local: ObsLocalInfo` `{ appId, name, enabled, running, port, sessions }`, present only while server mode is on |
 | `POST /api/obs-relay/test` (admin) → `ObsRelayTestResult` | `via` may be `'local'`, with `host: "127.0.0.1"` and the port; also on a failure because the local one is down |
-| `PUT /api/v1/apps/ctd-obs-server`, `GET /api/v1/apps/ctd-obs-server/obs/uplink` | 409 `app_owned`: the id is reserved |
+| `PUT /api/v1/apps/ctd-obs-server`, `GET /api/v1/apps/ctd-obs-server/obs/uplink` | 409 `app_owned`: the id is reserved. The built-in token alone registers it (the `PUT`); nobody opens an uplink under it |
 
 **API revision.** `API_REVISION` is **1.23**: the one revision for the Max work so far, documented
 once (`relay/docs/API.md` → Changelog → v1.23), which also covers R1's `obs` in
-`GET /api/v1/status`. R4 adds to 1.23 if it is in the same release; it does not take 1.24.
+`GET /api/v1/status`, R4's routes (§21) and the built-in token's answers (§21.4).
 
-**The seam for the built-in token (R4).** The id is reserved and nothing holds it. In
-`obs-local.ts`: `LOCAL_OBS_APP_ID`, `LOCAL_OBS_TOKEN_NAME` ("Relay Pro Max OBS (built in)") and
-`mayRegisterLocalObs(token)`, which answers false for every token today and is the one place
-`api/hub.ts` asks before it refuses the id. R4 issues the token as `studio/internal-link.ts` does
-the Studio's (`ensureInternalToken`, `isBuiltinToken`), writes it to
-`obs.config.configDir/relay-internal.token` (0600), hands the file to the child with
-`obs.addChildEnv((): ObsRelayLinkEnv => …)`, and makes `mayRegisterLocalObs` answer true for that
-token's id only. The local link itself needs no token: Relay dials the child, the child never
-signs in for it.
+**The built-in token, as built.** In `obs-local.ts`: `LOCAL_OBS_APP_ID`, `LOCAL_OBS_TOKEN_NAME`
+("Relay Pro Max OBS (built in)"), `LOCAL_OBS_TOKEN_SETTING` (`obs.internalToken`),
+`localObsTokenId(settings)`, `isLocalObsToken(settings, id)` and
+`mayRegisterLocalObs(token, settings)`, which answers true for that token's id and no other and is
+the one place `api/hub.ts` asks before it refuses the id. The token itself is issued by
+`studio/obs-link.ts` ("For Lucia: the built-in connection as built", below). The local link needs
+no token: Relay dials the child, the child never signs in for it. The uplink refusal for the id
+(`GET /api/v1/apps/ctd-obs-server/obs/uplink` → 409 `app_owned`) holds for the built-in token too.
 
 **Exports** for other parts, from `obs-local.ts`: `chooseObs`, `dialIsLocalChild`, `ObsReach`,
 `ObsChoice`, `LocalObs`, `LocalObsService`, `isLoopbackHost`, `assertLoopback`,
 `LocalObsNotLoopbackError`, `LOCAL_OBS_APP_ID`, `LOCAL_OBS_NAME`, `LOCAL_OBS_HOST`,
-`LOCAL_OBS_TOKEN_NAME`, `mayRegisterLocalObs`; from `obs-relay.ts`: `obsRelayFor(services).local`,
+`LOCAL_OBS_TOKEN_NAME`, `LOCAL_OBS_TOKEN_SETTING`, `localObsTokenId`, `isLocalObsToken`,
+`mayRegisterLocalObs`; from `obs-relay.ts`: `obsRelayFor(services).local`,
 `.route()`, `.targets()`, and the texts `LOCAL_UNREACHABLE_TEXT`, `LOCAL_AUTH_FAILED_TEXT`,
 `LOCAL_NO_PASSWORD_TEXT`.
 
@@ -465,42 +501,190 @@ protects nothing (the dashboard card says so).
 ignored where it is not needed. No `/api/v1` route changes auto go-live, with any token (a test
 holds that, and that `setAutoGoLive` has one caller). `relay/docs/API.md` → `session.autoGoLive`.
 
-**Where R4 plugs in.** R4 marks the inputs CTD OBS feeds and has Relay give the child
-`CTD_OBS_RELAY_PROFILE`:
+**The marks and the profile, as built (R4 and the built-in connection).**
 
-1. Give it with `obs.addChildEnv((): ObsRelayLinkEnv => …)`. It counts, for the child and for
-   Relay alike, from the child's next start: call `obs.restart()`.
-2. If "fed" becomes something other than "the profile the child was told" (a per-input mark, more
-   than one profile), change `feedsProfile` and nothing else: the engine, the confirmation and the
-   status all ask it.
-3. After any change of its answer that does not go through `PUT /api/system/obs` or
-   `POST /api/system/obs/start|stop|restart` (those do it), call `serverObsFeedChanged(services)`:
-   every profile's engine looks again and its dashboards are told. A missed call delays only what
-   a dashboard shows; the engine looks by itself whenever it is asked while offline.
-4. `ObsStatus.profileId` is a single profile. If CTD OBS can feed more than one, add a field; do
-   not change what this one means.
+1. Relay gives the child its profile with `obs.addChildEnv(obsLink.childEnv)`. It counts, for the
+   child and for Relay alike, from the child's next start; `PUT /api/system/obs/profile` restarts a
+   child that runs.
+2. "Fed" is still "the profile the child was told": `feedsProfile` was not changed. The marks
+   (`obsLocal.inputs`) say which INPUTS take CTD OBS's publish key; they do not decide auto
+   go-live. So a profile with an input an admin unmarked keeps the rule, and marking an input of
+   another profile by hand does not give that profile the rule.
+3. After a change of the profile, `serverObsFeedChanged(services)` is called (`obs-link.ts`
+   `setProfile`, and `followObsFeed` in `http/routes/system.ts`).
+4. `ObsStatus.profileId` is still a single profile.
 
 Tests: `relay/server/src/orchestrator/server-obs.test.ts`,
 `relay/server/src/http/routes/session-obs.test.ts`.
 
-## For R3 and R4
+## The loopback media, as built (R4)
 
-- **R3 (the Live apps' socket to the local OBS).** Nothing R6 or the rule above built is in your
-  way: `obs.config.wsPort`, `obs.wsPassword()` and `obs.status().state === 'running'` are as R1
-  left them. There is no `/api/v1` route that starts a show or changes auto go-live, with any
-  token. If you add one that changes auto go-live, it must keep the confirmation
-  (`serverObsFeeds`, `confirm: true`), and `session-obs.test.ts` will tell you. Pressing Go live
-  is not auto go-live: the rule does not touch it. The web UI reads `GET /api/system/obs` only; a field you
-  add to `ObsStatus` must be added to `ServerObsStatus` in `relay/shared/server-obs.ts` only if the
-  page shows it.
-- **R4 (loopback media, the built-in token).** "Where R4 plugs in", above. Also: the built-in token
-  must not be able to turn auto go-live on (today no token can); the card's "Sending" comes from
-  the child's `/healthz` (`outputs`), not from Relay's ingest, so until your lane the card and the
-  feed cards can disagree; and a restart of the child (which you call after giving it a profile)
-  takes a live show's picture away for as long as it takes, so do it while that profile is offline.
-- **Both.** The Studio's proxy now drops a `Set-Cookie` for Relay's session cookie from Overlay's
-  answers too (`isRelaySetCookie`, now in `studio/proxy.ts` and exported from `obs-proxy.ts` as
-  before). `stop_grace_period: 60s` is still not in the deploy files.
+`relay/server/src/media/obs-local.ts` (`ObsLocal`: the credentials, the marks, who is publishing),
+`media/mediamtx.ts` and `mediamtx-config.ts` (the RTSP listener, the auth hook's rules),
+`api/obs-local-media.ts` (R4's routes and the two builders every address comes from) and
+`http/routes/obs-local.ts` (the admin's routes). Detail for people: `relay/docs/SRT.md` → CTD OBS
+on the server; for apps: `relay/docs/API.md` §21. R4 was built from `main` before R1 was merged;
+integrated, everything it knows of the child is R1's, read through `server()` at every call
+(`main.ts`: `obsOf(services).status()`): `enabled` (server mode) and `profileId` (the profile it
+runs). It has no switch of its own. R4's file `api/obs-local.ts` is `api/obs-local-media.ts` here,
+because R3's file of that name is the local OBS link.
+
+**Off means inert.** With CTD OBS off:
+
+| | Off | On |
+| --- | --- | --- |
+| MediaMTX's RTSP | `rtsp: false`: nothing listens | `rtsp: true` on `127.0.0.1:<OBS_LOCAL_RTSP_PORT>`, `rtspTransports: [tcp]`, `rtspAuthMethods: [basic]` |
+| The install secret (secrets scope `obs-local`) | Not made | Made the first time it is on, then kept |
+| Read password, publish key | None exists: the auth hook lets nobody in as `ctdobs`, and no input takes a local key, marked or not | An HMAC of the secret per path, and per marked input |
+| `GET /api/v1/obs/local/media`, `GET` and `PUT /api/v1/profiles/{id}/obs/local` | 404 `not_found`, as an unknown path | Served |
+| `GET` and `PUT /api/obs-local/:profileId` (admin) | 409 `obs_disabled` | Served |
+| Every answer that existed before | Unchanged | Unchanged for every client but the built-in token |
+
+The four settings of the RTSP listener are in `mediamtx.yml` either way (only where
+`OBS_LOCAL_RTSP_PORT` is not 0), with `rtsp: false` while off. That is what lets Relay switch the
+listener on while it runs with `PATCH /v3/config/global/patch { "rtsp": true }` alone: MediaMTX
+v1.21.2 then starts its RTSP server and touches nothing else, and a publisher that was connected
+stays connected (`media/obs-local.integration.test.ts` shows it with the real binary). Setting the
+address at runtime instead makes MediaMTX close RTMP and every publisher with it, so that is never
+done, and MediaMTX is never restarted for the switch. If the port is taken, or MediaMTX cannot be
+told, RTSP stays off with the reason in `rtsp.reason`.
+
+**The RTSP listener** is bound to `127.0.0.1` only, TCP only (no RTP, RTCP or multicast UDP port),
+and is in no `EXPOSE`, `ports:` or deploy file. Nothing forwards into it.
+
+**Reading** (`isObsLocalReader` in `media/authorize.ts`): user `ctdobs`, the password of exactly
+that path, `read` only, over RTSP only, from a loopback address. Never over SRT, RTMP or HLS.
+Never an input marked as fed by CTD OBS (server), and never either input of the profile it runs,
+marked or not (`ownOutput`): the loop guard, in what is offered and in the auth hook.
+
+**Publishing:** SRT to `127.0.0.1` with the local OBS's own key for that input (an HMAC of the
+secret, the profile id and the feed; never the profile's OBS key), accepted only on a MARKED
+input, only over SRT, only from a loopback address, and only while server mode is on. Over SRT
+the loopback address proves nothing, so the key is the lock; the SRT passphrase applies as to
+every SRT sender. These publishes take no SRTLA group.
+
+**Marks** (`obsLocal.inputs`): both inputs of the profile CTD OBS runs are marked when server mode
+is switched on for it, once (`obsLocal.markedFor` remembers for which profile), so both outputs
+work out of the box; an admin's later unmark is kept until the next switch-on. An input is never
+marked while its profile is live (409 `session_live`; the default marks then wait for the show to
+end). Unmarking is always allowed and disconnects the publisher. Switched off, the marks stay and
+count for nothing.
+
+**"Where OBS streams from".** `media.publisherAddress` leaves out an input the local OBS is
+publishing into, so the child's loopback address is never saved as the OBS host that dial-in uses
+(`lastSeenHost` in `api/obs-relay.ts`).
+
+**Logs.** The auth hook logs the action, path, address and protocol of a refusal, never the user,
+password or query. MediaMTX runs at `info`, where it logs no URL and no header; its lines go
+through Relay's redactor all the same. The integration test looks for the password, the secret
+and their Basic form in everything logged.
+
+**R4's own route** `GET /api/v1/obs/local/media?profile=<id>` (`ingest:read`, loopback peers that
+did not come through the tunnel) stays, for the stand-in and tests: every readable feed (`url`,
+RTSP) and both outputs (`url`, SRT), with a `revision`. The real plugin does not call it.
+
+Tests: `relay/server/src/media/obs-local.test.ts`, `obs-local-server-mode.test.ts` (R1's own
+service wired as in `main.ts`), `obs-local.integration.test.ts` (real MediaMTX and FFmpeg),
+`relay/server/src/api/v1-obs-local.test.ts`; `npm run e2e:obs-local` (R4's own, with the delay
+the hop adds).
+
+## For Lucia: the built-in connection as built
+
+`relay/server/src/studio/obs-link.ts` (the token, its file, the three variables, the profile, the
+default marks) and `relay/server/src/api/obs-builtin.ts` (the answers). Everything below exists
+only while CTD OBS is switched on.
+
+**Variables Relay gives the child** (always all three; Relay's values win over the container's):
+
+| Variable | Value |
+| --- | --- |
+| `CTD_OBS_RELAY_URL` | `http://127.0.0.1:<port>/api/v1`. Plain HTTP, loopback, no trailing slash. The port is Relay's internal link's (a free port unless `RELAY_INTERNAL_PORT` is set): read it from the variable at every start, never assume it |
+| `CTD_OBS_RELAY_TOKEN_FILE` | `<DATA_DIR>/obs-config/relay-internal.token`, an absolute path |
+| `CTD_OBS_RELAY_PROFILE` | The id of the profile this OBS runs, `default` unless chosen |
+
+If Relay cannot give a connection (its internal link did not start, the token file could not be
+written), `CTD_OBS_RELAY_URL` and `CTD_OBS_RELAY_TOKEN_FILE` are **empty strings**, and
+`CTD_OBS_RELAY_PROFILE` is still set: treat empty as not set.
+
+**The token file.** One line: the token (`ctd_pat_…`) and a newline; mode 0600 in a 0700
+directory. Written with a temp file in the same directory and a rename, so a reader sees the old
+file or the new one, never half. Relay writes it before the child is started, at every start: it
+is reused when it still matches, replaced when it does not (deleted, a restored backup). When
+Relay answers 401, read the file again (1, 2, 4, 8, 16 s, then every 30 s, as agreed). To rotate
+it by hand: delete the file and restart CTD OBS in Settings.
+
+**The token.** Name "Relay Pro Max OBS (built in)", every profile, these scopes and no others:
+
+`status:read` `chat:read` `ingest:read` `apps:read` `apps:write` `obs:write` `show:read`
+`show:write` `show:secrets` `feeds:watch`
+
+That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview.
+It has no `obs:control`, `reports:read` or `system:admin`. It cannot turn auto go-live on, start
+or stop a show, mark inputs or reach `/obs/`: no token can.
+
+| Rule | What the plugin sees |
+| --- | --- |
+| It works on the internal link only | On `CTD_OBS_RELAY_URL`: as any token. On any other address of Relay: 403 `internal_only` |
+| It registers `ctd-obs-server` and nothing else | `PUT /apps/ctd-obs-server` → 200. Any other app id → 409 `app_owned`. Every other token → 409 `app_owned` for `ctd-obs-server` |
+| No uplink under that id | `GET /apps/ctd-obs-server/obs/uplink` → 409 `app_owned` (and the internal link refuses every WebSocket upgrade with 404). Relay reaches this OBS's obs-websocket itself, on loopback |
+| It is removed when CTD OBS is switched off | Its row, its setting, its file and the hub entry `ctd-obs-server`. A new one is issued at the next switch-on |
+| It can't be revoked by mistake | Settings → API shows "built in", no Revoke; `DELETE /api/tokens/<id>` → 409 `builtin_token`; a paired CTD OBS never supersedes it |
+
+**No WebSocket on the internal link:** it serves `/api/v1` over plain HTTP and refuses every
+upgrade. Events are `GET /events` (SSE) or `GET /events/poll`.
+
+**The endpoints, for this token on this link.** The plugin uses the endpoints a paired CTD OBS
+uses. Three answers differ, and only for it:
+
+| Endpoint | What differs |
+| --- | --- |
+| `GET /profiles/{id}/ingest` | `feeds[]` has `landscape` and `vertical` as ever. **`srtUrl`**: `srt://127.0.0.1:<srt port>?streamid=publish:<path>:key=<this OBS's own key>&latency=20000[&passphrase=<p>]`, with the passphrase while SRT encryption is on (the default). **`srtUrl: null`** when the input is not marked as fed by CTD OBS (server), or SRT is off: leave that output unset and show **`srtUrlReason`** (a sentence; `null` when there is an address; a field only this token gets). `serverUrl`, `streamKey` and `fullUrl` are **empty strings** and `srtla` is `null`: there is no RTMP address and no key of the profile's own for this token. `srt` and `srtlaStatus` are the server's status, as for everyone |
+| `GET /profiles/{id}/guest-feeds` | Each item of `guestFeeds[]` has **`rtspReadUrl`**: `rtsp://ctdobs:<password>@127.0.0.1:<rtsp port>/guest/<slot>`. The password is that feed's own and is URL-safe |
+| `GET /status` (`?profile=`) | Each item of `feeds[]` that this OBS may read has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<rtsp port>/live/<feed>` (the default profile) or `…/live/<slug>/<feed>`. **Never the two inputs of the profile it runs** (they are its outputs: they are in the list, to show them online, without `rtspReadUrl`), and never an input marked as fed by it |
+
+- `rtspReadUrl` is **absent**, not `null`, when there is nothing to read from: the RTSP listener
+  is off (`OBS_LOCAL_RTSP_PORT=0`, or its port was taken). There is **no `srtReadUrl`**.
+- Read over **TCP** (`rtsp_transport=tcp`): the listener has no UDP. Basic auth, from the URL.
+- Events (`feed.*`, `guest.*`) carry no address. Ask the two `GET`s again when a feed list
+  changes, an output's address stops working, or after `guest.feeds.changed`.
+- The addresses change when: an input is marked or unmarked, SRT encryption is switched or its
+  passphrase regenerated, the profile is changed (the child is restarted for that).
+- A publish with a key that no longer counts (the input was unmarked, CTD OBS switched off) is
+  disconnected by Relay and refused when it reconnects.
+- Encode as agreed: H.264 and AAC in MPEG-TS, 2 s keyframes.
+
+Every other client (a paired desktop CTD OBS, a phone, the web UI, the Studio's built-in token)
+gets byte for byte what it got before, on either listener: `api/obs-builtin.test.ts` compares a
+paired-style token's three answers with CTD OBS off and on.
+
+**What the stand-in does with it** (`relay/tools/ctd-obs-stub/lib/relay-link.mjs`) is the
+reference for the client side, and `relay/server/src/studio/obs-media.e2e.test.ts` runs it end to
+end: register, read the two outputs, read one feed, re-read the token on 401.
+
+Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-builtin.test.ts`,
+`relay/tools/ctd-obs-stub/test/relay-link.test.mjs`, `obs-media.e2e.test.ts`.
+
+## Open after R4
+
+- **When CTD OBS stops mid-show** (a live-safety fact, not changed): in server mode CTD OBS is the
+  feed. When it stops, Relay waits the disconnect grace (15 s by default) and then ends the stream
+  on every platform. The supervisor restarts a crashed CTD OBS after 1 s, doubling to 30 s for
+  one that keeps crashing, so from its fifth start in a row the wait alone is longer than the
+  grace. And because auto go-live is off for the profile it feeds, the show does not start again
+  when CTD OBS is back. Measured on the end-to-end rig: one crash was running again after 1.6 s
+  and feeding both inputs after 3.0 s, with no input seen offline (the show went on); stopped for
+  good, the inputs were offline 1.1 s later and the show ended 14.9 s after that. A holding
+  picture, or a longer grace for this case, is **pending with the owner**; neither is built.
+  `relay/server/src/orchestrator/server-obs-stops.test.ts` states today's behaviour.
+- **The profile choice has no control in the web UI.** `PUT /api/system/obs/profile` is the
+  setting. The marks have R4's admin routes (`GET` and `PUT /api/obs-local/:profileId`) and no
+  control either.
+- **The dashboard's "Sending"** comes from the child's `/healthz` (`outputs`), "fed by CTD OBS
+  (server)" from Relay's own ingest (`GET /api/v1/profiles/{id}/obs/local`). They can still
+  disagree for a moment; the card shows the first only.
+- **A restart of the child** takes a live show's picture away for as long as it takes: changing
+  the profile is refused while either profile is live for that reason.
+- `stop_grace_period: 60s` for the `max-*` image's deploy file (above).
 
 ## The stand-in CTD OBS, as merged (R5)
 
@@ -528,13 +712,17 @@ Its README has the detail; its tests are `cd relay/tools/ctd-obs-stub && npm tes
   in `outputs` are `off`, `starting`, `live` or `error`.
 - **The password file** is read for each new obs-websocket connection, one trailing newline
   ignored. Empty or unreadable: the connection is dropped, never let in without a password.
-- **`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and `CTD_OBS_RELAY_PROFILE` are recorded, not
-  used.** The stub never calls Relay. Its two outputs (an FFmpeg test pattern) go where
-  `CTD_OBS_OUTPUT_LANDSCAPE` and `CTD_OBS_OUTPUT_VERTICAL` say, which a test sets (on the container
-  they reach the child with every other `CTD_OBS_*`).
+- **`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and `CTD_OBS_RELAY_PROFILE`:** with the first
+  two the stub acts as the plugin does (since R4; `lib/relay-link.mjs`): it registers as
+  `ctd-obs-server`, takes its two outputs from `GET /profiles/{id}/ingest` (a null `srtUrl` leaves
+  that output off, with the reason in `/healthz`), composites one feed's `rtspReadUrl` when asked
+  (`--input-feed`, a magenta block top left marks the picture), reads the token file again on a
+  401 and refuses an address of Relay that is not loopback (exit 78). Without them it never calls
+  Relay, and its outputs (an FFmpeg test pattern) go where `CTD_OBS_OUTPUT_LANDSCAPE` and
+  `CTD_OBS_OUTPUT_VERTICAL` say, which also win when set.
 - **For tests:** `GET /__stub/state` on the web port, straight to it (a request through Relay's
-  proxy gets 404), shows what the child was given (`contract`, `relay`, `envNames`: names and
-  paths, never a secret) and lets a test crash it or change its health.
+  proxy gets 404), shows what the child was given (`contract`, `relay`, `envNames`, and `link`
+  while it uses the built-in connection: names and paths, never a secret) and lets a test crash it or change its health.
 
 ## Rules for every pull request
 

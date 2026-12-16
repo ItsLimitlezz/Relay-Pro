@@ -6,9 +6,11 @@ the way Relay already runs CTD Overlay (the Studio: [STUDIO.md](STUDIO.md)). Cod
 `obs-health.ts` (its `/healthz`), on the same supervisor as Overlay (`supervisor.ts`). Until the
 real CTD OBS is in the image, the stand-in at `relay/tools/ctd-obs-stub` is the child.
 
-This page covers the supervisor (R1), the auto go-live rule and the web UI (R6). The `/obs/` proxy
-([STUDIO.md](STUDIO.md)), the local OBS link and the media loopback are their own parts and link
-here.
+This page covers the supervisor (R1), CTD OBS's built-in connection to Relay, what happens when it
+stops during a show, the auto go-live rule and the web UI (R6). The `/obs/` proxy
+([STUDIO.md](STUDIO.md)), the local OBS link and the loopback media
+([relay/docs/SRT.md](../../relay/docs/SRT.md) → CTD OBS on the server) are their own parts and
+link here.
 
 ## On and off
 
@@ -22,7 +24,9 @@ here.
 - **Off means inert.** While it is off Relay runs no process for it, opens no port, writes no file
   or directory under `DATA_DIR`, and answers `/healthz` and `GET /api/v1/status` exactly as it did
   before Relay Pro Max (no `obs` in either). Only `GET /api/system/obs`, which is new, says
-  `"state": "disabled"`.
+  `"state": "disabled"`. The same holds for its connection to Relay and its media: no built-in
+  token (no row, no file), no RTSP listener in MediaMTX, no key CTD OBS could publish with, and
+  the routes for them answer as unknown ones do.
 
 ## How it runs
 
@@ -86,8 +90,62 @@ Studio's `SKP_*` settings. It runs with no arguments, so nothing is on its comma
 Other parts of Relay add variables, read at every start, with `obs.addChildEnv(fn)` (type
 `ObsChildEnv`). Only `CTD_OBS_*` names are taken, never one of the seven above; what such a part
 gives wins over the same name set on the container. `ObsRelayLinkEnv` is the type for the built-in
-link's three: `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and (optional)
-`CTD_OBS_RELAY_PROFILE`. The media loopback's feed and return addresses go the same way.
+connection's three, which Relay gives at every start (next section):
+
+| Variable | Value |
+| --- | --- |
+| `CTD_OBS_RELAY_URL` | `http://127.0.0.1:<port>/api/v1`: Relay's API on its loopback internal link (the Studio's; no second listener) |
+| `CTD_OBS_RELAY_TOKEN_FILE` | `$DATA_DIR/obs-config/relay-internal.token` (0600) |
+| `CTD_OBS_RELAY_PROFILE` | the profile CTD OBS runs |
+
+## CTD OBS's connection to Relay (built in)
+
+CTD OBS needs no pairing. While it is switched on, Relay gives it a connection of its own
+(`relay/server/src/studio/obs-link.ts`), the way it gives the Studio one:
+
+- **A token**, "Relay Pro Max OBS (built in)", with what pairing gives the CTD OBS plugin
+  (`status:read`, `chat:read`, `ingest:read`, `apps:read`, `apps:write`, `obs:write`, `show:read`,
+  `show:write`, `show:secrets`, `feeds:watch`). Relay issues it, or reuses it, each time CTD OBS
+  starts, and writes it to the file above. Settings → API shows it as **built in**, without
+  Revoke. It works on Relay's internal link only (403 `internal_only` anywhere else), and it is
+  the only token that can register the app id `ctd-obs-server`. It cannot start a show, turn auto
+  go-live on or open `/obs/`.
+- **Switched off, it is removed**: the token, its file and CTD OBS's entry in the hub. A new one
+  is issued the next time it is switched on. To replace it while it is on, delete the file and
+  restart CTD OBS.
+- **The profile CTD OBS runs** is the default profile unless an admin chooses another:
+  `PUT /api/system/obs/profile { "profileId": "<id>" }`. It can be changed only while both
+  profiles are offline (409 `session_live`), because CTD OBS is started anew for it. Until one is
+  chosen, `CTD_OBS_RELAY_PROFILE` on the container says which. There is no control for it in the
+  web UI yet.
+- **Both inputs of that profile are marked "fed by CTD OBS (server)"** when it is switched on, so
+  both outputs work at once; an admin can unmark one (`PUT /api/obs-local/<profile>`
+  `{ "vertical": false }`). Never under a show.
+- **Where it sends and what it reads:** CTD OBS asks the endpoints a paired CTD OBS uses and gets
+  loopback addresses: SRT into the profile's own inputs with its own key, and RTSP for each extra
+  feed. [relay/docs/SRT.md](../../relay/docs/SRT.md) → CTD OBS on the server;
+  [MAX-INTEGRATION.md](MAX-INTEGRATION.md) → For Lucia.
+
+## When CTD OBS stops during a show
+
+In server mode CTD OBS **is** the feed. This is what happens today, and it is not changed here (a
+holding picture, or a longer wait for this case, is being decided):
+
+- CTD OBS stops (it crashes, it is stopped, it is switched off): its two outputs stop, so both
+  inputs of the profile go offline. Relay sees that about a second later.
+- Relay waits the **disconnect grace, 15 s by default** (Settings), exactly as when a desktop OBS
+  drops. Nothing is sent to the platforms meanwhile.
+- If CTD OBS sends again within that time, the show goes on. A single crash usually does: the
+  supervisor starts it again after 1 s. Measured with the stand-in: running again 1.6 s after the
+  crash, both inputs fed again after 3.0 s.
+- If not, **Relay ends the stream on every platform.** The supervisor waits 1 s before the first
+  restart and doubles that up to 30 s for a CTD OBS that keeps crashing (1, 2, 4, 8, 16, 30 s), so
+  from the fifth start in a row the wait alone is longer than the grace.
+- **The show does not start again by itself** when CTD OBS is back: auto go-live is off for the
+  profile it feeds (below). Someone presses Go live.
+
+`relay/server/src/orchestrator/server-obs-stops.test.ts` states this, so that changing it is a
+decision.
 
 CTD OBS must listen on loopback (`127.0.0.1`) only when `CTD_OBS_SUPERVISED=1`. Neither port is
 published by the image or the compose files, and no new port is forwarded.
@@ -162,16 +220,17 @@ whatever CTD OBS does. With CTD OBS off neither answer has `obs`.
 `profileId` in the status is **the profile this server's CTD OBS runs**: the one whose landscape
 and vertical inputs it sends to. As built it is what Relay tells the child, not something measured:
 
-- `CTD_OBS_RELAY_PROFILE` as the child was given it at its last start: the value set on the
-  container, or the one another part of Relay gave with `obs.addChildEnv` (which wins). Before the
-  child's first start it is what Relay's own environment says. With none it is the default profile.
+- `CTD_OBS_RELAY_PROFILE` as the child was given it at its last start. Relay's built-in connection
+  gives it (above): the profile an admin chose, else the value set on the container, else the
+  default profile. Before the child's first start it is what Relay's own environment says.
 - A value given with `addChildEnv` counts from the child's next start (`obs.restart()`), which is
   also when the child learns it.
 - `obs.feedsProfile(profileId)` is the one place that says "CTD OBS on this server feeds this
   profile": it is switched on (`enabled`; whether its process runs right now does not matter) and
   the profile is that one. Nothing checks where CTD OBS really sends: an output address set by hand
-  (`CTD_OBS_OUTPUT_*`) that points at another profile's input is not seen. The media loopback (R4)
-  will mark the inputs CTD OBS feeds; it changes the answer of `feedsProfile` and nothing else.
+  (`CTD_OBS_OUTPUT_*`) that points at another profile's input is not seen. The marks of the
+  loopback media ("fed by CTD OBS (server)", per input) say which inputs take CTD OBS's key; they
+  do not change the answer of `feedsProfile`.
 
 ## Auto go-live
 
@@ -282,8 +341,11 @@ The service is `obsOf(services)` (`studio/obs.ts`):
   (`relay/server/src/api/obs-local.ts`): while CTD OBS is `running`, the Live apps' socket
   `GET /api/v1/obs/socket` reaches it on `127.0.0.1` ([MAX-INTEGRATION.md](MAX-INTEGRATION.md) →
   The local OBS link; `relay/docs/API.md` §12.4).
-- `addChildEnv(fn)`: more environment for CTD OBS, `CTD_OBS_*` only (the built-in link's
-  `ObsRelayLinkEnv`, the media loopback's addresses).
+- `addChildEnv(fn)`: more environment for CTD OBS, `CTD_OBS_*` only. The built-in connection
+  uses it (`obsLinkOf(services).childEnv`, an `ObsRelayLinkEnv`).
+- `obsLinkOf(services)` (`studio/obs-link.ts`): the built-in connection: `sync()` after a switch,
+  `profile()`, `setProfile(id)`, `tokenId()`. `obsLocalOf(services)` (`media/obs-local.ts`): the
+  loopback media: the marks, the keys, who is publishing.
 - `status()` / `apiStatus()`: for the dashboard. `startNow()`, `stopNow()`, `restart()`,
   `setEnabled()`: what the routes above call.
 - `feedsProfile(profileId)`: whether CTD OBS on this server feeds that profile (above). A part that
@@ -314,6 +376,14 @@ The names and rules shared with the other parts: [MAX-INTEGRATION.md](MAX-INTEGR
 - `relay/server/src/http/routes/system-obs.test.ts` and `system-obs-admin.test.ts`: the routes,
   `/healthz` and `GET /api/v1/status` → `obs`, with CTD OBS on and off.
 - `relay/server/src/main-shutdown.test.ts`: the order of Relay's shutdown and its forced exit.
+- `relay/server/src/studio/obs-link.test.ts` and `relay/server/src/api/obs-builtin.test.ts`: the
+  built-in connection on a Relay as `main()` builds it: the token, its file, the three variables,
+  the profile, the marks, what the token cannot do, its answers and everyone else's.
+- `relay/server/src/orchestrator/server-obs-stops.test.ts`: what happens when CTD OBS stops
+  during a show.
+- `relay/server/src/studio/obs-media.e2e.test.ts` (`npm run e2e:max`; needs MediaMTX and FFmpeg,
+  else it is skipped and says so): the whole path with the stand-in as the child: a camera into an
+  extra feed, read over loopback RTSP, composited, sent over loopback SRT into both inputs.
 - `relay/server/src/orchestrator/server-obs.test.ts` and
   `relay/server/src/http/routes/session-obs.test.ts`: the auto go-live rule, in the go-live engine
   and on Relay's real app.
