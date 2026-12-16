@@ -704,9 +704,18 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   the ones Relay made by itself. `crashes` counts how often CTD OBS ended badly: it exited by
   itself and was restarted, it hung and was killed, or it **crashed while being stopped**, whoever
   asked for the stop (`isCrashExit`: it died of SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP,
-  or its launcher passed that on as exit code 128 + signal; not 0, not SIGTERM or 143, not Relay's
-  own SIGKILL). So there can be a crash without a restart. The dashboard card shows
-  "Restarts 3 (1 crash)". A start after a stop, or after it was switched on, is neither.
+  or its launcher passed that on as exit code 128 + signal: 139, 134, 135, 132, 136, 133; and 137
+  as an exit code, which is the launcher killing a CTD OBS that hung while stopping. Not 0, not
+  SIGTERM or 143, not 78 or 1, not Relay's own SIGKILL, which ends the launcher by the signal). It
+  also counts CTD OBS **crashing while it runs** and being started again by its own launcher:
+  Relay sees no exit then, so it counts the launcher's stdout line
+  `{"event":"obs-exited",…,"signal":"SEGV"}` (`isObsExitedCrashLine`). So there can be a crash
+  without a restart. The dashboard card shows "Restarts 3 (1 crash)". A start after a stop, or
+  after it was switched on, is neither.
+- **Software rendering.** When CTD OBS's `/healthz` says `renderer: "software"` (no GPU: Mesa
+  llvmpipe on the CPU), the card shows "Rendering: Software rendering (no GPU)", with
+  `rendererName` behind it. `renderer: "gpu"` or no field shows nothing. Both fields are passed on
+  in `health` only when CTD OBS reports them.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with

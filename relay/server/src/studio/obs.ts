@@ -71,8 +71,9 @@ export interface ObsStatus {
   restarts: number;
   /**
    * How often CTD OBS ended badly since Relay started: it exited by itself and was restarted, it
-   * hung and was killed, or it crashed while being stopped (also when an admin or Relay asked for
-   * the stop: isCrashExit). So it can be more than the restarts Relay made by itself.
+   * hung and was killed, it crashed while being stopped (also when an admin or Relay asked for the
+   * stop: isCrashExit), or it crashed while running and its own launcher started it again (the
+   * launcher's `obs-exited` line). So it can be more than the restarts Relay made by itself.
    */
   crashes: number;
   lastExit: StudioExit | null;
@@ -157,16 +158,40 @@ export interface Obs {
 
 /** Signals a process dies of when it crashes, and the exit codes a launcher passes on for them (128 + signal). */
 const CRASH_SIGNALS = new Set(['SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL', 'SIGFPE', 'SIGTRAP']);
-const CRASH_EXIT_CODES = new Set([139, 134, 135, 132, 136, 133]);
+/**
+ * 137 as an exit CODE is the launcher's own: CTD OBS hung while stopping and the launcher killed
+ * it after 25 s (a hang at stop). Relay's own SIGKILL of the launcher ends it by the signal, with
+ * no code, and is not a crash.
+ */
+const CRASH_EXIT_CODES = new Set([139, 134, 135, 132, 136, 133, 137]);
 
 /**
  * Whether an exit is a crash whoever asked the process to stop: it died of a fault (SIGSEGV,
- * SIGABRT…), or its launcher passed that on as 128 + signal. A clean stop (0), SIGTERM (or 143)
- * and Relay's own SIGKILL of one that would not stop (137) are not.
+ * SIGABRT…), or its launcher passed that on as 128 + signal (CTD OBS's launcher always exits with
+ * a code: 134, 139, 135, 132, 136, 133, and 137 for one it had to kill because it hung while
+ * stopping). A clean stop (0), SIGTERM (or 143), a configuration error (78), 1, and Relay's own
+ * SIGKILL of one that would not stop (the signal, no code) are not.
  */
 export function isCrashExit(exit: Pick<StudioExit, 'code' | 'signal'> | null): boolean {
   if (!exit) return false;
   return (exit.signal !== null && CRASH_SIGNALS.has(exit.signal)) || (exit.code !== null && CRASH_EXIT_CODES.has(exit.code));
+}
+
+/**
+ * One line of the launcher's output that says CTD OBS itself crashed while running and was started
+ * again inside the launcher: `{"event":"obs-exited","status":"139","signal":"SEGV"}`. Relay sees no
+ * exit then (the launcher lives on), so this line is how the crash is counted.
+ */
+export function isObsExitedCrashLine(line: string): boolean {
+  if (line.length > 512 || !line.includes('obs-exited')) return false;
+  try {
+    const v = JSON.parse(line) as unknown;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+    const o = v as Record<string, unknown>;
+    return o.event === 'obs-exited' && typeof o.signal === 'string' && o.signal.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 export interface CreateObsOptions {
@@ -238,6 +263,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   let restartsBefore = 0; // restarts Relay made by itself (crashes, hung kills) in earlier runs of the supervisor
   let adminRestarts = 0;
   let crashesAtStop = 0; // it crashed while being stopped (an admin's stop or restart, the switch, a hung kill's SIGTERM)
+  let crashesInside = 0; // CTD OBS crashed while running and its launcher started it again (obs-exited lines)
   let lastExit: StudioExit | null = null;
   let health: ObsHealth | null = null;
   let healthPid: number | null = null; // the process that gave `health`: never shown for the one after it
@@ -341,6 +367,9 @@ export function createObs(opts: CreateObsOptions): Obs {
       log,
       stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
       outputLimits: OBS_OUTPUT_LIMITS,
+      onLine: (line, stream) => {
+        if (stream === 'stdout' && isObsExitedCrashLine(line)) crashesInside++;
+      },
       prepare: () => {
         prepareObsDirs(config);
         ensureObsWsPassword(config.passwordFile);
@@ -412,11 +441,11 @@ export function createObs(opts: CreateObsOptions): Obs {
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
-      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts + adminRestarts, crashes: restartsBefore + s.restarts + crashesAtStop, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
+      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts + adminRestarts, crashes: restartsBefore + s.restarts + crashesAtStop + crashesInside, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
     }
     // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
     const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
-    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore + adminRestarts, crashes: restartsBefore + crashesAtStop, lastExit, problem, since, health: null };
+    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore + adminRestarts, crashes: restartsBefore + crashesAtStop + crashesInside, lastExit, problem, since, health: null };
   };
 
   return {

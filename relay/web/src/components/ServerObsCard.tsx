@@ -15,6 +15,8 @@ import { useProfileContext } from '../state/profile';
 import {
   autoGoLiveNote,
   restartsValue,
+  SOFTWARE_RENDERING_TEXT,
+  softwareRenderingTitle,
   formatCount,
   formatCpu,
   formatFps,
@@ -247,6 +249,14 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         <dd>{formatCount(health?.skippedFrames)}</dd>
         <dt>Restarts</dt>
         <dd>{restartsValue(status)}</dd>
+        {health?.renderer === 'software' && (
+          <>
+            <dt>Rendering</dt>
+            <dd className="text-warn" title={softwareRenderingTitle(health.rendererName)}>
+              {SOFTWARE_RENDERING_TEXT}
+            </dd>
+          </>
+        )}
       </dl>
       <h3 className="server-obs-subhead">Outputs</h3>
       <ul className="server-obs-outputs">

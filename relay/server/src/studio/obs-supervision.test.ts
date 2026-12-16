@@ -25,6 +25,7 @@ import {
   OBS_HELD_PROBLEM,
   OBS_SILENT_STOP_TIMEOUT_MS,
   isCrashExit,
+  isObsExitedCrashLine,
   OBS_SETTINGS_KEY,
   OBS_STOP_TIMEOUT_MS,
   type CreateObsOptions,
@@ -665,7 +666,10 @@ describe('the restart count: an admin\'s restarts count, crashes apart', () => {
     expect(isCrashExit({ code: null, signal: 'SIGSEGV' })).toBe(true);
     expect(isCrashExit({ code: 139, signal: null })).toBe(true); // a launcher passing SIGSEGV on
     expect(isCrashExit({ code: 134, signal: null })).toBe(true);
-    for (const exit of [{ code: 0, signal: null }, { code: 143, signal: null }, { code: null, signal: 'SIGTERM' }, { code: null, signal: 'SIGKILL' }, { code: 137, signal: null }, { code: 1, signal: null }, null]) {
+    // The launcher's own codes (ctd-obs #104): 128 + signal, and 137 for a CTD OBS it had to kill because it hung while stopping.
+    for (const code of [139, 134, 135, 132, 136, 133, 137]) expect(isCrashExit({ code, signal: null }), String(code)).toBe(true);
+    // Not crashes: a clean stop, SIGTERM, Relay's own SIGKILL (the signal, no code), a configuration error, the web server or Xvfb stopping.
+    for (const exit of [{ code: 0, signal: null }, { code: 143, signal: null }, { code: null, signal: 'SIGTERM' }, { code: null, signal: 'SIGKILL' }, { code: 78, signal: null }, { code: 1, signal: null }, null]) {
       expect(isCrashExit(exit), JSON.stringify(exit)).toBe(false);
     }
 
@@ -696,6 +700,27 @@ describe('the restart count: an admin\'s restarts count, crashes apart', () => {
     await clean;
     await running(obs);
     expect(obs.status()).toMatchObject({ restarts: 2, crashes: 2 });
+  });
+
+  it('CTD OBS crashing while it runs, started again by its own launcher, is a crash without a restart (the launcher\'s obs-exited line)', async () => {
+    expect(isObsExitedCrashLine('{"event":"obs-exited","status":"139","signal":"SEGV"}')).toBe(true);
+    for (const line of ['{"event":"obs-exited","status":"0"}', '{"event":"obs-exited","status":"0","signal":""}', '{"event":"obs-stop-failed","status":"134","signal":"ABRT"}', 'obs-exited SEGV', '["obs-exited"]', `{"event":"obs-exited","signal":"SEGV","pad":"${'x'.repeat(600)}"}`]) {
+      expect(isObsExitedCrashLine(line), line.slice(0, 60)).toBe(false);
+    }
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    obs.start();
+    await running(obs);
+    const out = spawned[0]!.child.stdout;
+    out.write('{"event":"obs-exited","status":"139","signal":"SEGV"}\n');
+    out.write('{"event":"obs-started","pid":4242}\n');
+    await waitFor(() => obs.status().crashes === 1, 2000, 'the crash to be counted');
+    expect(obs.status()).toMatchObject({ state: 'running', restarts: 0, crashes: 1, pid: spawned[0]!.child.pid }); // the same launcher: no restart
+    spawned[0]!.child.stderr.write('{"event":"obs-exited","status":"139","signal":"SEGV"}\n'); // only its stdout speaks for it
+    out.write('{"event":"obs-exited","status":"134","signal":"ABRT"}\n');
+    await waitFor(() => obs.status().crashes === 2, 2000, 'the second crash');
+    await sleep(50);
+    expect(obs.status().crashes).toBe(2);
+    expect(spawned).toHaveLength(1);
   });
 
   it('Restart while it is held stopped starts it and is not counted: there was no process to replace', async () => {

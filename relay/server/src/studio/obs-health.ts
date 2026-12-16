@@ -26,6 +26,13 @@ export interface ObsHealth {
   /** CPU use in percent, as CTD OBS reports it. */
   cpu: number | null;
   skippedFrames: number | null;
+  /**
+   * How CTD OBS draws its picture, only when it says so: `software` is no GPU (Mesa llvmpipe on the
+   * CPU), `gpu` a graphics card. Absent while it does not report it.
+   */
+  renderer?: 'software' | 'gpu';
+  /** The graphics renderer's own name ("llvmpipe (LLVM 19.1.7, 256 bits)"), only when reported. */
+  rendererName?: string;
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -62,6 +69,9 @@ export function parseObsHealth(body: unknown, at: string): ObsHealth {
     fps: num(b.fps),
     cpu: num(b.cpu),
     skippedFrames: num(b.skippedFrames),
+    ...(b.renderer === 'software' || b.renderer === 'gpu' ? { renderer: b.renderer } : {}),
+    // A name to show, nothing else: printable, one line, short.
+    ...(typeof b.rendererName === 'string' && /^[\x20-\x7e]{1,120}$/.test(b.rendererName) ? { rendererName: b.rendererName } : {}),
     at,
   };
 }

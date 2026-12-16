@@ -347,6 +347,13 @@ function runningText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): str
   return `Running. Restarted ${restartsText(status.restarts)} since Relay started; ${crashed ?? 'no crash'}.`;
 }
 
+/** The card's line when CTD OBS says it draws its picture on the CPU (its /healthz `renderer: "software"`). */
+export const SOFTWARE_RENDERING_TEXT = 'Software rendering (no GPU)';
+export function softwareRenderingTitle(rendererName: string | null | undefined): string {
+  const what = rendererName ? ` (${rendererName})` : '';
+  return `CTD OBS draws its picture on the CPU${what}: there is no graphics card it can use. Frame rate and the number of scenes it can hold depend on the CPU alone.`;
+}
+
 /** The card's "Restarts" value: "3 (1 crash)", so it never reads 0 right after an admin pressed Restart. */
 export function restartsValue(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
   const crashes = status.crashes ?? 0;

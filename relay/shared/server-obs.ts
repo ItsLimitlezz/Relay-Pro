@@ -47,6 +47,10 @@ export interface ServerObsHealth {
   /** CPU use in percent. */
   cpu: number | null;
   skippedFrames: number | null;
+  /** How CTD OBS draws its picture, when it reports it: `software` is no GPU. */
+  renderer?: 'software' | 'gpu';
+  /** The graphics renderer's own name, when reported. */
+  rendererName?: string;
   /** When Relay read it (ISO 8601). */
   at: string;
 }

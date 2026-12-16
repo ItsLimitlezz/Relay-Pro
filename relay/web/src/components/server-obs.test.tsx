@@ -31,6 +31,8 @@ import {
   serverObsAlert,
   restartsValue,
   serverObsHealth,
+  SOFTWARE_RENDERING_TEXT,
+  softwareRenderingTitle,
   serverObsOn,
   serverObsUiState,
   serverObsWarning,
@@ -873,5 +875,22 @@ describe('the input card of the profile CTD OBS on this server feeds: linked or 
     expect(live).toContain('disabled');
     expect(live).toContain('Not while a show runs');
     expect(line({ linked: true, live: true })).not.toContain('disabled'); // unlinking is never refused
+  });
+});
+
+describe('dashboard card: how CTD OBS draws its picture', () => {
+  it('says "Software rendering (no GPU)" when CTD OBS reports it, with the renderer\'s name behind it; nothing when it is a GPU or not reported', () => {
+    const withRenderer = (renderer?: 'software' | 'gpu', rendererName?: string) =>
+      card(snap({ ...running, health: { ...running.health!, ...(renderer ? { renderer } : {}), ...(rendererName ? { rendererName } : {}) } }));
+    const soft = withRenderer('software', 'llvmpipe (LLVM 19.1.7, 256 bits)');
+    expect(soft).toContain('Rendering');
+    expect(soft).toContain(SOFTWARE_RENDERING_TEXT);
+    expect(SOFTWARE_RENDERING_TEXT).toBe('Software rendering (no GPU)');
+    expect(soft).toContain('llvmpipe (LLVM 19.1.7, 256 bits)');
+    expect(softwareRenderingTitle(undefined)).toBe('CTD OBS draws its picture on the CPU: there is no graphics card it can use. Frame rate and the number of scenes it can hold depend on the CPU alone.');
+    expect(withRenderer('software')).toContain(SOFTWARE_RENDERING_TEXT);
+    expect(withRenderer('gpu', 'NVIDIA')).not.toContain('Software rendering');
+    expect(withRenderer()).not.toContain('Software rendering');
+    expect(withRenderer()).not.toContain('>Rendering<');
   });
 });

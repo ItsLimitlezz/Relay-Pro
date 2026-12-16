@@ -84,6 +84,8 @@ export interface StudioSupervisorOptions {
   stopTimeoutMs?: number;
   /** Limits on the child's output (default: none, every line is forwarded). */
   outputLimits?: ChildOutputLimits;
+  /** Every line of the child's output Relay takes (within the limits), beside logging it. Never throws into Relay. */
+  onLine?: (line: string, stream: 'stdout' | 'stderr') => void;
   now?: () => number;
   /** Tests: a stand-in for child_process.spawn. */
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
@@ -322,6 +324,11 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
         forwardLogLine(log, line, which);
       } catch {
         // logging must never take Relay down
+      }
+      try {
+        opts.onLine?.(line, which);
+      } catch {
+        // nor must whoever reads the lines
       }
     };
     if (limits && budget) {

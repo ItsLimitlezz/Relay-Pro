@@ -74,6 +74,20 @@ describe('CTD OBS /healthz: the read', () => {
     }
   });
 
+  it('renderer: "software" or "gpu" and its name are taken only when CTD OBS reports them, and only in that form', () => {
+    const base = { ok: true, obs: 'running', outputs: { landscape: 'live', vertical: 'live' }, fps: 30, cpu: 80, skippedFrames: 0 };
+    expect(parseObsHealth({ ...base, renderer: 'software', rendererName: 'llvmpipe (LLVM 19.1.7, 256 bits)' }, 'T')).toMatchObject({ renderer: 'software', rendererName: 'llvmpipe (LLVM 19.1.7, 256 bits)' });
+    expect(parseObsHealth({ ...base, renderer: 'gpu' }, 'T')).toMatchObject({ renderer: 'gpu' });
+    // Not reported: not there at all (unknown, the card shows nothing).
+    const plain = parseObsHealth(base, 'T');
+    expect('renderer' in plain).toBe(false);
+    expect('rendererName' in plain).toBe(false);
+    for (const bad of [{ renderer: 'Software' }, { renderer: true }, { renderer: 'cpu' }, { rendererName: 'x'.repeat(121) }, { rendererName: 'two\nlines' }, { rendererName: 7 }, { rendererName: '' }]) {
+      const got = parseObsHealth({ ...base, ...bad }, 'T');
+      expect('renderer' in got || 'rendererName' in got, JSON.stringify(bad).slice(0, 40)).toBe(false);
+    }
+  });
+
   it('another status is no report', async () => {
     for (const status of [204, 301, 401, 404, 500]) {
       const port = await serve((_req, res) => res.writeHead(status, { location: 'http://192.0.2.1/' }).end(JSON.stringify(GOOD)));
