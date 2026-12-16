@@ -18,7 +18,8 @@ import { CONTROL_RE, jsonBytes } from './json.js';
 import { PAIRING_POLL_INTERVAL_SEC, PAIRING_SCOPES, TOKEN_NAME_MAX } from './pairing.js';
 import { SCOPE_UPGRADE_APP_NAME_MAX, SCOPE_UPGRADE_REASON_MAX } from './scope-upgrade.js';
 import { apiProfile, buildApiIngest } from './profiles.js';
-import { buildObsBuiltinIngest, isObsBuiltinRequest } from './obs-builtin.js'; // Relay Pro Max
+import { buildObsBuiltinIngest, isObsBuiltinRequest, isObsBuiltinToken } from './obs-builtin.js'; // Relay Pro Max
+import { isBuiltinToken } from '../studio/internal-link.js';
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
 import type { V1Context } from './v1.js';
@@ -489,6 +490,11 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
 
   app.post('/pairing/upgrade', { preHandler: requireToken(null), bodyLimit: PAIRING_BODY_LIMIT }, async (req, reply) => {
     const { token } = authOf(req);
+    // Relay Pro's own tokens (the Studio's, the CTD OBS on this server's) have a fixed list of
+    // scopes: nothing a child asks for, and no click of an admin, adds to it.
+    if (isBuiltinToken(services.repos.settings, token.id) || isObsBuiltinToken(services, token)) {
+      return sendProblem(reply, 403, 'denied', "This token is Relay Pro's own; its scopes are fixed.");
+    }
     if (!tokenLimited(upgradeLimiter, token.id, reply, 'scope upgrade requests')) return reply;
     const parsed = UpgradeBody.safeParse(req.body ?? {});
     if (!parsed.success) return sendProblem(reply, 400, 'invalid', issuesText(parsed.error));

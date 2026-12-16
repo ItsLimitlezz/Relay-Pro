@@ -8,6 +8,7 @@
 //   under a show;
 // - OFF MEANS INERT: with CTD OBS off none of it exists and nothing is written.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -296,6 +297,51 @@ describe('what the built-in token can NOT do', () => {
     expect(after).toMatchObject({ status: 'offline', autoGoLive: false });
     expect(r.services.repos.settings.get('session.autoGoLiveObs', null)).toBeNull();
     expect(r.obs.status().enabled).toBe(true);
+  });
+});
+
+describe('what the built-in token is held to', () => {
+  it('its scopes are fixed: it cannot ask for more, and anything it was ever given is gone at the next start', async () => {
+    const r = await linkRelay({ RELAY_PRO_OBS: '1' });
+    r.childStarts();
+    const asked = await r.internal('POST', '/pairing/upgrade', r.secret(), { scopes: ['obs:control'], appName: 'CTD OBS' });
+    expect(asked.status, asked.text).toBe(403);
+    expect(asked.json()).toMatchObject({ code: 'denied' });
+    expect(r.services.scopeUpgrades.list()).toEqual([]); // nothing for an admin to click on
+
+    // A token that got more some other way (an older build let an admin approve it) loses it again.
+    const id = builtin(r)!.id;
+    r.services.repos.apiTokens.addScopes(id, ['obs:control', 'reports:read']);
+    expect(builtin(r)!.scopes).toContain('obs:control');
+    r.childStarts();
+    expect([...builtin(r)!.scopes].sort()).toEqual([...OBS_LINK_SCOPES].sort());
+    expect(builtin(r)!.id).toBe(id); // the same token and file
+  });
+
+  it('show:secrets: the secrets of the profile it runs, never another profile\'s', async () => {
+    const r = await linkRelay({ RELAY_PRO_OBS: '1' });
+    r.childStarts();
+    const second = r.services.repos.profiles.create({ name: 'Second', color: null });
+    const studio = r.services.repos.apiTokens.create({ name: 'studio', scopes: ['show:read', 'show:write', 'show:secrets'], createdBy: 'admin' }).secret;
+    const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+    const bundle = Buffer.from('collection.json\u0000{"scenes":[]}');
+    const up = await r.app.inject({ method: 'PUT', url: `/api/v1/blobs/${sha(bundle)}?kind=bundle`, headers: { authorization: `Bearer ${studio}`, 'content-type': 'application/octet-stream' }, payload: bundle });
+    expect(up.statusCode, up.body).toBe(201);
+    const manifest = { schema: 1, name: 'Show', savedBy: { appId: 'ctd-obs-plugin-studio', os: 'linux' }, files: { collection: 'collection.json', profile: [] }, assets: [] };
+    for (const [profileId, value] of [['default', 'https://overlay.example.com/?key=placeholder-a'], [second.id, 'https://overlay.example.com/?key=placeholder-b']] as const) {
+      const saved = await r.outside('POST', `/profiles/${profileId}/show/revisions`, studio, { parentRevision: 0, manifest, bundleSha256: sha(bundle), secrets: [{ source: 'src-1', key: 'url', value }] });
+      expect(saved.status, saved.text).toBe(201);
+    }
+
+    const own = await r.internal('GET', '/profiles/default/show/revisions/1/secrets', r.secret());
+    expect(own.status, own.text).toBe(200);
+    expect(own.text).toContain('placeholder-a');
+    const other = await r.internal('GET', `/profiles/${second.id}/show/revisions/1/secrets`, r.secret());
+    expect(other.status).toBe(403);
+    expect(other.json()).toMatchObject({ code: 'profile_forbidden' });
+    expect(other.text).not.toContain('placeholder');
+    // An ordinary every-profile token an admin gave show:secrets reads both, as before.
+    expect((await r.outside('GET', `/profiles/${second.id}/show/revisions/1/secrets`, studio)).text).toContain('placeholder-b');
   });
 });
 

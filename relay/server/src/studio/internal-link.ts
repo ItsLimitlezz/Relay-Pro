@@ -106,8 +106,10 @@ export function ensureInternalToken({ repos, dataDir, log }: EnsureTokenDeps): {
   const secret = readSecretFile(file);
   const found = secret ? repos.apiTokens.verify(secret) : null;
   if (found && storedId === found.id) {
-    const missing = INTERNAL_LINK_SCOPES.filter((s) => !found.scopes.includes(s));
-    const token = missing.length > 0 ? (repos.apiTokens.addScopes(found.id, missing) ?? found) : found;
+    // Exactly the fixed list, at every start: what is missing is added (a newer Relay), and
+    // anything else the token was ever given is taken away again.
+    const exact = found.scopes.length === INTERNAL_LINK_SCOPES.length && INTERNAL_LINK_SCOPES.every((s) => found.scopes.includes(s));
+    const token = exact ? found : (repos.apiTokens.setScopes(found.id, INTERNAL_LINK_SCOPES) ?? found);
     // Already there: only make sure nobody loosened the file's mode meanwhile.
     try {
       fs.chmodSync(file, 0o600);

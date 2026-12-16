@@ -138,6 +138,29 @@ describe('the built-in Studio token', () => {
 
 });
 
+describe('the built-in Studio token outside the internal link', () => {
+  it('is refused on Relay\'s own port (internal_only), like the CTD OBS one; an ordinary token is not', async () => {
+    ensure();
+    const ask = (bearer: string) => t.app.inject({ method: 'GET', url: '/api/v1/status', headers: { authorization: `Bearer ${bearer}` } });
+    const res = await ask(fileSecret());
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ code: 'internal_only' });
+    const ordinary = t.repos.apiTokens.create({ name: 'CTD Live mobile', scopes: ['status:read'], createdBy: 'admin' });
+    expect((await ask(ordinary.secret)).statusCode).toBe(200);
+  });
+
+  it('its scopes are the fixed list at every start: what it was given since is taken away, what is missing comes back', () => {
+    const { token } = ensure();
+    t.repos.apiTokens.addScopes(token.id, ['obs:control', 'system:admin']);
+    expect(ensure().token.scopes).toEqual(['chat:read', 'status:read', 'apps:read', 'apps:write']);
+    t.repos.apiTokens.setScopes(token.id, ['status:read']);
+    const again = ensure();
+    expect(again.created).toBe(false);
+    expect([...again.token.scopes].sort()).toEqual([...INTERNAL_LINK_SCOPES].sort());
+    expect(t.repos.apiTokens.verify(fileSecret())?.id).toBe(token.id); // the same token, the same secret
+  });
+});
+
 describe('the hub never supersedes the built-in token', () => {
   beforeEach(async () => {
     await t.close();
@@ -151,11 +174,29 @@ describe('the hub never supersedes the built-in token', () => {
 
   const put = (bearer: string) =>
     t.app.inject({ method: 'PUT', url: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, payload: { name: 'CTD Overlay', kind: 'ctd-overlay' } });
+  /** The same request as the Studio makes it: over the loopback internal link, the only place its token works. */
+  async function putInternal(bearer: string): Promise<number> {
+    const listener = createInternalListener({ app: t.app, port: 0 });
+    const port = await listener.listen();
+    try {
+      const body = JSON.stringify({ name: 'CTD Overlay', kind: 'ctd-overlay' });
+      return await new Promise<number>((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, method: 'PUT', path: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode ?? 0));
+        });
+        req.on('error', reject);
+        req.end(body);
+      });
+    } finally {
+      await listener.close();
+    }
+  }
 
   /** The built-in token registers CTD Overlay; later a newer every-profile token registers the same app (a separate Overlay paired again). */
-  async function scenario(): Promise<string> {
+  async function scenario(builtin = true): Promise<string> {
     const { token } = ensure();
-    expect((await put(fileSecret())).statusCode).toBe(200);
+    expect(builtin ? await putInternal(fileSecret()) : (await put(fileSecret())).statusCode).toBe(200);
     vi.setSystemTime(Date.now() + 10_000);
     const newer = t.repos.apiTokens.create({ name: 'CTD Overlay', scopes: ['apps:read', 'apps:write'], createdBy: 'admin' });
     expect((await put(newer.secret)).statusCode).toBe(200);
@@ -176,7 +217,7 @@ describe('the hub never supersedes the built-in token', () => {
     const realSet = t.repos.settings.set.bind(t.repos.settings);
     // ensure() records the built-in id: keep pointing elsewhere so the hub treats it as ordinary.
     t.repos.settings.set = ((key: string, value: unknown) => (key === INTERNAL_TOKEN_SETTING ? undefined : realSet(key, value))) as typeof t.repos.settings.set;
-    const id = await scenario();
+    const id = await scenario(false);
     expect(t.repos.apiTokens.list().some((x) => x.id === id)).toBe(false);
   });
 });
