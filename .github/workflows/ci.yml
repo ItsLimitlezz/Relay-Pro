@@ -1,13 +1,13 @@
 name: CI
 
 # Relay Pro: both halves' checks. Relay's (typecheck, tests, build) under relay/, Overlay's (its
-# suite, then its media tests inside its image) under overlay/. Runs on pull requests into main,
-# pushes to main, and by hand. Publishes nothing.
+# suite, then its media tests inside its image) under overlay/. Runs on pull requests into main and
+# max (the RELAY PRO MAX build), pushes to them, and by hand. Publishes nothing.
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "max"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "max"]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,25 @@ jobs:
           done
       - run: npm test
       - run: npm run build
+
+  relay-e2e-obs-local:
+    name: Relay e2e (CTD OBS on the server, real MediaMTX + FFmpeg)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: npm ci
+      # Pinned MediaMTX + FFmpeg into ./tools (scripts/setup-tools.mjs); everything stays on loopback.
+      - run: npm run setup-tools
+      - run: npm run e2e:obs-local
 
   overlay:
     name: Overlay (test)

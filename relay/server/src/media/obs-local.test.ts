@@ -1,0 +1,235 @@
+// CTD OBS on the server (docs/SRT.md → CTD OBS on the server): its loopback credentials, the inputs it
+// feeds, and the auth hook's rules for them.
+
+import { describe, expect, it } from 'vitest';
+import pino from 'pino';
+import type { MediaMtxAuthRequest, SettingsRepo } from '../services.js';
+import { authorizeMediaRequest, type IngestAuthState } from './authorize.js';
+import { buildMediaMtxConfig } from './mediamtx-config.js';
+import { CTD_OBS_SERVER, OBS_LOCAL_INPUTS_SETTING, OBS_LOCAL_SECRET, ObsLocal } from './obs-local.js';
+import { parseFeedPath, type IngestRoute } from './paths.js';
+import { memorySecrets } from './test-helpers.js';
+
+const log = pino({ level: 'silent' });
+
+function memorySettings(): SettingsRepo & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  return {
+    data,
+    get: <T>(k: string, fallback: T) => (data.has(k) ? (structuredClone(data.get(k)) as T) : fallback),
+    set: (k, v) => void data.set(k, structuredClone(v)),
+    delete: (k) => void data.delete(k),
+  };
+}
+
+async function make(secrets = memorySecrets(), settings = memorySettings()) {
+  const o = new ObsLocal({ secrets, settings, log });
+  await o.load();
+  return { o, secrets, settings };
+}
+
+describe('ObsLocal', () => {
+  it('makes one install secret, stores it encrypted and keeps it across restarts', async () => {
+    const { o, secrets, settings } = await make();
+    const stored = secrets.data.get(OBS_LOCAL_SECRET)!;
+    expect(stored).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const again = new ObsLocal({ secrets, settings, log });
+    await again.load();
+    expect(again.readPassword('live/landscape')).toBe(o.readPassword('live/landscape'));
+  });
+
+  it('replaces a stored secret that is not one it made', async () => {
+    const secrets = memorySecrets({ [OBS_LOCAL_SECRET]: 'short' });
+    await make(secrets);
+    expect(secrets.data.get(OBS_LOCAL_SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('gives every path its own read password (a leading slash is the same path)', async () => {
+    const { o } = await make();
+    const a = o.readPassword('live/landscape')!;
+    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(o.readPassword('/live/landscape')).toBe(a);
+    expect(o.readPassword('live/vertical')).not.toBe(a);
+    expect(o.readPassword('guest/q7m2x9k4tb')).not.toBe(a);
+    const other = (await make()).o;
+    expect(other.readPassword('live/landscape')).not.toBe(a); // another install, another secret
+  });
+
+  it('has no credentials before load()', () => {
+    const o = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log });
+    expect(o.readPassword('live/landscape')).toBeNull();
+    expect(o.loaded).toBe(false);
+  });
+
+  it('hands out a publish key only for a marked input, distinct per profile and feed', async () => {
+    const { o, settings } = await make();
+    expect(o.publishKey('default', 'landscape')).toBeNull();
+    expect(o.fedBy('default', 'landscape')).toBeNull();
+    expect(await o.setMarked('default', { landscape: true, vertical: true })).toEqual(['landscape', 'vertical']);
+    expect(settings.data.get(OBS_LOCAL_INPUTS_SETTING)).toEqual({ default: ['landscape', 'vertical'] });
+    const l = o.publishKey('default', 'landscape')!;
+    expect(l).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(o.publishKey('default', 'vertical')).not.toBe(l);
+    await o.setMarked('p2', { landscape: true });
+    expect(o.publishKey('p2', 'landscape')).not.toBe(l);
+    expect(o.publishKey('p2', 'vertical')).toBeNull();
+    expect(o.fedBy('default', 'landscape')).toBe(CTD_OBS_SERVER);
+    expect(o.publishKey('default', 'landscape')).not.toBe(o.readPassword('live/landscape'));
+    // Nothing changes: nothing to report.
+    expect(await o.setMarked('default', { landscape: true })).toEqual([]);
+  });
+
+  it('tracks publishing, clears it when the feed goes offline or OBS with the profile key takes over', async () => {
+    let t = Date.parse('2026-12-16T10:00:00Z');
+    const settings = memorySettings();
+    const o = new ObsLocal({ secrets: memorySecrets(), settings, log, now: () => t });
+    await o.load();
+    await o.setMarked('default', { landscape: true });
+    let changes = 0;
+    o.onChange(() => changes++);
+    o.published('default', 'landscape');
+    t += 5_000;
+    o.published('default', 'landscape'); // a reconnect keeps the first time
+    expect(o.inputs('default').inputs.landscape).toEqual({ feed: 'landscape', fedBy: 'ctd-obs-server', publishing: true, since: '2026-12-16T10:00:00.000Z' });
+    expect(o.inputs('default').inputs.vertical).toEqual({ feed: 'vertical', fedBy: null, publishing: false, since: null });
+    o.feedChanged({ profileId: 'default', feed: 'landscape', online: true });
+    expect(o.isPublishing('default', 'landscape')).toBe(true);
+    o.feedChanged({ profileId: 'default', feed: 'landscape', online: false });
+    expect(o.isPublishing('default', 'landscape')).toBe(false);
+    o.published('default', 'landscape');
+    o.replaced('default', 'landscape');
+    expect(o.isPublishing('default', 'landscape')).toBe(false);
+    expect(changes).toBe(4);
+  });
+
+  it('unmarking an input it is publishing into disconnects it', async () => {
+    const { o } = await make();
+    const kicked: string[] = [];
+    o.attachMedia({ kick: async (p) => (kicked.push(p), true), inputPath: (id, feed) => (id === 'default' ? `live/${feed}` : null) });
+    await o.setMarked('default', { landscape: true, vertical: true });
+    o.published('default', 'vertical');
+    await o.setMarked('default', { landscape: false });
+    expect(kicked).toEqual([]); // landscape wasn't being published
+    await o.setMarked('default', { vertical: false });
+    expect(kicked).toEqual(['live/vertical']);
+    expect(o.publishKey('default', 'vertical')).toBeNull();
+    expect(o.marked('default')).toEqual([]);
+  });
+
+  it('forgets a deleted profile', async () => {
+    const { o, settings } = await make();
+    await o.setMarked('p2', { vertical: true });
+    o.published('p2', 'vertical');
+    o.profileRemoved('p2');
+    expect(o.marked('p2')).toEqual([]);
+    expect(o.isPublishing('p2', 'vertical')).toBe(false);
+    expect(settings.data.get(OBS_LOCAL_INPUTS_SETTING)).toEqual({});
+  });
+
+  it('ignores a malformed setting', async () => {
+    const settings = memorySettings();
+    settings.data.set(OBS_LOCAL_INPUTS_SETTING, { default: ['landscape', 'sideways'], p2: 'vertical' });
+    const { o } = await make(memorySecrets(), settings);
+    expect(o.marked('default')).toEqual(['landscape']);
+    expect(o.marked('p2')).toEqual([]);
+  });
+});
+
+// ---- the auth hook ---------------------------------------------------------
+
+const PROFILE_KEY = 'LandscapeKey_0123456789ab';
+const LOCAL_KEY = 'LocalObsPublishKey_0123456789abcdefghijklmn';
+const READ_PASS = 'LocalObsReadPassword_0123456789abcdefghijkl';
+
+function req(o: Partial<MediaMtxAuthRequest>): MediaMtxAuthRequest {
+  return { user: '', password: '', ip: '127.0.0.1', action: 'read', path: 'live/landscape', protocol: 'rtsp', id: null, query: '', ...o };
+}
+
+function state(extra: Partial<IngestAuthState> = {}) {
+  const published: string[] = [];
+  const srtlaAsked: string[] = [];
+  const auth: IngestAuthState = {
+    readerPassword: 'ReaderPass_0123456789abcd',
+    publishKey: (r: IngestRoute) => (r.slug === null ? (r.feed === 'landscape' ? PROFILE_KEY : 'VerticalKey_0123456789abc') : null),
+    guestExists: (slot) => slot === 'q7m2x9k4tb',
+    guestKey: () => null,
+    obsLocalReadPassword: (p) => (p === 'live/vertical' ? null /* an input it feeds */ : `${READ_PASS}:${p}`),
+    obsLocalPublishKey: (r) => (r.slug === null && r.feed === 'landscape' ? LOCAL_KEY : null),
+    obsLocalPublished: (r) => void published.push(r.feed),
+    srtlaAdmit: (p) => (srtlaAsked.push(p), false),
+    ...extra,
+  };
+  return { auth, published, srtlaAsked };
+}
+
+describe('authorizeMediaRequest: CTD OBS on the server', () => {
+  it('reads a feed or a guest slot over loopback RTSP with that path’s password only', () => {
+    const { auth } = state();
+    const ok = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ user: 'ctdobs', password: `${READ_PASS}:${o.path ?? 'live/landscape'}`, ...o }), auth);
+    expect(ok({})).toBe(true);
+    expect(ok({ ip: '::1' })).toBe(true);
+    expect(ok({ path: 'guest/q7m2x9k4tb' })).toBe(true);
+    expect(ok({ ip: '192.168.1.20' })).toBe(false); // never off this machine
+    expect(ok({ protocol: 'srt' })).toBe(false); // SRT loopback proves nothing (srtla_rec)
+    expect(ok({ protocol: 'rtmp' })).toBe(false);
+    expect(ok({ user: 'internal' })).toBe(false);
+    expect(ok({ action: 'publish' })).toBe(false); // read only
+    expect(ok({ path: 'guest/aaaaaaaaaa' })).toBe(false); // no such slot
+    expect(ok({ path: 'live/vertical' })).toBe(false); // an input it feeds: no loop
+    expect(authorizeMediaRequest(req({ user: 'ctdobs', password: `${READ_PASS}:guest/q7m2x9k4tb` }), auth)).toBe(false); // another path's password
+    expect(authorizeMediaRequest(req({}), auth)).toBe(false); // RTSP's first, credential-less ask
+  });
+
+  it('reads nothing when the media server has no credentials for it', () => {
+    const { auth } = state({ obsLocalReadPassword: () => null });
+    expect(authorizeMediaRequest(req({ user: 'ctdobs', password: `${READ_PASS}:live/landscape` }), auth)).toBe(false);
+  });
+
+  it('publishes into a marked input with its own key, over SRT from loopback only, without taking an SRTLA group', () => {
+    const { auth, published, srtlaAsked } = state();
+    const pub = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ action: 'publish', protocol: 'srt', query: `key=${LOCAL_KEY}`, ...o }), auth);
+    expect(pub({})).toBe(true);
+    expect(published).toEqual(['landscape']);
+    expect(srtlaAsked).toEqual([]);
+    expect(pub({ ip: '203.0.113.9' })).toBe(false);
+    expect(pub({ protocol: 'rtmp' })).toBe(false);
+    expect(pub({ path: 'live/vertical' })).toBe(false); // not marked: no key
+    expect(pub({ action: 'read' })).toBe(false); // a publish key never reads
+    expect(published).toEqual(['landscape']);
+  });
+
+  it('tells the media server when a guest route takes an input over', () => {
+    const taken: string[] = [];
+    const { auth } = state({ routeKey: () => 'RouteKey_0123456789abcdef', routePublished: (r) => void taken.push(r.feed) });
+    expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', query: 'key=RouteKey_0123456789abcdef' }), auth)).toBe(true);
+    expect(taken).toEqual(['landscape']);
+    expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'srt', query: 'key=RouteKey_0123456789abcdef' }), auth)).toBe(false);
+    expect(taken).toEqual(['landscape']);
+  });
+
+  it("leaves the profile's own key and the internal reader as they were", () => {
+    const { auth, published } = state({ srtlaAdmit: () => true });
+    expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', ip: '10.0.0.5', query: `key=${PROFILE_KEY}` }), auth)).toBe(true);
+    expect(authorizeMediaRequest(req({ protocol: 'rtmp', user: 'internal', password: 'ReaderPass_0123456789abcd' }), auth)).toBe(true);
+    expect(published).toEqual([]);
+  });
+});
+
+describe('MediaMTX config: the loopback RTSP listener', () => {
+  it('is off unless asked for', () => {
+    expect(buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234 }).split('\n')).toContain('rtsp: false');
+  });
+
+  it('binds 127.0.0.1 only, TCP only (no RTP/RTCP UDP), no RTSPS, Basic auth for the hook', () => {
+    const lines = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234, obsLocalRtspPort: 8554 }).split('\n');
+    for (const l of ['rtsp: true', 'rtspTransports: [tcp]', 'rtspEncryption: "no"', 'rtspAddress: "127.0.0.1:8554"', 'rtspAuthMethods: [basic]']) expect(lines).toContain(l);
+    expect(lines.some((l) => /^(rtpAddress|rtcpAddress|multicast|rtspsAddress)/.test(l))).toBe(false);
+    expect(() => buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234, obsLocalRtspPort: 70000 })).toThrow();
+  });
+});
+
+describe('paths the local OBS sees', () => {
+  it('are profile inputs or guest slots', () => {
+    expect(parseFeedPath('live/dprtmnt/vertical')).toEqual({ slug: 'dprtmnt', feed: 'vertical' });
+  });
+});

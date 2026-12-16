@@ -7,6 +7,19 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**CTD OBS on the server: loopback feeds and outputs (Relay Pro MAX, R4; API 1.23).** No database
+schema change (a settings row and a secrets scope).
+
+### Added
+- **CTD OBS (server) reads feeds over loopback RTSP** (`OBS_LOCAL_RTSP_PORT`, default 8554, bound to
+  127.0.0.1, TCP only): user `ctdobs`, a password per path, read only, loopback only.
+- **It publishes its canvases back into the profile's inputs over loopback SRT** with its own key per
+  input, only on inputs an admin marked as fed by CTD OBS (server); the SRT passphrase applies.
+- **API 1.23:** `GET /api/v1/obs/local/media` (`ingest:read`, loopback peers only),
+  `GET|PUT /api/v1/profiles/{id}/obs/local`; admin `GET|PUT /api/obs-local/:profileId`.
+- `npm run e2e:obs-local` (in CI): camera → guest → RTSP → stand-in OBS → SRT → input → push, and the
+  delay the hop adds (about 0.2 s, docs/SRT.md).
+
 **Audit fixes (#48, #49).** No API revision of its own (the OBS uplink's limits are in API.md §12.3).
 No database schema change.
 

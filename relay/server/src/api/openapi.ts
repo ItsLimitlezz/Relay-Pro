@@ -28,10 +28,11 @@ import {
 } from './obs-uplink.js';
 import { platformPaths, platformSchemas } from './openapi-platforms.js';
 import { reportPaths, reportSchemas } from './openapi-reports.js';
+import { obsLocalPaths, obsLocalSchemas } from './openapi-obs-local.js';
 import { showPaths, showSchemas } from './openapi-show.js';
 
 /** Minor revision of the v1 contract (additive changes only; see the changelog in docs/API.md). */
-export const API_REVISION = '1.22';
+export const API_REVISION = '1.23';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const nullable = (schema: object) => ({ oneOf: [schema, { type: 'null' }] });
@@ -97,7 +98,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
     },
     servers: [{ url: '/api/v1' }],
     security: [{ bearer: [] }],
-    tags: [{ name: 'status' }, { name: 'chat' }, { name: 'events' }, { name: 'profiles' }, { name: 'apps' }, { name: 'pairing' }, { name: 'show' }, { name: 'operator' }],
+    tags: [{ name: 'status' }, { name: 'chat' }, { name: 'events' }, { name: 'profiles' }, { name: 'apps' }, { name: 'pairing' }, { name: 'show' }, { name: 'operator' }, { name: 'obs' }],
     paths: {
       '/': {
         get: {
@@ -795,6 +796,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
       ...showPaths({ errors, profileErrors, idPath }),
       ...platformPaths({ errors }),
       ...reportPaths({ errors }),
+      ...obsLocalPaths({ errors }),
     },
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'ctd_pat_ token from Settings → API (or pairing)' } },
@@ -802,6 +804,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         ...showSchemas(),
         ...platformSchemas(),
         ...reportSchemas(),
+        ...obsLocalSchemas(),
         TranscodeCapabilities: transcodeCapabilitiesSchema(),
         Ulid: { type: 'string', pattern: '^[0-7][0-9A-HJKMNP-TV-Z]{25}$', description: 'ULID: unique, sortable by time' },
         Problem: {

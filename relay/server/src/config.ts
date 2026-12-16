@@ -9,6 +9,7 @@ import {
 } from '../../shared/guest-feeds.js';
 import { DEFAULT_PULL_LINK_MAX_READERS } from '../../shared/pull-links.js';
 import { DEFAULT_SRT_PORT } from '../../shared/srt.js';
+import { DEFAULT_OBS_LOCAL_RTSP_PORT } from '../../shared/obs-local.js';
 import { DEFAULT_SRTLA_MAX_GROUPS, DEFAULT_SRTLA_PORT } from '../../shared/srtla.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 import type { TlsMode } from '../../shared/types.js';
@@ -35,6 +36,11 @@ const EnvSchema = z.object({
   SRT_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_SRT_PORT),
   /** SRTLA (bonded SRT, BELABOX/Moblin; docs/SRTLA.md) UDP port of srtla_rec. 0 turns SRTLA off. Needs SRT on. */
   SRTLA_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_SRTLA_PORT),
+  /**
+   * CTD OBS on the server (docs/SRT.md → CTD OBS on the server): TCP port of MediaMTX's RTSP listener,
+   * bound to 127.0.0.1 only, where the local OBS reads feeds. Never forward or map it. 0 turns it off.
+   */
+  OBS_LOCAL_RTSP_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_OBS_LOCAL_RTSP_PORT),
   /** SRTLA: bonded senders publishing at once (Relay refuses the next one). */
   SRTLA_MAX_GROUPS: z.coerce.number().int().min(1).max(64).default(DEFAULT_SRTLA_MAX_GROUPS),
   /** MediaMTX control API port (bound to 127.0.0.1). */
@@ -121,6 +127,8 @@ export interface AppConfig {
   srtlaMaxGroups?: number;
   /** srtla_rec binary. Missing in test configs (= ./tools/srtla_rec). */
   srtlaBin?: string;
+  /** Loopback RTSP port for CTD OBS on the server (docs/SRT.md); 0 = off. Missing in hand-built test configs (= off). */
+  obsLocalRtspPort?: number;
   mediamtxApiPort: number;
   /** MediaMTX LL-HLS port (127.0.0.1), for the live preview. Missing in hand-built test configs (= off). */
   mediamtxHlsPort?: number;
@@ -182,6 +190,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '0.0.
     srtlaPort: e.SRTLA_PORT,
     srtlaMaxGroups: e.SRTLA_MAX_GROUPS,
     srtlaBin: toolPath(e.SRTLA_BIN, 'srtla_rec'),
+    obsLocalRtspPort: e.OBS_LOCAL_RTSP_PORT,
     mediamtxApiPort: e.MEDIAMTX_API_PORT,
     mediamtxHlsPort: e.MEDIAMTX_HLS_PORT,
     livePreviewMaxViewers: e.LIVE_PREVIEW_MAX_VIEWERS,

@@ -52,6 +52,7 @@ import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access
 import { publicBaseUrlFn } from './tunnel/public-url.js';
 import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
 import { bindSrtEncryption, SrtEncryption, SRT_SECRET_SCOPE } from './media/srt-encryption.js';
+import { bindObsLocal, ObsLocal, OBS_LOCAL_SECRET_SCOPE } from './media/obs-local.js';
 import { INTERNAL_READER_KEY, isValidKey } from './media/authorize.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 
@@ -263,7 +264,10 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     log: log.child({ mod: 'srt' }),
     existingInstall: async () => isValidKey(await repos.secrets.scoped(profileSecretScope(DEFAULT_PROFILE_ID, 'ingest')).get(INTERNAL_READER_KEY)),
   });
-  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption });
+  // CTD OBS on the server (docs/SRT.md → CTD OBS on the server): loopback read credentials and the
+  // publish keys of the inputs it feeds. Inert until an input is marked; the RTSP listener is 127.0.0.1.
+  const obsLocal = new ObsLocal({ secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE), settings: repos.settings, log: log.child({ mod: 'obs-local' }) });
+  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption, obsLocal });
   guestRoutes.attachMedia(media);
   void guestRoutes.load();
   // Push ids are destination ids; the supervisor reads the destination's profile to pick its feeds.
@@ -333,6 +337,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindGuestRoutes(services, guestRoutes);
   bindPullLinks(services, pull);
   bindSrtEncryption(services, srtEncryption);
+  bindObsLocal(services, obsLocal);
   liveCheck = (profileId) => {
     try {
       return services.orchestrators.get(profileId).state().status !== 'offline';
