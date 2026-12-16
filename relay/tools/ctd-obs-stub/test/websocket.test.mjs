@@ -1,21 +1,21 @@
 // obs-websocket 5 behaviour, against the stub running in-process.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { startStub, parseConfig } from '../lib/stub.mjs';
 import { connectObs, authString } from '../client.mjs';
 import { authString as serverAuth } from '../lib/obs.mjs';
-import { tmpdir, getJson } from './helpers.mjs';
+import { supervisedEnv, getJson, sleep } from './helpers.mjs';
 
-const PASSWORD = 'test-only-password';
-let stub, dir, url;
+let PASSWORD, stub, dir, url;
 
 before(async () => {
-  dir = tmpdir();
-  fs.writeFileSync(path.join(dir, 'ws-password'), `${PASSWORD}\n`);
-  const cfg = parseConfig({ CTD_OBS_SUPERVISED: '1', CTD_OBS_DATA_DIR: path.join(dir, 'data'), CTD_OBS_WS_PASSWORD_FILE: path.join(dir, 'ws-password') }, ['--web-port', '0', '--ws-port', '0', '--quiet']);
-  stub = await startStub(cfg, { log: () => {} });
+  const sup = supervisedEnv();
+  ({ dir, password: PASSWORD } = sup);
+  stub = await startStub(parseConfig(sup.env, ['--web-port', '0', '--ws-port', '0', '--quiet']), { log: () => {} });
   await stub.ready;
   url = `ws://127.0.0.1:${stub.wsPort}`;
 });
@@ -50,6 +50,36 @@ test('a wrong or missing password closes with 4009', async () => {
     ws.addEventListener('message', () => ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1 } })));
     ws.addEventListener('close', (e) => reject(Object.assign(new Error('closed'), { code: e.code })));
   }), (e) => e.code === 4009);
+});
+
+test('the password file is read again for each connection; an empty or missing file refuses, never turns authentication off', async () => {
+  const file = path.join(dir, 'obs-config', 'ws-password');
+  const first = await connectObs(url, { password: PASSWORD });
+  try {
+    // Relay wrote a new password: the next connection is held to it, the open session stays.
+    fs.writeFileSync(file, 'a-new-password\n');
+    await assert.rejects(connectObs(url, { password: PASSWORD }), (e) => e.code === 4009);
+    const second = await connectObs(url, { password: 'a-new-password' });
+    assert.equal((await first.request('GetVersion')).requestStatus.code, 100);
+    await second.close();
+
+    // Empty (a write caught half way, say): no session at all, with or without a password.
+    fs.writeFileSync(file, '');
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: '', timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: 'a-new-password', timeoutMs: 1000 }));
+    fs.writeFileSync(file, '\n');
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+
+    // Gone: the same.
+    fs.rmSync(file);
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: 'a-new-password', timeoutMs: 1000 }));
+  } finally {
+    fs.writeFileSync(file, `${PASSWORD}\n`, { mode: 0o600 });
+  }
+  (await connectObs(url, { password: PASSWORD })).close();
+  await first.close();
 });
 
 test('a request before Identify closes with 4007; a bad rpcVersion with 4010; garbage with 4002', async () => {
@@ -99,7 +129,7 @@ test('SetCurrentProgramScene changes the scene, emits CurrentProgramSceneChanged
   assert.equal(ev.eventIntent, 4);
   await b.request('GetVersion'); // round trip: any event would have arrived first
   assert.equal(b.events.length, 0);
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'ctd-obs-stub-state.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'obs', 'ctd-obs-stub-state.json'), 'utf8'));
   assert.equal(saved.program, 'BRB');
   const missing = await a.request('SetCurrentProgramScene', { sceneName: 'Nope' });
   assert.equal(missing.requestStatus.code, 600);
@@ -174,4 +204,23 @@ test('control API: scene, custom event, vendor event, and crashed health drops s
   const good = await getJson(stub.webPort, '/__stub/health', { method: 'POST', body: JSON.stringify({ unhealthy: [] }) });
   assert.equal(good.body.ok, true);
   (await connectObs(url, { password: PASSWORD })).close();
+});
+
+test('a client that goes away without a close frame (a plain FIN) leaves no session behind', async () => {
+  const before = new Set(stub.obs.sessions);
+  const socket = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: stub.wsPort, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': crypto.randomBytes(16).toString('base64') } });
+    req.on('error', reject);
+    req.on('upgrade', (_res, s) => resolve(s));
+    req.end();
+  });
+  socket.on('error', () => {});
+  const mine = () => [...stub.obs.sessions].find((x) => !before.has(x));
+  for (let i = 0; i < 50 && !mine(); i++) await sleep(10);
+  const session = mine();
+  assert.ok(session);
+  socket.end(); // half-close: no WebSocket close frame, no reset
+  for (let i = 0; i < 100 && stub.obs.sessions.has(session); i++) await sleep(10);
+  assert.equal(stub.obs.sessions.has(session), false);
+  socket.destroy();
 });

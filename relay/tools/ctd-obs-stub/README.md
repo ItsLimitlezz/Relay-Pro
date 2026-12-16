@@ -15,18 +15,44 @@ cd relay/tools/ctd-obs-stub && npm test
 
 | Part | Where | What |
 | --- | --- | --- |
-| Health | `GET /healthz` (also `<base>/healthz`) | `{ ok, obs: "running"\|"starting"\|"crashed", outputs: { landscape, vertical }, fps, cpu, skippedFrames }`, **200** when `ok`, else **503** |
-| Identity page | `GET <base>/` (`/obs/`) | HTML showing the `x-relaypro-identity` it got and whether it verifies (`#identity-status[data-verified]`, `#identity-name`, `#identity-json`) |
-| | `GET <base>/whoami` | the same as JSON: `{ method, path, identity: { present, verified, reason, claims } }` |
-| | `ANY <base>/echo` | `{ method, path, headers, body, identity }`: what the proxy forwarded |
-| | `GET <base>` | 301 to `<base>/` |
+| Health | `GET /healthz` | `{ ok, obs: "running"\|"starting"\|"crashed", outputs: { landscape, vertical }, fps, cpu, skippedFrames }`, **200** when `ok`, else **503** |
+| CTD OBS Web | `GET /` (the browser's `/obs/`) | the page: who Relay signed in (`#identity-status[data-verified]`, `#identity-name`, `#identity-role`, `#identity-json`), links under the base path (`#link-whoami`, `body[data-base-path]`), and its script `/app.js`, which opens the page WebSocket and shows the result in `#ws-status[data-state]` (`open` when it works) |
+| | `GET /whoami` | the same as JSON: `{ method, path, basePath, forwardedPrefix, identity: { present, verified, reason, claims } }` |
+| | `GET /ws` (WebSocket; the browser's `/obs/ws`) | the page's socket: sends `{ type: "hello", path, user, obs, program }`, answers a text message with `{ type: "echo", data }`, and sends `{ type: "scene", sceneName }` when the program scene changes |
+| | `ANY /echo` | `{ method, path, basePath, forwardedPrefix, headers, body, identity }`: what the proxy forwarded. Never refused |
 | obs-websocket 5 | `ws://127.0.0.1:<CTD_OBS_WS_PORT>` | Hello/Identify with real auth (password from the file), requests, batches, events |
-| Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC |
+| Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC, a keyframe every 2 s, MPEG-TS over SRT to loopback |
 | Control | `/__stub/…` on the web port | push it into states from a test (below) |
 
-The identity is checked like Overlay does (HMAC with the secret in `CTD_OBS_IDENTITY_FILE`, in time,
-method and path match the request as received, `jti` once only), but the stub **never refuses** a
-request for it: it reports `reason` (`bad mac`, `expired`, `names another request`, `replayed`, …).
+**The prefix is stripped.** Relay's proxy forwards `/obs/x` as `/x` with `X-Forwarded-Prefix: /obs`
+(`docs/relay-pro/MAX-INTEGRATION.md`), so the stub serves `/`, `/whoami` and `/echo`, and the
+identity header's `p` is the path the stub receives (`/whoami?x=1`, not `/obs/whoami?x=1`).
+`CTD_OBS_WEB_BASE_PATH` is only what the page puts in front of its own links. A request whose path
+still starts with the base path gets `404 { "code": "prefix_not_stripped" }`: the proxy forwarded
+it the wrong way.
+
+**The identity is required**, as in CTD OBS's supervised mode (its own login is off; it trusts only
+Relay's signed header). Everything but `/healthz`, `/echo` and the control API answers
+`401 { "error": "unauthorized", "code": "identity_required" | "identity_invalid", "reason" }`
+without a valid `x-relaypro-identity`, the WebSocket upgrade at `/ws` included (the 401 is the
+answer to the upgrade request). The header is checked exactly as Overlay checks its own
+(`overlay/src/auth/relay-identity.js`, `docs/relay-pro/SIGN-IN.md`), with the secret in
+`CTD_OBS_IDENTITY_FILE`, and `reason` uses Overlay's names:
+
+| `reason` | |
+| --- | --- |
+| `malformed` | not `v1.<payload>.<mac>`, longer than 4096, or claims that are not well formed (`uid`, `name`, `role` `admin`\|`operator`, `owner` only with `admin`, `sid`, `iat`, `exp`, `jti`, `m`, `p`) |
+| `not-from-relay` | the peer is not loopback, or the request carries no forwarding header (`X-Forwarded-For` …): not from a proxy |
+| `signature` | the MAC is wrong. The secret is read again at most every 5 s when a MAC doesn't match |
+| `no-secret` | `CTD_OBS_IDENTITY_FILE` is not set, unreadable or not 64 hex characters |
+| `bad-time` | issued in the future (5 s of skew allowed), `exp` not after `iat`, or valid for more than 60 s |
+| `expired` | |
+| `another-request` | `m` and `p` are not this request's method and path with its query, **as the stub received them** |
+| `replayed` | its `jti` was seen before |
+
+`/echo` reports the same (`identity: { present, verified, reason, claims }`, `claims` decoded even
+when they did not verify) and answers 200 either way, so a proxy test can see what was forwarded.
+A header `/echo` has seen is spent like any other.
 
 Output states in `/healthz`: `off` (no URL), `starting`, `live` (FFmpeg is sending), `error` (FFmpeg
 exited; it restarts with backoff). `ok` is false when OBS isn't `running`, an output is in `error`,
@@ -36,21 +62,38 @@ fps < 20 or cpu ≥ 95.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `CTD_OBS_SUPERVISED` | | `1` under Relay Pro. Without it the stub warns (or exits 2 with `--require-supervised`) |
-| `CTD_OBS_DATA_DIR` | none | made if missing; the stub keeps its scenes and program scene here (`ctd-obs-stub-state.json`) |
+| `CTD_OBS_SUPERVISED` | | `1` under Relay Pro: then `CTD_OBS_DATA_DIR`, `CTD_OBS_WS_PASSWORD_FILE` and `CTD_OBS_IDENTITY_FILE` must be set and usable, else exit 78. Without it the stub warns and runs with what it has (or exits 78 with `--require-supervised`) |
+| `CTD_OBS_DATA_DIR` | none | made if missing (0700); the stub keeps its scenes and program scene here (`ctd-obs-stub-state.json`) |
 | `CTD_OBS_WEB_PORT` | `4860` | loopback |
-| `CTD_OBS_WEB_BASE_PATH` | `/obs` | |
+| `CTD_OBS_WEB_BASE_PATH` | `/obs` | the prefix Relay serves the page under and strips; used for the page's links only |
 | `CTD_OBS_WS_PORT` | `4455` | loopback |
-| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new session. Not set: auth off (a warning). Set but unreadable: exit 2 |
-| `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes |
+| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new connection: a session is held to what the file said when it connected. Unreadable or empty at start: exit 78; later: new connections are dropped, never let in without a password. Not set, by hand only: auth off (a warning) |
+| `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes. Supervised: missing, unreadable or malformed is exit 78 |
 
-Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (output URLs: `srt://…` and
-`udp://…` as MPEG-TS, `rtmp://…` as FLV), `FFMPEG_PATH`, `CTD_OBS_BIND` (default `127.0.0.1`),
-`CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags (`_START_DELAY_MS`,
-`_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`, `_IGNORE_SIGTERM=1`,
-`_PUBLISH_ON_STREAM=1`, `_CONTROL=0`).
+The three variables agreed on 2026-12-16 (`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`,
+`CTD_OBS_RELAY_PROFILE`) are **recorded, not used**: `/__stub/state` shows them under `relay`
+(`token` is `readable`, `unreadable` or `unset`; the token is never read). The stub does not call
+Relay, does not ask it for feeds and does not find its own output addresses there: a test gives it
+those in `CTD_OBS_OUTPUT_LANDSCAPE` and `CTD_OBS_OUTPUT_VERTICAL`.
 
-Output URLs are never logged (they can carry a passphrase or a stream id).
+Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name another loopback
+address (`::1`); anything else is exit 78, so a variable set on the container can never put CTD
+OBS's ports on the network.
+
+Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (where the two outputs go),
+`FFMPEG_PATH`, `CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags
+(`_START_DELAY_MS`, `_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`,
+`_IGNORE_SIGTERM=1`, `_PUBLISH_ON_STREAM=1`, `_CONTROL=0`). Relay passes every `CTD_OBS_*` set on
+the container on to the child, so these can be set there for an end-to-end test.
+
+**Outputs** follow the rules for CTD OBS's own (`docs/relay-pro/MAX-INTEGRATION.md`, Media): an
+output address is `srt://` to a loopback host (the feed's `srtUrl`, with its stream id and
+passphrase), or `udp://` to loopback for a plain test receiver. `rtmp://`, `rtsp://` and any host
+that is not this machine are a configuration error (exit 78). The address is never logged, and no
+error message repeats it. Set it in the variable, not with the `--landscape-url` flag, when it
+carries a key: a flag is in the process list. FFmpeg itself gets the address as an argument, as
+Relay's own pushes do. When the stub stops (SIGTERM) it waits for FFmpeg to exit first; when it
+crashes it kills FFmpeg at once: a stopped or dead OBS sends nothing more.
 
 ## Flags
 
@@ -58,7 +101,7 @@ Output URLs are never logged (they can carry a passphrase or a stream id).
 | --- | --- |
 | `--web-port N`, `--ws-port N` | `0` picks free ports; read them from the ready line |
 | `--base-path P`, `--data-dir D`, `--password-file F`, `--identity-file F` | override the variables |
-| `--landscape-url URL`, `--vertical-url URL`, `--ffmpeg PATH` | outputs |
+| `--landscape-url URL`, `--vertical-url URL`, `--ffmpeg PATH` | outputs (prefer the variables for an address with a key in it) |
 | `--publish-on-stream` | outputs run only while streaming (`StartStream`/`StopStream`); by default they start when OBS is ready |
 | `--scenes A,B,C` | scene names (default `Main,BRB,Ending`) |
 | `--start-delay MS` | **slow start**: the web side answers `obs: "starting"` (503) and the WebSocket port is closed for MS |
@@ -66,12 +109,19 @@ Output URLs are never logged (they can carry a passphrase or a stream id).
 | `--crash-after MS` | **crash**: exit with `--crash-code` (default 1) MS after ready; sessions drop without a close frame |
 | `--unhealthy MODES` | comma list: `crashed` (503, sessions dropped, new ones refused), `no-outputs` (both outputs `error`), `low-fps` (fps 9, skipped frames rising), `high-cpu` (98.5), `hang` (`/healthz` never answers), `starting` (stays starting) |
 | `--ignore-sigterm` | a stuck child: ignores SIGTERM (SIGKILL still works) |
-| `--require-supervised` | exit 2 unless `CTD_OBS_SUPERVISED=1` |
+| `--require-supervised` | exit 78 unless `CTD_OBS_SUPERVISED=1` |
 | `--no-control` | no `/__stub/` API (404) |
 | `--quiet` | no log lines |
 
-On SIGTERM/SIGINT it sends `ExitStarted`, closes sessions with 1001, stops FFmpeg and exits 0.
-Exit 2: bad configuration (unknown flag, bad mode, unreadable password file, port in use).
+On SIGTERM/SIGINT it sends `ExitStarted`, closes sessions with 1001, waits for FFmpeg to exit
+(SIGKILL after 2 s) and exits 0: well inside the 30 s Relay gives CTD OBS to stop.
+
+| Exit code | |
+| --- | --- |
+| `0` | stopped by SIGTERM or SIGINT |
+| `78` | a configuration error (the contract's `EX_CONFIG`; Relay's supervisor does not restart on it): an unknown flag or mode, a bad port, a variable the supervised mode needs that is missing, an unreadable password file or identity secret, a data directory that can't be made, a non-loopback `CTD_OBS_BIND` |
+| `1` | a port could not be listened on (still taken, say): a restart may fix it |
+| `--crash-code` | a simulated crash (default 1) |
 
 Once it is ready it prints one JSON line on stdout (other lines start with `[ctd-obs-stub]`):
 
@@ -105,9 +155,12 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 
 ## Control API (tests only, loopback)
 
+Straight to the web port only. A request that came through a proxy (it carries a forwarding header,
+`X-Forwarded-Prefix` or an identity header) gets 404, so `/obs/__stub/…` through Relay does nothing.
+
 | Call | |
 | --- | --- |
-| `GET /__stub/state` | health, program, scenes, stream/record, identified sessions, unhealthy modes |
+| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }`, and what Relay gave the child: `contract: { supervised, dataDir, basePath, passwordFile, identityFile }`, `relay: { url, tokenFile, token, profile }`, `envNames` (the names of its whole environment, for the supervisor's allow-list test; never a value) |
 | `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
@@ -121,7 +174,8 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 import { spawn } from 'node:child_process';
 // As the supervisor runs it: spawn, wait for the ready line.
 const child = spawn(process.execPath, ['relay/tools/ctd-obs-stub/ctd-obs-stub.mjs', '--web-port', '0', '--ws-port', '0'], {
-  env: { ...process.env, CTD_OBS_SUPERVISED: '1', CTD_OBS_WS_PASSWORD_FILE: pwFile, CTD_OBS_IDENTITY_FILE: idFile },
+  // Supervised, so all three are required (exit 78 without them); test/helpers.mjs supervisedEnv() makes a set.
+  env: { PATH: process.env.PATH, CTD_OBS_SUPERVISED: '1', CTD_OBS_DATA_DIR: dataDir, CTD_OBS_WS_PASSWORD_FILE: pwFile, CTD_OBS_IDENTITY_FILE: idFile },
 });
 
 // Or in-process:
@@ -136,9 +190,14 @@ await obs.request('SetCurrentProgramScene', { sceneName: 'BRB' });
 await obs.nextEvent('CurrentProgramSceneChanged');
 ```
 
-`lib/identity.mjs` also exports `signIdentity(secret, claims)` to make headers by hand.
+`lib/identity.mjs` exports `signIdentity(secret, claims)` to make headers by hand (send
+`X-Forwarded-For` with them, as Relay's proxy does) and `createIdentityVerifier({ file })`.
 
 ## Limits
+
+If the stub itself is killed with SIGKILL (a supervisor's last resort, `--ignore-sigterm`), its
+FFmpeg processes are left running until their output fails: the real CTD OBS encodes in its own
+process and has no such leftovers. A test that kills a publishing stub should check for them.
 
 It fakes OBS's control surface, not OBS: no sources, filters, transitions, audio, profiles or real
 recording files. Stats are made up. Run it on loopback only: it has no rate limits and its control

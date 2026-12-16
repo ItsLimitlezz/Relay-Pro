@@ -1,23 +1,41 @@
 // Optional: an FFmpeg test pattern (with a tone) published to an output URL, so end-to-end tests can
 // use the stub as "OBS" sending landscape and vertical. Restarts FFmpeg when it exits, with backoff.
+// As CTD OBS's outputs under Relay Pro (docs/relay-pro/MAX-INTEGRATION.md, Media): back into Relay
+// over loopback SRT, MPEG-TS, H.264 and AAC, 2 s keyframes. Never RTMP, never off this machine.
 // The URL is never logged (it can hold a passphrase or a stream id).
 
 import { spawn } from 'node:child_process';
 
 const SIZES = { landscape: '1280x720', vertical: '720x1280' };
+const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
+
+/**
+ * Why `url` can't be an output, or null when it can: srt:// (udp:// for a plain test receiver), to
+ * a loopback host. The message never repeats the URL.
+ */
+export function outputUrlProblem(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'is not a URL';
+  }
+  if (u.protocol !== 'srt:' && u.protocol !== 'udp:') return `must be srt:// (CTD OBS sends its outputs back into Relay over SRT, never RTMP), not ${u.protocol}//`;
+  if (!LOOPBACK_HOST.test(u.hostname)) return 'must go to a loopback address (127.0.0.1): CTD OBS never streams anywhere but into Relay on this machine';
+  return null;
+}
 
 /** FFmpeg arguments for `name` ('landscape' | 'vertical') to `url`. */
 export function ffmpegArgs(name, url, { fps = 30 } = {}) {
   const size = SIZES[name] || SIZES.landscape;
-  const format = /^(srt|udp):/i.test(url) ? 'mpegts' : /^rtmps?:/i.test(url) ? 'flv' : /^rtsp:/i.test(url) ? 'rtsp' : 'mpegts';
   return [
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1',
     '-re', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=${fps}`,
     '-re', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
     '-vf', `drawtext=text='CTD OBS stub ${name}':x=20:y=20:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.5`,
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-b:v', '2500k',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-keyint_min', String(fps * 2), '-sc_threshold', '0', '-b:v', '2500k',
     '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-    '-f', format, url,
+    '-f', 'mpegts', url,
   ];
 }
 
@@ -97,18 +115,41 @@ export class Publisher {
     this.backoff = Math.min(this.backoff * 2, 10_000);
   }
 
+  /** Stop for good. Resolves once FFmpeg has exited (SIGTERM, then SIGKILL after 2 s). */
   stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.child) {
-      const child = this.child;
+    const child = this.child;
+    if (!child) {
+      this._set('off');
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const force = setTimeout(() => child.kill('SIGKILL'), 2000);
+      child.once('close', () => {
+        clearTimeout(force);
+        resolve();
+      });
       child.kill('SIGTERM');
-      setTimeout(() => child.exitCode === null && child.kill('SIGKILL'), 2000).unref();
-    } else this._set('off');
+    });
+  }
+
+  /** A crash: FFmpeg is killed at once (OBS that died sends nothing more). */
+  kill() {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.child?.kill('SIGKILL');
+  }
+
+  get pid() {
+    return this.child?.pid ?? null;
   }
 }
 
+// Nothing that looks like an address reaches the log: FFmpeg repeats the output URL (with its
+// stream id and passphrase) in its errors, not always character for character.
 function redact(line, url) {
-  return url ? line.split(url).join('<output url>') : line;
+  return (url ? line.split(url).join('<output url>') : line).replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>');
 }

@@ -80,6 +80,39 @@ connection. The password is never logged and never leaves the server.
   inputs.
 - Loopback grants nothing by itself: the existing keys and the SRT passphrase still apply.
 
+## The stand-in CTD OBS, as merged (R5)
+
+`relay/tools/ctd-obs-stub/` is the child to test against until the CTD OBS stage is in the image.
+Its README has the detail; its tests are `cd relay/tools/ctd-obs-stub && npm test` (CI job
+"CTD OBS stub"). It holds the other lanes to this page:
+
+- **Run it** as `CTD_OBS_BIN`: `relay/tools/ctd-obs-stub/ctd-obs-stub.mjs` (executable, needs `node`
+  on `PATH`; no packages). It prints `{"ctdObsStub":"ready","webPort":…,"wsPort":…,"pid":…}` on
+  stdout when both ports listen. It is not in the image (`.dockerignore` keeps `relay/tools` out).
+- **Supervised means complete.** With `CTD_OBS_SUPERVISED=1` it exits 78 unless `CTD_OBS_DATA_DIR`,
+  `CTD_OBS_WS_PASSWORD_FILE` and `CTD_OBS_IDENTITY_FILE` are set and usable. The ports and the base
+  path have the contract's defaults (4860, 4455, `/obs`). A port it can't listen on is exit 1.
+- **Loopback only.** Both listeners are on `127.0.0.1`. An output address must be `srt://` to
+  loopback (never `rtmp://`), else exit 78.
+- **Stripped paths only.** The page is `/`, its script `/app.js`, its WebSocket `/ws`, plus
+  `/whoami` and `/echo`. A path that still starts with `/obs` gets 404 `prefix_not_stripped`.
+- **The identity is required** on all of those but `/echo` (401 `identity_required` or
+  `identity_invalid`, with Overlay's reason names), on the WebSocket upgrade too. It is checked as
+  Overlay checks its own, so the request must also come over loopback **with a forwarding header**
+  (`X-Forwarded-For`), and `p` is the path with its query after the prefix is stripped.
+- **`/healthz`** needs no identity. It answers 200 only when `ok` is true and 503 otherwise, which
+  includes an output in `error` and a low frame rate, not only OBS starting or crashed. The values
+  in `outputs` are `off`, `starting`, `live` or `error`.
+- **The password file** is read for each new obs-websocket connection, one trailing newline
+  ignored. Empty or unreadable: the connection is dropped, never let in without a password.
+- **`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and `CTD_OBS_RELAY_PROFILE` are recorded, not
+  used.** The stub never calls Relay. Its two outputs (an FFmpeg test pattern) go where
+  `CTD_OBS_OUTPUT_LANDSCAPE` and `CTD_OBS_OUTPUT_VERTICAL` say, which a test sets (on the container
+  they reach the child with every other `CTD_OBS_*`).
+- **For tests:** `GET /__stub/state` on the web port, straight to it (a request through Relay's
+  proxy gets 404), shows what the child was given (`contract`, `relay`, `envNames`: names and
+  paths, never a secret) and lets a test crash it or change its health.
+
 ## Rules for every pull request
 
 - No real addresses, hostnames, keys, tokens or email addresses. Use `overlay.example.com` and
