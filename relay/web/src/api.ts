@@ -323,8 +323,10 @@ export const api = {
   startSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/start', profileId)),
   stopSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/stop', profileId)),
   setTitle: (title: string, profileId?: string) => put<TitleResponse>(withProfileQuery('/api/session/title', profileId), { title }),
-  setAutoGoLive: (autoGoLive: boolean, profileId?: string) =>
-    put<SessionState>(withProfileQuery('/api/session/auto', profileId), { autoGoLive }),
+  // `confirm` (Relay Pro Max): needed to turn it on for the profile CTD OBS on this server feeds,
+  // sent only after the person was asked (409 'confirm_required' without it; shared/server-obs.ts).
+  setAutoGoLive: (autoGoLive: boolean, profileId?: string, confirm = false) =>
+    put<SessionState>(withProfileQuery('/api/session/auto', profileId), confirm ? { autoGoLive, confirm: true } : { autoGoLive }),
   /** 409 code 'session_live' while a session runs (test mode only changes while offline). */
   setTestMode: (testMode: boolean, profileId?: string) =>
     put<SessionState>(withProfileQuery('/api/session/test-mode', profileId), { testMode }),

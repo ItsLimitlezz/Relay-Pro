@@ -62,6 +62,11 @@ What the proxy does (`studio/proxy.ts`):
 - Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's. Overlay picks its
   admin headers or an overlay page's on the path as it routes it (`/o/%2e%2e/` is the admin UI, with
   its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
+- One thing is taken out of Overlay's answer: a `Set-Cookie` that names Relay's own session cookie
+  (`ctd_session`; `isRelaySetCookie`, the same check the `/obs/` proxy uses). Overlay's pages are
+  on Relay's origin, so an Overlay with a bug, or one taken over, could otherwise sign a person out
+  of Relay or put their browser in another session. Overlay's own cookies (`skp_session`,
+  `__Host-skp_session`, anything else it sets) pass exactly as sent.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
   prefix after `..` is resolved: **404**. A person's browser loading a page under `/studio/` (a
@@ -172,6 +177,15 @@ browser). The Studio gets it from Relay:
 logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
 everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
 apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
+**Relay Pro Max:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
+`{ "id": "obs", "label": "CTD OBS", "href": "/obs/" }`, after Media and before Chat: with the
+Studio's pages it is what makes the picture, and like them it is another program's page behind
+Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
+`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
+off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
+on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
+down to 1101 px, where the menu goes behind its button, in both halves
+(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
 `account` is more links of the account menu for this person. `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.

@@ -12,23 +12,37 @@ import { transcodeCapabilitiesFor } from '../../media/transcode-capabilities.js'
 import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/transcode-settings.js';
 import type { AppServices } from '../../services.js';
 import { studioOf } from '../../studio/index.js';
-import { obsOf } from '../../studio/obs.js';
+import { obsOf, serverObsFeedChanged } from '../../studio/obs.js';
 import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
 
 const obsBody = z.strictObject({ enabled: z.boolean() });
 
-/** Turn auto go-live off for the profile CTD OBS feeds (audited); an unknown profile is left alone. */
-function autoGoLiveOffFor(services: AppServices, req: FastifyRequest, profileId: string): void {
-  let orch;
+/** Auto go-live of every profile as it counts now (SessionState.autoGoLive). Never throws. */
+function autoGoLiveNow(services: AppServices): Map<string, boolean> {
+  const out = new Map<string, boolean>();
   try {
-    orch = services.orchestrators.get(profileId);
+    for (const orch of services.orchestrators.all()) out.set(orch.profileId, orch.state().autoGoLive);
   } catch {
-    return;
+    // no go-live engines to ask (a tool, a test)
   }
-  if (!orch.state().autoGoLive) return;
-  orch.setAutoGoLive(false);
-  audit(services, req, 'session.auto', `off: CTD OBS on this server feeds profile ${profileId}`);
+  return out;
+}
+
+/**
+ * After something that may have changed what CTD OBS feeds (the switch, a start, a restart): the
+ * go-live engines look again (studio/obs.ts: serverObsFeedChanged), and a profile whose auto
+ * go-live counts differently now is written to the audit log. Nothing is saved for it: for the
+ * profile CTD OBS feeds, auto go-live is off unless someone turned it on for it, and a profile it
+ * no longer feeds has its own setting again (orchestrator.ts). A profile that is live keeps what it
+ * has until its show has ended, so there is no entry for it here.
+ */
+function followObsFeed(services: AppServices, req: FastifyRequest, before: Map<string, boolean>): void {
+  serverObsFeedChanged(services);
+  for (const [profileId, now] of autoGoLiveNow(services)) {
+    if (before.get(profileId) === now) continue;
+    audit(services, req, 'session.auto', now ? `on: profile ${profileId}'s own setting again (CTD OBS on this server no longer feeds it)` : `off: CTD OBS on this server feeds profile ${profileId}`);
+  }
 }
 
 const settingsBody = z.strictObject({
@@ -79,12 +93,10 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     if (!parsed.success) return sendError(reply, 400, 'Body must be { "enabled": true | false }', 'invalid');
     const body = parsed.data;
     const prev = obs.status();
+    const autoBefore = autoGoLiveNow(services);
     const status = await obs.setEnabled(body.enabled);
-    // Relay Pro Max default: once CTD OBS on this server feeds a profile, that profile's auto go-live
-    // is off. CTD OBS sends all the time, so auto go-live would go live the moment it starts; the
-    // operator presses Go live (and may turn auto go-live back on deliberately).
-    if (!prev.enabled && status.enabled) autoGoLiveOffFor(services, req, status.profileId);
     if (prev.setting !== body.enabled) audit(services, req, 'obs.settings', `enabled=${String(body.enabled)}`);
+    followObsFeed(services, req, autoBefore);
     return reply.header('cache-control', 'no-store').send(status);
   });
 
@@ -96,8 +108,10 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
       const obs = obsOf(services);
       if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
       if (!obs.status().enabled) return sendError(reply, 409, 'CTD OBS is switched off; switch it on first', 'obs_disabled');
+      const autoBefore = autoGoLiveNow(services);
       const status = await (action === 'start' ? obs.startNow() : action === 'stop' ? obs.stopNow() : obs.restart());
       audit(services, req, `obs.${action}`, `state=${status.state}`);
+      followObsFeed(services, req, autoBefore); // a start is when the child is told its profile anew
       return reply.header('cache-control', 'no-store').send(status);
     });
   }

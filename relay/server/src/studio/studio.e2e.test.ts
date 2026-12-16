@@ -171,6 +171,39 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     expect(fs.statSync(studio.identity.file).mode & 0o777).toBe(0o600);
   });
 
+  it('Overlay\'s own cookies come through Relay as it sent them, and Relay\'s session is still the person\'s afterwards', async () => {
+    // What Overlay sets behind Relay (managed mode): nothing on a page or an API call, and on its
+    // own sign-out the cookie of its own session, cleared. Never Relay's.
+    const cookie = signIn('cleo', 'admin');
+    const port = Number(new URL(url).port);
+    const seen: string[] = [];
+    const ask = async (p: string, opts: { method?: string; headers?: http.OutgoingHttpHeaders; body?: string } = {}) => {
+      const res = await raw(port, p, { ...opts, headers: { cookie, ...opts.headers } });
+      seen.push(...(res.headers['set-cookie'] ?? []));
+      return res;
+    };
+    expect((await ask('/studio/', { headers: { accept: 'text/html' } })).status).toBe(200);
+    const session = await ask('/studio/api/v1/auth/session');
+    expect(session.status).toBe(200);
+    expect(seen).toEqual([]);
+    const { csrf } = JSON.parse(session.body) as { csrf: string };
+
+    const out = await ask('/studio/api/v1/auth/logout', { method: 'POST', headers: { origin: url, 'x-skp-csrf': csrf, 'content-type': 'application/json' }, body: '{}' });
+    expect(out.status, out.body).toBe(200);
+    // Overlay's own cookie, exactly as Overlay builds it for this scheme (overlay/src/auth/index.js:
+    // clearCookie; over HTTPS it is the __Host- one): not dropped, not rewritten.
+    expect(out.headers['set-cookie']).toEqual(['skp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0']);
+    expect(seen.some((line) => /ctd_session/i.test(line))).toBe(false);
+
+    // Signing out of Overlay did not sign the person out of Relay, and the Studio still takes them.
+    const me = await raw(port, '/api/auth/me', { headers: { cookie } });
+    expect(me.status).toBe(200);
+    expect(JSON.parse(me.body)).toMatchObject({ user: { username: 'cleo' } });
+    expect(JSON.parse((await ask('/studio/api/v1/auth/session')).body)).toMatchObject({ via: 'relay', role: 'admin', user: { username: 'cleo' } });
+    // A cookie of Overlay's own that the browser still holds goes to Overlay as before; Relay's does not.
+    expect((await ask('/studio/api/v1/system/health', { headers: { cookie: `${cookie}; skp_session=stale` } })).status).toBe(200);
+  });
+
   it('through the Cloudflare tunnel: the Studio saves; an Overlay token from the internet meets Overlay\'s LAN-only rule; a made-up one reaches no sign-in', async () => {
     const tunnel = createTunnelListener({ port: 0, handler: () => createLanHandler(app), log: pino({ level: 'silent' }) });
     const tport = await tunnel.listen();

@@ -23,9 +23,22 @@ export interface ShellNavDef {
   adminOnly: boolean;
   /** A Studio page (CTD Overlay's admin UI): shown only while the Studio is on. */
   studio: boolean;
-  /** CTD OBS Web on this server (Relay Pro Max, /obs/): shown only while CTD OBS on this server is on. */
+  /**
+   * CTD OBS Web on this server (Relay Pro Max, /obs/): shown only while CTD OBS on this server is
+   * on, to the roles its proxy lets in (SHELL_OBS_ROLES).
+   */
   obs?: boolean;
 }
+
+/** The id of the CTD OBS item (Relay Pro Max). A page knows CTD OBS on this server is on by its menu having it (shellHasObs). */
+export const SHELL_OBS_ID = 'obs';
+
+/**
+ * Who may open /obs/: admins and operators, as its proxy decides (server/src/studio/identity.ts:
+ * obsRoleOf). Relay has no other role today; one added later gets no item for a page that would
+ * answer 403.
+ */
+export const SHELL_OBS_ROLES: readonly Role[] = ['admin', 'operator'];
 
 const relay = (id: string, label: string, href: string, adminOnly = false): ShellNavDef => ({ id, label, href, adminOnly, studio: false });
 // Studio items are for every signed-in user: Overlay enforces its own permissions.
@@ -40,7 +53,9 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   studio('templates', 'Templates'),
   studio('media', 'Media'),
   // Relay Pro Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
-  { id: 'obs', label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true },
+  // After the Studio's pages and before Relay's own: with them it is what makes the picture, and
+  // like them it is another program's page behind Relay's sign-in.
+  { id: SHELL_OBS_ID, label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true },
   relay('chat', 'Chat', '/chat'),
   relay('reports', 'Reports', '/reports'),
   relay('destinations', 'Destinations', '/destinations', true),
@@ -83,7 +98,17 @@ export interface ShellNavItem {
  * CTD OBS item while CTD OBS on this server is on (Relay Pro Max).
  */
 export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false): ShellNavItem[] {
-  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obsEnabled)).map(({ id, label, href }) => ({ id, label, href }));
+  const obs = obsEnabled && SHELL_OBS_ROLES.includes(role);
+  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obs)).map(({ id, label, href }) => ({ id, label, href }));
+}
+
+/**
+ * Whether a shell answer says CTD OBS on this server is on (for this person): its menu has the
+ * CTD OBS item. With CTD OBS off the answer is what it was before Relay Pro Max, so there is no
+ * field for it: the menu is the answer.
+ */
+export function shellHasObs(shell: { nav?: readonly { id: string }[] } | null | undefined): boolean {
+  return Array.isArray(shell?.nav) && shell.nav.some((item) => item?.id === SHELL_OBS_ID);
 }
 
 /**

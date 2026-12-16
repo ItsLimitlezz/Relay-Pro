@@ -63,7 +63,13 @@ export interface ObsStatus {
   since: string;
   /** The last /healthz report while it runs (a 200 or a 503 answer); null when it isn't running or didn't answer. */
   health: ObsHealth | null;
-  /** The profile whose landscape and vertical inputs CTD OBS sends to (CTD_OBS_RELAY_PROFILE, else the default profile). */
+  /**
+   * The profile this server's CTD OBS runs: its landscape and vertical inputs are what CTD OBS
+   * sends to. It is CTD_OBS_RELAY_PROFILE as the child was given it at its last start (the
+   * container's value, or another part's with addChildEnv), else the default profile; before the
+   * first start, what Relay's own environment says. While CTD OBS is off it is the profile it
+   * would run. What follows from it: feedsProfile().
+   */
   profileId: string;
 }
 
@@ -102,6 +108,16 @@ export interface Obs {
   status(): ObsStatus;
   apiStatus(): ApiObsStatus;
   /**
+   * Whether this server's CTD OBS feeds that profile: it is switched on (RELAY_PRO_OBS=1 or the
+   * Settings toggle; whether its process runs right now does not matter) and the profile is the
+   * one it runs (status().profileId). The one place that decides it. Today that is what Relay
+   * tells the child, not something measured: nothing checks where CTD OBS really sends.
+   * What depends on it: that profile's auto go-live is off unless someone turned it on for it
+   * (orchestrator.ts). R4 (loopback media), which marks the inputs CTD OBS feeds, changes the
+   * answer here and nowhere else, and calls serverObsFeedChanged() after a change.
+   */
+  feedsProfile(profileId: string): boolean;
+  /**
    * More environment for the child from its next start on: CTD_OBS_* variables only (ObsChildEnv).
    * How the built-in link's CTD_OBS_RELAY_URL, CTD_OBS_RELAY_TOKEN_FILE and CTD_OBS_RELAY_PROFILE
    * (ObsRelayLinkEnv) and the media loopback's addresses reach it.
@@ -137,7 +153,6 @@ export function createObs(opts: CreateObsOptions): Obs {
   const now = opts.now ?? Date.now;
   const log = opts.log;
   const config = loadObsConfig(env, opts.config);
-  const profileId = env.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
   // Audience 'ctd-obs' (identity.ts): its own key (obs-config/, never overlay-config/) and its own aud claim, so an Overlay header is no good here.
   const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
@@ -159,6 +174,15 @@ export function createObs(opts: CreateObsOptions): Obs {
       return false;
     }
   };
+
+  /** The profile an environment names for CTD OBS (CTD_OBS_RELAY_PROFILE), else the default profile. */
+  const profileIn = (e: NodeJS.ProcessEnv): string => e.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
+  /**
+   * The profile CTD OBS runs: what the child was told at its last start; until its first start,
+   * what Relay's own environment says. A value another part gives with addChildEnv is read when
+   * the child starts (those functions are called then and only then), so it counts from that start.
+   */
+  let profileId = profileIn(env);
 
   let sup: StudioSupervisor | null = null;
   let started = false; // Relay listens (start() was called) and hasn't shut down
@@ -233,7 +257,11 @@ export function createObs(opts: CreateObsOptions): Obs {
       enabled: true,
       command: config.command,
       args: [],
-      env: () => obsChildEnv(config, opts.config, env, childEnv),
+      env: () => {
+        const e = obsChildEnv(config, opts.config, env, childEnv);
+        profileId = profileIn(e); // what this start of the child is told is what Relay goes by
+        return e;
+      },
       port: config.webPort,
       log,
       stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
@@ -336,6 +364,9 @@ export function createObs(opts: CreateObsOptions): Obs {
       const s = status();
       return { enabled: s.enabled, state: s.state, since: s.since, restarts: s.restarts, problem: s.problem, health: s.health };
     },
+    feedsProfile(asked) {
+      return (config.forced || readSetting()) && asked === profileId;
+    },
     addChildEnv(more) {
       childEnv.push(more);
     },
@@ -352,6 +383,46 @@ export function bindObs(services: object, obs: Obs): void {
 /** CTD OBS of these services, or null when none is bound (tests, tools). */
 export function obsOf(services: object): Obs | null {
   return bound.get(services) ?? null;
+}
+
+/**
+ * Whether these services' CTD OBS feeds that profile (Obs.feedsProfile): true or false, or null
+ * when no CTD OBS is bound (tests, tools), which is not the same as "it does not". Never throws.
+ */
+export function serverObsFeeds(services: object, profileId: string): boolean | null {
+  try {
+    const obs = obsOf(services);
+    return obs ? obs.feedsProfile(profileId) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The part of a go-live engine that follows what CTD OBS feeds (SessionOrchestrator has it). */
+interface FollowsServerObs {
+  serverObsChanged?(): void;
+}
+
+/**
+ * Say that what this server's CTD OBS feeds may have changed: it was switched on or off, or was
+ * started anew and told another profile. Every profile's go-live engine looks again and tells its dashboards.
+ * Each engine also looks by itself whenever it is asked for its state while offline, so a call
+ * that is missed delays what a dashboard shows, never the rule itself.
+ */
+export function serverObsFeedChanged(services: { orchestrators: { all(): readonly object[] } }): void {
+  let all: readonly FollowsServerObs[];
+  try {
+    all = services.orchestrators.all();
+  } catch {
+    return;
+  }
+  for (const orch of all) {
+    try {
+      orch.serverObsChanged?.();
+    } catch {
+      // one profile's engine never stops the others from being told
+    }
+  }
 }
 
 /**

@@ -6,8 +6,9 @@ the way Relay already runs CTD Overlay (the Studio: [STUDIO.md](STUDIO.md)). Cod
 `obs-health.ts` (its `/healthz`), on the same supervisor as Overlay (`supervisor.ts`). Until the
 real CTD OBS is in the image, the stand-in at `relay/tools/ctd-obs-stub` is the child.
 
-This page covers the supervisor (R1). The `/obs/` proxy, the local OBS link, the media loopback and
-the dashboard are their own parts and link here.
+This page covers the supervisor (R1), the auto go-live rule and the web UI (R6). The `/obs/` proxy
+([STUDIO.md](STUDIO.md)), the local OBS link and the media loopback are their own parts and link
+here.
 
 ## On and off
 
@@ -57,9 +58,11 @@ the dashboard are their own parts and link here.
   the start, as before. While CTD OBS is switched on, Relay's own forced exit comes after 58 s
   instead of 28 s (its usual teardown plus CTD OBS's 30 s), so **the container needs a stop grace
   period of 60 s** (`stop_grace_period: 60s`). With CTD OBS off the limit is 28 s, as it always was.
-- **CTD OBS never affects restreams.** Nothing on the go-live path waits on it. Its crash, a missing
+- **CTD OBS never holds Relay up.** Nothing on the go-live path waits on it. Its crash, a missing
   program or a bad setting is only a state on the status. Relay's `/healthz` stays `ok`, so the
-  container is never restarted for it.
+  container is never restarted for it, and what other senders feed keeps going. A show that CTD
+  OBS itself feeds has no picture from it while it is down, so nothing here says "streaming is
+  not affected".
 
 ## The environment CTD OBS gets
 
@@ -156,26 +159,116 @@ every profile): `{ enabled, state, since, restarts, problem, health }`, the stat
 or ports, and Relay's `/healthz` has `"obs": "<state>"`. `/healthz` stays `ok: true` and 200
 whatever CTD OBS does. With CTD OBS off neither answer has `obs`.
 
-`profileId` in the status is the profile whose landscape and vertical inputs CTD OBS sends to:
-`CTD_OBS_RELAY_PROFILE`, else the default profile.
+`profileId` in the status is **the profile this server's CTD OBS runs**: the one whose landscape
+and vertical inputs it sends to. As built it is what Relay tells the child, not something measured:
 
-**Auto go-live is off by default once CTD OBS feeds a profile.** CTD OBS sends all the time, so
-auto go-live would go live the moment it starts. Switching CTD OBS on in Settings (`PUT` from off to
-on) turns auto go-live off for that profile, audited as `session.auto`. The operator presses Go live,
-and may turn auto go-live back on deliberately on the dashboard: saving the switch again doesn't
-undo that. The dashboard card and Settings show the profile's auto go-live with this explanation,
-and warn while it is on. With `RELAY_PRO_OBS=1` and no switch change, nothing is turned off; the
-warning shows instead.
+- `CTD_OBS_RELAY_PROFILE` as the child was given it at its last start: the value set on the
+  container, or the one another part of Relay gave with `obs.addChildEnv` (which wins). Before the
+  child's first start it is what Relay's own environment says. With none it is the default profile.
+- A value given with `addChildEnv` counts from the child's next start (`obs.restart()`), which is
+  also when the child learns it.
+- `obs.feedsProfile(profileId)` is the one place that says "CTD OBS on this server feeds this
+  profile": it is switched on (`enabled`; whether its process runs right now does not matter) and
+  the profile is that one. Nothing checks where CTD OBS really sends: an output address set by hand
+  (`CTD_OBS_OUTPUT_*`) that points at another profile's input is not seen. The media loopback (R4)
+  will mark the inputs CTD OBS feeds; it changes the answer of `feedsProfile` and nothing else.
+
+## Auto go-live
+
+**For the profile this server's CTD OBS feeds, auto go-live is off unless someone turned it on for
+that profile.** CTD OBS sends all the time, so with auto go-live on a show would go live to every
+enabled destination the moment CTD OBS starts sending. Every other profile, and every server
+without CTD OBS, keeps its own setting (on unless turned off) and behaves as it always did.
+
+- There are two saved values per profile, and neither overwrites the other: the profile's own
+  setting (`session.autoGoLive`, on by default), and the choice made for CTD OBS
+  (`session.autoGoLiveObs`, `true` or no row). `autoGoLive` in the session (`GET /api/session`,
+  `GET /api/v1/status`, the dashboard) is the one that counts now: the choice made for CTD OBS
+  while it feeds the profile, else the profile's own setting. Relay writes neither by itself.
+- **A new server started with `RELAY_PRO_OBS=1`**, with nothing ever switched: off for that
+  profile from the first answer. A feed coming online, or already there when Relay starts, does not
+  start the show.
+- **Switched on in Settings:** off for that profile at once (audited as `session.auto`), whatever
+  its own setting says. Its own setting is left as it is.
+- **Turning it on for that profile** is `PUT /api/session/auto` with
+  `{ "autoGoLive": true, "confirm": true }`. Without `confirm: true` the answer is **409**
+  `{ "code": "confirm_required" }`, the message says what it means, and nothing changes. The
+  dashboard asks first and then sends it. It is audited as
+  `on (confirmed: CTD OBS on this server feeds this profile)`. If CTD OBS is sending at that
+  moment the show starts at once, as turning auto go-live on always did. Turning it off needs no
+  confirmation. No `/api/v1` route changes auto go-live, with any token.
+- **Relay restarts:** the choice is kept as long as CTD OBS still feeds the profile, so one that
+  was turned on stays on and one that is off stays off.
+- **CTD OBS no longer feeds the profile** (switched off, `RELAY_PRO_OBS=1` taken away, or CTD OBS
+  started for another profile): the profile's own setting counts again, as before CTD OBS, and the
+  choice made for CTD OBS is forgotten. When CTD OBS feeds the profile again, auto go-live starts
+  off and is asked for anew. Nothing goes live because of the switch itself: auto go-live only
+  reacts to a feed coming online.
+- **Another profile, or a profile created while CTD OBS is on:** its own setting, unless it is the
+  profile CTD OBS runs.
+- **Never under a show.** While the profile is going live, live or ending, auto go-live stays as it
+  is, whatever is switched meanwhile. The change counts once the profile is offline.
+
+In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(services)` in
+`studio/obs.ts`, `serverObsFed()` in `orchestrator/orchestrator.ts`, the confirmation in
+`http/routes/session.ts`. Tests: `orchestrator/server-obs.test.ts`,
+`http/routes/session-obs.test.ts`.
 
 ## In the web UI (R6)
 
+- **Off means nothing of it, and nothing asked for it.** Whether CTD OBS is on comes with the
+  answer every page already asks for, `GET /api/pro/shell` (its menu has the CTD OBS item or not),
+  and is remembered in the browser (`relaypro.obs`). With CTD OBS off there is no menu item, no
+  dashboard card, no changed word and no request for it on any page. The one exception is
+  Settings → OBS, which shows the switch: it reads `GET /api/system/obs` once when it opens (the
+  session lookup every request has, one settings row, about 300 bytes of JSON) and not again while
+  the answer is off.
+- **On:** the status is read every 5 s by the dashboard card or Settings → OBS, whichever is on
+  screen: not while the tab is hidden (and at once when it is shown again), not on any other page,
+  not when signed out. The menu item and the card have their place from the first paint: the item
+  from the remembered answer, the card as a frame that says "Checking" until its status is read,
+  and the words under the dashboard's auto go-live switch from the profile it fed at the last read
+  (`relaypro.obs.profile`, a hint for words only: the server decides).
 - Settings → OBS → **CTD OBS on this server**: the switch (disabled with a note under
-  `RELAY_PRO_OBS=1`), the state, Restart, Open CTD OBS. Turning it off while an output is sending
-  asks first, naming what stops. Hidden when this server has no CTD OBS (`404`).
+  `RELAY_PRO_OBS=1`), the state, Restart, Open CTD OBS. Hidden when this server has no CTD OBS
+  (`404`).
 - Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
   and the profile input it feeds, auto go-live, Open CTD OBS (`/obs/`), Restart for admins.
 - Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
-  too, from `GET /api/pro/shell`): a full page load to `/obs/`, while CTD OBS is on.
+  too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
+  page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).
+
+What each state says (`web/src/state/server-obs.ts`):
+
+| State | Badge | Words |
+| --- | --- | --- |
+| Off | Off | nothing is shown outside Settings |
+| Starting, restarting | Starting, Restarting | that it is starting, or stopped and is starting again (with `problem`) |
+| Running, its health report OK | Running | its numbers; how often it restarted |
+| Running, no report yet (the first 15 s) | Running | waiting for its first health report; outputs **Unknown** |
+| Running, no report after that | Not answering | it runs but is not answering its health check, its numbers and outputs are unknown, it may still be sending |
+| Running, its report says not OK | Problem | what the report says: an output in `error`, OBS inside still starting, an answer Relay couldn't read; its numbers are still shown |
+| Running, OBS inside crashed | Crashed (an alert) | restart CTD OBS to bring it back |
+| Stopped by an admin | Stopped | restart it to run it again |
+| Can't run (program missing, a bad setting, exit code 78) | Can't start (an alert) | `problem`, which for exit 78 says it is not restarted and what to fix |
+
+**Before a show is taken off air.** Turning CTD OBS off, or restarting it, asks first when
+something is at stake, and says what: an output that reports sending; the profile it feeds being
+live or going live, whatever the outputs report; or a CTD OBS that runs but is not answering (it
+may be sending). Cancel has the focus, and Escape cancels. Otherwise it is one click. The server
+does not refuse either: an admin must be able to stop a CTD OBS that misbehaves while live. What
+protects a show from a mistake is that these are admin-only writes with the CSRF header, the
+question above, and Relay's own grace period (the session is not ended if a feed is back within
+`disconnectGraceSec`, 15 s by default).
+
+**Auto go-live** (above): for the profile CTD OBS feeds, the dashboard's switch says why it is off,
+the card says how to turn it on, and turning it on asks first with what it means, then sends
+`confirm: true`. Where the page did not know to ask (the status not read yet), the server's 409
+`confirm_required` opens the same question. For every other profile, and with CTD OBS off, the
+switch and its words are as they always were.
+
+Nothing in the web UI, and nothing `/obs/` answers when CTD OBS is off or down, says that
+streaming is not affected: CTD OBS is what feeds the show it runs.
 
 ## For the other parts
 
@@ -193,6 +286,9 @@ The service is `obsOf(services)` (`studio/obs.ts`):
   `ObsRelayLinkEnv`, the media loopback's addresses).
 - `status()` / `apiStatus()`: for the dashboard. `startNow()`, `stopNow()`, `restart()`,
   `setEnabled()`: what the routes above call.
+- `feedsProfile(profileId)`: whether CTD OBS on this server feeds that profile (above). A part that
+  changes the answer calls `serverObsFeedChanged(services)` afterwards, so every profile's go-live
+  engine looks again and its dashboards are told.
 - `OBS_PREFIX` (`/obs`), `OBS_SETTINGS_KEY` (`relayPro.obs`), `OBS_FIXED_ENV`, `OBS_STOP_TIMEOUT_MS`,
   `OBS_OUTPUT_LIMITS`, and the types `Obs`, `ObsStatus`, `ApiObsStatus`, `ObsHealth`, `ObsConfig`,
   `ObsChildEnv`, `ObsChildEnvVars`, `ObsRelayLinkEnv` are all exported from `studio/obs.ts`.
@@ -218,3 +314,12 @@ The names and rules shared with the other parts: [MAX-INTEGRATION.md](MAX-INTEGR
 - `relay/server/src/http/routes/system-obs.test.ts` and `system-obs-admin.test.ts`: the routes,
   `/healthz` and `GET /api/v1/status` → `obs`, with CTD OBS on and off.
 - `relay/server/src/main-shutdown.test.ts`: the order of Relay's shutdown and its forced exit.
+- `relay/server/src/orchestrator/server-obs.test.ts` and
+  `relay/server/src/http/routes/session-obs.test.ts`: the auto go-live rule, in the go-live engine
+  and on Relay's real app.
+- `relay/web/src/components/server-obs.test.tsx`: the web UI's states and words, what it asks the
+  server and when, the menu item.
+- `relay/server/src/http/routes/server-obs.ui.test.ts` (Chromium; skipped with `CI_NO_BROWSER=1`):
+  Relay's whole web UI against Relay's real app with the stand-in CTD OBS as its child: off asks
+  nothing, the reads while on, the dashboard card, the question before auto go-live is turned on,
+  first paint, 1280 px and a phone, Night and Paper.

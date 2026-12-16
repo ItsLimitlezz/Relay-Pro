@@ -1,0 +1,447 @@
+// Playwright UI test for CTD OBS on this server (Relay Pro Max, docs/relay-pro/OBS.md): Relay's
+// whole web UI (web/src/main.tsx, bundled with esbuild and served by Relay itself through WEB_DIR)
+// against Relay's real app (createServices + buildApp, as main() builds them), with the real
+// stand-in CTD OBS (relay/tools/ctd-obs-stub) as its supervised child, in Chromium.
+//
+// In order: with CTD OBS off the web UI shows nothing of it and asks nothing for it (one read on
+// Settings → OBS, where the switch is); switched on, the menu has the item at once and the status
+// is read every 5 s, not while the tab is hidden, not on another page; the dashboard card and why
+// auto go-live is off; turning it on asks first (the server asks too, where the page did not know
+// to); the menu and the card have their place from the first paint; 1280 px and a phone, Night and
+// Paper. Skipped with CI_NO_BROWSER=1. Not on Windows (the launcher is a shell script).
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import type { FastifyInstance } from 'fastify';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SESSION_COOKIE } from '../../../../shared/api.js';
+import { shellNav } from '../../../../shared/shell.js';
+import type { Role, SessionState } from '../../../../shared/types.js';
+import { loadConfig } from '../../config.js';
+import { closeAppDatabase, createServices } from '../../main.js';
+import type { AppServices } from '../../services.js';
+import { studioOf } from '../../studio/index.js';
+import { obsOf, type Obs } from '../../studio/obs.js';
+import { freePort, waitFor } from '../../studio/test-helpers.js';
+import { buildApp } from '../app.js';
+
+const ROOT = path.resolve(import.meta.dirname, '../../../..');
+const STUB = fileURLToPath(new URL('../../../../tools/ctd-obs-stub/ctd-obs-stub.mjs', import.meta.url));
+const OBS_STATUS = '/api/system/obs';
+
+/** Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. */
+async function bundleWebUi(dir: string): Promise<void> {
+  await build({
+    entryPoints: { app: path.join(ROOT, 'web/src/main.tsx') },
+    bundle: true,
+    outdir: dir,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    logLevel: 'silent',
+    alias: { '@shared': path.join(ROOT, 'shared') },
+    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+    external: ['/fonts/*'],
+    loader: { '.svg': 'dataurl', '.png': 'dataurl' },
+  });
+  fs.cpSync(path.join(ROOT, 'web/public/fonts'), path.join(dir, 'fonts'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'web/public/favicon.svg'), path.join(dir, 'favicon.svg'));
+  fs.writeFileSync(
+    path.join(dir, 'index.html'),
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css"><title>Relay Pro</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>',
+  );
+}
+
+describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CTD OBS on this server in the web UI (Chromium)', () => {
+  let dir: string;
+  let services: AppServices;
+  let app: FastifyInstance;
+  let obs: Obs;
+  let base: string;
+  let stubPort: number;
+  let browser: Browser;
+  const contexts: BrowserContext[] = [];
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-ui-'));
+    const webDir = path.join(dir, 'web');
+    await bundleWebUi(webDir);
+    // A launcher as the image has one: a program with no arguments (obs.e2e.test.ts does the same).
+    const launcher = path.join(dir, 'ctd-obs-server');
+    fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "$@"\n`, { mode: 0o755 });
+    stubPort = await freePort();
+    vi.stubEnv('WEB_DIR', webDir);
+    vi.stubEnv('RELAY_PRO_OBS', '');
+    vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
+    vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(stubPort));
+    vi.stubEnv('RELAY_PRO_OBS_WS_PORT', String(await freePort()));
+    services = await createServices(loadConfig({ DATA_DIR: path.join(dir, 'data'), TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
+    await services.orchestrators.init();
+    app = await buildApp(services, null);
+    base = await app.listen({ host: '127.0.0.1', port: 0 });
+    obs = obsOf(services)!;
+    obs.start(); // as main() does once Relay listens; it is off, so nothing runs yet
+    browser = await chromium.launch();
+  }, 120_000);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    for (const c of contexts) await c.close().catch(() => undefined);
+    await browser?.close();
+    await obs?.stop();
+    await app?.close();
+    await services?.orchestrators.shutdown();
+    if (services) closeAppDatabase(services);
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }, 60_000);
+
+  let n = 0;
+  /** A browser of its own (its own remembered answers), signed in to Relay with this role. */
+  async function signedIn(role: Role, viewport = { width: 1280, height: 900 }, colorScheme: 'dark' | 'light' = 'dark') {
+    const user = services.repos.users.create({ username: `${role}${n++}`, passwordHash: 'x', role });
+    const { token } = services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+    const context = await browser.newContext({ viewport, colorScheme });
+    contexts.push(context);
+    await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+    await context.clock.install();
+    const page = await context.newPage();
+    const asked: { method: string; path: string; body: string | null }[] = [];
+    const pending = new Set<unknown>();
+    page.on('request', (req) => {
+      const u = new URL(req.url());
+      if (!u.pathname.startsWith('/api/') || u.pathname === '/api/ws') return;
+      asked.push({ method: req.method(), path: u.pathname, body: req.postData() });
+      pending.add(req);
+    });
+    page.on('requestfinished', (req) => void pending.delete(req));
+    page.on('requestfailed', (req) => void pending.delete(req));
+    /** What the page asked for has been answered, and it has had a moment to ask for more. */
+    const settled = async () => {
+      for (let quiet = 0; quiet < 3; ) {
+        await new Promise((r) => setTimeout(r, 15));
+        quiet = pending.size === 0 ? quiet + 1 : 0;
+      }
+    };
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    return {
+      page,
+      context,
+      asked,
+      errors,
+      /** How often the status of CTD OBS was read. */
+      reads: () => asked.filter((r) => r.method === 'GET' && r.path === OBS_STATUS).length,
+      autoPuts: () => asked.filter((r) => r.method === 'PUT' && r.path === '/api/session/auto').map((r) => JSON.parse(r.body ?? 'null') as unknown),
+      settled,
+      /** This much time passes in the page, five seconds at a time: its timers run, and what they asked for is answered before the next five. */
+      async pass(ms: number) {
+        for (let left = ms; left > 0; left -= 5000) {
+          await page.clock.runFor(Math.min(left, 5000));
+          await settled();
+        }
+      },
+      /** The page's own script, as text (this file is compiled without the browser's types). */
+      js: <T>(expression: string) => page.evaluate(expression) as Promise<T>,
+    };
+  }
+  type Tab = Awaited<ReturnType<typeof signedIn>>;
+
+  const dashboard = async (t: Tab) => {
+    await t.page.goto(base);
+    await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+  };
+  const menu = (page: Page) => page.locator('#main-nav a.nav-link').allTextContents();
+  const card = (page: Page) => page.locator('.server-obs-card');
+  const stub = (p: string, body: unknown) => fetch(`http://127.0.0.1:${stubPort}/__stub/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const defaultSession = (): SessionState => services.orchestrators.get('default').state();
+  const studioOn = () => studioOf(services)?.config.enabled === true;
+
+  it('off: nothing of it on any page, nothing asked for it; Settings → OBS asks once', async () => {
+    const t = await signedIn('admin');
+    await dashboard(t);
+    expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), false).map((i) => i.label));
+    expect(await menu(t.page)).not.toContain('CTD OBS');
+    expect(await card(t.page).count()).toBe(0);
+    expect(await t.page.getByText('CTD OBS on this server').count()).toBe(0);
+    // The stream status card's words are the ones it always had.
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
+    expect(await t.page.locator('.status-auto').textContent()).not.toMatch(/CTD OBS on this server/);
+
+    // A minute on the dashboard, then on two other pages: not one request for it.
+    await t.pass(60_000);
+    for (const label of ['Chat', 'Reports']) {
+      await t.page.locator('#main-nav').getByRole('link', { name: label, exact: true }).click();
+      await t.pass(30_000);
+    }
+    expect(t.reads()).toBe(0);
+    expect(t.asked.filter((r) => r.path.startsWith(OBS_STATUS))).toEqual([]);
+
+    // Settings → OBS shows the switch: the one read that asks whether it is on, and no more.
+    await t.page.goto(`${base}/settings?tab=obs`);
+    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    await sw.waitFor();
+    expect(await sw.getAttribute('aria-checked')).toBe('false');
+    expect(await t.page.getByText('Off unless you turn it on.').count()).toBe(1);
+    await t.pass(120_000);
+    expect(t.reads()).toBe(1);
+    expect(await menu(t.page)).not.toContain('CTD OBS');
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  it('switched on in Settings: the menu has it at once; the status is read every 5 s, not while the tab is hidden, not on another page', async () => {
+    const t = await signedIn('admin');
+    await t.page.goto(`${base}/settings?tab=obs`);
+    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    await sw.waitFor();
+    await sw.click();
+    await expect.poll(() => sw.getAttribute('aria-checked')).toBe('true');
+    // One menu: the item is a page load to /obs/ (a plain link, not one of this app's routes), in its place.
+    await expect.poll(() => menu(t.page)).toEqual(shellNav('admin', studioOn(), true).map((i) => i.label));
+    const item = t.page.locator('#main-nav a.nav-link', { hasText: 'CTD OBS' });
+    expect(await item.getAttribute('href')).toBe('/obs/');
+    const labels = await menu(t.page);
+    expect(labels[labels.indexOf('CTD OBS') + 1]).toBe('Chat');
+    if (studioOn()) expect(labels[labels.indexOf('CTD OBS') - 1]).toBe('Media');
+
+    await waitFor(() => obs.status().state === 'running', 20_000, 'the stand-in CTD OBS to run');
+    await t.pass(5000);
+    await t.page.locator('.badge', { hasText: 'Running' }).first().waitFor();
+
+    // Every 5 s while it is on and shown.
+    let before = t.reads();
+    await t.pass(15_000);
+    expect(t.reads() - before).toBe(3);
+    // The tab is hidden: nothing is asked. Shown again: asked at once, then every 5 s again.
+    const tabIs = (state: 'hidden' | 'visible') => t.js(`Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${state}' }); document.dispatchEvent(new Event('visibilitychange'))`);
+    await tabIs('hidden');
+    before = t.reads();
+    await t.pass(60_000);
+    expect(t.reads() - before).toBe(0);
+    await tabIs('visible');
+    await t.settled();
+    expect(t.reads() - before).toBe(1);
+    await t.pass(10_000);
+    expect(t.reads() - before).toBe(3);
+    // Another page that shows none of it: nothing is asked, though it is on (the menu item stays).
+    await t.page.locator('#main-nav').getByRole('link', { name: 'Chat', exact: true }).click();
+    await t.settled();
+    before = t.reads();
+    await t.pass(60_000);
+    expect(t.reads() - before).toBe(0);
+    expect(await menu(t.page)).toContain('CTD OBS');
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  it('the dashboard: the card with CTD OBS’s own numbers, why auto go-live is off, and the question before it is turned on', async () => {
+    expect(obs.status()).toMatchObject({ enabled: true, state: 'running', profileId: 'default' });
+    await stub('health', { fps: 29.97, cpu: 41.2, skippedFrames: 12, outputs: { landscape: 'live', vertical: 'off' } });
+    await waitFor(() => obs.status().health?.cpu === 41.2, 20_000, 'Relay to read the new health report');
+    expect(defaultSession().autoGoLive).toBe(false); // the server's rule: off for the profile it feeds
+    const t = await signedIn('admin');
+    await dashboard(t);
+    await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+    const text = (await card(t.page).textContent()) ?? '';
+    expect(text).toContain('Relay Pro Max');
+    expect(text).toContain('Running');
+    expect(text).toContain('41%');
+    expect(text).toMatch(/Landscape output.*landscape input.*Sending/);
+    expect(text).toMatch(/Vertical output.*vertical input.*Idle/);
+    // Why it is off, and how to turn it on: on the card and under the switch.
+    expect(text).toContain('Auto go-live is off for');
+    expect(text).toContain('CTD OBS sends all the time, so Relay doesn’t go live by itself');
+    expect(text).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard');
+    expect(await card(t.page).getByRole('link', { name: 'Open CTD OBS' }).getAttribute('href')).toBe('/obs/');
+    const auto = t.page.getByRole('switch', { name: 'Auto go-live' });
+    expect(await auto.getAttribute('aria-checked')).toBe('false');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because CTD OBS on this server feeds this profile and sends all the time');
+
+    // Turning it on asks first, says what it means, and nothing is sent until the answer.
+    await auto.click();
+    const question = t.page.getByRole('alertdialog');
+    await question.waitFor();
+    expect(await question.textContent()).toMatch(/Turn on auto go-live for .+\?/);
+    expect(await question.textContent()).toContain('the show goes live to every enabled destination the moment CTD OBS starts sending');
+    await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
+    expect(t.autoPuts()).toEqual([]);
+    // Escape, like Cancel, changes nothing.
+    await t.page.keyboard.press('Escape');
+    await expect.poll(() => question.count()).toBe(0);
+    await auto.click();
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => question.count()).toBe(0);
+    expect(t.autoPuts()).toEqual([]);
+    expect(await auto.getAttribute('aria-checked')).toBe('false');
+    expect(defaultSession().autoGoLive).toBe(false);
+
+    // Confirmed: sent with `confirm: true`, on, and the card warns.
+    await auto.click();
+    await question.getByRole('button', { name: 'Turn on auto go-live' }).click();
+    await expect.poll(() => auto.getAttribute('aria-checked')).toBe('true');
+    expect(t.autoPuts()).toEqual([{ autoGoLive: true, confirm: true }]);
+    expect(defaultSession().autoGoLive).toBe(true);
+    await expect.poll(() => question.count()).toBe(0);
+    await card(t.page).getByText('Auto go-live is on for').waitFor();
+    expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the moment CTD OBS on this server starts sending');
+    // Off again: one click, no question.
+    await auto.click();
+    await expect.poll(() => auto.getAttribute('aria-checked')).toBe('false');
+    expect(t.autoPuts()).toEqual([{ autoGoLive: true, confirm: true }, { autoGoLive: false }]);
+    expect(await question.count()).toBe(0);
+    expect(defaultSession().autoGoLive).toBe(false);
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  it('where the page does not know CTD OBS feeds the profile, the server asks: the same question, nothing changed before it', async () => {
+    const t = await signedIn('operator');
+    // The status of CTD OBS can't be read in this browser: the page can't tell which profile it feeds.
+    await t.page.route(`**${OBS_STATUS}`, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal error' }) }));
+    await dashboard(t);
+    const auto = t.page.getByRole('switch', { name: 'Auto go-live' });
+    await auto.click();
+    const question = t.page.getByRole('alertdialog');
+    await question.waitFor();
+    expect(t.autoPuts()).toEqual([{ autoGoLive: true }]); // sent without it, refused (409 confirm_required)
+    expect(defaultSession().autoGoLive).toBe(false);
+    expect(await auto.getAttribute('aria-checked')).toBe('false');
+    await question.getByRole('button', { name: 'Turn on auto go-live' }).click();
+    await expect.poll(() => auto.getAttribute('aria-checked')).toBe('true');
+    expect(t.autoPuts()).toEqual([{ autoGoLive: true }, { autoGoLive: true, confirm: true }]);
+    expect(defaultSession().autoGoLive).toBe(true);
+    await auto.click();
+    await expect.poll(() => defaultSession().autoGoLive).toBe(false);
+    expect(t.errors).toEqual([]);
+  }, 60_000);
+
+  it('an operator sees the card and the menu item, with no Restart; a problem CTD OBS reports is said in words', async () => {
+    const t = await signedIn('operator');
+    await dashboard(t);
+    await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+    expect(await menu(t.page)).toEqual(shellNav('operator', studioOn(), true).map((i) => i.label));
+    expect(await card(t.page).getByRole('button', { name: 'Restart CTD OBS' }).count()).toBe(0);
+    // The vertical output fails: CTD OBS's health check says "not OK" while it keeps running.
+    await stub('health', { outputs: { landscape: 'live', vertical: 'error' } });
+    await waitFor(() => obs.status().health?.ok === false, 20_000, 'the health report to say not OK');
+    await t.pass(5000);
+    await card(t.page).getByText('CTD OBS reports a problem: the vertical output has an error.').waitFor();
+    expect(await card(t.page).locator('.card-actions .badge').textContent()).toBe('Problem');
+    expect(await card(t.page).locator('.server-obs-health').getAttribute('role')).toBe('status');
+    await stub('health', { outputs: { landscape: 'live', vertical: 'off' } });
+    await waitFor(() => obs.status().health?.ok === true, 20_000, 'the health report to say OK again');
+    expect(t.errors).toEqual([]);
+  }, 90_000);
+
+  it('from the first paint: the menu is drawn once with the item, and the card has its place before its status is read', async () => {
+    const t = await signedIn('admin');
+    await dashboard(t); // this browser now remembers that CTD OBS is on
+    await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+
+    // Load the page again, with the status slow to arrive.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await t.page.route(`**${OBS_STATUS}`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await t.page.addInitScript(`
+      window.__menus = [];
+      new MutationObserver(() => {
+        const labels = [...document.querySelectorAll('#main-nav a.nav-link')].map((a) => a.textContent);
+        if (labels.length) window.__menus.push(labels.join('|'));
+      }).observe(document, { childList: true, subtree: true });
+    `);
+    await dashboard(t);
+    await card(t.page).getByText('Checking CTD OBS…').waitFor();
+    const box = () =>
+      t.js<{ height: number; gap: number; status: number; top: number }>(`(() => {
+        const el = document.querySelector('.server-obs-card');
+        const next = el.nextElementSibling;
+        const top = (node) => Math.round(node.getBoundingClientRect().top + scrollY);
+        return { height: Math.round(el.getBoundingClientRect().height), gap: top(next) - top(el), status: Math.round(document.querySelector('.status-card').getBoundingClientRect().height), top: top(el) };
+      })()`);
+    const waiting = await box();
+    expect(await card(t.page).getAttribute('aria-busy')).toBe('true');
+    // The words under the auto go-live switch are the final ones already (this browser remembers which profile it feeds).
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because CTD OBS on this server feeds this profile');
+    release();
+    await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+    await card(t.page).getByText('Auto go-live is off for').waitFor();
+    // Nothing moved when its status arrived: the stream status card above it is the height it was,
+    // the card is where it was and the size it was, and so is what comes under it.
+    expect(await box()).toEqual(waiting);
+
+    // Every time the menu was drawn it was the whole menu, CTD OBS in it.
+    const menus = await t.js<string[]>('[...new Set(window.__menus)]');
+    expect(menus).toEqual([shellNav('admin', studioOn(), true).map((i) => i.label).join('|')]);
+
+    // 1280 px: every item on one row, nothing cut off or scrolled sideways.
+    const row = await t.js<{ rows: number; fits: boolean; right: number; width: number; sideways: boolean }>(`(() => {
+      const inner = document.querySelector('#main-nav .nav-inner');
+      const links = [...inner.querySelectorAll('a.nav-link')].map((a) => a.getBoundingClientRect());
+      return { rows: new Set(links.map((b) => Math.round(b.top))).size, fits: inner.scrollWidth <= inner.clientWidth, right: Math.round(Math.max(...links.map((b) => b.right))), width: innerWidth, sideways: document.documentElement.scrollWidth > innerWidth };
+    })()`);
+    expect(row).toMatchObject({ rows: 1, fits: true, width: 1280, sideways: false });
+    expect(row.right).toBeLessThanOrEqual(1280);
+    expect(t.errors).toEqual([]);
+  }, 90_000);
+
+  it('a phone, Night and Paper: the card and the Settings section fit the screen, in the theme’s own colours', async () => {
+    const colours: string[] = [];
+    for (const scheme of ['dark', 'light'] as const) {
+      const t = await signedIn('admin', { width: 390, height: 844 }, scheme);
+      await dashboard(t);
+      await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+      const fit = () =>
+        t.js<{ sideways: boolean; outside: string[] }>(`(() => {
+          const wide = [...document.querySelectorAll('.card, .card *')].filter((el) => {
+            const b = el.getBoundingClientRect();
+            return b.width > 0 && (b.right > innerWidth + 1 || b.left < -1);
+          });
+          return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)) };
+        })()`);
+      expect(await fit(), `dashboard, ${scheme}`).toEqual({ sideways: false, outside: [] });
+      colours.push(await t.js<string>(`(() => { const css = getComputedStyle(document.querySelector('.server-obs-card')); return css.backgroundColor + ' ' + css.color; })()`));
+      // The question, on a phone: inside the screen, both answers reachable.
+      await t.page.getByRole('switch', { name: 'Auto go-live' }).click();
+      await t.page.getByRole('alertdialog').waitFor();
+      expect(await fit(), `the question, ${scheme}`).toEqual({ sideways: false, outside: [] });
+      await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+
+      await t.page.goto(`${base}/settings?tab=obs`);
+      await t.page.getByRole('switch', { name: 'Run CTD OBS on this server' }).waitFor();
+      await t.page.getByRole('button', { name: 'Restart CTD OBS' }).waitFor();
+      expect(await fit(), `settings, ${scheme}`).toEqual({ sideways: false, outside: [] });
+      expect(t.errors).toEqual([]);
+    }
+    expect(colours[0]).not.toBe(colours[1]); // Night and Paper are not the same card
+  }, 120_000);
+
+  it('turning it off while an output is sending asks first, naming what stops; then the menu item and the card are gone', async () => {
+    const t = await signedIn('admin');
+    await t.page.goto(`${base}/settings?tab=obs`);
+    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    await sw.waitFor();
+    await t.page.locator('.badge', { hasText: 'Running' }).first().waitFor({ timeout: 20_000 });
+    await sw.click();
+    const question = t.page.getByRole('alertdialog');
+    await question.waitFor();
+    expect(await question.textContent()).toMatch(/Turn off CTD OBS\? It stops the landscape output feeding .+ now\./);
+    await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
+    expect(obs.status().enabled).toBe(true);
+    await question.getByRole('button', { name: 'Turn off' }).click();
+    await expect.poll(() => sw.getAttribute('aria-checked'), { timeout: 40_000 }).toBe('false');
+    expect(obs.status()).toMatchObject({ enabled: false, state: 'disabled' });
+    await expect.poll(() => menu(t.page)).not.toContain('CTD OBS');
+    // Off again: nothing is read any more, and the dashboard has no card.
+    const before = t.reads();
+    await t.pass(60_000);
+    expect(t.reads()).toBe(before);
+    await dashboard(t);
+    expect(await card(t.page).count()).toBe(0);
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+});

@@ -1,24 +1,41 @@
 // Relay Pro Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item,
-// helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts).
+// helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts). In a browser, against
+// Relay's real app: server/src/http/routes/server-obs.ui.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ServerObsHealth, ServerObsStatus } from '@shared/server-obs';
+import { AUTO_GO_LIVE_CONFIRM_MEANING, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
+import type { SessionStatus } from '@shared/types';
+import { ApiRequestError } from '../api';
+import { AutoGoLiveConfirm } from '../pages/DashboardPage';
 import { ServerObsSettingsView } from '../pages/settings/ServerObsSettingsCard';
 import {
+  atStake,
+  autoGoLiveHelp,
   autoGoLiveNote,
+  createServerObsStore,
+  FED_PROFILE_STORAGE_KEY,
+  fedByServerObs,
   formatCount,
   formatCpu,
   formatFps,
   outputBadge,
+  rememberedFedProfile,
+  rememberFedProfile,
   restartQuestion,
+  SERVER_OBS_POLL_MS,
+  SERVER_OBS_STALE_MS,
+  serverObsAlert,
   serverObsHealth,
   serverObsOn,
   serverObsUiState,
+  serverObsWarning,
   turnOffQuestion,
   type ServerObsSnapshot,
 } from '../state/server-obs';
-import { shellNav } from '@shared/shell';
+import { SHELL_NAV, SHELL_OBS_ROLES, shellHasObs, shellNav, shellResponse } from '@shared/shell';
+import type { Role } from '@shared/types';
+import { createStudioStateStore, OBS_STORAGE_KEY, STUDIO_STORAGE_KEY } from '../state/shell';
 import { MainNav } from './AppShell';
 import { ServerObsCardView } from './ServerObsCard';
 
@@ -55,21 +72,45 @@ function st(over: Partial<ServerObsStatus> = {}): ServerObsStatus {
 }
 const snap = (data: ServerObsStatus | null, error: string | null = null, available = true): ServerObsSnapshot => ({ data, available, error, loading: false });
 
-const card = (s: ServerObsSnapshot, opts: { isAdmin?: boolean; autoGoLive?: boolean | null } = {}) =>
+/** A minute after the fixtures' `since`: a running CTD OBS with no health report has stopped answering by then. */
+const NOW = Date.parse(running.since) + 60_000;
+interface ViewOpts {
+  /** What the shell says (the menu's CTD OBS item): the card is there only while it says on. */
+  on?: boolean;
+  isAdmin?: boolean;
+  autoGoLive?: boolean | null;
+  fedStatus?: SessionStatus | null;
+  profileMissing?: boolean;
+  initialAsk?: boolean;
+  now?: number;
+}
+const card = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   renderToStaticMarkup(
-    <ServerObsCardView snap={s} isAdmin={opts.isAdmin ?? true} profileName={profileName} autoGoLive={'autoGoLive' in opts ? (opts.autoGoLive ?? null) : false} onRestart={noop} />,
+    <ServerObsCardView
+      on={opts.on ?? true}
+      snap={s}
+      isAdmin={opts.isAdmin ?? true}
+      profileName={profileName}
+      autoGoLive={'autoGoLive' in opts ? (opts.autoGoLive ?? null) : false}
+      fedStatus={opts.fedStatus}
+      profileMissing={opts.profileMissing}
+      onRestart={noop}
+      now={opts.now ?? NOW}
+    />,
   );
-const settings = (s: ServerObsSnapshot, opts: { initialAsk?: boolean; autoGoLive?: boolean | null } = {}) =>
+const settings = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   renderToStaticMarkup(
     <ServerObsSettingsView
       snap={s}
       saving={false}
       profileName={profileName}
       autoGoLive={opts.autoGoLive ?? false}
+      fedStatus={opts.fedStatus}
       onToggle={noop}
       onRestart={noop}
       onRetry={noop}
       initialAsk={opts.initialAsk}
+      now={opts.now ?? NOW}
     />,
   );
 
@@ -96,11 +137,34 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(card(snap(st({ profileId: 'p2' })))).toContain('Podcast · landscape input');
   });
 
-  it('hidden while off, while never loaded, and when this server has no CTD OBS', () => {
+  it('hidden while off, and when this server has no CTD OBS', () => {
     expect(card(snap(off))).toBe('');
-    expect(card(snap(null))).toBe('');
-    expect(card(snap(null, 'Network error'))).toBe('');
     expect(card(snap(null, null, false))).toBe('');
+    // What the shell says comes first: while it says off there is no card, whatever was read before.
+    for (const s of [snap(null), snap(null, 'Network error'), snap(off), snap(st()), { data: null, available: true, error: null, loading: true }]) expect(card(s, { on: false })).toBe('');
+  });
+
+  it('on, its status not read yet: the card is there at its size and claims nothing', () => {
+    const waiting = card({ data: null, available: true, error: null, loading: true });
+    expect(waiting).toContain('CTD OBS on this server');
+    expect(waiting).toContain('aria-busy="true"');
+    expect(waiting).toContain('>Checking<');
+    expect(waiting).toContain('Checking CTD OBS…');
+    expect(waiting).toContain('href="/obs/"');
+    // The same rows as the loaded card, with nothing said about them: no "Running", no "Idle", no "Sending".
+    for (const row of ['Frame rate', 'CPU', 'Skipped frames', 'Restarts', 'Landscape output', 'Vertical output']) expect(waiting).toContain(row);
+    expect(waiting.match(/>Unknown</g)).toHaveLength(2);
+    // What is shown and read out (the room kept for the auto go-live line is neither: aria-hidden, not visible).
+    const shown = (out: string) => out.replace(/<p class="[^"]*server-obs-reserve" aria-hidden="true">[^<]*<\/p>/g, '');
+    expect(waiting).toContain('server-obs-reserve" aria-hidden="true"');
+    for (const claim of ['Running', 'Idle', 'Sending', 'Auto go-live', 'fps']) expect(shown(waiting)).not.toContain(claim);
+    // The admin's row has its place too, with nothing to press yet.
+    expect(waiting).toMatch(/<button[^>]*disabled=""[^>]*>Restart CTD OBS<\/button>/);
+    expect(card({ data: null, available: true, error: null, loading: true }, { isAdmin: false })).not.toContain('Restart CTD OBS');
+    // A read that failed before anything was known says so, and that it is tried again.
+    const failed = card(snap(null, 'Network error'));
+    expect(failed).toContain('Couldn’t read CTD OBS’s status: Network error. Trying again.');
+    expect(failed).not.toContain('aria-busy');
   });
 
   it('OBS inside CTD OBS crashed: an alert, numbers blanked, restart offered to admins only', () => {
@@ -138,7 +202,66 @@ describe('dashboard card: CTD OBS on this server', () => {
   });
 
   it('running with no health report yet', () => {
-    expect(card(snap(st({ health: null })))).toContain('Waiting for its first health report.');
+    const justUp = Date.parse(running.since) + 4000;
+    const out = card(snap(st({ health: null })), { now: justUp });
+    expect(out).toContain('Waiting for its first health report.');
+    expect(out).toContain('>Running<');
+    // Its outputs are not known yet either: not "Idle".
+    expect(out.match(/>Unknown</g)).toHaveLength(2);
+    expect(out).not.toContain('>Idle<');
+  });
+
+  it('running, but it has stopped answering its health check: said so, as a warning, with nothing claimed about its outputs', () => {
+    const out = card(snap(st({ health: null })));
+    expect(out).toContain('>Not answering<');
+    expect(out).toContain('CTD OBS runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.');
+    expect(out).toContain('text-warn');
+    expect(out).not.toContain('role="alert"');
+    expect(out).not.toContain('>Running<');
+    expect(out.match(/>Unknown</g)).toHaveLength(2);
+    expect(out).not.toContain('59.9 fps');
+    expect(settings(snap(st({ health: null })))).toContain('>Not answering<');
+  });
+
+  it('its health check says "not OK" while it runs: a problem, in words, with its own numbers still shown', () => {
+    const error = card(snap(st({ health: { ...health, ok: false, outputs: { landscape: 'live', vertical: 'error' } } })));
+    expect(error).toContain('>Problem<');
+    expect(error).not.toContain('>Running<');
+    expect(error).toContain('CTD OBS reports a problem: the vertical output has an error. Open CTD OBS to see it.');
+    expect(error).toContain('text-warn');
+    expect(error).toContain('59.9 fps');
+    expect(error).toContain('>Error<');
+    expect(error).toContain('Sending'); // the landscape output still is
+    const both = serverObsHealth(st({ health: { ...health, ok: false, outputs: { landscape: 'error', vertical: 'ERROR' } } }), NOW);
+    expect(both).toBe('CTD OBS reports a problem: the landscape and vertical outputs have an error. Open CTD OBS to see it.');
+    // A low frame rate, or anything else its report doesn't name.
+    expect(serverObsHealth(st({ health: { ...health, ok: false, fps: 4 } }), NOW)).toBe('CTD OBS reports a problem: its health check says it is not OK. Open CTD OBS to see it.');
+    // OBS inside it still starting, and an answer Relay couldn't read (R1: ok false, obs unknown, the rest null).
+    expect(serverObsHealth(st({ health: { ...health, ok: false, obs: 'starting', outputs: { landscape: 'off', vertical: 'off' } } }), NOW)).toBe('CTD OBS is up, but OBS inside it is still starting. Its outputs are not sending yet.');
+    const unread = st({ health: { ok: false, obs: 'unknown', outputs: { landscape: null, vertical: null }, fps: null, cpu: null, skippedFrames: null, at: health.at } });
+    expect(serverObsUiState(unread, NOW)).toBe('problem');
+    expect(serverObsHealth(unread, NOW)).toContain('something Relay couldn’t read, so its state is unknown');
+    expect([serverObsAlert(unread, NOW), serverObsWarning(unread, NOW)]).toEqual([false, true]);
+    expect(settings(snap(unread))).toContain('>Problem<');
+  });
+
+  it('a configuration error (exit code 78): can’t start, with what to do, as an alert', () => {
+    // R1's words (server/src/studio/obs.ts: OBS_CONFIG_PROBLEM).
+    const problem = 'CTD OBS stopped with a configuration error (exit code 78) and is not restarted. Its log says which setting; fix it (the CTD_OBS_* variables on the container), then restart CTD OBS';
+    const out = card(snap(st({ state: 'stopped', health: null, problem })));
+    expect(out).toContain('Can’t start');
+    expect(out).toContain('role="alert"');
+    expect(out).toContain('CTD OBS can’t run: CTD OBS stopped with a configuration error (exit code 78) and is not restarted.');
+    expect(out).toContain('then restart CTD OBS');
+    expect(out).toContain('Restart CTD OBS</span></button>'); // the way to try again
+    expect(out).not.toContain('Sending');
+  });
+
+  it('the profile CTD OBS is told to run is not one of this server’s: said so', () => {
+    const out = card(snap(st({ profileId: 'gone' })), { profileMissing: true, autoGoLive: null });
+    expect(out).toContain('CTD OBS is set to run the profile “gone”, which is not a profile of this server');
+    expect(out).toContain('CTD_OBS_RELAY_PROFILE');
+    expect(card(snap(st()))).not.toContain('not a profile of this server');
   });
 
   it('a failed refresh keeps the last status and says so', () => {
@@ -149,10 +272,17 @@ describe('dashboard card: CTD OBS on this server', () => {
     const offOut = card(snap(st()), { autoGoLive: false });
     expect(offOut).toContain('Auto go-live is off for Main (the default with CTD OBS on this server)');
     expect(offOut).toContain('press Go live when you’re ready');
+    // Why it is off, and how to turn it on.
+    expect(offOut).toContain('CTD OBS sends all the time, so Relay doesn’t go live by itself');
+    expect(offOut).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main); you are asked to confirm.');
     const onOut = card(snap(st()), { autoGoLive: true });
     expect(onOut).toContain('Auto go-live is on for Main: Relay goes live as soon as CTD OBS sends.');
     expect(onOut).toContain('text-warn');
-    expect(card(snap(st()), { autoGoLive: null })).not.toContain('Auto go-live');
+    // Not known yet: nothing is said, and the line's room is kept so the card does not grow when it is.
+    const unknown = card(snap(st()), { autoGoLive: null });
+    expect(unknown.replace(/<p class="[^"]*server-obs-reserve" aria-hidden="true">[^<]*<\/p>/g, '')).not.toContain('Auto go-live');
+    expect(unknown).toContain('server-obs-reserve" aria-hidden="true"');
+    expect(offOut).not.toContain('server-obs-reserve');
   });
 });
 
@@ -285,5 +415,397 @@ describe('"CTD OBS" nav item and helpers', () => {
   it('auto go-live note uses the profile id when the name is unknown', () => {
     expect(autoGoLiveNote(false, 'gone', profileName)?.text).toContain('Auto go-live is off for gone');
     expect(autoGoLiveNote(null, 'default', profileName)).toBeNull();
+  });
+});
+
+describe('live safety: what is at stake when CTD OBS is turned off or restarted', () => {
+  it('the profile it feeds is live or going live: asked, whatever its outputs report', () => {
+    const idle = st({ health: { ...health, outputs: { landscape: 'off', vertical: 'off' } } });
+    expect(turnOffQuestion(idle, profileName)).toBeNull();
+    expect(turnOffQuestion(idle, profileName, 'offline')).toBeNull();
+    expect(turnOffQuestion(idle, profileName, 'stopping')).toBeNull();
+    for (const live of ['live', 'starting'] as const) {
+      expect(turnOffQuestion(idle, profileName, live)).toBe('Turn off CTD OBS? Main is live, and CTD OBS is what feeds it.');
+      expect(restartQuestion(idle, live)).toBe('Restart CTD OBS? The live show loses its picture until it is back.');
+    }
+    expect(turnOffQuestion(running, profileName, 'live')).toBe('Turn off CTD OBS? It stops the landscape output feeding Main now, and Main is live.');
+    expect(turnOffQuestion(st({ state: 'starting', health: null }), profileName, 'live')).toBe('Turn off CTD OBS? Main is live, and CTD OBS is what feeds it.');
+    // Not running at all: there is nothing of its own to take off air.
+    expect(turnOffQuestion(st({ state: 'stopped', health: null, problem: 'x' }), profileName, 'live')).toBeNull();
+  });
+
+  it('it runs but gives no report: it may be sending, so it is asked', () => {
+    const silent = st({ health: null });
+    expect(atStake(silent, profileName)).toBe('CTD OBS is not answering its health check, so it may be sending now.');
+    expect(turnOffQuestion(silent, profileName)).toBe('Turn off CTD OBS? CTD OBS is not answering its health check, so it may be sending now.');
+    expect(restartQuestion(silent)).toBe('Restart CTD OBS? Its outputs stop for a few seconds.');
+    const out = settings(snap(silent), { initialAsk: true });
+    expect(out).toContain('role="alertdialog"');
+    expect(out).toContain('it may be sending now');
+  });
+
+  it('a report that says "not OK" with an output still sending is still something to ask about', () => {
+    const half = st({ health: { ...health, ok: false, outputs: { landscape: 'live', vertical: 'error' } } });
+    expect(turnOffQuestion(half, profileName)).toBe('Turn off CTD OBS? It stops the landscape output feeding Main now.');
+  });
+
+  it('the question is a dialog with a name and a description, and the answer that changes nothing has the focus', () => {
+    const out = settings(snap(st()), { initialAsk: true });
+    expect(out).toMatch(/role="alertdialog" aria-label="Confirm turning off CTD OBS on this server" aria-describedby="server-obs-off-question"/);
+    expect(out).toContain('<p id="server-obs-off-question">Turn off CTD OBS? It stops the landscape output feeding Main now.</p>');
+    expect(out).toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Cancel/i);
+    expect(out).not.toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Turn off/i);
+  });
+});
+
+describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch', () => {
+  it('for every other profile, and with CTD OBS off, the help is the words it always had', () => {
+    expect(autoGoLiveHelp(false, true)).toBe('Start automatically when OBS starts streaming');
+    expect(autoGoLiveHelp(false, false)).toBe('Start automatically when OBS starts streaming');
+    expect(fedByServerObs(null, 'default')).toBe(false);
+    expect(fedByServerObs(off, 'default')).toBe(false); // off: its profileId is only where it would send
+    expect(fedByServerObs(running, 'p2')).toBe(false);
+    expect(fedByServerObs(running, 'default')).toBe(true);
+    expect(fedByServerObs(st({ profileId: 'p2' }), 'p2')).toBe(true);
+  });
+
+  it('which profile it feeds is remembered in this browser for the first paint, and forgotten when it is off', () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    expect(rememberedFedProfile(storage)).toBeNull();
+    rememberFedProfile(st({ profileId: 'p2' }), storage);
+    expect([rememberedFedProfile(storage), data.get(FED_PROFILE_STORAGE_KEY)]).toEqual(['p2', 'p2']);
+    rememberFedProfile(off, storage); // off: its profileId is only where it would send
+    expect(rememberedFedProfile(storage)).toBeNull();
+    rememberFedProfile(running, storage);
+    rememberFedProfile(null, storage); // no CTD OBS on this server
+    expect(data.size).toBe(0);
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } };
+    expect(() => rememberFedProfile(running, blocked)).not.toThrow();
+    expect(rememberedFedProfile(blocked)).toBeNull();
+    expect(rememberedFedProfile(null)).toBeNull();
+  });
+
+  it('for that profile it says why it is off, and what on means', () => {
+    expect(autoGoLiveHelp(true, false)).toBe('Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the moment CTD OBS starts sending');
+    expect(autoGoLiveHelp(true, true)).toBe('On: the show goes live the moment CTD OBS on this server starts sending');
+  });
+
+  it('turning it on asks first, saying what it means; Cancel has the focus', () => {
+    const out = renderToStaticMarkup(<AutoGoLiveConfirm name="Main" busy={false} onConfirm={noop} onCancel={noop} />);
+    expect(out).toContain('role="alertdialog"');
+    expect(out).toMatch(/aria-labelledby="[^"]+" aria-describedby="[^"]+"/);
+    expect(out).toContain('<strong>Turn on auto go-live for Main?</strong>');
+    expect(out).toContain(AUTO_GO_LIVE_CONFIRM_MEANING.replace(/'/g, '&#x27;'));
+    expect(AUTO_GO_LIVE_CONFIRM_MEANING).toMatch(/goes live to every enabled destination the moment CTD OBS starts sending/);
+    expect(out).toContain('>Turn on auto go-live</button>');
+    expect(out).toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Cancel/i);
+    expect(out).not.toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Turn on/i);
+  });
+
+  it('Settings says before it is switched on what that does to auto go-live, and where to turn it on', () => {
+    const out = settings(snap(off));
+    expect(out).toContain('auto go-live for Main is turned off so Relay doesn’t go live the moment CTD OBS starts');
+    expect(out).toContain('You can turn it on for Main on the dashboard; you are asked to confirm.');
+    // On: the same line as the dashboard card, with the way to turn it on.
+    expect(settings(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main)');
+    expect(settings(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live as soon as CTD OBS sends.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// What it asks the server, and when (state/server-obs.ts, state/shell.ts)
+// ---------------------------------------------------------------------------
+
+/** The status store with a clock, an interval and a tab the test moves by hand. */
+function rig(answers: (() => Promise<ServerObsStatus>)[] | (() => Promise<ServerObsStatus>)) {
+  let calls = 0;
+  const fetch = () => {
+    const next = Array.isArray(answers) ? answers[Math.min(calls, answers.length - 1)]! : answers;
+    calls += 1;
+    return next();
+  };
+  let tick: (() => void) | null = null;
+  let shown: (() => void) | null = null;
+  const state = { visible: true, now: 1_000_000, intervals: 0, cleared: 0, stoppedShown: 0 };
+  const enabled: boolean[] = [];
+  const store = createServerObsStore({
+    fetch,
+    onEnabled: (e) => enabled.push(e),
+    interval: {
+      set: (fn, ms) => {
+        expect(ms).toBe(SERVER_OBS_POLL_MS);
+        tick = fn;
+        state.intervals += 1;
+        return state.intervals;
+      },
+      clear: () => {
+        tick = null;
+        state.cleared += 1;
+      },
+    },
+    visible: () => state.visible,
+    onShown: (fn) => {
+      shown = fn;
+      return () => {
+        shown = null;
+        state.stoppedShown += 1;
+      };
+    },
+    now: () => state.now,
+  });
+  const settle = () => new Promise<void>((r) => setTimeout(r, 0));
+  return {
+    store,
+    state,
+    enabled,
+    calls: () => calls,
+    /** Five seconds pass. */
+    async pass(times = 1) {
+      for (let i = 0; i < times; i++) {
+        state.now += SERVER_OBS_POLL_MS;
+        (tick as (() => void) | null)?.();
+        await settle();
+      }
+    },
+    async show() {
+      state.visible = true;
+      (shown as (() => void) | null)?.();
+      await settle();
+    },
+    ticking: () => tick !== null,
+    settle,
+  };
+}
+const notFound = async (): Promise<ServerObsStatus> => {
+  throw new ApiRequestError(404, 'CTD OBS is not part of this server', 'not_found');
+};
+
+describe('what the status costs: asked only while something shows it, and only while there is something to follow', () => {
+  it('nothing on screen shows it: nothing is asked, no timer runs', async () => {
+    const r = rig(async () => running);
+    await r.pass(5);
+    expect(r.calls()).toBe(0);
+    expect(r.ticking()).toBe(false);
+    expect(r.store.get()).toEqual({ data: null, available: true, error: null, loading: true });
+  });
+
+  it('CTD OBS off: the one read that asks, and no more however long the page stays open or however often the tab is shown', async () => {
+    const r = rig(async () => off);
+    const stop = r.store.subscribe(noop);
+    await r.settle();
+    expect(r.calls()).toBe(1);
+    expect(r.store.get()).toMatchObject({ data: off, loading: false });
+    await r.pass(24); // two minutes
+    await r.show();
+    await r.pass(3);
+    expect(r.calls()).toBe(1);
+    expect(r.enabled).toEqual([false]);
+    stop();
+    expect(r.ticking()).toBe(false);
+  });
+
+  it('no CTD OBS on this server (404): the same, and the section is not available', async () => {
+    const r = rig(notFound);
+    r.store.subscribe(noop);
+    await r.settle();
+    await r.pass(6);
+    await r.show();
+    expect(r.calls()).toBe(1);
+    expect(r.store.get()).toEqual({ data: null, available: false, error: null, loading: false });
+    expect(r.enabled).toEqual([false]);
+  });
+
+  it('CTD OBS on: read every 5 s; not while the tab is hidden; at once when it is shown again; not once nothing shows it', async () => {
+    const r = rig(async () => ({ ...running }));
+    const stopA = r.store.subscribe(() => undefined);
+    const stopB = r.store.subscribe(() => undefined); // the card and the stream status card share one read
+    await r.settle();
+    expect(r.calls()).toBe(1);
+    expect(r.state.intervals).toBe(1);
+    await r.pass(3);
+    expect(r.calls()).toBe(4);
+
+    r.state.visible = false;
+    await r.pass(12);
+    expect(r.calls()).toBe(4);
+    await r.show();
+    expect(r.calls()).toBe(5);
+    await r.pass();
+    expect(r.calls()).toBe(6);
+
+    // Another page, or signed out (the pages that show it are gone): the timer is gone with them.
+    stopA();
+    expect(r.ticking()).toBe(true);
+    stopB();
+    expect(r.ticking()).toBe(false);
+    expect([r.state.cleared, r.state.stoppedShown]).toEqual([1, 1]);
+    await r.pass(6);
+    await r.show();
+    expect(r.calls()).toBe(6);
+  });
+
+  it('switched off while it is being read: the menu and the dashboard are told, and the reads stop', async () => {
+    const r = rig([async () => running, async () => running, async () => off]);
+    r.store.subscribe(noop);
+    await r.settle();
+    await r.pass(2);
+    expect(r.enabled).toEqual([true, true, false]);
+    await r.pass(6);
+    expect(r.calls()).toBe(3);
+    // Switched on from this page (the answer of the PUT): told at once, and followed again.
+    r.store.set(running);
+    expect(r.enabled.at(-1)).toBe(true);
+    await r.pass();
+    expect(r.calls()).toBe(4);
+  });
+
+  it('a read that fails keeps what was known, says so, and is tried again', async () => {
+    const fail = async (): Promise<ServerObsStatus> => {
+      throw new ApiRequestError(0, 'Could not reach the server', 'network');
+    };
+    const r = rig([async () => running, fail, async () => running]);
+    r.store.subscribe(noop);
+    await r.settle();
+    await r.pass();
+    expect(r.store.get()).toMatchObject({ data: running, error: 'Could not reach the server', available: true });
+    await r.pass();
+    expect(r.store.get()).toMatchObject({ data: running, error: null });
+  });
+
+  it('back on screen after a while: what was read then is not shown as the present', async () => {
+    const r = rig(async () => running);
+    const stop = r.store.subscribe(noop);
+    await r.settle();
+    stop();
+    r.state.now += SERVER_OBS_STALE_MS + 1;
+    r.store.subscribe(noop);
+    // Before the new answer: no old "Running" on the card.
+    expect(r.store.get()).toMatchObject({ data: null, loading: true });
+    await r.settle();
+    expect(r.store.get()).toMatchObject({ data: running, loading: false });
+    // Soon after (another page and back within the 15 s): the last status is shown until the new one is there.
+    const again = rig(async () => running);
+    const stop2 = again.store.subscribe(noop);
+    await again.settle();
+    stop2();
+    again.state.now += 2000;
+    again.store.subscribe(noop);
+    expect(again.store.get().data).toBe(running);
+  });
+
+  it('another person signs in: nothing of the one before is shown', async () => {
+    const r = rig(async () => running);
+    r.store.forUser('u1');
+    const stop = r.store.subscribe(noop);
+    await r.settle();
+    expect(r.calls()).toBe(1); // the first person's sign-in asks once, not twice
+    stop();
+    r.store.forUser('u1');
+    expect(r.store.get().data).toBe(running);
+    r.store.forUser('u2');
+    expect(r.store.get()).toEqual({ data: null, available: true, error: null, loading: true });
+    expect(r.calls()).toBe(1);
+  });
+});
+
+describe('whether CTD OBS is on comes with the shell’s answer (no request of its own)', () => {
+  const memory = (initial: Record<string, string> = {}) => {
+    const data = new Map(Object.entries(initial));
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
+  };
+  const answer = (role: Role, studio: boolean, obs: boolean) => shellResponse({ username: 'alex', role }, studio, undefined, obs);
+
+  it('the answer with CTD OBS off is what it was before: no CTD OBS item, no new field', () => {
+    for (const role of ['admin', 'operator'] as const) {
+      for (const studio of [true, false]) {
+        expect(answer(role, studio, false)).toEqual(shellResponse({ username: 'alex', role }, studio));
+        expect(shellHasObs(answer(role, studio, false))).toBe(false);
+        expect(shellHasObs(answer(role, studio, true))).toBe(true);
+      }
+    }
+    expect(Object.keys(answer('admin', true, true)).sort()).toEqual(Object.keys(answer('admin', true, false)).sort());
+    expect(shellHasObs(null)).toBe(false);
+    expect(shellHasObs({})).toBe(false);
+  });
+
+  it('one answer sets the Studio and CTD OBS together: the menu is drawn once, complete', async () => {
+    let answerNow: (r: ReturnType<typeof answer>) => void = noop;
+    const storage = memory();
+    const store = createStudioStateStore(() => new Promise((resolve) => (answerNow = resolve)), storage);
+    let changes = 0;
+    store.subscribe(() => changes++);
+    expect([store.state(), store.obs()]).toEqual([{ enabled: false, known: false }, false]);
+    const loading = store.load('u1');
+    answerNow(answer('operator', true, true));
+    await loading;
+    expect([store.state(), store.obs()]).toEqual([{ enabled: true, known: true }, true]);
+    expect(changes).toBe(1);
+    expect([storage.data.get(STUDIO_STORAGE_KEY), storage.data.get(OBS_STORAGE_KEY)]).toEqual(['1', '1']);
+  });
+
+  it('remembered in this browser: the item is there as soon as a page loads, and gone when the answer says off', async () => {
+    const storage = memory({ [STUDIO_STORAGE_KEY]: '1', [OBS_STORAGE_KEY]: '1' });
+    const store = createStudioStateStore(async () => answer('admin', true, false), storage);
+    expect([store.state(), store.obs()]).toEqual([{ enabled: true, known: true }, true]);
+    let changes = 0;
+    store.subscribe(() => changes++);
+    await store.load('u1');
+    expect(store.obs()).toBe(false);
+    expect(changes).toBe(1);
+    expect(storage.data.get(OBS_STORAGE_KEY)).toBe('0');
+    // Nothing remembered, junk, blocked storage: off.
+    expect(createStudioStateStore(async () => answer('admin', true, true), memory({ [OBS_STORAGE_KEY]: 'yes' })).obs()).toBe(false);
+    expect(createStudioStateStore(async () => answer('admin', true, true), null).obs()).toBe(false);
+  });
+
+  it('this page switched it (Settings), or read that it changed: the menu follows at once, and it is remembered', () => {
+    const storage = memory({ [STUDIO_STORAGE_KEY]: '0' });
+    const store = createStudioStateStore(async () => answer('admin', false, false), storage);
+    let changes = 0;
+    store.subscribe(() => changes++);
+    const before = store.state();
+    store.setObs(true);
+    expect([store.obs(), changes, storage.data.get(OBS_STORAGE_KEY)]).toEqual([true, 1, '1']);
+    expect(store.state()).toBe(before); // the Studio's part is the same object: nothing of it is drawn again
+    store.setObs(true);
+    expect(changes).toBe(1);
+    store.setObs(false);
+    expect([store.obs(), changes, storage.data.get(OBS_STORAGE_KEY)]).toEqual([false, 2, '0']);
+  });
+});
+
+describe('one menu: the CTD OBS item', () => {
+  it('is defined once, in the shared menu: after Media, before Chat, labelled "CTD OBS", a page load to /obs/', () => {
+    const ids = SHELL_NAV.map((i) => i.id);
+    expect(ids.indexOf('obs')).toBe(ids.indexOf('media') + 1);
+    expect(ids.indexOf('chat')).toBe(ids.indexOf('obs') + 1);
+    expect(SHELL_NAV.filter((i) => i.obs)).toEqual([{ id: 'obs', label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true }]);
+    // Both halves get the same item: Relay's web UI from shellNav, the Studio from GET /api/pro/shell.
+    for (const role of ['admin', 'operator'] as const) {
+      const item = { id: 'obs', label: 'CTD OBS', href: '/obs/' };
+      expect(shellNav(role, true, true)).toContainEqual(item);
+      expect(shellResponse({ username: 'alex', role }, true, undefined, true).nav).toEqual(shellNav(role, true, true));
+      expect(shellNav(role, true, false).map((i) => i.id)).not.toContain('obs');
+      expect(shellNav(role, false, true).map((i) => i.id)).toContain('obs'); // with the Studio off too
+    }
+  });
+
+  it('only for those its proxy lets in: admins and operators', () => {
+    expect(SHELL_OBS_ROLES).toEqual(['admin', 'operator']);
+    // A role Relay may get later (the proxy answers it 403): no item for a page it can't open.
+    expect(shellNav('viewer' as Role, true, true).map((i) => i.id)).not.toContain('obs');
+    expect(shellHasObs(shellResponse({ username: 'v', role: 'viewer' as Role }, true, undefined, true))).toBe(false);
+  });
+
+  it('with CTD OBS off the menu is the one it was: the same items, in the same order, for both roles', () => {
+    for (const role of ['admin', 'operator'] as const) {
+      for (const studio of [true, false]) {
+        const menu = renderToStaticMarkup(<MainNav items={shellNav(role, studio, false)} currentPath="/" open={false} />);
+        expect(menu).toBe(renderToStaticMarkup(<MainNav items={shellNav(role, studio)} currentPath="/" open={false} />));
+        expect(menu).not.toContain('CTD OBS');
+        expect(menu).not.toContain('/obs');
+      }
+    }
   });
 });

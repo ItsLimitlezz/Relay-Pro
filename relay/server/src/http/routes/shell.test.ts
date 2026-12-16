@@ -18,6 +18,7 @@ import { createRepos } from '../../db/repos.js';
 import { createSecretBox } from '../../security/secretbox.js';
 import type { AppServices, Repos } from '../../services.js';
 import { bindStudio, type Studio } from '../../studio/index.js';
+import { bindObs, createObs, OBS_SETTINGS_KEY } from '../../studio/obs.js';
 import authPlugin from '../auth-plugin.js';
 import authRoutes from './auth.js';
 import shellRoutes from './shell.js';
@@ -135,6 +136,45 @@ describe('GET /api/pro/shell', () => {
       studio: { enabled: true },
       live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' },
       version: { version: 'test', commit: null, buildDate: null, apiRevision: API_REVISION },
+    });
+  });
+
+  // Relay Pro Max: the CTD OBS item, which the Studio's header draws from this answer.
+  describe('the CTD OBS item (Relay Pro Max)', () => {
+    /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
+    const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
+
+    it('with CTD OBS off the answer is byte for byte what it is with none on this server', async () => {
+      studio(true);
+      const admin = login('admin', 'alex');
+      const op = login('operator');
+      const before = [(await shell(admin)).body, (await shell(op)).body];
+      obs(); // bound, switched off
+      expect([(await shell(admin)).body, (await shell(op)).body]).toEqual(before);
+      expect(before.join()).not.toMatch(/obs/i);
+    });
+
+    it('while it is on (RELAY_PRO_OBS=1 or the Settings switch), admins and operators get it: after Media, before Chat, a page at /obs/', async () => {
+      studio(true);
+      obs({ RELAY_PRO_OBS: '1' });
+      const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
+      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'CTD OBS', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'CTD OBS', href: '/obs/' });
+      const operator = (await shell(login('operator'))).json<ShellResponse>();
+      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'CTD OBS', 'Chat', 'Reports', 'Assets', 'Profile']);
+      // Nothing else in the answer changes with it.
+      const { nav: _nav, ...rest } = admin;
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'live', 'logout', 'studio', 'user', 'version']);
+    });
+
+    it('follows the Settings switch at once, with the Studio on or off', async () => {
+      obs();
+      const admin = login('admin');
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('CTD OBS');
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
+      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'CTD OBS', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('CTD OBS');
     });
   });
 

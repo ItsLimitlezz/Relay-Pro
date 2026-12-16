@@ -290,9 +290,15 @@ export interface TitleResponse {
   title: string;
   results: TitleResult[];
 }
-/** PUT /api/session/auto [user] -> SessionState */
+/**
+ * PUT /api/session/auto [user] -> SessionState
+ * Relay Pro Max: for the profile this server's CTD OBS feeds, turning it on needs `confirm: true`
+ * (409 code 'confirm_required' without it; shared/server-obs.ts, docs/relay-pro/OBS.md → Auto go-live).
+ */
 export interface SetAutoGoLiveRequest {
   autoGoLive: boolean;
+  /** "I know the show goes live the moment CTD OBS starts sending." Only looked at where it is needed. */
+  confirm?: boolean;
 }
 /** PUT /api/session/test-mode [user] -> SessionState. 409 code 'session_live' while a session runs. */
 export interface SetTestModeRequest {
