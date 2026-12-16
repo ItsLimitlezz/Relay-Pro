@@ -26,6 +26,10 @@ export { DEFAULT_OBS_COMMAND, OBS_FIXED_ENV, OBS_PREFIX, OBS_SETTINGS_KEY, OBS_W
 export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
 
 export const OBS_NAME = 'CTD OBS';
+/** The status' `problem` after CTD OBS exited with code 78: it is not restarted until an admin restarts it. */
+export const OBS_CONFIG_PROBLEM = 'CTD OBS stopped with a configuration error (exit code 78) and is not restarted. Its log says which setting; fix it (the CTD_OBS_* variables on the container), then restart CTD OBS';
+/** The status' `problem` while an admin's stop holds. */
+export const OBS_HELD_PROBLEM = 'stopped by an administrator; start CTD OBS to run it again';
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
 /**
@@ -81,6 +85,18 @@ export interface Obs {
   stop(): Promise<void>;
   /** The Settings toggle: saved, then applied (started or stopped); resolves with the new status. */
   setEnabled(enabled: boolean): Promise<ObsStatus>;
+  /**
+   * An admin's "start": runs it if it is on and isn't running (after an admin's stop, or after it
+   * stopped for a configuration error). It never switches CTD OBS on: that is setEnabled.
+   */
+  startNow(): Promise<ObsStatus>;
+  /**
+   * An admin's "stop": stops it (SIGTERM, SIGKILL after 30 s) and keeps it stopped until startNow,
+   * restart, the toggle switched on, or Relay's next start. The toggle is left as it is.
+   */
+  stopNow(): Promise<ObsStatus>;
+  /** An admin's "restart": stops it if it runs, then runs it if it is on. */
+  restart(): Promise<ObsStatus>;
   status(): ObsStatus;
   apiStatus(): ApiObsStatus;
   /**
@@ -144,6 +160,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   let started = false; // Relay listens (start() was called) and hasn't shut down
   let shutDown = false;
   let offProblem: string | null = null; // why it is off when it should be on
+  let held = false; // an admin stopped it: on, but kept stopped until asked to run again (not saved)
   let since = new Date(now()).toISOString();
   let restartsBefore = 0;
   let lastExit: StudioExit | null = null;
@@ -151,7 +168,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   let healthTimer: NodeJS.Timeout | null = null;
   let applying: Promise<void> = Promise.resolve();
 
-  const wanted = (): boolean => started && !shutDown && (config.forced || readSetting());
+  const wanted = (): boolean => started && !shutDown && !held && (config.forced || readSetting());
 
   const stopHealth = (): void => {
     if (healthTimer) clearInterval(healthTimer);
@@ -204,7 +221,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     }
     sup = createStudioSupervisor({
       name: OBS_NAME,
-      configProblem: 'configuration error (see the log); fix the CTD_OBS_* settings and switch CTD OBS off and on',
+      configProblem: OBS_CONFIG_PROBLEM,
       enabled: true,
       command: config.command,
       args: [],
@@ -239,10 +256,16 @@ export function createObs(opts: CreateObsOptions): Obs {
     since = new Date(now()).toISOString();
   };
 
-  /** Bring the child in line with what is wanted; calls run one after another. */
-  const apply = (): Promise<void> => {
+  /**
+   * Bring the child in line with what is wanted; calls run one after another. `before` runs in its
+   * turn (an admin's hold or release); `fresh` stops a child that is there first (a restart), and
+   * `retry` one that stopped for good (a configuration error), so it is started anew.
+   */
+  const apply = (how: { before?: () => void; fresh?: boolean; retry?: boolean } = {}): Promise<void> => {
     applying = applying
       .then(async () => {
+        how.before?.();
+        if (how.fresh || (how.retry && sup?.status().state === 'stopped')) await halt();
         if (wanted()) {
           if (!sup) launch();
         } else {
@@ -262,8 +285,8 @@ export function createObs(opts: CreateObsOptions): Obs {
       const s = sup.status();
       return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: s.state === 'running' || s.state === 'starting' ? health : null };
     }
-    // Not running: switched off (disabled), or on but unable to start (stopped, with the reason).
-    const problem = enabled ? (offProblem ?? config.problem) : null;
+    // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
+    const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
     return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore, lastExit, problem, since, health: null };
   };
 
@@ -283,7 +306,21 @@ export function createObs(opts: CreateObsOptions): Obs {
     async setEnabled(enabled) {
       opts.settings?.set(OBS_SETTINGS_KEY, { enabled } satisfies ObsSetting);
       log.info({ enabled, forced: config.forced }, `${OBS_NAME} switched ${enabled ? 'on' : 'off'} in Settings${!enabled && config.forced ? ' (RELAY_PRO_OBS=1 keeps it on)' : ''}`);
-      await apply();
+      // Switching it (either way) ends an admin's stop: the switch says what is wanted from here on.
+      await apply({ before: () => (held = false) });
+      return status();
+    },
+    async startNow() {
+      await apply({ before: () => (held = false), retry: true });
+      return status();
+    },
+    async stopNow() {
+      // Only something that is on can be held stopped; off stays plain off.
+      await apply({ before: () => (held = !shutDown && (config.forced || readSetting())) });
+      return status();
+    },
+    async restart() {
+      await apply({ before: () => (held = false), fresh: true });
       return status();
     },
     status,
