@@ -368,15 +368,23 @@ export const OUTPUT_UNKNOWN: { label: string; tone: Tone } = { label: 'Unknown',
 
 const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'vertical' };
 
+/**
+ * A profile's name for a sentence. A profile this page has no name for (deleted, or not in this
+ * person's list) is "this profile": plain words, never the raw id.
+ */
+export function profileWords(profileId: string, profileName: (id: string) => string | null): string {
+  return profileName(profileId) ?? 'this profile';
+}
+
 /** "Main · landscape input": the profile input an output feeds. */
 export function outputTarget(feed: Feed, profileId: string, profileName: (id: string) => string | null): string {
-  return `${profileName(profileId) ?? profileId} · ${FEED_WORD[feed]} input`;
+  return `${profileWords(profileId, profileName)} · ${FEED_WORD[feed]} input`;
 }
 
 /** "the landscape output feeding Main", for each output that is sending now. */
 export function sendingOutputs(status: ServerObsStatus, profileName: (id: string) => string | null): string[] {
   if (status.state !== 'running' || !status.health || status.health.obs === 'crashed') return [];
-  const name = profileName(status.profileId) ?? status.profileId;
+  const name = profileWords(status.profileId, profileName);
   return (['landscape', 'vertical'] as const).filter((f) => outputSending(status.health!.outputs[f])).map((f) => `the ${f} output feeding ${name}`);
 }
 
@@ -388,11 +396,11 @@ export function sendingOutputs(status: ServerObsStatus, profileName: (id: string
  * - its process runs but gave no report to tell from (it is not answering).
  */
 export function atStake(status: ServerObsStatus, profileName: (id: string) => string | null, fedStatus: SessionStatus | null = null): string | null {
-  const name = profileName(status.profileId) ?? status.profileId;
+  const name = profileWords(status.profileId, profileName);
   const sending = sendingOutputs(status, profileName);
   const live = fedStatus === 'live' || fedStatus === 'starting';
   if (sending.length > 0) return `It stops ${sending.join(' and ')} now${live ? `, and ${name} is live` : ''}.`;
-  if (live && (status.state === 'running' || status.state === 'starting')) return `${name} is live, and CTD OBS is what feeds it.`;
+  if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId) ?? 'This profile'} is live, and CTD OBS is what feeds it.`;
   if (status.state === 'running' && !status.health) return 'CTD OBS is not answering its health check, so it may be sending now.';
   return null;
 }
@@ -419,7 +427,7 @@ export const AUTO_GO_LIVE_WHERE = 'Auto go-live in the stream status card on the
  */
 export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, profileName: (id: string) => string | null): { text: string; tone: 'muted' | 'warn' } | null {
   if (autoGoLive === null) return null;
-  const name = profileName(profileId) ?? profileId;
+  const name = profileWords(profileId, profileName);
   return autoGoLive
     ? {
         text: `Auto go-live is on for ${name}: Relay goes live as soon as CTD OBS sends. Turn it off on the dashboard unless you want that.`,

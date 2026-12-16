@@ -20,6 +20,7 @@ import {
   OUTPUT_UNKNOWN,
   outputBadge,
   outputTarget,
+  profileWords,
   refreshServerObs,
   restartQuestion,
   SERVER_OBS_STATE_UI,
@@ -271,7 +272,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           {auto.text}
         </p>
       ) : (
-        !profileMissing && <AutoNoteSpace name={profileName(status.profileId) ?? status.profileId} />
+        !profileMissing && <AutoNoteSpace name={profileWords(status.profileId, profileName)} />
       )}
       {isAdmin && (
         <div className="row server-obs-actions">

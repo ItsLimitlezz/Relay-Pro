@@ -11,6 +11,9 @@ import { AutoGoLiveConfirm } from '../pages/DashboardPage';
 import { ServerObsSettingsView } from '../pages/settings/ServerObsSettingsCard';
 import {
   atStake,
+  profileWords,
+  sendingOutputs,
+  outputTarget,
   autoGoLiveHelp,
   autoGoLiveNote,
   createServerObsStore,
@@ -412,8 +415,26 @@ describe('"CTD OBS" nav item and helpers', () => {
     expect(serverObsHealth(off)).toBe('Off.');
   });
 
-  it('auto go-live note uses the profile id when the name is unknown', () => {
-    expect(autoGoLiveNote(false, 'gone', profileName)?.text).toContain('Auto go-live is off for gone');
+  it('a profile with no name here is "this profile" in every sentence, never its raw id', () => {
+    const nameless = () => null;
+    const id = 'p-7f3a9c';
+    const sending = st({ profileId: id, health: { ...st().health!, outputs: { landscape: 'live', vertical: 'live' } } });
+    const texts = [
+      autoGoLiveNote(false, id, nameless)?.text ?? '',
+      autoGoLiveNote(true, id, nameless)?.text ?? '',
+      outputTarget('landscape', id, nameless),
+      sendingOutputs(sending, nameless).join(' '),
+      atStake(sending, nameless, 'live') ?? '',
+      atStake(st({ profileId: id, health: null, state: 'starting' }), nameless, 'live') ?? '',
+      turnOffQuestion(sending, nameless, 'live') ?? '',
+    ];
+    for (const text of texts) expect(text).not.toContain(id);
+    expect(texts[0]).toContain('Auto go-live is off for this profile');
+    expect(texts[2]).toBe('this profile · landscape input');
+    expect(texts[3]).toContain('feeding this profile');
+    // A sentence that starts with it starts with a capital.
+    expect(texts[5]).toBe('This profile is live, and CTD OBS is what feeds it.');
+    expect(profileWords('default', (i) => (i === 'default' ? 'Main' : null))).toBe('Main');
     expect(autoGoLiveNote(null, 'default', profileName)).toBeNull();
   });
 });

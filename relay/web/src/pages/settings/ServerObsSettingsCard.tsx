@@ -19,6 +19,7 @@ import { cx } from '../../components/utils';
 import { errorMessage } from '../../state/errors';
 import {
   autoGoLiveNote,
+  profileWords,
   refreshServerObs,
   restartQuestion,
   SERVER_OBS_STATE_UI,
@@ -114,7 +115,7 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, f
   const ui = SERVER_OBS_STATE_UI[serverObsUiState(status, now)];
   const alert = serverObsAlert(status, now);
   const warning = serverObsWarning(status, now);
-  const name = profileName(status.profileId) ?? status.profileId;
+  const name = profileWords(status.profileId, profileName);
   const offQuestion = turnOffQuestion(status, profileName, fedStatus);
   const auto = on ? autoGoLiveNote(autoGoLive, status.profileId, profileName) : null;
   const change = (enabled: boolean) => {
