@@ -17,6 +17,7 @@
 // - it is in time: issued no later than now (5 s of skew allowed), not expired, valid for at most
 //   60 s (Relay gives 30 s);
 // - it names this request: its method and path (with the query) as Overlay got them;
+// - it carries no `aud` (a header with one, such as CTD OBS's 'ctd-obs', is for another audience);
 // - it hasn't been seen before (its jti, kept until it expires).
 // The result is kept per request: an event stream checked again at each heartbeat is the same
 // request, still the person who opened it (Relay ends the stream when they sign out).
@@ -105,6 +106,8 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
       || !Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || typeof c.jti !== 'string' || !JTI.test(c.jti) || typeof c.m !== 'string' || typeof c.p !== 'string') {
       return fail('malformed');
     }
+    // Overlay's headers carry no audience; one that names any (CTD OBS's 'ctd-obs') isn't for Overlay.
+    if (c.aud !== undefined) return fail('audience');
     const t = now();
     if (c.iat > t + SKEW_MS || c.exp <= c.iat || c.exp - c.iat > MAX_TTL_MS) return fail('bad-time');
     if (c.exp < t) return fail('expired');

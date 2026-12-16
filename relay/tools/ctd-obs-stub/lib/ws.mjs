@@ -61,6 +61,9 @@ export class WsConnection {
     this._handlers = { message: [], close: [] };
     this._closeSent = false;
     socket.on('data', (d) => this._onData(d));
+    // The HTTP server's sockets stay half open: a peer that goes away with a plain FIN (no close
+    // frame) would otherwise leave this connection, and its session, behind for good.
+    socket.on('end', () => socket.destroy());
     socket.on('close', () => this._finish(1006, ''));
     socket.on('error', () => this._finish(1006, ''));
   }

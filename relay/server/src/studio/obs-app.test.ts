@@ -104,7 +104,7 @@ describe('/obs/ on Relay\'s app', () => {
       const res = await app.inject({ method: 'GET', url: '/obs/scenes?x=1', headers: { cookie, [IDENTITY_HEADER]: 'v1.forged.x' } });
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('obs');
-      expect(got).toMatchObject({ claims: { aud: 'ctd-obs', name: 'operator', role: 'operator', m: 'GET', p: '/obs/scenes?x=1' } });
+      expect(got).toMatchObject({ claims: { aud: 'ctd-obs', name: 'operator', role: 'operator', m: 'GET', p: '/scenes?x=1' } });
       // A WebSocket through Relay's own @fastify/websocket and auth plugin.
       const ws = new WebSocket(`${url.replace('http', 'ws')}/obs/socket`, { headers: { cookie, origin: url } });
       const first = await new Promise<string>((resolve, reject) => {

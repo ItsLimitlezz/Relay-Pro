@@ -1,5 +1,6 @@
 // /obs/ on Relay's port: CTD OBS Web (RELAY PRO MAX, lane R2), forwarded by obs-proxy.ts to its
-// loopback port with the path as it is (its base path is /obs too). Registered from each route's
+// loopback port with the /obs prefix stripped, as for /studio/ (docs/relay-pro/MAX-INTEGRATION.md):
+// /obs/x reaches it as /x with X-Forwarded-Prefix: /obs, and the identity names /x. Registered from each route's
 // onRequest hook, after Relay's own (helmet, the session), so Fastify never parses a body; a
 // WebSocket upgrade arrives here too (@fastify/websocket routes it through Fastify) and is forwarded
 // on its socket.
@@ -42,13 +43,13 @@ export function smugglesPath(rawUrl: string): boolean {
   return /%(2f|5c|00)/i.test(pathname) || pathname.includes('\\');
 }
 
-/** The request's target under /obs/ as CTD OBS Web gets it, or the refusal. */
-export function obsTarget(rawUrl: string): { path: string } | ObsAnswer {
+/** The request's target: `path` as CTD OBS Web gets it (the prefix stripped), `public` as the client asked for it; or the refusal. */
+export function obsTarget(rawUrl: string): { path: string; public: string } | ObsAnswer {
   if (Buffer.byteLength(rawUrl) > OBS_MAX_URL_BYTES) return { status: 414, code: 'uri_too_long', title: 'Address too long', error: `An address under /obs/ may be at most ${OBS_MAX_URL_BYTES} bytes.` };
   if (smugglesPath(rawUrl)) return { status: 400, code: 'bad_path', title: 'Bad address', error: 'This address is not allowed under /obs/.' };
   const at = normalizedTarget(rawUrl);
   if (!at || !at.path.startsWith(`${OBS_PREFIX}/`)) return { status: 404, code: 'not_found', title: 'Not found', error: 'Not found' };
-  return { path: at.path + at.search };
+  return { path: at.path.slice(OBS_PREFIX.length) + at.search, public: at.path + at.search };
 }
 
 /** The WebSocket upgrade's socket and the bytes after its headers (@fastify/websocket keeps them on the raw request), or null when this is no upgrade. */
@@ -126,7 +127,7 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
       const user = req.user;
       if (!user || !req.authSession) {
         if (asPage) {
-          reply.raw.writeHead(302, { location: `/login?next=${encodeURIComponent(target.path)}`, 'cache-control': 'no-store', 'content-length': 0 });
+          reply.raw.writeHead(302, { location: `/login?next=${encodeURIComponent(target.public)}`, 'cache-control': 'no-store', 'content-length': 0 });
           reply.raw.end();
           req.raw.resume();
           return;

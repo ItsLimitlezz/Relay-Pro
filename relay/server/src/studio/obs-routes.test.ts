@@ -66,7 +66,7 @@ beforeAll(async () => {
   wss = new WebSocketServer({ noServer: true });
   upstream = http.createServer((req, res) => {
     const identity = check(req);
-    if (req.url === '/obs/events') {
+    if (req.url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       res.write('event: hello\ndata: one\n\n');
       req.on('close', () => {
@@ -90,7 +90,7 @@ beforeAll(async () => {
   });
   upstream.on('upgrade', (req, socket, head) => {
     const identity = check(req);
-    if (!('claims' in identity) || req.url !== '/obs/ws') {
+    if (!('claims' in identity) || req.url !== '/ws') {
       socket.end('HTTP/1.1 401 Unauthorized\r\ncontent-type: text/plain\r\ncontent-length: 6\r\n\r\nrefuse');
       return;
     }
@@ -238,10 +238,10 @@ describe('/obs/ proxy', () => {
     await app.close();
   });
 
-  it('forwards /obs/… with its prefix (CTD OBS Web\'s base path), and /obs redirects to /obs/', async () => {
+  it('forwards /obs/… with the prefix stripped (X-Forwarded-Prefix: /obs), and /obs redirects to /obs/', async () => {
     const res = await raw(url, '/obs/api/scenes?x=1', { headers: { cookie: as(OWNER) } });
     expect(res.status).toBe(200);
-    expect(seen[0]!.url).toBe('/obs/api/scenes?x=1');
+    expect(seen[0]!.url).toBe('/api/scenes?x=1');
     expect(seen[0]!.headers['x-forwarded-prefix']).toBe('/obs');
     expect(seen[0]!.headers.host).toBe(`127.0.0.1:${upstreamPort}`);
     const bare = await raw(url, '/obs?a=b', { headers: { cookie: as(OWNER) } });
@@ -254,8 +254,8 @@ describe('/obs/ proxy', () => {
     await raw(url, '/obs/api/x', { method: 'DELETE', headers: { cookie: as(OWNER), origin: url } });
     await raw(url, '/obs/', { headers: { cookie: as(OPERATOR) } });
     const [a, b] = seen as [Seen, Seen];
-    expect('claims' in a.identity && a.identity.claims).toMatchObject({ aud: 'ctd-obs', uid: OWNER.id, name: 'Juan', role: 'admin', owner: true, m: 'DELETE', p: '/obs/api/x' });
-    expect('claims' in b.identity && b.identity.claims).toMatchObject({ aud: 'ctd-obs', uid: OPERATOR.id, role: 'operator', owner: false, m: 'GET', p: '/obs/' });
+    expect('claims' in a.identity && a.identity.claims).toMatchObject({ aud: 'ctd-obs', uid: OWNER.id, name: 'Juan', role: 'admin', owner: true, m: 'DELETE', p: '/api/x' });
+    expect('claims' in b.identity && b.identity.claims).toMatchObject({ aud: 'ctd-obs', uid: OPERATOR.id, role: 'operator', owner: false, m: 'GET', p: '/' });
     // The session hash is CTD OBS's own, not the session id, and not Overlay's.
     const sid = 'claims' in a.identity ? a.identity.claims.sid : '';
     expect(sid).not.toContain('hash-of');
@@ -324,19 +324,21 @@ describe('/obs/ proxy', () => {
     await raw(url, '/obs/api/once', { headers: { cookie: as(OWNER) } });
     const header = seen.at(-1)!.headers[IDENTITY_HEADER];
     const verify = (method: string, p: string) => verifyIdentity(header, { secret: obsSecret(), audience: OBS_AUDIENCE, method, path: p, seen: obsSeenJti });
-    expect(verify('GET', '/obs/api/once')).toEqual({ refused: 'replayed' });
-    expect(verify('POST', '/obs/api/once')).toEqual({ refused: 'another-request' });
-    expect(verify('GET', '/obs/api/other')).toEqual({ refused: 'another-request' });
+    expect(verify('GET', '/api/once')).toEqual({ refused: 'replayed' });
+    expect(verify('POST', '/api/once')).toEqual({ refused: 'another-request' });
+    expect(verify('GET', '/api/other')).toEqual({ refused: 'another-request' });
+    // Signed for the path as CTD OBS gets it: never the public /obs/… one.
+    expect(verify('GET', '/obs/api/once')).toEqual({ refused: 'another-request' });
     // Sent back through Relay, it is stripped and CTD OBS gets a new one (another jti).
     await raw(url, '/obs/api/once', { headers: { cookie: as(OWNER), [IDENTITY_HEADER]: String(header) } });
     expect(seen.at(-1)!.identity).toMatchObject({ claims: { uid: OWNER.id } });
     expect(seen.at(-1)!.headers[IDENTITY_HEADER]).not.toBe(header);
     // And it expires: 30 s later it is no good even for a server that keeps no jti.
-    expect(verifyIdentity(header, { secret: obsSecret(), audience: OBS_AUDIENCE, method: 'GET', path: '/obs/api/once', now: Date.now() + 61_000 })).toEqual({ refused: 'expired' });
+    expect(verifyIdentity(header, { secret: obsSecret(), audience: OBS_AUDIENCE, method: 'GET', path: '/api/once', now: Date.now() + 61_000 })).toEqual({ refused: 'expired' });
   });
 
   it('resolves dot segments, refuses a path that leaves /obs/ (404) or smuggles one (400)', async () => {
-    expect((await raw(url, '/obs/a/../b', { headers: { cookie: as(OWNER) } })).body).toContain('"url":"/obs/b"');
+    expect((await raw(url, '/obs/a/../b', { headers: { cookie: as(OWNER) } })).body).toContain('"url":"/b"');
     for (const p of ['/obs/../api/own', '/obs/%2e%2e/api/own', '/obs/./../healthz', '/obs/%2E%2E/%2e%2e/etc/passwd']) {
       const res = await raw(url, p, { headers: { cookie: as(OWNER) } });
       expect(res.status, p).toBe(404);
@@ -358,7 +360,7 @@ describe('/obs/ proxy', () => {
     const chunk = Buffer.alloc(1024 * 1024, 1);
     const chunked = await raw(url, '/obs/api/upload', { method: 'POST', headers: { cookie: as(OWNER), origin: url, 'transfer-encoding': 'chunked' }, chunks: Array.from({ length: OBS_MAX_BODY_BYTES / chunk.length + 2 }, () => chunk) });
     expect(chunked.status).toBe(413);
-    expect(seen.filter((s) => s.url === '/obs/api/upload')).toHaveLength(0);
+    expect(seen.filter((s) => s.url === '/api/upload')).toHaveLength(0);
     // Under the limit, a body over Relay's own 1 MiB limit streams through.
     const ok = await raw(url, '/obs/api/upload', { method: 'POST', headers: { cookie: as(OWNER), origin: url }, body: Buffer.alloc(2 * 1024 * 1024, 1) });
     expect(ok.status).toBe(200);
@@ -506,14 +508,18 @@ describe('the audience binding', () => {
     const forOverlay = overlay.headersFor(owner, '/obs/api/x')[IDENTITY_HEADER];
     const forObs = obs.headersFor(owner, '/obs/api/x')[IDENTITY_HEADER];
     const at = (aud: typeof OBS_AUDIENCE, h: unknown) => verifyIdentity(h, { secret, audience: aud, method: 'GET', path: '/obs/api/x' });
-    expect(at(OBS_AUDIENCE, forOverlay)).toEqual({ refused: 'signature' });
-    expect(at(OVERLAY_AUDIENCE, forObs)).toEqual({ refused: 'signature' });
+    expect(at(OBS_AUDIENCE, forOverlay)).toEqual({ refused: 'audience' });
+    expect(at(OVERLAY_AUDIENCE, forObs)).toEqual({ refused: 'audience' });
     expect(at(OBS_AUDIENCE, forObs)).toMatchObject({ claims: { aud: 'ctd-obs' } });
     expect(at(OVERLAY_AUDIENCE, forOverlay)).toMatchObject({ claims: { role: 'admin' } });
-    // An Overlay payload re-MACed for CTD OBS still lacks its audience claim.
-    const payload = String(forOverlay).split('.')[1]!;
-    const remac = `v1.${payload}.${crypto.createHmac('sha256', secret).update(`v1.ctd-obs.${payload}`).digest('base64url')}`;
-    expect(at(OBS_AUDIENCE, remac)).toEqual({ refused: 'audience' });
+    // With their own keys (as deployed: obs-config/ and overlay-config/), the MAC fails first.
+    const other = crypto.randomBytes(32);
+    expect(verifyIdentity(forObs, { secret: other, audience: OBS_AUDIENCE, method: 'GET', path: '/obs/api/x' })).toEqual({ refused: 'signature' });
+    // An aud can't be added or removed after signing: the payload is under the MAC.
+    const [v, payload, mac] = String(forOverlay).split('.');
+    const claims = JSON.parse(Buffer.from(payload!, 'base64url').toString()) as IdentityClaims;
+    const relabelled = `${v}.${Buffer.from(JSON.stringify({ ...claims, aud: 'ctd-obs' })).toString('base64url')}.${mac}`;
+    expect(at(OBS_AUDIENCE, relabelled)).toEqual({ refused: 'signature' });
   });
 
   it('Overlay\'s own verifier refuses a CTD OBS header made with its very secret', async () => {
@@ -525,7 +531,7 @@ describe('the audience binding', () => {
     const mod = (await import(verifier)) as { createRelayIdentity: (o: { file: string }) => { of: (req: unknown) => { identity?: unknown; reason?: string } } };
     const ri = mod.createRelayIdentity({ file: shared });
     const req = { headers: { [IDENTITY_HEADER]: header }, method: 'GET', url: '/api/v1/overlays', client: { proxied: true }, socket: { remoteAddress: '127.0.0.1' } };
-    expect(ri.of(req)).toMatchObject({ reason: 'signature' });
+    expect(ri.of(req)).toMatchObject({ reason: 'audience' });
     // While Overlay's own header (the same claims, Overlay's audience) is taken.
     const ov = createStudioIdentity({ file: shared, users });
     ov.ensure();
@@ -552,12 +558,13 @@ describe('helpers', () => {
     const header = obs.identity.headersFor({ user: OWNER, authSession: sessionOf(OWNER), method: 'GET' }, '/obs/');
     const secret = Buffer.from(fs.readFileSync(obs.config.identityFile, 'utf8').trim(), 'hex');
     expect(verifyIdentity(header[IDENTITY_HEADER], { secret, audience: OBS_AUDIENCE, method: 'GET', path: '/obs/' })).toMatchObject({ claims: { aud: 'ctd-obs', role: 'admin' } });
-    expect(verifyIdentity(header[IDENTITY_HEADER], { secret, audience: OVERLAY_AUDIENCE, method: 'GET', path: '/obs/' })).toEqual({ refused: 'signature' });
+    expect(verifyIdentity(header[IDENTITY_HEADER], { secret, audience: OVERLAY_AUDIENCE, method: 'GET', path: '/obs/' })).toEqual({ refused: 'audience' });
   });
 
   it('obsTarget and smugglesPath', () => {
-    expect(obsTarget('/obs/a/./b/../c?q=1')).toEqual({ path: '/obs/a/c?q=1' });
-    expect(obsTarget('/obs/x?next=%2F..%2F')).toEqual({ path: '/obs/x?next=%2F..%2F' }); // only the path is checked
+    expect(obsTarget('/obs/a/./b/../c?q=1')).toEqual({ path: '/a/c?q=1', public: '/obs/a/c?q=1' });
+    expect(obsTarget('/obs/')).toEqual({ path: '/', public: '/obs/' });
+    expect(obsTarget('/obs/x?next=%2F..%2F')).toEqual({ path: '/x?next=%2F..%2F', public: '/obs/x?next=%2F..%2F' }); // only the path is checked
     expect(obsTarget('//evil.example/obs/')).toMatchObject({ status: 404 });
     expect(obsTarget('/obsx/')).toMatchObject({ status: 404 });
     expect(smugglesPath('/obs/a%2fb')).toBe(true);
@@ -579,19 +586,24 @@ describe('helpers', () => {
 });
 
 describe('/obs/ against the real CTD OBS stub (R5, relay/tools/ctd-obs-stub)', () => {
-  it('the stub, under its base path /obs, verifies the identity Relay forwards (audience ctd-obs), and its own refusal of a forged one', async () => {
+  it('the stub, which takes stripped paths only, verifies the identity Relay forwards (audience ctd-obs), and its own refusal of a forged one', async () => {
     const stubPath = path.resolve(__dirname, '../../../tools/ctd-obs-stub/lib/stub.mjs');
     type Stub = { webPort: number; ready: Promise<void>; stop: () => Promise<void> | void };
     const { startStub, parseConfig } = (await import(stubPath)) as { startStub: (cfg: unknown, o: unknown) => Promise<Stub>; parseConfig: (env: unknown, argv: string[]) => unknown };
-    const stub = await startStub(parseConfig({ CTD_OBS_SUPERVISED: '1', CTD_OBS_IDENTITY_FILE: OBS_SECRET_FILE, CTD_OBS_WEB_BASE_PATH: '/obs' }, ['--web-port', '0', '--ws-port', '0']), { log: () => {} });
+    const stubData = path.join(tmpDir, 'stub-data');
+    fs.mkdirSync(stubData, { recursive: true, mode: 0o700 });
+    const pwFile = path.join(tmpDir, 'stub-ws-password');
+    fs.writeFileSync(pwFile, `${crypto.randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });
+    const stubEnv = { CTD_OBS_SUPERVISED: '1', CTD_OBS_DATA_DIR: stubData, CTD_OBS_WS_PASSWORD_FILE: pwFile, CTD_OBS_IDENTITY_FILE: OBS_SECRET_FILE, CTD_OBS_WEB_BASE_PATH: '/obs' };
+    const stub = await startStub(parseConfig(stubEnv, ['--web-port', '0', '--ws-port', '0']), { log: () => {} });
     await stub.ready;
     const { app, url } = await relay({ port: stub.webPort });
     try {
       const who = await raw(url, '/obs/whoami?x=1', { headers: { cookie: as(OPERATOR), [IDENTITY_HEADER]: 'v1.forged.x' } });
       expect(who.status).toBe(200);
       const body = JSON.parse(who.body) as { path: string; identity: { verified: boolean; reason: string | null; claims: IdentityClaims } };
-      expect(body.path).toBe('/obs/whoami?x=1');
-      expect(body.identity).toMatchObject({ verified: true, reason: null, claims: { aud: 'ctd-obs', name: 'alex', role: 'operator', m: 'GET', p: '/obs/whoami?x=1' } });
+      expect(body.path).toBe('/whoami?x=1');
+      expect(body.identity).toMatchObject({ verified: true, reason: null, claims: { aud: 'ctd-obs', name: 'alex', role: 'operator', m: 'GET', p: '/whoami?x=1' } });
       const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
       expect(page.status).toBe(200);
       expect(page.body).toMatch(/data-verified="true"/);

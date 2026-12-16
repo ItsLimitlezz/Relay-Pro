@@ -3,6 +3,8 @@
 # (which is inert here), with these triggers:
 #   tag vX.Y.Z        -> :X.Y.Z, :X.Y, :latest
 #   run by hand       -> :sha-<short commit> (a test build of that commit; never :latest)
+#   run by hand on the max branch -> :max-sha-<short commit> ONLY: a Relay Pro Max TEST image (amd64) holding
+#                        the stand-in CTD OBS (Dockerfile CTD_OBS=stub). Never :latest, a version or a plain sha- tag.
 #   pull request      -> build only (amd64, not pushed) when packaging files change
 # Merges to main publish nothing. The package must be public so TrueNAS pulls without a login
 # (GitHub -> the package -> Package settings -> Change visibility -> Public, once, after the first push).
@@ -19,6 +21,7 @@ on:
       - relay/package-lock.json
       - relay/scripts/setup-tools.mjs
       - relay/scripts/healthcheck.mjs
+      - relay/tools/ctd-obs-stub/**
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -38,6 +41,8 @@ jobs:
       packages: write
     env:
       PUSH: ${{ github.event_name != 'pull_request' }}
+      # A Relay Pro Max test build: run by hand on the max branch, or a pull request into it.
+      MAX: ${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'max') || (github.event_name == 'pull_request' && github.base_ref == 'max') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -69,9 +74,10 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=sha,enable=${{ github.event_name == 'workflow_dispatch' && env.MAX != 'true' }}
+            type=sha,prefix=max-sha-,enable=${{ github.event_name == 'workflow_dispatch' && env.MAX == 'true' }}
           labels: |
-            org.opencontainers.image.title=Relay Pro
+            org.opencontainers.image.title=${{ env.MAX == 'true' && 'Relay Pro Max (test image, stand-in CTD OBS)' || 'Relay Pro' }}
             org.opencontainers.image.description=CTD Relay and CTD Overlay as one server: multistreaming, chat, overlays and shows.
             org.opencontainers.image.licenses=AGPL-3.0-only
 
@@ -86,7 +92,8 @@ jobs:
           build-args: |
             CTD_BUILD_COMMIT=${{ github.sha }}
             CTD_BUILD_DATE=${{ steps.when.outputs.date }}
-          platforms: ${{ env.PUSH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+            CTD_OBS=${{ env.MAX == 'true' && 'stub' || 'none' }}
+          platforms: ${{ (env.PUSH == 'true' && env.MAX != 'true') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

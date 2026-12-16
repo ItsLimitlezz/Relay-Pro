@@ -185,7 +185,7 @@ export interface ObsForwardOptions {
 }
 
 export interface ObsProxy {
-  /** Forward a plain (or event-stream) request; `path` is the request target as CTD OBS Web gets it (/obs/…). */
+  /** Forward a plain (or event-stream) request; `path` is the request target as CTD OBS Web gets it (the /obs prefix stripped). */
   forward(req: FastifyRequest, res: http.ServerResponse, path: string, opts: ObsForwardOptions): void;
   /** Forward a WebSocket upgrade on `socket` (with the bytes already read after its headers, `head`). */
   upgrade(req: FastifyRequest, socket: Duplex, head: Buffer, path: string, opts: Omit<ObsForwardOptions, 'asPage'>): void;

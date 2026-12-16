@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,10 +11,39 @@ export function tmpdir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ctd-obs-stub-'));
 }
 
-/** Spawn the CLI. Resolves { child, lines, ready: Promise<{webPort, wsPort}>, exited: Promise<{code, signal}> }. */
+/**
+ * What Relay Pro gives a supervised CTD OBS (the contract's variables), in a fresh directory:
+ * { dir, password, secret, env }. With CTD_OBS_SUPERVISED=1 the stub refuses to start without them.
+ */
+export function supervisedEnv() {
+  const dir = tmpdir();
+  const password = crypto.randomBytes(18).toString('base64url');
+  const secret = crypto.randomBytes(32);
+  const config = path.join(dir, 'obs-config');
+  fs.mkdirSync(config, { mode: 0o700 });
+  fs.writeFileSync(path.join(config, 'ws-password'), `${password}\n`, { mode: 0o600 });
+  fs.writeFileSync(path.join(config, 'relay-identity.key'), `${secret.toString('hex')}\n`, { mode: 0o600 });
+  const env = {
+    CTD_OBS_SUPERVISED: '1',
+    CTD_OBS_DATA_DIR: path.join(dir, 'obs'),
+    CTD_OBS_WEB_BASE_PATH: '/obs',
+    CTD_OBS_WS_PASSWORD_FILE: path.join(config, 'ws-password'),
+    CTD_OBS_IDENTITY_FILE: path.join(config, 'relay-identity.key'),
+  };
+  return { dir, password, secret, env };
+}
+
+/**
+ * Spawn the CLI as Relay Pro would (supervisedEnv(); `env` adds to it or replaces it, undefined
+ * removes a variable). Resolves { child, lines, password, secret, dir, ready: Promise<{webPort, wsPort}>,
+ * exited: Promise<{code, signal}> }.
+ */
 export function spawnStub(args = [], env = {}) {
+  const sup = supervisedEnv();
+  const childEnv = { PATH: process.env.PATH, ...sup.env, ...env };
+  for (const k of Object.keys(childEnv)) if (childEnv[k] === undefined) delete childEnv[k];
   const child = spawn(process.execPath, [STUB, '--web-port', '0', '--ws-port', '0', ...args], {
-    env: { PATH: process.env.PATH, CTD_OBS_SUPERVISED: '1', ...env },
+    env: childEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const lines = [];
@@ -48,7 +78,7 @@ export function spawnStub(args = [], env = {}) {
   let webPortResolve;
   const webPort = new Promise((r) => (webPortResolve = r));
   ready.catch(() => {});
-  return { child, lines, ready, webPort, exited, kill: (s = 'SIGTERM') => child.exitCode === null && child.kill(s) };
+  return { child, lines, password: sup.password, secret: sup.secret, dir: sup.dir, env: childEnv, ready, webPort, exited, kill: (s = 'SIGTERM') => child.exitCode === null && child.kill(s) };
 }
 
 export async function getJson(port, p, init) {

@@ -147,15 +147,18 @@ CTD OBS, and the other way round.
 
 | | Overlay (`ctd-overlay`) | CTD OBS (`ctd-obs`) |
 | --- | --- | --- |
-| Where | `/studio/` | `/obs/` (the path is forwarded with its prefix) |
+| Where | `/studio/` (prefix stripped) | `/obs/` (prefix stripped: `/obs/x` arrives as `/x`) |
 | Secret file | `SKP_RELAY_IDENTITY_FILE` = `$DATA_DIR/overlay-config/relay-identity.key` | `CTD_OBS_IDENTITY_FILE` = `$DATA_DIR/obs-config/relay-identity.key` (written by the supervisor, R1). `createObsIdentity` refuses Overlay's |
 | `aud` in the payload | none (Overlay's contract is unchanged) | `"ctd-obs"` |
-| MAC input | `"v1." + payload` | `"v1.ctd-obs." + payload` |
+| MAC | HMAC-SHA256(secret, `"v1." + payload`) | the same (the v1 format, [MAX-INTEGRATION.md](MAX-INTEGRATION.md)) |
 | `sid` | sha256 of `relay-pro-studio:<session>` | sha256 of `relay-pro-ctd-obs:<session>` |
 
-Because the audience is in the MAC input, a header signed for one audience fails the other's MAC
-check even if both were given the same secret. The tests run this against Overlay's own verifier.
-An Overlay payload re-MACed for CTD OBS still lacks `aud` and is refused.
+The audience is bound twice. Each side has its own key, so a header signed for one fails the
+other's MAC check. And the signed `aud` claim is checked on both sides: CTD OBS requires
+`aud: "ctd-obs"`, and Overlay refuses any header that carries an `aud` (`relay-identity.js`, reason
+`audience`). So even if both were given the same secret, a header can't cross over, and an `aud`
+can't be added or removed without breaking the MAC. The tests check this against Overlay's own
+verifier and the stub's.
 
 Who gets what:
 
@@ -175,11 +178,11 @@ reference implementation; the stand-in in `obs-routes.test.ts` and the stub
 (`relay/tools/ctd-obs-stub/lib/identity.mjs`) check the same.
 
 - the peer is loopback, and the header is at most 4 KiB (Relay caps `/obs/` targets at 2 KiB);
-- the MAC is HMAC-SHA256(secret, `"v1.ctd-obs." + payload`), compared in constant time;
+- the MAC is HMAC-SHA256(secret, `"v1." + payload`) with its own key, compared in constant time;
 - `aud === "ctd-obs"`;
 - it is in time: `iat` no later than now + 5 s, `exp - iat` at most 60 s, not expired;
-- it names this request: `m` and `p` are the method and the request target (`/obs/…` with its
-  query) CTD OBS got;
+- it names this request: `m` and `p` are the method and the request target with its query as
+  CTD OBS got it, **after** Relay stripped `/obs` (`/obs/scenes?x=1` is signed as `/scenes?x=1`);
 - its `jti` has not been seen before (keep each one until `exp` + 5 s);
 - it trusts **no other** source of identity. Relay never forwards `Authorization`, Relay's session
   cookie, or a client's `x-relaypro-*` or `x-ctd-*` headers.

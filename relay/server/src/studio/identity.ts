@@ -19,10 +19,10 @@
 // this one, so a client can never send it itself; Overlay takes it only from a trusted proxy on
 // loopback, with a good MAC, in time, once, for the request it names.
 //
-// A second audience, CTD OBS Web (/obs/, obs-proxy.ts), gets the same header from the same code
-// with the audience bound in three ways: its own secret file (CTD_OBS_IDENTITY_FILE), `aud: 'ctd-obs'`
-// in the payload, and a MAC over "v1.ctd-obs." + payload instead of "v1." + payload. A header
-// signed for one audience fails the other's MAC check: see IdentityAudience below.
+// A second audience, CTD OBS Web (/obs/, obs-proxy.ts), gets the same header in the same v1 format
+// (docs/relay-pro/MAX-INTEGRATION.md) with the audience bound twice: its own secret file
+// (CTD_OBS_IDENTITY_FILE, never Overlay's), and `aud: 'ctd-obs'` in the signed payload, which CTD
+// OBS requires and Overlay refuses (Overlay's headers carry no aud). See IdentityAudience below.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -40,13 +40,13 @@ export const IDENTITY_FILE_ENV = 'SKP_RELAY_IDENTITY_FILE';
 export const IDENTITY_TTL_MS = 30_000;
 
 /**
- * Who a signed header is for. Each audience has its own secret file, its own session hash and its
- * own MAC input (macInput), so a header signed for one is refused by the other even if both were
- * given the same secret: an Overlay header can't be replayed to CTD OBS, nor the other way round.
- * - 'ctd-overlay': the Studio (/studio/). Its MAC input is "v1." + payload, as Overlay checks it
- *   (overlay/src/auth/relay-identity.js); its claims carry no `aud` (Overlay's contract unchanged).
- * - 'ctd-obs': CTD OBS Web (/obs/). Its MAC input is "v1.ctd-obs." + payload, and its claims carry
- *   `aud: 'ctd-obs'`, which CTD OBS must check too.
+ * Who a signed header is for. Each audience has its own secret file, its own session hash, and its
+ * own `aud` claim rule, so a header signed for one is refused by the other even if both were given
+ * the same secret: an Overlay header can't be replayed to CTD OBS, nor the other way round.
+ * - 'ctd-overlay': the Studio (/studio/). Its claims carry no `aud` (Overlay's contract unchanged),
+ *   and Overlay refuses any header that has one (overlay/src/auth/relay-identity.js).
+ * - 'ctd-obs': CTD OBS Web (/obs/). Its claims carry `aud: 'ctd-obs'`, which CTD OBS requires.
+ * The MAC is the same for both: HMAC-SHA256(secret, "v1." + payload).
  */
 export type IdentityAudience = 'ctd-overlay' | 'ctd-obs';
 export const OVERLAY_AUDIENCE: IdentityAudience = 'ctd-overlay';
@@ -70,22 +70,17 @@ export interface IdentityClaims {
 
 const b64url = (b: Buffer | string): string => Buffer.from(b).toString('base64url');
 
-/** What the MAC is over: "v1." + payload for Overlay (as it has always been), "v1.<aud>." + payload for any other audience. */
-export function macInput(audience: IdentityAudience, payload: string): string {
-  return audience === OVERLAY_AUDIENCE ? `v1.${payload}` : `v1.${audience}.${payload}`;
-}
-
-/** `v1.<payload>.<mac>` for these claims, for `audience` (Overlay's when not given). */
+/** `v1.<payload>.<mac>` for these claims, for `audience` (Overlay's when not given: no `aud` claim). */
 export function signIdentity(secret: Buffer, claims: IdentityClaims, audience: IdentityAudience = OVERLAY_AUDIENCE): string {
-  const payload = b64url(JSON.stringify(audience === OVERLAY_AUDIENCE ? claims : { ...claims, aud: audience }));
-  return `v1.${payload}.${b64url(crypto.createHmac('sha256', secret).update(macInput(audience, payload)).digest())}`;
+  const body = `v1.${b64url(JSON.stringify(audience === OVERLAY_AUDIENCE ? claims : { ...claims, aud: audience }))}`;
+  return `${body}.${b64url(crypto.createHmac('sha256', secret).update(body).digest())}`;
 }
 
 export type IdentityRefusal = 'malformed' | 'signature' | 'audience' | 'bad-time' | 'expired' | 'another-request' | 'replayed';
 
 /**
- * The receiving side's check, as Overlay does it (relay-identity.js) and as CTD OBS must: the MAC for
- * this audience (constant time), the audience claim, the time (5 s skew, at most 60 s valid), the
+ * The receiving side's check, as Overlay does it (relay-identity.js) and as CTD OBS must: the MAC
+ * (constant time), the audience claim (none for Overlay, 'ctd-obs' for CTD OBS), the time (5 s skew, at most 60 s valid), the
  * request it names, and once only (`seen`: jti → until). Relay never calls it on a live request: it
  * is the reference for CTD OBS and the stand-ins in tests.
  */
@@ -97,7 +92,7 @@ export function verifyIdentity(
   if (typeof header !== 'string' || header.length > 4096) return { refused: 'malformed' };
   const parts = header.split('.');
   if (parts.length !== 3 || parts[0] !== 'v1' || !parts[1] || !parts[2]) return { refused: 'malformed' };
-  const want = crypto.createHmac('sha256', opts.secret).update(macInput(opts.audience, parts[1])).digest();
+  const want = crypto.createHmac('sha256', opts.secret).update(`v1.${parts[1]}`).digest();
   const got = Buffer.from(parts[2], 'base64url');
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { refused: 'signature' };
   let c: IdentityClaims;

@@ -89,8 +89,10 @@ The contract with CTD OBS Web:
 
 - It listens on loopback (`127.0.0.1`) on `CTD_OBS_WEB_PORT` (default **4860**, Relay's
   `RELAY_PRO_OBS_WEB_PORT`), with base path
-  `CTD_OBS_WEB_BASE_PATH=/obs`. Relay forwards `/obs/…` **with the prefix kept**, because its base
-  path is `/obs` too, and adds `X-Forwarded-Prefix: /obs`. `/obs` redirects to `/obs/`.
+  `CTD_OBS_WEB_BASE_PATH=/obs` (for the links it builds). Relay forwards `/obs/…` with **the
+  prefix stripped**, as for `/studio/` ([MAX-INTEGRATION.md](MAX-INTEGRATION.md)): `/obs/x` arrives
+  as `/x` with `X-Forwarded-Prefix: /obs`, and the page's WebSocket `/obs/ws` as `/ws`. `/obs`
+  redirects to `/obs/`.
 - It answers `GET /healthz` on that port. That is the supervisor's readiness check, and Relay never
   proxies it.
 - It trusts only Relay's signed `x-relaypro-identity` header for audience `ctd-obs`, with the secret
