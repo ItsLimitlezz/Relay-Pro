@@ -71,6 +71,8 @@ const SRTLA = {
 
 const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const IDLE_TIMEOUT_MS = 60_000;
+const DOWNLOAD_TRIES = 3;
+const DOWNLOAD_RETRY_PAUSE_MS = 5_000;
 
 function parseArgs(argv) {
   const opts = { os: process.platform, arch: process.arch, dest: path.resolve('tools'), force: false, skipSrtla: false, skipCloudflared: false, srtlaBuilt: null };
@@ -111,8 +113,31 @@ async function exists(p) {
   }
 }
 
-/** Stream a URL to a file, hashing as it goes. Returns the hex SHA-256. */
+/**
+ * Stream a URL to a file, hashing as it goes. Returns the hex SHA-256.
+ * A transfer that stalls, times out, loses its connection or gets a 429 or 5xx is tried again
+ * (three tries, a pause between them): one stalled download used to fail a whole image build. The
+ * file is written anew each time, and the caller checks the hash against the pinned one whatever happened.
+ */
 async function download(url, file) {
+  let last;
+  for (let attempt = 1; attempt <= DOWNLOAD_TRIES; attempt++) {
+    try {
+      return await downloadOnce(url, file);
+    } catch (err) {
+      last = err;
+      const text = err instanceof Error ? err.message : String(err);
+      const cause = err instanceof Error && err.cause instanceof Error ? ` (${err.cause.message})` : '';
+      const again = attempt < DOWNLOAD_TRIES && /stalled|timed out|fetch failed|terminated|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|HTTP (429|5\d\d)/i.test(text + cause);
+      if (!again) break;
+      console.log(`  ${path.basename(file)}: ${text}; trying again (${attempt + 1} of ${DOWNLOAD_TRIES})`);
+      await new Promise((r) => setTimeout(r, DOWNLOAD_RETRY_PAUSE_MS * attempt));
+    }
+  }
+  throw last;
+}
+
+async function downloadOnce(url, file) {
   const ctrl = new AbortController();
   const total = setTimeout(() => ctrl.abort(new Error('download timed out')), DOWNLOAD_TIMEOUT_MS);
   let idle = setTimeout(() => ctrl.abort(new Error('download stalled')), IDLE_TIMEOUT_MS);
