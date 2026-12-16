@@ -369,7 +369,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       if (id) obsLocal?.replaced(id, route.feed); // OBS with the profile key took the input over
     },
     obsLocalReadPassword: (p) => {
-      if (!obsLocal || rtspPort === null) return null;
+      if (!obsLocal) return null;
       const route = parseFeedPath(p);
       if (route) {
         const id = profileIdOf(route);

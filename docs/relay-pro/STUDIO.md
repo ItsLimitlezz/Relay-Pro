@@ -3,7 +3,8 @@
 In Relay Pro, CTD Overlay (the **Studio**: overlays, templates, shows, the Live console) runs as a
 child process of CTD Relay, the way Relay already runs MediaMTX and FFmpeg. One container, one
 address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.md](../PLAN.md)
-section 1. Code: `relay/server/src/studio/`.
+section 1. Code: `relay/server/src/studio/`. Relay Pro Max runs CTD OBS the same way, beside it:
+[OBS.md](OBS.md).
 
 ## How it runs
 

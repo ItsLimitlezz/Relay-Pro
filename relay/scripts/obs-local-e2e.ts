@@ -287,9 +287,14 @@ async function run(): Promise<void> {
     });
 
     const feedUrl = m.feeds[0]!.url!;
-    await step('RTSP reads refused: wrong path, an input it feeds, no password, off loopback', async () => {
+    await step('reads: RTSP and srtReadUrl work; refused with a wrong path, an input it feeds, no password, off loopback', async () => {
       const rtspRead = async (url: string) => (await exitCode(ffmpeg(ff, ['-loglevel', 'error', '-rtsp_transport', 'tcp', '-i', url, '-t', '1', '-f', 'null', '-']), 20_000)) === 0;
       if (!(await rtspRead(feedUrl))) throw new Error('the right password was refused');
+      // The seams' optional srtReadUrl: the same feed over loopback SRT, the path's password as the key.
+      const srtRead = ffmpeg(ff, ['-loglevel', 'error', '-i', m.feeds[0]!.srtReadUrl!, '-t', '1', '-f', 'null', '-']);
+      if ((await exitCode(srtRead, 20_000)) !== 0) throw new Error(`srtReadUrl refused: ${srtRead.tail.slice(-3).join(' | ')}`);
+      const wrongSrt = ffmpeg(ff, ['-loglevel', 'error', '-i', m.feeds[0]!.srtReadUrl!.replace(/:key=[^&]+/, ':key=wrongwrongwrongwrongwrong'), '-t', '1', '-f', 'null', '-']);
+      if ((await exitCode(wrongSrt, 20_000)) === 0) throw new Error('an SRT read with a wrong key was accepted');
       const password = /ctdobs:([^@]+)@/.exec(feedUrl)![1]!;
       const own = `rtsp://ctdobs:${encodeURIComponent(obsLocal.readPassword('live/landscape')!)}@127.0.0.1:${rtspPort}/live/landscape`;
       for (const [what, url] of [

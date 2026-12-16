@@ -44,6 +44,7 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
+import { bindObs, createObs, describeObs, obsOf } from './studio/obs.js'; // Relay Pro Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { studioHostsEnv } from './studio/hosts.js';
@@ -393,6 +394,9 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     }),
   );
   bindStudio(services, studio);
+  // Relay Pro Max: CTD OBS, headless, supervised beside the Studio (docs/relay-pro/OBS.md). Off
+  // unless RELAY_PRO_OBS=1 or the Settings toggle; never on the streaming path.
+  bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
   appDatabases.set(services, db);
   return services;
 }
@@ -476,6 +480,12 @@ export async function main(): Promise<void> {
     log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
     studio.start();
   }
+  // CTD OBS (when it is on) starts once Relay serves too, and restarts by itself if it exits.
+  const obs = obsOf(services);
+  if (obs) {
+    log.info({ obs: describeObs(obs) }, 'CTD OBS');
+    obs.start();
+  }
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
@@ -489,6 +499,7 @@ export async function main(): Promise<void> {
     force.unref();
     // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
     const studioStopped = studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
+    const obsStopped = obs?.stop().catch((err: unknown) => log.warn({ err }, 'stopping CTD OBS failed'));
     try {
       // Save browser sessions up front (storage state only, contexts stay open for end()), so a
       // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
@@ -503,6 +514,7 @@ export async function main(): Promise<void> {
       await remoteAccessOf(services)?.stop(); // Relay Pro §5
       await services.tls.stop();
       await studioStopped;
+      await obsStopped;
       await internalLink?.close(); // Relay Pro §3
       await app.close();
       music.close();

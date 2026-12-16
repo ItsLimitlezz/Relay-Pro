@@ -180,6 +180,17 @@ describe('authorizeMediaRequest: CTD OBS on the server', () => {
     expect(authorizeMediaRequest(req({}), auth)).toBe(false); // RTSP's first, credential-less ask
   });
 
+  it('reads over loopback SRT with that path’s password as the streamid key (srtReadUrl)', () => {
+    const { auth } = state();
+    const srt = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ protocol: 'srt', query: `key=${READ_PASS}:guest/q7m2x9k4tb`, path: 'guest/q7m2x9k4tb', ...o }), auth);
+    expect(srt({})).toBe(true);
+    expect(srt({ ip: '203.0.113.9' })).toBe(false);
+    expect(srt({ query: `key=${READ_PASS}:live/landscape` })).toBe(false); // another path's password
+    expect(srt({ query: '' })).toBe(false);
+    expect(srt({ action: 'publish' })).toBe(false); // a read password never publishes
+    expect(srt({ path: 'live/vertical', query: `key=${READ_PASS}:live/vertical` })).toBe(false); // an input it feeds
+  });
+
   it('reads nothing when the media server has no credentials for it', () => {
     const { auth } = state({ obsLocalReadPassword: () => null });
     expect(authorizeMediaRequest(req({ user: 'ctdobs', password: `${READ_PASS}:live/landscape` }), auth)).toBe(false);

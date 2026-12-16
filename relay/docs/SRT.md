@@ -193,6 +193,10 @@ camera / phone / guest ──SRT · SRTLA · RTMP──▶ MediaMTX ──loopba
   bonded senders from 127.0.0.1), over RTSP it does, because nothing forwards into that listener.
   It reads the profile's guest feeds and the profile inputs CTD OBS doesn't feed itself (reading
   its own output back would be a loop, so that read is refused).
+- **Or over loopback SRT** (the seams' optional `srtReadUrl`, docs/relay-pro/MAX-INTEGRATION.md):
+  `srt://127.0.0.1:8890?streamid=read:<path>:key=<the same password>&latency=20000&passphrase=<p>`.
+  Over SRT the per-path password is the lock (like a pull link's read key), the loopback check only
+  an extra guard.
 - **Publishing outputs:** SRT to `127.0.0.1:<SRT_PORT>`,
   `srt://127.0.0.1:8890?streamid=publish:live/landscape:key=<its own key>&latency=20000&passphrase=<p>`.
   The key is CTD OBS's own, one per input (an HMAC of the install secret, the profile id and the
@@ -211,6 +215,12 @@ camera / phone / guest ──SRT · SRTLA · RTMP──▶ MediaMTX ──loopba
   an input CTD OBS is publishing into disconnects it. If someone publishes into a marked input with
   the profile's own key (a remote OBS), MediaMTX lets the newest publisher in, as always, and the
   input stops counting as `publishing` by CTD OBS.
+- **Auto go-live:** while CTD OBS (server) is on (`RELAY_PRO_OBS=1` or the Settings toggle) and a
+  profile has an input marked as fed by it, auto go-live is **off** for that profile, whatever its
+  switch said before: a server-side OBS is always sending, so going live by itself would surprise.
+  Turning it on is an explicit per-profile choice: the auto go-live switch flipped while the profile
+  is so fed (stored as `session.autoGoLiveLocalObs`, per profile). Server mode off or nothing marked:
+  auto go-live works as before.
 - **Where CTD OBS learns its URLs:** `GET /api/v1/obs/local/media?profile=<id>` (`ingest:read`;
   answered only to a loopback peer that didn't come through the tunnel, 404 to anything else). See
   [API.md §21](API.md#21-ctd-obs-on-the-server-v123).

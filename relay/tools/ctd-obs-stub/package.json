@@ -1,0 +1,15 @@
+{
+  "name": "ctd-obs-stub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A stand-in for CTD OBS in supervised mode (obs-websocket 5, /healthz, identity page, test-pattern outputs) for Relay Pro's tests.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": { "ctd-obs-stub": "./ctd-obs-stub.mjs" },
+  "exports": { ".": "./lib/stub.mjs", "./client": "./client.mjs", "./identity": "./lib/identity.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node ctd-obs-stub.mjs",
+    "test": "node --test --test-timeout=60000 test/*.test.mjs"
+  }
+}

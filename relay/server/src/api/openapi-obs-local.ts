@@ -84,8 +84,8 @@ export function obsLocalSchemas(): Record<string, unknown> {
           type: 'array',
           items: {
             type: 'object',
-            required: ['kind', 'feed', 'slot', 'name', 'path', 'online', 'url'],
-            properties: { kind: { type: 'string', enum: ['feed', 'guest'] }, feed: nullable(feedEnum), slot: nullable(str), name: str, path: str, online: bool, url: { ...nullable(str), description: 'rtsp://… (secret)' } },
+            required: ['kind', 'feed', 'slot', 'name', 'path', 'online', 'url', 'srtReadUrl'],
+            properties: { kind: { type: 'string', enum: ['feed', 'guest'] }, feed: nullable(feedEnum), slot: nullable(str), name: str, path: str, online: bool, url: { ...nullable(str), description: 'rtsp://… (secret)' }, srtReadUrl: { ...nullable(str), description: 'srt://127.0.0.1:…?streamid=read:… (secret)' } },
           },
         },
         outputs: {

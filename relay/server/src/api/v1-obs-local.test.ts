@@ -63,6 +63,7 @@ describe('v1 CTD OBS on the server', () => {
     ]);
     for (const f of m.feeds) {
       expect(f.url).toBe(`rtsp://ctdobs:${obsLocal.readPassword(f.path)}@127.0.0.1:8554/${f.path}`);
+      expect(f.srtReadUrl).toBe(`srt://127.0.0.1:8890?streamid=read:${f.path}:key=${obsLocal.readPassword(f.path)}&latency=20000`);
     }
     expect(m.outputs.landscape).toEqual({ feed: 'landscape', path: 'live/landscape', marked: false, publishing: false, url: null });
   });

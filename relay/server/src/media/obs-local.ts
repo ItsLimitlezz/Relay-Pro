@@ -262,6 +262,15 @@ export function obsLocalOf(services: object): ObsLocal | null {
   return bound.get(services) ?? null;
 }
 
+/**
+ * Is this profile fed by CTD OBS on the server right now: server mode on (`obsServerOn`, from the
+ * supervisor: RELAY_PRO_OBS=1 or the Settings toggle) and at least one of its inputs marked? Then
+ * auto go-live defaults to off for it (orchestrator: an explicit per-profile choice turns it on).
+ */
+export function fedByLocalObs(services: object, profileId: string, obsServerOn: boolean): boolean {
+  return obsServerOn && (obsLocalOf(services)?.marked(profileId).length ?? 0) > 0;
+}
+
 /** For reports and the dashboard: who feeds this input, or null (also when CTD OBS (server) isn't there). */
 export function inputSourceOf(services: object, profileId: string, feed: Feed): InputSource | null {
   return obsLocalOf(services)?.fedBy(profileId, feed) ?? null;

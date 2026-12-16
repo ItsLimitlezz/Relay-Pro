@@ -238,12 +238,24 @@ function isPullReader(req: MediaMtxAuthRequest, auth: IngestAuthState): boolean 
 }
 
 /**
- * CTD OBS on the server reading a feed (its "CTD Relay Feed" source): RTSP only (MediaMTX's RTSP
- * listener is bound to 127.0.0.1 and takes TCP only, so the address is real), from loopback, user
- * `ctdobs`, the password of exactly this path. Checked only for `read`.
+ * CTD OBS on the server reading a feed (its "CTD Relay Feed" source), with the password of exactly
+ * this path, from a loopback address, `read` only:
+ * - RTSP (MediaMTX's RTSP listener is bound to 127.0.0.1, TCP only, so the address is real): user
+ *   `ctdobs`, the password in Basic auth;
+ * - SRT (the seams' optional `srtReadUrl`): the password as the streamid's `key=`. Over SRT loopback
+ *   proves little (srtla_rec), so here the per-path password is the lock, like a pull link's read key;
+ *   the passphrase applies on top.
  */
 function isObsLocalReader(req: MediaMtxAuthRequest, auth: IngestAuthState): boolean {
-  if (req.protocol !== 'rtsp' || !isLoopbackIp(req.ip ?? '') || req.user !== OBS_LOCAL_READER_USER) return false;
+  if (!isLoopbackIp(req.ip ?? '')) return false;
   const expected = auth.obsLocalReadPassword?.(req.path ?? '') ?? null;
-  return expected !== null && expected.length > 0 && typeof req.password === 'string' && req.password.length > 0 && safeEqual(req.password, expected);
+  if (expected === null || expected.length === 0) return false;
+  if (req.protocol === 'rtsp') {
+    return req.user === OBS_LOCAL_READER_USER && typeof req.password === 'string' && req.password.length > 0 && safeEqual(req.password, expected);
+  }
+  if (req.protocol === 'srt') {
+    const key = queryParam(req.query ?? '', 'key');
+    return key !== null && key.length > 0 && safeEqual(key, expected);
+  }
+  return false;
 }

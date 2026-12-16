@@ -1,8 +1,9 @@
 name: CI
 
 # Relay Pro: both halves' checks. Relay's (typecheck, tests, build) under relay/, Overlay's (its
-# suite, then its media tests inside its image) under overlay/. Runs on pull requests into main and
-# max (the RELAY PRO MAX build), pushes to them, and by hand. Publishes nothing.
+# suite, then its media tests inside its image) under overlay/, the CTD OBS stub
+# (relay/tools/ctd-obs-stub), and the CTD OBS-on-the-server media e2e (relay, real MediaMTX + FFmpeg).
+# Runs on pull requests into main and max, pushes to them, and by hand. Publishes nothing.
 on:
   push:
     branches: ["main", "max"]
@@ -44,6 +45,24 @@ jobs:
           done
       - run: npm test
       - run: npm run build
+
+  ctd-obs-stub:
+    name: CTD OBS stub (test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: (command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) && ffmpeg -version | head -1
+      # Relay's packages only for the cross-check against Relay's identity signer (tsx).
+      - run: npm ci --ignore-scripts
+        working-directory: relay
+      - run: npm test
+        working-directory: relay/tools/ctd-obs-stub
 
   relay-e2e-obs-local:
     name: Relay e2e (CTD OBS on the server, real MediaMTX + FFmpeg)

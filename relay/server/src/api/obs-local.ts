@@ -72,15 +72,21 @@ export function buildObsLocalMedia(services: AppServices, obsLocal: ObsLocal, pr
     return password ? rtspUrl(rtsp.port, path, password) : null;
   };
 
+  const srtRead = (path: string): string | null => {
+    if (!srt.enabled || srt.port === null) return null;
+    const password = obsLocal.readPassword(path);
+    return password ? srtUrl('127.0.0.1', srt.port, 'read', path, password, OBS_LOCAL_SRT_LATENCY_MS, passphrase) : null;
+  };
+
   const feeds: ObsLocalFeed[] = [];
   for (const feed of FEEDS) {
     if (obsLocal.isMarked(profileId, feed)) continue; // its own output: never read back (a loop)
     const path = feedPath(feed, slug);
-    feeds.push({ kind: 'feed', feed, slot: null, name: FEED_NAMES[feed], path, online: feedOnline(services, profileId, feed), url: read(path) });
+    feeds.push({ kind: 'feed', feed, slot: null, name: FEED_NAMES[feed], path, online: feedOnline(services, profileId, feed), url: read(path), srtReadUrl: srtRead(path) });
   }
   for (const g of guestFeedsOf(services)?.list(profileId).guestFeeds ?? []) {
     const path = guestPath(g.slot);
-    feeds.push({ kind: 'guest', feed: null, slot: g.slot, name: g.name, path, online: g.online, url: read(path) });
+    feeds.push({ kind: 'guest', feed: null, slot: g.slot, name: g.name, path, online: g.online, url: read(path), srtReadUrl: srtRead(path) });
   }
 
   const output = (feed: Feed): ObsLocalOutput => {
@@ -93,7 +99,7 @@ export function buildObsLocalMedia(services: AppServices, obsLocal: ObsLocal, pr
 
   // Opaque: changes whenever a URL (or which feeds there are) would. Publishing/online state isn't in it.
   const revision = createHash('sha256')
-    .update(JSON.stringify([feeds.map((f) => [f.path, f.name, f.url]), FEEDS.map((f) => outputs[f].url)]))
+    .update(JSON.stringify([feeds.map((f) => [f.path, f.name, f.url, f.srtReadUrl]), FEEDS.map((f) => outputs[f].url)]))
     .digest('base64url')
     .slice(0, 16);
 

@@ -46,6 +46,8 @@ import {
 import { guestRoutesOf } from '../media/guest-routes.js';
 import { requiredFeedsOf } from './feeds.js';
 import { TEST_MODE_CHANNEL_TITLE, TEST_MODE_SETTING, testModeLockedError } from './test-mode.js';
+import { fedByLocalObs, obsLocalOf } from '../media/obs-local.js'; // Relay Pro MAX: CTD OBS on the server
+import { obsOf } from '../studio/obs.js';
 
 export { DEFAULT_TIMINGS, type OrchestratorTimings } from './destination-runner.js';
 
@@ -62,6 +64,11 @@ export interface OrchestratorOptions {
 export const SESSION_SETTINGS = {
   title: 'session.title',
   autoGoLive: 'session.autoGoLive',
+  /**
+   * Relay Pro MAX: auto go-live while this profile is fed by CTD OBS on the server. Defaults to off;
+   * only an explicit choice made while it is so fed (setAutoGoLive) turns it on (docs/SRT.md).
+   */
+  autoGoLiveLocalObs: 'session.autoGoLiveLocalObs',
   testMode: TEST_MODE_SETTING,
 } as const;
 
@@ -146,6 +153,8 @@ export class SessionOrchestrator implements Orchestrator {
   private startedAt: string | null = null;
   private title = '';
   private autoGoLive = true;
+  /** The explicit choice for when CTD OBS (server) feeds this profile (default off). */
+  private autoGoLiveLocalObs = false;
   /** Session test mode ('session.testMode'); only changes while offline, so it is fixed per session. */
   private testMode = false;
 
@@ -203,7 +212,13 @@ export class SessionOrchestrator implements Orchestrator {
       bus.on('feed', (f) => this.onFeed(f)),
       bus.on('push', (ev) => this.runners.get(ev.id)?.pushEvent(ev)),
     );
-    if (this.autoGoLive && this.anyObsFeedOnline()) await this.start('auto');
+    // Relay Pro MAX: marking inputs as fed by CTD OBS (server) changes what auto go-live means here.
+    const obsLocal = obsLocalOf(this.services);
+    if (obsLocal) {
+      const off = obsLocal.onChange(() => this.emitSession());
+      this.unsubscribers.push(() => void off());
+    }
+    if (this.effectiveAutoGoLive() && this.anyObsFeedOnline()) await this.start('auto');
   }
 
   /**
@@ -265,7 +280,7 @@ export class SessionOrchestrator implements Orchestrator {
       sessionId: this.sessionId,
       startedAt: this.startedAt,
       title: this.title,
-      autoGoLive: this.autoGoLive,
+      autoGoLive: this.effectiveAutoGoLive(),
       testMode: this.testMode,
       feeds: FEEDS.map((f) => this.feeds.get(f) ?? offlineFeed(f, this.profileId)),
       destinations,
@@ -369,6 +384,11 @@ export class SessionOrchestrator implements Orchestrator {
     this.ensureLoaded();
     this.services.repos.settings.set(this.settingKey('autoGoLive'), value);
     this.autoGoLive = value;
+    // Fed by CTD OBS (server): this is the explicit per-profile choice for that mode too.
+    if (this.fedByLocalObs()) {
+      this.services.repos.settings.set(this.settingKey('autoGoLiveLocalObs'), value);
+      this.autoGoLiveLocalObs = value;
+    }
     this.emitSession();
     if (value) this.maybeAutoStart();
   }
@@ -538,7 +558,7 @@ export class SessionOrchestrator implements Orchestrator {
   }
 
   private maybeAutoStart(): void {
-    if (!this.autoGoLive || this.status !== 'offline' || this.shuttingDown || !this.anyObsFeedOnline()) return;
+    if (!this.effectiveAutoGoLive() || this.status !== 'offline' || this.shuttingDown || !this.anyObsFeedOnline()) return;
     this.start('auto').catch((err: unknown) => this.log.error({ error: errorMessage(err) }, 'auto go-live failed'));
   }
 
@@ -709,8 +729,24 @@ export class SessionOrchestrator implements Orchestrator {
     const title = settings.get<unknown>(this.settingKey('title'), '');
     this.title = typeof title === 'string' ? title : '';
     this.autoGoLive = settings.get<unknown>(this.settingKey('autoGoLive'), true) !== false;
+    this.autoGoLiveLocalObs = settings.get<unknown>(this.settingKey('autoGoLiveLocalObs'), false) === true;
     this.testMode = settings.get<unknown>(this.settingKey('testMode'), false) === true;
     for (const f of this.mediaFeeds()) this.feeds.set(f.feed, f);
+  }
+
+  /** Relay Pro MAX: CTD OBS (server) is on and feeds at least one of this profile's inputs. */
+  private fedByLocalObs(): boolean {
+    return fedByLocalObs(this.services, this.profileId, obsOf(this.services)?.status().enabled ?? false);
+  }
+
+  /**
+   * Auto go-live as it applies now: the profile's switch, and, while CTD OBS (server) feeds the
+   * profile, also the explicit choice for that mode (default off: a server-side OBS is always
+   * "online", so going live by itself would be a surprise).
+   */
+  private effectiveAutoGoLive(): boolean {
+    if (!this.autoGoLive) return false;
+    return !this.fedByLocalObs() || this.autoGoLiveLocalObs;
   }
 
   /** Settings key of this profile's session setting (default profile: the pre-profiles 'session.*'). */

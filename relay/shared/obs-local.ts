@@ -65,6 +65,12 @@ export interface ObsLocalFeed {
    * (a secret). Null when the RTSP listener is off.
    */
   url: string | null;
+  /**
+   * The same feed over loopback SRT (docs/relay-pro/MAX-INTEGRATION.md → Media: the optional
+   * `srtReadUrl`): `srt://127.0.0.1:<port>?streamid=read:<path>:key=<password>&latency=20000[&passphrase=<p>]`,
+   * this path's password as the key (a secret). Null when SRT is off.
+   */
+  srtReadUrl: string | null;
 }
 
 /** One output the local OBS publishes (its landscape or vertical canvas) into the profile's own input. */

@@ -263,6 +263,11 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
+- `obs` (Relay Pro Max, additive; only on a server that can run CTD OBS): CTD OBS run headless by
+  Relay, the same for every profile: `{ enabled, state, since, restarts, problem, health }`, with
+  `state` one of `starting`, `running`, `restarting`, `stopped`, `disabled`, and `health` CTD OBS's own
+  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (or `null`).
+  docs/relay-pro/OBS.md in Relay Pro.
 
 ### `GET /api/v1/clock?t0=<your time>&profile=<id>` — `status:read` (v1.3)
 
@@ -2771,7 +2776,8 @@ profile, else the default profile). Secrets: `Cache-Control: no-store`; never lo
   "srt": { "enabled": true, "port": 8890, "encrypted": true, "latencyMs": 20, "reason": null },
   "feeds": [
     { "kind": "guest", "feed": null, "slot": "q7m2x9k4tb", "name": "Phone cam", "path": "guest/q7m2x9k4tb",
-      "online": true, "url": "rtsp://ctdobs:<password>@127.0.0.1:8554/guest/q7m2x9k4tb" }
+      "online": true, "url": "rtsp://ctdobs:<password>@127.0.0.1:8554/guest/q7m2x9k4tb",
+      "srtReadUrl": "srt://127.0.0.1:8890?streamid=read:guest/q7m2x9k4tb:key=<password>&latency=20000&passphrase=<p>" }
   ],
   "outputs": {
     "landscape": { "feed": "landscape", "path": "live/landscape", "marked": true, "publishing": true,
@@ -2784,6 +2790,8 @@ profile, else the default profile). Secrets: `Cache-Control: no-store`; never lo
 - `feeds`: the profile's guest feeds, and its own inputs that aren't marked as fed by CTD OBS
   (`kind: "feed"`). `url`: RTSP over TCP, user `ctdobs`, a password for **that path only**, read
   only, accepted from loopback only. Null while the RTSP listener is off (`rtsp.reason` says why).
+  `srtReadUrl`: the same feed over loopback SRT, the path's password as the streamid key (the seams'
+  optional `srtReadUrl`); null while SRT is off.
 - `outputs`: where to publish each canvas, MPEG-TS over SRT to 127.0.0.1 with CTD OBS's **own key**
   for that input (never the profile's OBS key), with the passphrase while SRT encryption is on. Null
   while the input isn't marked or SRT is off. Accepted only over SRT from a loopback address.
@@ -2825,7 +2833,8 @@ the revision in `info.version`.
   its output URLs (loopback SRT, its own key per input, the SRT passphrase);
   `GET /profiles/{id}/obs/local` (`status:read`) says which inputs it feeds (`fedBy:
   "ctd-obs-server"`) and whether it is publishing; `PUT /profiles/{id}/obs/local` (`system:admin`)
-  marks them. Nothing existing changes.
+  marks them. While CTD OBS (server) is on, `autoGoLive` in the session state is `false` for a profile
+  it feeds until an admin turns it on for that profile (an explicit choice). Nothing else changes.
 
 ### v1.22
 
