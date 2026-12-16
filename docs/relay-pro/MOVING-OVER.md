@@ -37,8 +37,10 @@ Where to run it:
   `npm run build`, `node dist/server/src/import.js …` (run from `relay/`, so it finds `../overlay`;
   otherwise set `OVERLAY_DIR`).
 
-It exits 0 when it imported (or the dry run is done), 1 when it refused or failed (it says why;
-nothing was changed), 2 for a wrong option.
+It exits 0 when it imported (or the dry run is done), 1 when it refused or failed, 2 for a wrong
+option. When it refused or failed it says why, and nothing was changed, with one exception that it
+says in so many words: a move into place that failed and could not be taken back (see **Safely**
+below).
 
 ## What it copies, and how
 
@@ -49,9 +51,16 @@ DATA_DIR/overlay-config/   ← Overlay's /config: master.key, config.json, …
 ```
 
 - **Everything** in each directory is copied, with these exceptions: `blobs/tmp/` (unfinished
-  uploads), Overlay's lock file (`skp.lock`), symbolic links and special files (said in the
-  report). Relay's `tls/` comes along, so its self-signed certificate keeps the fingerprint CTD OBS
-  pinned.
+  uploads), Overlay's lock file (`skp.lock`), symbolic links and special files, and `lost+found`
+  at the top of an old directory (the filesystem's own folder at the root of an ext4 volume,
+  readable by root only; it is not opened). Each is said in the report ("left out: …"). Relay's
+  `tls/` comes along, so its self-signed certificate keeps the fingerprint CTD OBS pinned.
+- **What it may not read.** Any other directory or file in an old directory that the import's user
+  may not read is refused, by name, before anything is written (the dry run refuses it too): it is
+  never left out silently, because what is in it would be missing afterwards. The message says which
+  user the import runs as. Give that user read access (for a directory, read and search) through
+  the old directory's owner, group or ACL (TrueNAS: the dataset's permissions), or run the import
+  as root (`-u 0:0` instead of `-u 568:568`): the copy is then given to `DATA_DIR`'s owner.
 - **Databases** (any SQLite file: `app.db`, `skp.db`) are copied with SQLite's `VACUUM INTO`: one
   consistent snapshot, never a byte copy of a live file. The old directories are never written, so
   they can be mounted read-only:
@@ -95,6 +104,16 @@ DATA_DIR/overlay-config/   ← Overlay's /config: master.key, config.json, …
   `app.db` opens with its schema and its key decrypts it); only then is it moved into place. A
   failure removes the staging directory and leaves `DATA_DIR` as it was. It also checks there is
   room for the copy.
+- **Into place, all or nothing.** The move is a rename per entry: with `--force` each entry
+  `DATA_DIR` holds goes into `pre-import-<time>/`, then each staged entry goes into `DATA_DIR`
+  (never over something that is there). If a rename fails part way (an entry that is its own
+  mount point, for one), everything already moved is moved back: the staged entries out again, the
+  backed-up entries back in place, the empty backup folder removed. `DATA_DIR` is then as it was,
+  and the command says so. Only if moving back fails as well is `DATA_DIR` left changed: the
+  command then does not say "as it was"; it says which entries are in which backup folder
+  (`<data dir>/pre-import-<time>/`), which entries of the unfinished import are still in
+  `DATA_DIR`, and how to put it back by hand (remove the import's entries, move the backup
+  folder's entries back, remove the folder).
 - **Never logged:** no key, token, password or stream key reaches the report.
 
 ## One link between Overlay and Relay
@@ -194,7 +213,12 @@ at the imported directory, with the same ports as above.
   directories hash the same before and after; a `-wal` left by a stopped Relay is replayed in a copy,
   and neither the dry run nor the import changes a file in the old directories (hash, size, mode and
   modification time of every file, `-wal` and `-shm` included); a non-empty target is refused and
-  `--force` keeps a backup; a newer Relay or Overlay schema is refused; `--live` reads a running
+  `--force` keeps a backup; a rename made to fail part way into place (each entry, on its way to
+  the backup and into `DATA_DIR`) leaves the data directory byte for byte as it was, and when the
+  moves back are made to fail too the error and the command say where the data is; `lost+found` at
+  the top of an old directory is left out without being read; a directory or file the import may
+  not read is refused by name (permission denied is injected, and with real modes when the tests
+  don't run as root); a newer Relay or Overlay schema is refused; `--live` reads a running
   app's database; a wrong or missing key is refused; the keys come along and every secret decrypts; the
   old paired connection becomes the built-in one, the other is turned off, its Relay token is
   revoked and its app removed; then Relay (on the imported database, with the internal link) and

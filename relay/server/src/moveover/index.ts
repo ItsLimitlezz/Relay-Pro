@@ -8,7 +8,9 @@
 //
 // The old directories are only read (files.ts). Everything is first written to a staging directory
 // inside DATA_DIR and checked there; only then is it moved into place (with --force, what DATA_DIR
-// held first goes to DATA_DIR/pre-import-<time>/). A failure leaves DATA_DIR as it was.
+// held first goes to DATA_DIR/pre-import-<time>/). A failure leaves DATA_DIR as it was: a move
+// into place that fails part way is taken back (moveIntoPlace). Only when taking it back fails too
+// is DATA_DIR left changed, and the error (HalfMovedError) then says where its data is.
 //
 // Two links to Relay become one: regular Overlay's paired CTD Relay connection becomes Overlay's
 // built-in one (section 3; it keeps its id, name and the overlays bound to it), any other one is
@@ -20,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createSecretBox, MASTER_KEY_FILE } from '../security/secretbox.js';
-import { chmodQuiet, copyTree, formatBytes, ImportError, isInside, SourceDbs, type Tree } from './files.js';
+import { chmodQuiet, copyTree, formatBytes, ImportError, isInside, LOST_FOUND, SourceDbs, unreadable, type Tree } from './files.js';
 import { applyOverlayLinks, findOverlayDir, inspectOverlay, loadOverlayModules, planOverlayLinks, type OverlayLinkPlan, type OverlaySource } from './overlay-side.js';
 import { BACKUP_PREFIX, inspectRelay, RELAY_DB, relaySchema, retireOldOverlayTokens, STUDIO_DIRS, type RelaySource, type RelayToken } from './relay-side.js';
 
@@ -28,7 +30,26 @@ export { ImportError } from './files.js';
 
 export const STAGING_PREFIX = '.relay-pro-import-';
 /** Entries of an otherwise empty DATA_DIR that don't count as data. */
-const IGNORED = new Set(['lost+found']);
+const IGNORED = new Set([LOST_FOUND]);
+
+/**
+ * The move into place failed part way and could not be taken back: DATA_DIR is NOT as it was. The
+ * message says where its data is now.
+ */
+export class HalfMovedError extends Error {
+  constructor(
+    message: string,
+    /** The --force backup folder, where it was made (it may still hold what DATA_DIR had). */
+    readonly backup: string | null,
+    /** Entries DATA_DIR held that are still in the backup folder. */
+    readonly inBackup: string[],
+    /** Entries of the unfinished import that are still in DATA_DIR. */
+    readonly fromImport: string[],
+  ) {
+    super(message);
+    this.name = 'HalfMovedError';
+  }
+}
 
 export interface ImportOptions {
   /** Relay Pro's DATA_DIR. */
@@ -79,6 +100,11 @@ function dirOf(p: string | undefined, flag: string): string | undefined {
     throw new ImportError(`${flag} ${abs} doesn't exist.`);
   }
   if (!st.isDirectory()) throw new ImportError(`${flag} ${abs} isn't a directory.`);
+  try {
+    fs.accessSync(abs, fs.constants.R_OK | fs.constants.X_OK);
+  } catch {
+    throw unreadable('directory', abs);
+  }
   return abs;
 }
 
@@ -155,6 +181,112 @@ function chownTree(root: string, uid: number, gid: number): void {
   visit(root);
 }
 
+/** Removes a directory of the import's own. Never throws: the failure being reported must not be replaced by this one. */
+function removeQuiet(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* left behind: the next run removes a staging directory an earlier run left */
+  }
+}
+
+/** Whether something is at `p` (a file, a directory, or a link to nothing). */
+function present(p: string): boolean {
+  return fs.lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+}
+
+const reason = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Into place, all or nothing as far as the filesystem allows. With --force what DATA_DIR held
+ * (`held`) is renamed into `backup` first; then the staged entries are renamed into DATA_DIR. When
+ * a rename fails part way, everything already moved is moved back (putBack) and the failure is
+ * thrown as it came: DATA_DIR is as it was. Returns the backup folder (null: nothing was there).
+ */
+function moveIntoPlace(dataDir: string, staging: string, held: string[], backup: string): string | null {
+  const staged = fs.readdirSync(staging).sort();
+  let madeBackup = false;
+  try {
+    if (held.length > 0) {
+      fs.mkdirSync(backup, { mode: 0o700 });
+      madeBackup = true;
+      for (const n of held) fs.renameSync(path.join(dataDir, n), path.join(backup, n));
+    }
+    for (const n of staged) {
+      const dest = path.join(dataDir, n);
+      // rename() replaces a file, or an empty directory, of the same name without a word.
+      if (present(dest)) throw new Error(`${dest} is in the way of the import's ${n}.`);
+      fs.renameSync(path.join(staging, n), dest);
+    }
+  } catch (err) {
+    putBack(dataDir, staging, staged, held, madeBackup ? backup : null, err);
+    throw err;
+  }
+  return madeBackup ? backup : null;
+}
+
+/**
+ * Takes back a move into place that failed (`cause`): the staged entries out of DATA_DIR again, the
+ * backed-up entries back in place, the then empty backup folder removed. What moved is read from
+ * the filesystem, not counted, so a rename that reported a failure after it moved the entry is
+ * found too. Nothing is ever renamed over something else. Returns when DATA_DIR is as it was;
+ * otherwise throws a HalfMovedError that says where the data is.
+ */
+function putBack(dataDir: string, staging: string, staged: string[], held: string[], backup: string | null, cause: unknown): void {
+  const problems: string[] = [];
+  /** Moves `from` back to `to` if it was moved at all. False: it is still at `from`. */
+  const back = (from: string, to: string): boolean => {
+    try {
+      if (!present(from)) return true; // never moved
+      if (present(to)) throw new Error(`${to} is in the way of ${from}`);
+      fs.renameSync(from, to);
+      return true;
+    } catch (err) {
+      problems.push(reason(err));
+      return false;
+    }
+  };
+  // A staged entry was moved when it is gone from the staging directory (while it is still there, an
+  // entry of that name in DATA_DIR is not the import's).
+  const moved = (n: string): boolean => {
+    try {
+      return !present(path.join(staging, n));
+    } catch (err) {
+      problems.push(reason(err));
+      return true;
+    }
+  };
+  const fromImport = staged.filter((n) => moved(n) && !back(path.join(dataDir, n), path.join(staging, n)));
+  const inBackup = backup ? held.filter((n) => !back(path.join(backup, n), path.join(dataDir, n))) : [];
+  let backupLeft = backup !== null;
+  if (backup && inBackup.length === 0) {
+    try {
+      fs.rmdirSync(backup);
+      backupLeft = false;
+    } catch (err) {
+      problems.push(reason(err));
+    }
+  }
+  if (problems.length === 0) return;
+
+  const lines = [
+    `Moving the import into place failed (${reason(cause)}), and what was already moved could not all be moved back (${problems.join('; ')}).`,
+    `Relay Pro's data directory ${dataDir} is NOT as it was:`,
+  ];
+  if (inBackup.length > 0) lines.push(`  - of what it held before, this is in the backup folder ${backup} now: ${inBackup.join(', ')}`);
+  else if (backup) lines.push(`  - what it held before is back in place${backupLeft ? `, but the empty backup folder ${backup} is still there` : ''}`);
+  if (fromImport.length > 0) lines.push(`  - it holds part of the unfinished import, which is not usable: ${fromImport.join(', ')}`);
+  const steps = [
+    ...(fromImport.length > 0 ? [`remove ${fromImport.join(', ')} (the import's) from ${dataDir}`] : []),
+    ...(inBackup.length > 0 ? [`move everything in ${backup} back into ${dataDir}`] : []),
+    ...(backupLeft ? [`remove the empty ${backup}`] : []),
+  ];
+  if (steps.length > 0) lines.push(`To put it back by hand: ${steps.join(', then ')}. Then run the import again.`);
+  else lines.push(`  - it could not be checked completely: look through ${dataDir} before running the import again`);
+  lines.push('The old directories were not changed.');
+  throw new HalfMovedError(lines.join('\n'), backup, inBackup, fromImport);
+}
+
 export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   const now = opts.now ?? (() => new Date());
   const lines: string[] = [];
@@ -175,7 +307,7 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
     return await importWith({ ...opts, dataDir }, { say, lines, now, dryRun, live, dataDir, staging, stagingName, sources });
   } catch (err) {
     if (!dryRun) {
-      fs.rmSync(staging, { recursive: true, force: true });
+      removeQuiet(staging);
       if (!dataDirExisted) {
         try {
           fs.rmdirSync(dataDir); // made for the scratch directory only (never anything else: not recursive)
@@ -361,19 +493,13 @@ async function importWith(opts: ImportOptions, run: ImportRun): Promise<ImportRe
       const st = fs.statSync(dataDir);
       if (st.uid !== 0) chownTree(staging, st.uid, st.gid);
     }
-    // Into place: what was there goes to the backup first (--force).
-    if (target.data.length > 0) {
-      const backup = path.join(dataDir, backupName);
-      fs.mkdirSync(backup, { mode: 0o700 });
-      for (const n of target.data) fs.renameSync(path.join(dataDir, n), path.join(backup, n));
-      result.backup = backup;
-    }
-    for (const n of fs.readdirSync(staging)) fs.renameSync(path.join(staging, n), path.join(dataDir, n));
-    fs.rmdirSync(staging);
+    // Into place: what was there goes to the backup first (--force). All or nothing.
+    result.backup = moveIntoPlace(dataDir, staging, target.data, path.join(dataDir, backupName));
   } catch (err) {
-    fs.rmSync(staging, { recursive: true, force: true });
+    removeQuiet(staging);
     throw err;
   }
+  removeQuiet(staging); // empty now
   say('Imported. Start Relay Pro on this data directory; it migrates both halves\' data at its first start if they are older.');
   if (result.backup) say(`What was there before is in ${result.backup}.`);
   return result;

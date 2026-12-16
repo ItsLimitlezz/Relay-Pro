@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ImportError, runImport } from './moveover/index.js';
+import { HalfMovedError, ImportError, runImport } from './moveover/index.js';
 
 export const USAGE = `Usage: relay-pro import [options]
 
@@ -79,7 +79,12 @@ export async function importCommand(argv: string[], env: NodeJS.ProcessEnv = pro
       return 1;
     }
     out(`The import failed: ${err instanceof Error ? err.message : String(err)}`);
-    out('Relay Pro\'s data directory is as it was (the import writes to a staging directory first). The old directories were not changed.');
+    if (err instanceof HalfMovedError) {
+      // The one failure that leaves DATA_DIR changed: never say it is as it was.
+      out('Relay Pro\'s data directory was changed and could not be put back: the lines above say where its data is.');
+      return 1;
+    }
+    out('Relay Pro\'s data directory is as it was (the import writes to a staging directory first, and a move into place that fails part way is taken back). The old directories were not changed.');
     return 1;
   }
 }
