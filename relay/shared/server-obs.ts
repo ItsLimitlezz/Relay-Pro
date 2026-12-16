@@ -1,0 +1,58 @@
+// CTD OBS on this server (Relay Pro Max, docs/relay-pro/OBS.md): CTD OBS runs headless inside the
+// image as a child process Relay supervises (server/src/studio/obs.ts). These are the wire shapes
+// of GET /api/system/obs, PUT /api/system/obs and POST /api/system/obs/restart, for the web UI
+// (Settings → OBS, the dashboard card, the "CTD OBS" nav item). The server's own types must stay
+// assignable to them (checked in system-obs.test.ts).
+
+/** Product name shown where the server-OBS feature appears (working name). */
+export const SERVER_OBS_PRODUCT = 'Relay Pro Max';
+
+/** Where CTD OBS Web is reached, through Relay's sign-in. */
+export const SERVER_OBS_PATH = '/obs/';
+
+/** How `problem` starts while an admin's stop holds CTD OBS stopped (server: OBS_HELD_PROBLEM). */
+export const SERVER_OBS_HELD_PREFIX = 'stopped by an administrator';
+
+/** Environment variable that turns server mode on regardless of the setting ("1"). */
+export const SERVER_OBS_ENV = 'RELAY_PRO_OBS';
+
+/** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
+export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
+
+/** OBS itself inside CTD OBS (its web server can answer while OBS has crashed); `unknown` when it didn't say. */
+export type ServerObsEngineState = 'running' | 'starting' | 'crashed' | 'unknown';
+
+/** One output as CTD OBS reports it: a state word ('active', 'reconnecting' …) or true/false. */
+export type ServerObsOutputHealth = string | boolean | null;
+
+/** CTD OBS's own /healthz, read by Relay every few seconds while it runs. */
+export interface ServerObsHealth {
+  ok: boolean;
+  obs: ServerObsEngineState | null;
+  outputs: { landscape: ServerObsOutputHealth; vertical: ServerObsOutputHealth };
+  fps: number | null;
+  /** CPU use in percent. */
+  cpu: number | null;
+  skippedFrames: number | null;
+  /** When Relay read it (ISO 8601). */
+  at: string;
+}
+
+/** GET /api/system/obs [user]; PUT /api/system/obs { enabled } and POST /api/system/obs/restart [admin]. */
+export interface ServerObsStatus {
+  /** Whether Relay runs it: RELAY_PRO_OBS=1, or the Settings toggle. */
+  enabled: boolean;
+  /** RELAY_PRO_OBS=1: on whatever the toggle says. */
+  forced: boolean;
+  /** The Settings toggle as saved. */
+  setting: boolean;
+  state: ServerObsState;
+  /** Restarts since Relay started. */
+  restarts: number;
+  /** Why it isn't running when it should; null otherwise. Plain words, no addresses or keys. */
+  problem: string | null;
+  since: string;
+  health: ServerObsHealth | null;
+  /** The profile whose landscape and vertical inputs CTD OBS sends to. */
+  profileId: string;
+}

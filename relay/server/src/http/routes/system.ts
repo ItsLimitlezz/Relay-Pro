@@ -4,7 +4,7 @@
 // Also the Studio's state (CTD Overlay, run by Relay: studio/), and CTD OBS's (studio/obs.ts):
 // its state and health for everyone signed in; its Settings toggle, start, stop and restart for admins.
 
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { TranscodeSettingsResponse } from '../../../../shared/api.js';
 import { MAX_WORKERS_LIMIT } from '../../../../shared/transcode.js';
@@ -17,6 +17,19 @@ import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '
 import { installErrorHandler } from '../validation.js';
 
 const obsBody = z.strictObject({ enabled: z.boolean() });
+
+/** Turn auto go-live off for the profile CTD OBS feeds (audited); an unknown profile is left alone. */
+function autoGoLiveOffFor(services: AppServices, req: FastifyRequest, profileId: string): void {
+  let orch;
+  try {
+    orch = services.orchestrators.get(profileId);
+  } catch {
+    return;
+  }
+  if (!orch.state().autoGoLive) return;
+  orch.setAutoGoLive(false);
+  audit(services, req, 'session.auto', `off: CTD OBS on this server feeds profile ${profileId}`);
+}
 
 const settingsBody = z.strictObject({
   enabled: z.boolean().optional(),
@@ -65,9 +78,13 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const parsed = obsBody.safeParse(req.body ?? {});
     if (!parsed.success) return sendError(reply, 400, 'Body must be { "enabled": true | false }', 'invalid');
     const body = parsed.data;
-    const before = obs.status().setting;
+    const prev = obs.status();
     const status = await obs.setEnabled(body.enabled);
-    if (before !== body.enabled) audit(services, req, 'obs.settings', `enabled=${String(body.enabled)}`);
+    // Relay Pro Max default: once CTD OBS on this server feeds a profile, that profile's auto go-live
+    // is off. CTD OBS sends all the time, so auto go-live would go live the moment it starts; the
+    // operator presses Go live (and may turn auto go-live back on deliberately).
+    if (!prev.enabled && status.enabled) autoGoLiveOffFor(services, req, status.profileId);
+    if (prev.setting !== body.enabled) audit(services, req, 'obs.settings', `enabled=${String(body.enabled)}`);
     return reply.header('cache-control', 'no-store').send(status);
   });
 

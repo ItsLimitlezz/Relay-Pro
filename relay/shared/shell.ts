@@ -23,6 +23,8 @@ export interface ShellNavDef {
   adminOnly: boolean;
   /** A Studio page (CTD Overlay's admin UI): shown only while the Studio is on. */
   studio: boolean;
+  /** CTD OBS Web on this server (Relay Pro Max, /obs/): shown only while CTD OBS on this server is on. */
+  obs?: boolean;
 }
 
 const relay = (id: string, label: string, href: string, adminOnly = false): ShellNavDef => ({ id, label, href, adminOnly, studio: false });
@@ -37,6 +39,8 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   studio('overlays', 'Overlays'),
   studio('templates', 'Templates'),
   studio('media', 'Media'),
+  // Relay Pro Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
+  { id: 'obs', label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true },
   relay('chat', 'Chat', '/chat'),
   relay('reports', 'Reports', '/reports'),
   relay('destinations', 'Destinations', '/destinations', true),
@@ -74,9 +78,12 @@ export interface ShellNavItem {
   href: string;
 }
 
-/** The menu for one person: admin-only items for admins, Studio items while the Studio is on. */
-export function shellNav(role: Role, studioEnabled: boolean): ShellNavItem[] {
-  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled)).map(({ id, label, href }) => ({ id, label, href }));
+/**
+ * The menu for one person: admin-only items for admins, Studio items while the Studio is on, the
+ * CTD OBS item while CTD OBS on this server is on (Relay Pro Max).
+ */
+export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false): ShellNavItem[] {
+  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obsEnabled)).map(({ id, label, href }) => ({ id, label, href }));
 }
 
 /**
@@ -135,12 +142,12 @@ export interface ShellResponse {
 
 const UNKNOWN_BUILD: VersionResponse = { version: '', commit: null, buildDate: null, apiRevision: '' };
 
-export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean, version: VersionResponse = UNKNOWN_BUILD): ShellResponse {
+export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean, version: VersionResponse = UNKNOWN_BUILD, obsEnabled = false): ShellResponse {
   const admin = user.role === 'admin';
   return {
     brand: PRODUCT_NAME,
     user: { username: user.username, role: user.role },
-    nav: shellNav(user.role, studioEnabled),
+    nav: shellNav(user.role, studioEnabled, obsEnabled),
     account: shellAccountLinks(user.role, studioEnabled),
     logout: SHELL_LOGOUT,
     studio: { enabled: studioEnabled },

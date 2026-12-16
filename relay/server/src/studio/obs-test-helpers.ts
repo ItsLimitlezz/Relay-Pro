@@ -27,6 +27,7 @@ export function fakeObs(opts: FakeObsOptions): Obs {
       pid: null,
       webPort: opts.webPort,
       wsPort: 4455,
+      profileId: 'default',
       restarts: s?.restarts ?? 0,
       lastExit: null,
       problem: null,

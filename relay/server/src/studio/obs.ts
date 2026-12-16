@@ -14,7 +14,7 @@
 // return addresses with `addChildEnv()`.
 
 import type { Logger } from 'pino';
-import type { User } from '../../../shared/types.js';
+import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
 import { createObsIdentity, type StudioIdentity } from './identity.js';
@@ -63,6 +63,8 @@ export interface ObsStatus {
   since: string;
   /** The last /healthz report while it runs (a 200 or a 503 answer); null when it isn't running or didn't answer. */
   health: ObsHealth | null;
+  /** The profile whose landscape and vertical inputs CTD OBS sends to (CTD_OBS_RELAY_PROFILE, else the default profile). */
+  profileId: string;
 }
 
 /** The `obs` block of GET /api/v1/status (additive): what an app needs, no pid or ports. */
@@ -135,6 +137,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const now = opts.now ?? Date.now;
   const log = opts.log;
   const config = loadObsConfig(env, opts.config);
+  const profileId = env.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
   // Audience 'ctd-obs' (identity.ts): its own key, aud claim and MAC input, so an Overlay header is no good here.
   const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
@@ -285,7 +288,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const status = (): ObsStatus => {
     const setting = readSetting();
     const enabled = config.forced || setting;
-    const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort };
+    const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
       return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };

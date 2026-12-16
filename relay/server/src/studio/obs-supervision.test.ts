@@ -606,7 +606,7 @@ describe('nothing secret is shown', () => {
     for (const secret of [password, key, 'tunnel-token-value-0001']) expect(shown).not.toContain(secret);
     // The status has no path at all; the start-up log line has the directories, not the files' content.
     expect(JSON.stringify({ status: obs.status(), api: obs.apiStatus() })).not.toContain(dataDir);
-    expect(Object.keys(obs.status()).sort()).toEqual(['enabled', 'forced', 'health', 'lastExit', 'pid', 'problem', 'restarts', 'setting', 'since', 'state', 'webPort', 'wsPort']);
+    expect(Object.keys(obs.status()).sort()).toEqual(['enabled', 'forced', 'health', 'lastExit', 'pid', 'problem', 'profileId', 'restarts', 'setting', 'since', 'state', 'webPort', 'wsPort']);
     expect(Object.keys(obs.apiStatus()).sort()).toEqual(['enabled', 'health', 'problem', 'restarts', 'since', 'state']);
   });
 });

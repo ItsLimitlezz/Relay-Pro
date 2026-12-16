@@ -26,8 +26,8 @@ describe('router helpers', () => {
 
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
     for (const item of SHELL_NAV) {
-      if (item.studio) {
-        // A Studio page: served by Relay's server, never a page of this app.
+      if (item.studio || item.obs) {
+        // A Studio page, or CTD OBS Web (Relay Pro Max): served by Relay's server, never a page of this app.
         expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
         continue;
       }
@@ -38,7 +38,7 @@ describe('router helpers', () => {
       expect(page?.nav).toBe(true);
     }
     // In the menu's order, and nothing in the menu the definition doesn't have.
-    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio).map((i) => i.href));
+    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio && !i.obs).map((i) => i.href));
     for (const link of STUDIO_SETTINGS_LINKS) expect(isServerPage(link.href.split('#')[0] ?? '')).toBe(true);
   });
 
@@ -98,5 +98,14 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/studio/', '#top')).toBe('/studio/'); // not a Studio page
     expect(nextFromQuery('?next=/studio/', '#/a\\b')).toBe('/studio/');
     expect(nextFromQuery('?next=/chat', '#/overlays')).toBeNull();
+  });
+
+  it('CTD OBS Web (/obs/, Relay Pro Max) is a server page too, and a sign-in can go back there', () => {
+    expect(isServerPage('/obs')).toBe(true);
+    expect(isServerPage('/obs/')).toBe(true);
+    expect(isServerPage('/obs/scenes')).toBe(true);
+    expect(isServerPage('/obstacles')).toBe(false);
+    expect(nextFromQuery('?next=/obs/')).toBe('/obs/');
+    expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
   });
 });

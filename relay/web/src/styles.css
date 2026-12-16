@@ -2863,3 +2863,59 @@ img {
 .media-source-list dd { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .check-delay summary { cursor: pointer; }
 .check-delay p { margin: 4px 0 0; }
+
+/* Relay Pro Max: CTD OBS on this server (dashboard card). */
+.server-obs-health {
+  margin: 0;
+}
+.server-obs-subhead {
+  margin: 16px 0 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.server-obs-outputs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.server-obs-output {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 0.9rem;
+}
+.server-obs-output-label {
+  font-weight: 500;
+}
+.server-obs-output-target {
+  color: var(--text-muted);
+}
+.server-obs-actions {
+  margin-top: 16px;
+}
+@media (max-width: 560px) {
+  .server-obs-output {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .server-obs-output-target {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+/* Phone: the card's badge and "Open CTD OBS" go on their own row under the title. */
+@media (max-width: 560px) {
+  .server-obs-card > .card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .server-obs-card > .card-header .card-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}

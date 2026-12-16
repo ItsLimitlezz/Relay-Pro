@@ -156,6 +156,27 @@ every profile): `{ enabled, state, since, restarts, problem, health }`, the stat
 or ports, and Relay's `/healthz` has `"obs": "<state>"`. `/healthz` stays `ok: true` and 200
 whatever CTD OBS does. With CTD OBS off neither answer has `obs`.
 
+`profileId` in the status is the profile whose landscape and vertical inputs CTD OBS sends to:
+`CTD_OBS_RELAY_PROFILE`, else the default profile.
+
+**Auto go-live is off by default once CTD OBS feeds a profile.** CTD OBS sends all the time, so
+auto go-live would go live the moment it starts. Switching CTD OBS on in Settings (`PUT` from off to
+on) turns auto go-live off for that profile, audited as `session.auto`. The operator presses Go live,
+and may turn auto go-live back on deliberately on the dashboard: saving the switch again doesn't
+undo that. The dashboard card and Settings show the profile's auto go-live with this explanation,
+and warn while it is on. With `RELAY_PRO_OBS=1` and no switch change, nothing is turned off; the
+warning shows instead.
+
+## In the web UI (R6)
+
+- Settings → OBS → **CTD OBS on this server**: the switch (disabled with a note under
+  `RELAY_PRO_OBS=1`), the state, Restart, Open CTD OBS. Turning it off while an output is sending
+  asks first, naming what stops. Hidden when this server has no CTD OBS (`404`).
+- Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
+  and the profile input it feeds, auto go-live, Open CTD OBS (`/obs/`), Restart for admins.
+- Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
+  too, from `GET /api/pro/shell`): a full page load to `/obs/`, while CTD OBS is on.
+
 ## For the other parts
 
 The service is `obsOf(services)` (`studio/obs.ts`):

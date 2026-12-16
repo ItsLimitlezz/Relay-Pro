@@ -10,12 +10,14 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import Fastify from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
+import { SERVER_OBS_HELD_PREFIX, type ServerObsStatus } from '../../../../shared/server-obs.js';
+import type { Orchestrator } from '../../services.js';
 import type { Role } from '../../../../shared/types.js';
 import { createTestApi, silentLog, type TestApi } from '../../api/test-helpers.js';
 import { parseObsHealth } from '../../studio/obs-health.js';
-import { bindObs, createObs, OBS_SETTINGS_KEY, type Obs } from '../../studio/obs.js';
+import { bindObs, createObs, OBS_HELD_PROBLEM, OBS_SETTINGS_KEY, type Obs } from '../../studio/obs.js';
 import { waitFor } from '../../studio/test-helpers.js';
 import type { RouteOptions } from '../guards.js';
 import healthRoutes from './health.js';
@@ -115,5 +117,56 @@ describe('/api/system/obs', () => {
     const auditCount = t.repos.audit.list({ limit: 50 }).length;
     await put(admin, { enabled: false }); // no change: no audit line
     expect(t.repos.audit.list({ limit: 50 })).toHaveLength(auditCount);
+  });
+});
+
+// Relay Pro Max R6: the auto go-live default, and the web UI's wire type.
+describe('/api/system/obs (R6: the auto go-live default)', () => {
+  /** The default profile's orchestrator with a working auto go-live switch (the test registry has none). */
+  function autoGoLive(initial: boolean) {
+    let value = initial;
+    const set = vi.fn((v: boolean) => {
+      value = v;
+    });
+    const real = t.services.orchestrators.get.bind(t.services.orchestrators);
+    vi.spyOn(t.services.orchestrators, 'get').mockImplementation((id: string) => {
+      const orch = real(id);
+      return { ...orch, state: () => ({ ...orch.state(), autoGoLive: value }), setAutoGoLive: set } as unknown as Orchestrator;
+    });
+    return { set, value: () => value };
+  }
+
+  it('the status names the profile CTD OBS feeds and matches the web UI’s shape', async () => {
+    const st = obs.status();
+    const wire: ServerObsStatus = st; // compile-time: the server's status stays assignable to the shared wire type
+    expect(wire.profileId).toBe('default');
+    // The web UI tells an admin's stop from "can't run" by how `problem` starts.
+    expect(OBS_HELD_PROBLEM.startsWith(SERVER_OBS_HELD_PREFIX)).toBe(true);
+  });
+
+  it('turning it on turns auto go-live off for the profile it feeds (audited); turning it off leaves it', async () => {
+    const admin = login('admin');
+    const auto = autoGoLive(true);
+    await put(admin, { enabled: true });
+    expect(auto.set).toHaveBeenCalledWith(false);
+    expect(auto.value()).toBe(false);
+    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).toContain('session.auto');
+
+    // The operator turns it back on deliberately: saving the switch again (already on) doesn't undo that.
+    auto.set.mockClear();
+    auto.set(true);
+    auto.set.mockClear();
+    await put(admin, { enabled: true });
+    await put(admin, { enabled: false });
+    expect(auto.set).not.toHaveBeenCalled();
+    expect(auto.value()).toBe(true);
+  });
+
+  it('auto go-live already off: nothing changed, nothing audited for it', async () => {
+    const admin = login('admin');
+    const auto = autoGoLive(false);
+    await put(admin, { enabled: true });
+    expect(auto.set).not.toHaveBeenCalled();
+    expect(t.repos.audit.list({ limit: 5 }).map((a) => a.action)).not.toContain('session.auto');
   });
 });
