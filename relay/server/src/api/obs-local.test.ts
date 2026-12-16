@@ -119,7 +119,7 @@ describe('LocalObs settings', () => {
       expect(relay.local.password()).toBe(LOCAL_PASSWORD);
       expect(await relay.test()).toMatchObject({ ok: true, via: 'local', port: local.port });
       status = { enabled: false, state: 'disabled' };
-      expect((await relay.status()).local).toMatchObject({ enabled: false, running: false });
+      expect('local' in (await relay.status())).toBe(false);
     } finally {
       await t2.close();
     }
@@ -220,6 +220,19 @@ describe('server mode: phones reach the local CTD OBS', () => {
 });
 
 describe('server mode off', () => {
+  it('off means inert: the admin\'s status (GET /api/obs-relay) has no `local`, with no CTD OBS bound and with it switched off', async () => {
+    const keys = ['detectedHost', 'hasPassword', 'host', 'port', 'reportedBy', 'serverEnabled', 'sessions', 'uplinks', 'via'];
+    // No CTD OBS bound to the services (a Relay that is not Relay Pro Max): the answer as it was.
+    expect(Object.keys(await obsRelayFor(t.services).status()).sort()).toEqual(keys);
+    serverMode(false);
+    const off = await obsRelayFor(t.services).status();
+    expect('local' in off).toBe(false);
+    expect(Object.keys(off).sort()).toEqual(keys);
+    // Switched on it is there.
+    serverMode();
+    expect((await obsRelayFor(t.services).status()).local).toMatchObject({ appId: LOCAL_OBS_APP_ID, enabled: true, running: true, sessions: 0 });
+  });
+
   it('behaves as before (uplink), and the local CTD OBS cannot be picked', async () => {
     serverMode(false);
     await plugin().welcomed();
@@ -227,7 +240,7 @@ describe('server mode off', () => {
     await ph.identify();
     expect(await ph.who()).toBe('desktop');
     expect((await obsRelayFor(t.services).status()).via).toBe('uplink');
-    expect((await obsRelayFor(t.services).status()).local.enabled).toBe(false);
+    expect('local' in (await obsRelayFor(t.services).status())).toBe(false);
     expect(await picking(LOCAL_OBS_APP_ID).rejected).toBe(404);
     expect(local.sockets).toHaveLength(0);
   });

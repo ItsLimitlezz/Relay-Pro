@@ -434,8 +434,13 @@ export class ObsRelay {
     } catch {
       via = null; // the plugin says sharing is off
     }
-    let localSessions = 0;
-    for (const x of this.sessions) if (x.via === 'local') localSessions++;
+    // Off means inert: with server mode off the answer has no `local`, as before Relay Pro Max.
+    let local: ObsRelayStatus['local'];
+    if (this.local.enabled) {
+      let localSessions = 0;
+      for (const x of this.sessions) if (x.via === 'local') localSessions++;
+      local = this.local.info(localSessions);
+    }
     return {
       host: s.host,
       port: s.port,
@@ -446,7 +451,7 @@ export class ObsRelay {
       serverEnabled: plugin ? plugin.enabled : null,
       via,
       uplinks: this.uplinks.list().map((u) => u.info()),
-      local: this.local.info(localSessions),
+      ...(local ? { local } : {}),
     };
   }
 

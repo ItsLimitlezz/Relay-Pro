@@ -551,22 +551,26 @@ export interface ObsRelayStatus {
    * Relay (no port opened on the OBS computer; preferred), 'dial' = Relay connects to OBS's address
    * on its network, null = neither is set up (or the plugin says sharing is off).
    * 'local' (RELAY PRO MAX, API 1.23) = the CTD OBS running inside Relay Pro (server mode), the
-   * default for phones while server mode is on.
+   * default for phones while server mode is on and it runs. Null also while server mode is on, the
+   * CTD OBS on the server is not running and no other OBS can be reached (see `local.running`).
    */
   via: 'local' | 'uplink' | 'dial' | null;
   /** CTD OBS plugins connected through the OBS uplink (docs/API.md §12.3), newest first. */
   uplinks: ObsUplinkInfo[];
-  /** The local CTD OBS (docs/API.md §12.4, API 1.23). */
-  local: ObsLocalInfo;
+  /**
+   * The local CTD OBS (docs/API.md §12.4, API 1.23). Only while server mode is on: with it off the
+   * answer has no `local`, as before Relay Pro Max.
+   */
+  local?: ObsLocalInfo;
 }
 /** The CTD OBS that runs inside Relay Pro in server mode (docs/API.md §12.4, API 1.23). */
 export interface ObsLocalInfo {
   /** Its reserved app id, `ctd-obs-server`. */
   appId: string;
   name: string;
-  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle): phones can pick this OBS. */
+  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle): phones can pick this OBS. Always true where `local` is present. */
   enabled: boolean;
-  /** On and running: phones reach this OBS unless they pick a desktop one. */
+  /** On and running (the supervisor's state is `running`): phones reach this OBS unless they pick a desktop one. */
   running: boolean;
   /** Its obs-websocket port on 127.0.0.1. */
   port: number;
