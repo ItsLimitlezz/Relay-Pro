@@ -36,6 +36,7 @@ import { registerPlatformRoutes } from './v1-platforms.js';
 import { registerReportApiRoutes } from './v1-reports.js';
 import { registerShowRoutes } from './v1-show.js';
 import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
+import { registerObsLocalApiRoutes } from './obs-local-media.js'; // Relay Pro Max: CTD OBS on the server, its media (§21)
 import { apiObsStatusOf } from '../studio/obs.js'; // Relay Pro Max: CTD OBS run by Relay
 
 export const API_PREFIX = '/api/v1';
@@ -546,6 +547,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   registerPlatformRoutes(app, ctx);
   registerReportApiRoutes(app, ctx);
   registerObsWebhookRoute(app, ctx); // Relay Pro §3: POST /hooks/obs/:secret (no token)
+  registerObsLocalApiRoutes(app, ctx); // Relay Pro MAX §21: GET /obs/local/media, GET|PUT /profiles/:id/obs/local
 };
 
 export default v1Plugin;

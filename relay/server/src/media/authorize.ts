@@ -7,6 +7,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Feed } from '../../../shared/types.js';
 import type { MediaMtxAuthRequest } from '../services.js';
+import { OBS_LOCAL_READER_USER } from '../../../shared/obs-local.js';
 import { INTERNAL_READER_USER, parseFeedPath, parseGuestPath, type IngestRoute } from './paths.js';
 
 /** One profile's publish keys (OBS stream keys), one per feed. */
@@ -53,6 +54,18 @@ export interface IngestAuthState {
    * (a bonded sender). Is there room under SRTLA_MAX_GROUPS (reserves it)? Undefined = no cap.
    */
   srtlaAdmit?(path: string): boolean;
+  /**
+   * CTD OBS on the server (docs/SRT.md → CTD OBS on the server): the RTSP read password of this path
+   * for the local OBS (user `ctdobs`), or null when it may not read it (unknown path, an input it
+   * feeds itself, not loaded). Accepted over RTSP from loopback only (that listener is 127.0.0.1).
+   */
+  obsLocalReadPassword?(path: string): string | null;
+  /** The local OBS's publish key for this input, or null while the input isn't marked as fed by it. */
+  obsLocalPublishKey?(route: IngestRoute): string | null;
+  /** The local OBS was let in on this input with its own key. */
+  obsLocalPublished?(route: IngestRoute): void;
+  /** A guest route's FFmpeg was let in on this input (it takes the input over from whoever had it). */
+  routePublished?(route: IngestRoute): void;
 }
 
 /** 24-char URL-safe random key (144 bits). */
@@ -146,15 +159,25 @@ export function authorizeMediaRequest(req: MediaMtxAuthRequest, auth: IngestAuth
         auth.obsPublished?.(route);
         return true;
       }
+      // CTD OBS on the server: its own key for an input marked as fed by it, over SRT from loopback.
+      // Loopback proves little over SRT (srtla_rec), so the key is the lock; no SRTLA group is taken.
+      const localKey = auth.obsLocalPublishKey?.(route) ?? null;
+      if (localKey !== null && localKey.length > 0 && safeEqual(key, localKey)) {
+        if (req.protocol !== 'srt' || !isLoopbackIp(req.ip ?? '')) return false;
+        auth.obsLocalPublished?.(route);
+        return true;
+      }
       // A guest feed routed into this input: Relay's own FFmpeg (RTMP), from loopback, with the route's key.
       // Never over SRT: an SRTLA sender arrives from loopback too (isRelayLoopback).
       if (req.protocol !== 'rtmp') return false;
       const routeKey = auth.routeKey?.(route) ?? null;
-      return routeKey !== null && routeKey.length > 0 && isRelayLoopback(req) && safeEqual(key, routeKey);
+      const routed = routeKey !== null && routeKey.length > 0 && isRelayLoopback(req) && safeEqual(key, routeKey);
+      if (routed) auth.routePublished?.(route);
+      return routed;
     }
     case 'read':
       if (auth.publishKey(route) === null) return false; // a known profile
-      return isInternalReader(req, auth) || isPullReader(req, auth);
+      return isInternalReader(req, auth) || isPullReader(req, auth) || isObsLocalReader(req, auth);
     default:
       return false;
   }
@@ -195,7 +218,7 @@ function authorizeGuest(req: MediaMtxAuthRequest, auth: IngestAuthState, slot: s
     }
     case 'read':
       if (!(auth.guestExists?.(slot) ?? false)) return false;
-      return isInternalReader(req, auth) || isPullReader(req, auth);
+      return isInternalReader(req, auth) || isPullReader(req, auth) || isObsLocalReader(req, auth);
     default:
       return false;
   }
@@ -212,4 +235,27 @@ function isPullReader(req: MediaMtxAuthRequest, auth: IngestAuthState): boolean 
   const key = queryParam(req.query ?? '', 'key');
   if (key === null || key.length === 0 || !safeEqual(key, expected)) return false;
   return auth.pullAdmit?.(path) ?? false;
+}
+
+/**
+ * CTD OBS on the server reading a feed (its "CTD Relay Feed" source), with the password of exactly
+ * this path, from a loopback address, `read` only:
+ * - RTSP (MediaMTX's RTSP listener is bound to 127.0.0.1, TCP only, so the address is real): user
+ *   `ctdobs`, the password in Basic auth;
+ * - SRT (the seams' optional `srtReadUrl`): the password as the streamid's `key=`. Over SRT loopback
+ *   proves little (srtla_rec), so here the per-path password is the lock, like a pull link's read key;
+ *   the passphrase applies on top.
+ */
+function isObsLocalReader(req: MediaMtxAuthRequest, auth: IngestAuthState): boolean {
+  if (!isLoopbackIp(req.ip ?? '')) return false;
+  const expected = auth.obsLocalReadPassword?.(req.path ?? '') ?? null;
+  if (expected === null || expected.length === 0) return false;
+  if (req.protocol === 'rtsp') {
+    return req.user === OBS_LOCAL_READER_USER && typeof req.password === 'string' && req.password.length > 0 && safeEqual(req.password, expected);
+  }
+  if (req.protocol === 'srt') {
+    const key = queryParam(req.query ?? '', 'key');
+    return key !== null && key.length > 0 && safeEqual(key, expected);
+  }
+  return false;
 }

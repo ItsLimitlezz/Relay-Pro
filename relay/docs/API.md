@@ -60,7 +60,7 @@ Authorization: Bearer ctd_pat_3fK9wQ1v…
 |---|---|
 | `chat:read` | `GET /chat`, `chat.*` and `alert.*` events |
 | `status:read` | `GET /status`, `GET /profiles`, `stream.*`, `feed.*`, `destination.*`, `issue.*` (v1.16), `profile.status`, `profiles.changed`, `system.notice` events; guest feed lists, previews and `guest.*` events (§18, v1.17); guest feed routes and their state, without keys (§18.8) |
-| `ingest:read` | `GET /profiles/{id}/ingest`: OBS server URL and **stream keys** (only for apps that configure OBS) |
+| `ingest:read` | `GET /profiles/{id}/ingest`: OBS server URL and **stream keys** (only for apps that configure OBS); `GET /obs/local/media`, from loopback only: CTD OBS on the server's feed and output URLs (v1.23, §21) |
 | `apps:read` | `GET /apps`, `GET /profiles/{id}/overlays`, `GET /profiles/{id}/overlay-summary` (§9.5), `apps.changed` and `app.message` events |
 | `apps:write` | `PUT`/`DELETE /apps/{id}`, `POST /apps/{id}/heartbeat`, `POST /messages` |
 | `obs:write` | `POST /apps/{id}/events`: OBS events into the hub (the CTD OBS plugin; v1.4, §10); `PUT /apps/{id}/obs-websocket` (v1.6, §12.1) and the OBS uplink `GET /apps/{id}/obs/uplink` (v1.21, §12.3), only for the app the token registered |
@@ -2881,6 +2881,71 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
   every profile; it registers as `ctd-overlay` (§9.2) and sends its summary (§9.5) like a paired
   Overlay, so CTD OBS needs no change. It re-reads the file when Relay answers 401.
 
+## 21. CTD OBS on the server (v1.23)
+
+Relay Pro MAX runs CTD OBS headless inside the same image ([SRT.md → CTD OBS on the
+server](SRT.md#ctd-obs-on-the-server-relay-pro-max-api-123)). It reads feeds over loopback RTSP and
+publishes its landscape and vertical canvases back into the profile's own inputs over loopback SRT.
+Nothing existing changes.
+
+### 21.1 `GET /api/v1/obs/local/media?profile=<id>` — `ingest:read`, loopback only
+
+For the CTD OBS running on this machine. Anything but a loopback peer that did not come through the
+tunnel gets **`404 not_found`**, like an unknown path. `profile`: as everywhere (default: the token's
+profile, else the default profile). Secrets: `Cache-Control: no-store`; never log it.
+
+```json
+{
+  "profileId": "default",
+  "revision": "q3F8wQ1vJ0aZ7cXy",
+  "rtsp": { "enabled": true, "port": 8554, "reason": null },
+  "srt": { "enabled": true, "port": 8890, "encrypted": true, "latencyMs": 20, "reason": null },
+  "feeds": [
+    { "kind": "guest", "feed": null, "slot": "q7m2x9k4tb", "name": "Phone cam", "path": "guest/q7m2x9k4tb",
+      "online": true, "url": "rtsp://ctdobs:<password>@127.0.0.1:8554/guest/q7m2x9k4tb",
+      "srtReadUrl": "srt://127.0.0.1:8890?streamid=read:guest/q7m2x9k4tb:key=<password>&latency=20000&passphrase=<p>" }
+  ],
+  "outputs": {
+    "landscape": { "feed": "landscape", "path": "live/landscape", "marked": true, "publishing": true,
+      "url": "srt://127.0.0.1:8890?streamid=publish:live/landscape:key=<key>&latency=20000&passphrase=<p>" },
+    "vertical": { "feed": "vertical", "path": "live/vertical", "marked": false, "publishing": false, "url": null }
+  }
+}
+```
+
+- `feeds`: the profile's guest feeds, and its own inputs that aren't marked as fed by CTD OBS
+  (`kind: "feed"`). `url`: RTSP over TCP, user `ctdobs`, a password for **that path only**, read
+  only, accepted from loopback only. Null while the RTSP listener is off (`rtsp.reason` says why).
+  `srtReadUrl`: the same feed over loopback SRT, the path's password as the streamid key (the seams'
+  optional `srtReadUrl`); null while SRT is off.
+- `outputs`: where to publish each canvas, MPEG-TS over SRT to 127.0.0.1 with CTD OBS's **own key**
+  for that input (never the profile's OBS key), with the passphrase while SRT encryption is on. Null
+  while the input isn't marked or SRT is off. Accepted only over SRT from a loopback address.
+- `revision` changes whenever any URL would (an input marked or unmarked, the passphrase
+  regenerated, encryption turned on/off, a guest feed added or removed): fetch again then.
+  `online` and `publishing` are informational and don't change it.
+
+### 21.2 `GET /api/v1/profiles/{id}/obs/local` — `status:read`
+
+Which inputs CTD OBS (server) feeds, for dashboards and reports. No secrets.
+
+```json
+{ "profileId": "default", "inputs": {
+  "landscape": { "feed": "landscape", "fedBy": "ctd-obs-server", "publishing": true, "since": "2026-12-16T10:00:00.000Z" },
+  "vertical": { "feed": "vertical", "fedBy": null, "publishing": false, "since": null } } }
+```
+
+`fedBy` is `"ctd-obs-server"` on a marked input, else `null` (new values may come: treat unknown ones
+as "something else feeds it"). `publishing`: CTD OBS is let in on it with its own key and the input
+is online.
+
+### 21.3 `PUT /api/v1/profiles/{id}/obs/local` — `system:admin` (a token for every profile)
+
+Body `{ "landscape"?: boolean, "vertical"?: boolean }`; answers with §21.2's object. Marking an input
+lets CTD OBS publish into it; unmarking one it is publishing into disconnects it. Audited
+(`obs_local.inputs`). The web UI's admin routes are `GET`/`PUT /api/obs-local/{profileId}` (session,
+CSRF-checked), with the same body and answer.
+
 ## Changelog
 
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
@@ -2905,6 +2970,12 @@ is reserved everywhere.
   `GET /obs/targets` (`obs:control`) lists what a phone may pick and the default.
   `PUT /apps/ctd-obs-server` and an uplink under that id are `409 app_owned`, in every Relay. Admin
   `GET /api/obs-relay`: `via` may be `"local"`, plus `local`, only while server mode is on.
+- **CTD OBS on the server (§21, additive; Relay Pro MAX):** `GET /obs/local/media` (`ingest:read`,
+  loopback peers only) gives the local CTD OBS its feed URLs (loopback RTSP, a password per path) and
+  its output URLs (loopback SRT, its own key per input, the SRT passphrase);
+  `GET /profiles/{id}/obs/local` (`status:read`) says which inputs it feeds (`fedBy:
+  "ctd-obs-server"`) and whether it is publishing; `PUT /profiles/{id}/obs/local` (`system:admin`)
+  marks them.
 
 ### v1.22
 

@@ -212,6 +212,8 @@ describe('GET /openapi.json', () => {
       '/reports/export',
       '/reports/audience',
       '/reports/audience/users/{userId}',
+      '/obs/local/media',
+      '/profiles/{id}/obs/local',
     ]);
     expect(doc.components.securitySchemes.bearer).toMatchObject({ type: 'http', scheme: 'bearer' });
     // Every $ref resolves.

@@ -110,7 +110,9 @@ export async function startAuthServer({ authorize, log, port = 0 }: AuthServerOp
       } catch (err) {
         log.error({ err }, 'media auth check failed');
       }
-      if (!allowed) logDenied(parsed);
+      // An RTSP client (CTD OBS on the server) first asks with no credentials and gets 401 back
+      // before it sends them: that's the protocol, not a rejection worth a warning.
+      if (!allowed && !(parsed.protocol === 'rtsp' && parsed.user === '' && parsed.password === '')) logDenied(parsed);
       res.writeHead(allowed ? 200 : 401).end();
     });
   });
