@@ -233,7 +233,7 @@ describe('chooseObs: which OBS a session reaches, for every combination', () => 
 describe('the local dial connects to loopback and nowhere else', () => {
   it('isLoopbackHost: 127.0.0.0/8, ::1 in any spelling, localhost; nothing else', () => {
     for (const h of ['127.0.0.1', '127.9.9.9', '::1', '[::1]', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', 'localhost', 'LOCALHOST']) expect(isLoopbackHost(h), h).toBe(true);
-    for (const h of ['192.0.2.10', '198.51.100.7', '203.0.113.7', '0.0.0.0', '::', '2001:db8::1', '::ffff:192.0.2.10', 'overlay.example.com', 'localhost.example.com', '127.0.0.1.example.com', '', '1270.0.0.1']) {
+    for (const h of ['192.0.2.10', '198.51.100.7', '203.0.113.7', '0.0.0.0', '::', '2001:db8::1', '::ffff:192.0.2.10', 'overlay.example.com', 'localhost.overlay.example.com', '127.0.0.1.overlay.example.com', '', '1270.0.0.1']) {
       expect(isLoopbackHost(h), h).toBe(false);
     }
   });
