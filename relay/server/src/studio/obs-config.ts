@@ -97,7 +97,9 @@ export type ObsChildEnvVars = { readonly [name: ObsEnvName]: string | undefined 
 /**
  * More environment for the CTD OBS child, read at every start: how another part of Relay gives it a
  * variable (`obs.addChildEnv(fn)`, or `childEnv` when it is created). Only CTD_OBS_* names are
- * taken, and never one of OBS_FIXED_ENV, which Relay sets itself.
+ * taken, and never one of OBS_FIXED_ENV, which Relay sets itself. Say what the function gives
+ * (`(): ObsRelayLinkEnv => …`, `(): ObsChildEnvVars => …`) and the compiler checks the names; a
+ * name that gets past it is left out when the environment is built.
  */
 export type ObsChildEnv = () => ObsChildEnvVars;
 

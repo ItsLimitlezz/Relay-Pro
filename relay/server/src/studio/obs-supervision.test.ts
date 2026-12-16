@@ -28,6 +28,7 @@ import {
   type CreateObsOptions,
   type Obs,
   type ObsChildEnv,
+  type ObsChildEnvVars,
   type ObsRelayLinkEnv,
 } from './obs.js';
 import { DEFAULT_STOP_TIMEOUT_MS, type StudioSupervisorOptions } from './supervisor.js';
@@ -258,10 +259,12 @@ describe('the child\'s environment is an allow-list', () => {
   });
 
   it('that way in takes CTD_OBS_* names only, and never one of the contract\'s seven', async () => {
-    // @ts-expect-error a name that isn't CTD_OBS_* does not type-check
-    const wrong: ObsChildEnv = () => ({ TUNNEL_TOKEN: 'x' });
+    // @ts-expect-error a name that isn't CTD_OBS_* does not type-check where the variables are written down
+    const leak: ObsChildEnvVars = { TUNNEL_TOKEN: 'x' };
+    const wrong: ObsChildEnv = () => leak;
     const fixed: ObsChildEnv = () => ({ CTD_OBS_WS_PASSWORD_FILE: '/tmp/known-password', CTD_OBS_IDENTITY_FILE: '/tmp/known-key', CTD_OBS_WEB_PORT: '80', CTD_OBS_SUPERVISED: '0', CTD_OBS_DATA_DIR: '/', CTD_OBS_WS_PORT: '81', CTD_OBS_WEB_BASE_PATH: '/' });
-    // A part that gets past the types (a cast, a spread of process.env) is stopped at run time too.
+    // A part that gets past the types (a cast, a spread of process.env, an arrow function's
+    // unannotated result) is stopped at run time too.
     const sloppy = (() => ({ ...process.env, MASTER_KEY: 'leak', NODE_OPTIONS: '--require /tmp/x.js', LD_PRELOAD: '/tmp/x.so', CTD_OBS_FEED_LANDSCAPE: 'srt://127.0.0.1:8890' })) as unknown as ObsChildEnv;
     const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' }, childEnv: [wrong] });
     obs.addChildEnv(fixed);
