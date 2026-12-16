@@ -459,9 +459,9 @@ describe.skipIf(process.platform === 'win32')('/obs/ end to end: Relay\'s app, R
     // with or without a session cookie (a cookie set over HTTPS is Secure and never comes this way).
     for (const headers of [signedIn, {}]) {
       for (const p of ['/obs/whoami', '/obs/', '/studio/x']) {
-        const res = await ask(lanPort, p, { headers: { ...headers, host: 'relay.example.com' } });
+        const res = await ask(lanPort, p, { headers: { ...headers, host: 'overlay.example.com' } });
         expect(res.status, p).toBe(301);
-        expect(res.headers.location, p).toBe(`https://relay.example.com:8443${p}`);
+        expect(res.headers.location, p).toBe(`https://overlay.example.com:8443${p}`);
       }
     }
     expect(await open(lanPort, '/obs/ws', { cookie: admin.cookie, origin: `http://127.0.0.1:${lanPort}` })).toMatchObject({ status: 301 });
@@ -470,7 +470,7 @@ describe.skipIf(process.platform === 'win32')('/obs/ end to end: Relay\'s app, R
     expect((await ask(lanPort, '/api/v1/status')).status).toBe(401);
 
     // The tunnel's listener: both are served, for the visitor Cloudflare names, over https.
-    const visitor = { host: 'overlay.example.com', 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '10.0.0.1', 'x-forwarded-proto': 'http' };
+    const visitor = { host: 'overlay.example.com', 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.1', 'x-forwarded-proto': 'http' };
     const echo = JSON.parse((await ask(tunnelPort, '/obs/echo', { headers: { ...signedIn, ...visitor } })).body) as Echo;
     expect(echo.identity).toMatchObject({ verified: true, claims: { name: 'ann' } });
     expect(echo.headers).toMatchObject({ 'x-forwarded-for': '198.51.100.7', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'overlay.example.com', 'x-forwarded-prefix': '/obs' });

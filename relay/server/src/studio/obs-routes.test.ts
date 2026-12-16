@@ -381,7 +381,7 @@ describe('/obs/ proxy', () => {
   });
 
   it('who the client is reaches CTD OBS Web in X-Forwarded-For only: not in the headers Cloudflare names a visitor in', async () => {
-    const claims = { 'cf-connecting-ip': '198.51.100.66', 'CF-Connecting-IPv6': '2001:db8::66', 'cf-pseudo-ipv4': '198.51.100.66', 'true-client-ip': '198.51.100.66' };
+    const claims = { 'cf-connecting-ip': '198.51.100.66', 'CF-Connecting-IPv6': '::1', 'cf-pseudo-ipv4': '198.51.100.66', 'true-client-ip': '198.51.100.66' };
     await raw(url, '/obs/api/h', { headers: { cookie: as(OWNER), ...claims } });
     const open = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url, ...claims });
     if (!('ws' in open)) throw new Error(`no websocket: ${open.status} ${open.body}`);
