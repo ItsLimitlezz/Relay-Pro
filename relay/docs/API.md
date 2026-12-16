@@ -263,11 +263,13 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
-- `obs` (Relay Pro Max, additive; only on a server that can run CTD OBS): CTD OBS run headless by
-  Relay, the same for every profile: `{ enabled, state, since, restarts, problem, health }`, with
-  `state` one of `starting`, `running`, `restarting`, `stopped`, `disabled`, and `health` CTD OBS's own
-  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (or `null`).
-  docs/relay-pro/OBS.md in Relay Pro.
+- `obs` (Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
+  otherwise): CTD OBS run headless by Relay, the same for every profile:
+  `{ enabled, state, since, restarts, problem, health }`, with `state` one of `starting`, `running`,
+  `restarting`, `stopped`, and `health` CTD OBS's own report
+  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (`obs` is `running`,
+  `starting`, `crashed` or `unknown`; `ok: false` is a report too), or `null` while it isn't running
+  or didn't answer. docs/relay-pro/OBS.md in Relay Pro.
 
 ### `GET /api/v1/clock?t0=<your time>&profile=<id>` — `status:read` (v1.3)
 
