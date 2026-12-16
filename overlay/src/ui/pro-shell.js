@@ -1,15 +1,19 @@
 // Relay Pro's header in the Studio. Run by Relay Pro (managed mode, signed in through Relay), the
 // admin UI asks Relay for its shell, GET /api/pro/shell at the origin's root (relay/shared/shell.ts:
-// the product name, the menu for this person, how to sign out), and draws the same header as
-// Relay's web UI: the structure of relay/web/src/components/AppShell.tsx, each class Relay's with
-// "pro-" before it (.pro-topbar is Relay's .topbar), styled by the "Relay Pro header" block of
-// styles.css, which is Relay's header rules under those names. Keep the three in step. Its own
-// header (index.html) stays for when Relay can't be asked: Overlay opened on its own port, the
-// owner's break-glass sign-in.
+// the product name, the menu for this person, how to sign out, the build), and draws the same
+// header as Relay's web UI: the structure of relay/web/src/components/AppShell.tsx, each class
+// Relay's with "pro-" before it (.pro-topbar is Relay's .topbar), styled by the "Relay Pro header"
+// block of styles.css, which is Relay's header rules under those names. Keep the three in step.
+// The parts Relay's web UI draws from its live socket (the profile switcher, the live indicators,
+// the pairing banner) are drawn from GET /api/pro/status, asked every few seconds; the footer
+// from the shell's build. Its own header (index.html) stays for when Relay can't be asked: Overlay
+// opened on its own port, the owner's break-glass sign-in.
 //
-// The answer is taken as untrusted input: only same-origin absolute paths are used (safePath), and
-// every label, name and role is set as text (h() never reads HTML).
-import { h } from './dom.js';
+// Both answers are taken as untrusted input: only same-origin absolute paths are used (safePath),
+// every label, name and role is set as text (h() never reads HTML), a colour is six hex digits
+// and set through the CSSOM, and the one link that leaves the origin (the footer's build) is this
+// file's own address with the answer's commit, hex digits only, after it.
+import { h, mount } from './dom.js';
 
 export const SHELL_PATH = '/api/pro/shell';
 // What isn't in the shell's answer: Relay's home page and its icons, at the origin's root.
@@ -18,6 +22,8 @@ const ICON = '/favicon.svg';
 // The tab's icons under Relay Pro's header, by the rel of their <link> (app.js: useIcons).
 export const ICONS = { icon: ICON, 'apple-touch-icon': '/apple-touch-icon.png' };
 const MAX_ITEMS = 40;
+// Relay Pro's repository (relay/shared/shell.ts: REPO_URL): the footer links a build to its commit.
+export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
 
 // A same-origin absolute path ("/chat", "/studio/#/live"), or undefined: nothing with a scheme or
 // a host ("https://…", "javascript:…", "//host"), no backslash (browsers read "/\host" as
@@ -50,32 +56,174 @@ function readLogout(raw) {
   return out;
 }
 
-// readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
-// href }], logout }, or undefined when there is no header to draw from it (no user, no usable
-// item). An item with an href that isn't a same-origin path, or without an id or a label, is left
-// out; so is a second item with an id already seen.
-export function readShell(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
-  const username = text(body.user?.username, 64);
-  if (!username || !Array.isArray(body.nav)) return undefined;
-  const nav = [];
+// Links as Relay lists them ([{ id, label, href }]), checked: one with an href that isn't a
+// same-origin path, or without an id or a label, is left out; so is a second one with an id
+// already seen.
+function readItems(raw, max) {
+  const items = [];
   const seen = new Set();
-  for (const item of body.nav.slice(0, MAX_ITEMS)) {
+  for (const item of Array.isArray(raw) ? raw.slice(0, max) : []) {
     if (!item || typeof item !== 'object') continue;
     const id = typeof item.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(item.id) ? item.id : undefined;
     const label = text(item.label, 60);
     const href = safePath(item.href);
     if (!id || !label || !href || seen.has(id)) continue;
     seen.add(id);
-    nav.push({ id, label, href });
+    items.push({ id, label, href });
   }
+  return items;
+}
+
+// The build that is running ({ version, commit, buildDate, apiRevision }), or undefined: the
+// footer is drawn from it. The commit is hex digits or nothing (it goes into a link).
+function readVersion(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const version = typeof raw.version === 'string' && /^[\w.+-]{1,40}$/.test(raw.version) ? raw.version : undefined;
+  if (!version) return undefined;
+  return {
+    version,
+    commit: typeof raw.commit === 'string' && /^[0-9a-f]{7,40}$/i.test(raw.commit) ? raw.commit : null,
+    buildDate: typeof raw.buildDate === 'string' && raw.buildDate.length <= 40 && Number.isFinite(Date.parse(raw.buildDate)) ? raw.buildDate : null,
+    apiRevision: typeof raw.apiRevision === 'string' && /^[\w.-]{1,20}$/.test(raw.apiRevision) ? raw.apiRevision : '',
+  };
+}
+
+// Where the header's live parts come from ({ path, everyMs, profileKey, home, profiles, pairings }),
+// or undefined when the shell names no usable place: the header is then drawn without them.
+function readLive(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const path = safePath(raw.path);
+  if (!path) return undefined;
+  const every = Number(raw.everyMs);
+  return {
+    path,
+    everyMs: Number.isFinite(every) ? Math.min(60000, Math.max(2000, Math.round(every))) : 5000,
+    profileKey: typeof raw.profileKey === 'string' && /^[\w.-]{1,40}$/.test(raw.profileKey) ? raw.profileKey : undefined,
+    home: safePath(raw.home) || HOME,
+    profiles: safePath(raw.profiles),
+    pairings: safePath(raw.pairings),
+  };
+}
+
+// readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
+// href }], account: [the same], logout, live, version }, or undefined when there is no header to
+// draw from it (no user, no usable item).
+export function readShell(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
+  const username = text(body.user?.username, 64);
+  if (!username || !Array.isArray(body.nav)) return undefined;
+  const nav = readItems(body.nav, MAX_ITEMS);
   if (!nav.length) return undefined;
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
+    account: readItems(body.account, 8),
     logout: readLogout(body.logout),
+    live: readLive(body.live),
+    version: readVersion(body.version),
   };
+}
+
+// ---- the live side: profiles, their status, pairing requests ------------------------------------
+const PROFILE_ID = /^[A-Za-z0-9_-]{1,64}$/; // as Relay's web UI takes one from a URL or storage
+const DEFAULT_PROFILE = 'default';
+const STATUS = {
+  offline: { label: 'Offline', tone: 'neutral', pulse: false },
+  starting: { label: 'Starting', tone: 'warn', pulse: true },
+  live: { label: 'LIVE', tone: 'live', pulse: true },
+  stopping: { label: 'Stopping', tone: 'warn', pulse: true },
+};
+
+// readStatus(body): GET /api/pro/status, checked: { profiles: [{ id, name, color, status,
+// startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }, or undefined when it is
+// no answer at all. A profile without a usable id or name is left out; a status that isn't one of
+// Relay's reads as offline.
+export function readStatus(body) {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.profiles)) return undefined;
+  const profiles = [];
+  const seen = new Set();
+  for (const p of body.profiles.slice(0, 200)) {
+    if (!p || typeof p !== 'object') continue;
+    const id = typeof p.id === 'string' && PROFILE_ID.test(p.id) ? p.id : undefined;
+    const name = text(p.name, 60);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    profiles.push({
+      id,
+      name,
+      color: typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : null,
+      status: Object.hasOwn(STATUS, p.status) ? p.status : 'offline',
+      startedAt: typeof p.startedAt === 'string' && Number.isFinite(Date.parse(p.startedAt)) ? p.startedAt : null,
+      testMode: p.testMode === true,
+    });
+  }
+  const pairings = [];
+  for (const p of Array.isArray(body.pairings) ? body.pairings.slice(0, 20) : []) {
+    if (!p || typeof p !== 'object') continue;
+    const id = typeof p.id === 'string' && /^[\w-]{1,80}$/.test(p.id) ? p.id : undefined;
+    const code = text(p.code, 20);
+    if (!id || !code) continue;
+    pairings.push({ id, appName: text(p.appName, 60) || '', code, expiresAt: typeof p.expiresAt === 'string' ? p.expiresAt : '' });
+  }
+  return { profiles, pairings };
+}
+
+// The status, from Relay: { status } with an answer, { signedOut: true } when Relay says nobody is
+// signed in, undefined when it can't be had now. Never throws.
+export async function fetchStatus(path, { timeoutMs = 4000 } = {}) {
+  try {
+    const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    if (res.status === 401) return { signedOut: true };
+    if (res.status !== 200 || !/^application\/json\b/i.test(res.headers.get('content-type') || '')) return undefined;
+    const status = readStatus(await res.json());
+    return status ? { status } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The profile on screen, as Relay's web UI picks it without one in the address (its
+// resolveProfileId): the one remembered in this browser when it exists, else the default one.
+export function currentProfileId(profiles, stored) {
+  if (typeof stored === 'string' && PROFILE_ID.test(stored) && profiles.some((p) => p.id === stored)) return stored;
+  if (!profiles.length || profiles.some((p) => p.id === DEFAULT_PROFILE)) return DEFAULT_PROFILE;
+  return profiles[0].id;
+}
+
+// "DPRTMNT is live" / "2 live: Miami or Bust · DPRTMNT" ('' when nothing is live).
+export function liveProfilesText(profiles) {
+  const live = profiles.filter((p) => p.status === 'live');
+  if (!live.length) return '';
+  return live.length === 1 ? `${live[0].name} is live` : `${live.length} live: ${live.map((p) => p.name).join(' · ')}`;
+}
+
+// The "who is live" pill shows when several profiles are live, or one that isn't the one on screen.
+export function showLiveSummary(profiles, currentId) {
+  const live = profiles.filter((p) => p.status === 'live');
+  return live.length >= 2 || (live.length === 1 && live[0].id !== currentId);
+}
+
+// 75 → "01:15", 3725 → "1:02:05".
+export function formatDuration(totalSec) {
+  const s = Number.isFinite(totalSec) && totalSec > 0 ? Math.floor(totalSec) : 0;
+  const two = (n) => String(n).padStart(2, '0');
+  const hours = Math.floor(s / 3600);
+  return hours > 0 ? `${hours}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
+}
+
+// Pairing requests that haven't expired, and the banner's words for them ('' when none).
+export const pendingPairings = (pairings, now) => pairings.filter((p) => { const t = Date.parse(p.expiresAt); return Number.isNaN(t) || t > now; });
+export function pairingText(pending, brand) {
+  if (!pending.length) return '';
+  return pending.length === 1 ? `${pending[0].appName || 'An app'} wants to connect to ${brand} (code ${pending[0].code}).` : `${pending.length} apps want to connect to ${brand}.`;
+}
+
+// "v0.1.0" and "build d6b0c9e (Oct 17, 01:30)" (or "dev build"), as Relay's footer says them.
+export function versionLabel(v) {
+  const date = v.buildDate ? new Date(v.buildDate) : null;
+  const when = date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+  return { version: `v${v.version}`, build: v.commit ? `build ${v.commit}${when ? ` (${when})` : ''}` : 'dev build' };
 }
 
 // The shell, from Relay: undefined when it can't be had (not behind Relay, Relay not answering in
@@ -144,33 +292,61 @@ export function signInAddress(logout, pathname, hash) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 // Relay's icons (relay/web/src/components/icons.tsx): strokes in the text colour, decorative.
-function icon(d) {
+// d: a path, or several; size: its width and height (20 as Relay's own default).
+function icon(d, size = 20, className) {
   const svg = document.createElementNS(SVG, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, String(v));
-  const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', d);
-  svg.append(path);
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, String(v));
+  if (className) svg.setAttribute('class', className);
+  for (const one of [d].flat()) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', one);
+    svg.append(path);
+  }
   return svg;
 }
 const MENU_ICON = 'M4 7h16M4 12h16M4 17h16';
 const CLOSE_ICON = 'M18 6 6 18M6 6l12 12';
+const CHEVRON_ICON = 'm6 9 6 6 6-6';
+const CHECK_ICON = 'm5 12.5 4.5 4.5L19 7.5';
+const FLASK_ICON = 'M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9';
+const LAYERS_ICON = ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 13 9 5 9-5'];
+const PLUG_ICON = 'M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5';
+
+// Relay's status dot (StatusDot) and a profile's colour dot (ProfileDot): decorative.
+const statusDot = (tone, pulse, more = '') => h(`span.pro-dot.pro-tone-${tone}${pulse ? '.pro-dot-pulse' : ''}${more}`, { 'aria-hidden': 'true' });
+function profileDot(profile) {
+  const dot = h('span.pro-profile-dot', { 'aria-hidden': 'true' });
+  if (profile?.color) dot.style.setProperty('background', profile.color); // the CSSOM: the page's CSP has no inline styles
+  else dot.classList.add('is-empty');
+  return dot;
+}
+
+// The browser's storage, or nothing where it is blocked.
+function browserStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
 
 const roleLabel = (role) => (role === 'admin' ? 'Administrator' : 'Operator');
 
-// header(shell, { onLogout }): Relay Pro's header, as an element and what the app does with it:
+// header(shell, { onLogout }): Relay Pro's header, as elements and what the app does with them:
 //   el            the <header>
+//   banners       what Relay shows over every page (a pairing request waiting), to go after el
+//   footer        Relay's bottom line (the product, its version and build), to go after the page;
+//                 undefined when the shell names no build
 //   mark(route)   marks the item of the page shown (aria-current="page")
-//   close()       closes the phone's menu and the account menu
-//   stop()        takes its listeners off the document (before the element is dropped)
+//   close()       closes the phone's menu, the account menu and the profile menu
+//   stop()        takes its listeners off the document and stops asking Relay (before the
+//                 elements are dropped)
+//   setStatus(status)  draws the live parts from a status (readStatus), or as not reachable
+//                 (undefined): what the header does itself every live.everyMs
 // onLogout(button) is the app's: it asks about edits not saved, signs out, leaves.
-export function header(shell, { onLogout, pathname = location.pathname } = {}) {
-  const { brand, user, nav, logout } = shell;
-  const links = nav.map((item) => {
-    const route = routeOf(item.href, pathname);
-    // A page of this app is a link inside it ("#/live"), so the router's "Leave without saving?"
-    // and the browser's Back work as for every other link here.
-    return { id: item.id, el: h('a.pro-nav-link', { href: route ? `#${route}` : item.href, dataset: { proItem: item.id } }, item.label) };
-  });
+// watch: false draws the live parts without asking Relay (a test hands them in with setStatus).
+export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true } = {}) {
+  const { brand, user, nav, account = [], logout, live, version } = shell;
+  // A link to a page of this app is a link inside it ("#/live"), so the router's "Leave without
+  // saving?" and the browser's Back work as for every other link here.
+  const hrefOf = (href) => { const route = routeOf(href, pathname); return route ? `#${route}` : href; };
+  const links = nav.map((item) => ({ id: item.id, el: h('a.pro-nav-link', { href: hrefOf(item.href), dataset: { proItem: item.id } }, item.label) }));
 
   // ---- the menu: a row under the top bar, a drop-down behind the menu button on a small screen
   const toggle = h('button.pro-icon-btn.pro-nav-toggle', { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', 'aria-controls': 'pro-nav' }, icon(MENU_ICON));
@@ -200,13 +376,157 @@ export function header(shell, { onLogout, pathname = location.pathname } = {}) {
       h('div.pro-truncate', h('strong', user.username)),
       h('div.pro-muted.pro-small', roleLabel(user.role))),
     profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Profile & security') : null,
+    // More of Relay's for this person (the Studio's own Settings and Connections, for someone
+    // with no Settings page): a page of this app closes the menu as it goes.
+    account.map((item) => h('a.pro-menu-item', { href: hrefOf(item.href), role: 'menuitem', dataset: { proAccount: item.id }, onclick: () => setMenu(false) }, item.label)),
     logoutItem);
   const userMenu = h('div.pro-user-menu', button, menu);
   function setMenu(open) {
+    if (open) setProfiles(false);
     menu.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
   }
   button.addEventListener('click', () => setMenu(menu.hidden));
+
+  // ---- the live side (GET /api/pro/status): the profile switcher, who is live, test mode, the
+  // stream's status. Drawn only when the shell says where to ask.
+  // state: what Relay last said (status), whether it answers now, the profile chosen here.
+  const state = { status: undefined, reachable: false, chosen: undefined };
+  const stored = () => {
+    if (state.chosen) return state.chosen;
+    try { return (live?.profileKey && storage?.getItem(live.profileKey)) || undefined; } catch { return undefined; }
+  };
+  const pButton = h('button.pro-profile-button', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+  const pMenu = h('div.pro-menu.pro-profile-menu', { role: 'menu', 'aria-label': 'Streaming profiles', hidden: true });
+  const switcher = live ? h('div.pro-profile-switcher', pButton, pMenu) : null;
+  let pills = []; // the indicators shown now: items of the top bar, before the account menu
+  function setProfiles(open) {
+    if (!switcher) return;
+    if (open) setMenu(false);
+    pMenu.hidden = !open;
+    pButton.setAttribute('aria-expanded', String(open));
+    // The current profile first under the arrow keys, as in Relay.
+    if (open) (pMenu.querySelector('[aria-checked="true"]') ?? pMenu.querySelector('[role^="menuitem"]'))?.focus();
+  }
+  pButton.addEventListener('click', () => setProfiles(pMenu.hidden));
+  pMenu.addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = [...pMenu.querySelectorAll('[role^="menuitem"]')];
+    if (!items.length) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement);
+    let next = 0;
+    if (e.key === 'End') next = items.length - 1;
+    else if (e.key === 'ArrowDown') next = at === -1 ? 0 : (at + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = at <= 0 ? items.length - 1 : at - 1;
+    items[next].focus();
+  });
+  // Another profile chosen here: remembered where Relay's web UI reads it, so its pages open on it.
+  function choose(id) {
+    state.chosen = id;
+    try { if (live.profileKey) storage?.setItem(live.profileKey, id); } catch { /* blocked storage: for this page only */ }
+    draw();
+  }
+
+  const banner = h('div.pro-pairing-banner', { role: 'status', hidden: true });
+  const banners = h('div.pro-banners', { hidden: true }, banner);
+  let ticking;
+  function draw() {
+    if (!live) return;
+    const profiles = state.status?.profiles;
+    const list = profiles || [];
+    const currentId = currentProfileId(list, stored());
+    const current = list.find((p) => p.id === currentId);
+    const name = current?.name ?? (currentId === DEFAULT_PROFILE ? 'Main' : 'Profile');
+    const liveText = liveProfilesText(list);
+    const open = !pMenu.hidden;
+    const focused = open ? document.activeElement?.dataset?.proProfile : undefined;
+
+    // The switcher's button: "● DPRTMNT ▾", a live dot when another profile is on air.
+    pButton.setAttribute('aria-label', `Streaming profile: ${name}${liveText ? `. ${liveText}` : ''}. Switch profile`);
+    pButton.setAttribute('title', [`Streaming profile: ${name}`, liveText].filter(Boolean).join(' — '));
+    mount(pButton, profileDot(current), h('span.pro-profile-button-name.pro-truncate', name),
+      list.some((p) => p.status === 'live' && p.id !== currentId) ? statusDot('live', true, '.pro-profile-button-live') : null,
+      icon(CHEVRON_ICON, 14, 'pro-profile-button-chevron'));
+    // Its menu: every profile with its status; "Manage profiles" for an admin.
+    mount(pMenu,
+      h('div.pro-menu-header', h('div.pro-small.pro-muted', 'Streaming profile'), liveText ? h('div.pro-profile-menu-live', liveText) : null),
+      profiles
+        ? list.map((p) => {
+          const ui = STATUS[p.status];
+          const selected = p.id === currentId;
+          return h('button.pro-menu-item.pro-profile-menu-item', {
+            type: 'button', role: 'menuitemradio', 'aria-checked': String(selected), class: selected ? 'is-current' : '', dataset: { proProfile: p.id },
+            'aria-label': `${p.name}${p.status !== 'offline' ? ` (${ui.label.toLowerCase()})` : ''}${p.testMode ? ', test mode' : ''}`,
+            onclick: () => { setProfiles(false); pButton.focus(); if (!selected) choose(p.id); },
+          },
+          profileDot(p), h('span.pro-profile-menu-name.pro-truncate', p.name),
+          p.testMode ? h('span.pro-profile-menu-test', { title: 'Test mode' }, icon(FLASK_ICON, 14), h('span.pro-sr-only', 'test mode')) : null,
+          p.status !== 'offline' ? h(`span.pro-profile-menu-status.pro-tone-${ui.tone}`, statusDot(ui.tone, ui.pulse), ui.label) : null,
+          h('span.pro-profile-menu-check', selected ? icon(CHECK_ICON, 16) : null));
+        })
+        : h('div.pro-menu-note.pro-muted.pro-small', 'Loading profiles…'),
+      live.profiles ? h('a.pro-menu-item.pro-profile-menu-manage', { href: live.profiles, role: 'menuitem' }, icon(LAYERS_ICON, 16), 'Manage profiles') : null);
+    if (focused) pMenu.querySelector(`[data-pro-profile="${CSS.escape(focused)}"]`)?.focus(); // redrawn under the keyboard
+
+    // The current profile's colour underlines the header.
+    el.classList.toggle('has-profile-color', Boolean(current?.color));
+    if (current?.color) el.style.setProperty('--pro-profile-color', current.color);
+    else el.style.removeProperty('--pro-profile-color');
+
+    // Who is live, when it isn't (only) the profile on screen; test mode; the stream's status.
+    const parts = [];
+    if (showLiveSummary(list, currentId)) {
+      const count = list.filter((p) => p.status === 'live').length;
+      const inside = [statusDot('live', true), h('span.pro-live-summary-short', String(count), h('span.pro-live-summary-word', ' live')), h('span.pro-live-summary-long.pro-truncate', liveText)];
+      parts.push(live.profiles
+        ? h('a.pro-live-pill.is-live.pro-live-summary', { href: live.profiles, title: liveText, 'aria-label': liveText }, inside)
+        : h('span.pro-live-pill.is-live.pro-live-summary', { title: liveText, role: 'status', 'aria-label': liveText }, inside));
+    }
+    if (current?.testMode) {
+      parts.push(h('a.pro-live-pill.is-test', { href: live.home, title: 'Test mode is on: streams are private where the platform allows it; platforms without a test mode are skipped.', 'aria-label': 'Test mode is on' },
+        icon(FLASK_ICON, 14), h('span', 'TEST', h('span.pro-test-pill-long', ' MODE'))));
+    }
+    const on = state.reachable && current?.status === 'live';
+    if (!state.reachable) {
+      parts.push(h('span.pro-live-pill.is-warn', { title: 'Live updates from the server are unavailable', role: 'status', dataset: { proStatus: '' } },
+        statusDot('warn', true), state.status ? 'Reconnecting…' : 'Connecting…'));
+    } else {
+      const ui = STATUS[current?.status ?? 'offline'];
+      const whose = current ? ` (${current.name})` : '';
+      parts.push(h('a.pro-live-pill', { href: live.home, class: on ? 'is-live' : '', title: `Stream status${whose}`, 'aria-label': `Stream status${whose}: ${ui.label}`, dataset: { proStatus: '' } },
+        statusDot(ui.tone, ui.pulse), ui.label,
+        on ? h('span.pro-live-elapsed', { dataset: { proElapsed: current.startedAt || '' } }) : null));
+    }
+    for (const pill of pills) pill.remove();
+    pills = parts;
+    userMenu.before(...pills);
+    tick();
+    // The timer runs only while there is one to show.
+    if (on && !ticking) ticking = setInterval(tick, 1000);
+    else if (!on && ticking) { clearInterval(ticking); ticking = undefined; }
+
+    // A pairing request waiting for an admin, over every page as in Relay.
+    const pending = live.pairings ? pendingPairings(state.status?.pairings || [], Date.now()) : [];
+    banners.hidden = banner.hidden = !pending.length;
+    if (pending.length) {
+      const review = pending.length === 1 ? `${live.pairings}${live.pairings.includes('?') ? '&' : '?'}pair=${encodeURIComponent(pending[0].id)}` : live.pairings;
+      mount(banner, icon(PLUG_ICON, 18), h('span.pro-pairing-banner-text', pairingText(pending, brand)), h('a.pro-btn.pro-btn-primary', { href: review }, 'Review'));
+    } else {
+      mount(banner);
+    }
+  }
+  function tick() {
+    const elapsed = el.querySelector('[data-pro-elapsed]');
+    if (!elapsed) return;
+    const since = Date.parse(elapsed.dataset.proElapsed);
+    elapsed.textContent = formatDuration(Number.isNaN(since) ? 0 : Math.max(0, (Date.now() - since) / 1000));
+  }
+  function setStatus(status) {
+    state.reachable = Boolean(status);
+    if (status) state.status = status;
+    draw();
+  }
 
   const el = h('header.pro-topbar', { dataset: { proShell: '' } },
     h('div.pro-topbar-inner',
@@ -214,18 +534,62 @@ export function header(shell, { onLogout, pathname = location.pathname } = {}) {
       h('a.pro-brand', { href: HOME, 'aria-label': `${brand} home` },
         h('img', { src: ICON, alt: '', width: 26, height: 26 }),
         h('span.pro-brand-text', brand)),
+      switcher,
       h('div.pro-spacer'),
       userMenu),
     navEl);
+  draw();
 
-  // A press outside the account menu closes it; Escape closes whichever is open, the focus back on
-  // its button.
-  const onDown = (e) => { if (!menu.hidden && !userMenu.contains(e.target)) setMenu(false); };
+  // ---- the footer: "Relay Pro v0.2.120 · build d6b0c9e (Dec 10, 21:00) · API 1.22"
+  let footer;
+  if (version) {
+    const label = versionLabel(version);
+    footer = h('footer.pro-footer.pro-muted.pro-small', { dataset: { proFooter: '' } },
+      `${brand} ${label.version} · `,
+      version.commit ? h('a', { href: `${REPO_URL}/commit/${version.commit}`, target: '_blank', rel: 'noreferrer' }, label.build) : label.build,
+      version.apiRevision ? ` · API ${version.apiRevision}` : '');
+  }
+
+  // ---- asking Relay: now, every live.everyMs while the tab shows, and when it shows again
+  let stopped = false;
+  let timer;
+  let asking = false;
+  async function ask() {
+    clearTimeout(timer);
+    if (stopped || asking) return;
+    if (document.visibilityState !== 'hidden') {
+      asking = true;
+      const out = await fetchStatus(live.path);
+      asking = false;
+      if (stopped) return;
+      // Signed out of Relay: the page's own next request finds out and goes to its sign-in.
+      if (!out?.signedOut) setStatus(out?.status);
+    }
+    timer = setTimeout(ask, live.everyMs);
+  }
+  const onVisible = () => { if (document.visibilityState !== 'hidden') ask(); };
+  // The profile chosen on a page of Relay's in another tab.
+  const onStorage = (e) => { if (e.key === live?.profileKey) { state.chosen = undefined; draw(); } };
+  if (live && watch) {
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('storage', onStorage);
+    ask();
+  }
+
+  // A press outside a menu closes it; Escape closes whichever is open, the focus back on its
+  // button.
+  const onDown = (e) => {
+    if (!menu.hidden && !userMenu.contains(e.target)) setMenu(false);
+    if (!pMenu.hidden && !switcher.contains(e.target)) setProfiles(false);
+  };
   const onKey = (e) => {
     if (e.key !== 'Escape') return;
     if (!menu.hidden) {
       setMenu(false);
       button.focus();
+    } else if (!pMenu.hidden) {
+      setProfiles(false);
+      pButton.focus();
     } else if (navEl.classList.contains('is-open')) {
       setNav(false);
       toggle.focus();
@@ -237,10 +601,14 @@ export function header(shell, { onLogout, pathname = location.pathname } = {}) {
   const close = () => {
     setNav(false);
     setMenu(false);
+    setProfiles(false);
   };
   return {
     el,
+    banners,
+    footer,
     close,
+    setStatus,
     mark(route) {
       const current = currentItem(nav, route, pathname);
       for (const l of links) {
@@ -249,8 +617,13 @@ export function header(shell, { onLogout, pathname = location.pathname } = {}) {
       }
     },
     stop() {
+      stopped = true;
+      clearTimeout(timer);
+      clearInterval(ticking);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('storage', onStorage);
     },
   };
 }

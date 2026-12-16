@@ -266,12 +266,16 @@ async function loadShell() {
   state.shellFor = shell ? who : undefined;
   if (shell && shell === state.shell) return;
   state.header?.stop();
-  state.header?.el.remove();
+  for (const part of headerParts()) part.remove();
   state.shell = shell;
   state.header = shell ? pro.header(shell, { onLogout: logOutOfRelay }) : undefined;
   if (state.header) {
-    state.header.el.hidden = true; // shown by updateShell()
-    q('[data-shell]')?.before(state.header.el);
+    // Shown by updateShell(). Relay's page frame: the header, what it shows over every page, the
+    // page, its bottom line.
+    for (const part of headerParts()) part.dataset.proHeld = '';
+    state.header.el.hidden = true;
+    q('[data-shell]')?.before(state.header.el, state.header.banners);
+    if (state.header.footer) q('[data-toasts]')?.before(state.header.footer);
   }
   // styles.css: a control focused under the header stops below it, whichever header it is.
   if (shell) document.documentElement.dataset.header = 'pro';
@@ -297,6 +301,9 @@ function useIcons(relayPro) {
     link.replaceWith(next);
   }
 }
+
+// The elements of Relay Pro's header that are in the page: the header, its banners, its footer.
+const headerParts = () => (state.header ? [state.header.el, state.header.banners, state.header.footer].filter(Boolean) : []);
 
 // "Log out" in Relay Pro's header: out of Relay (which signs the Studio out too), then Relay's
 // sign-in page. Edits not saved are asked about first, as for any other way out of the page.
@@ -422,6 +429,12 @@ function updateShell() {
   // One header: Relay Pro's when there is one, else the admin UI's own.
   if (shell) shell.hidden = !state.session || Boolean(state.header);
   if (state.header) {
+    // styles.css: [data-pro-held] hides a part, whatever it shows of its own accord (a banner
+    // only while a pairing request waits).
+    for (const part of headerParts()) {
+      if (state.session) delete part.dataset.proHeld;
+      else part.dataset.proHeld = '';
+    }
     state.header.el.hidden = !state.session;
     state.header.mark(path);
   }

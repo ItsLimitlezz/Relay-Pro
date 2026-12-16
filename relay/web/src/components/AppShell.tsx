@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { PRODUCT_NAME, REPO_URL, shellNav, type ShellNavItem } from '@shared/shell';
+import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { isServerPage, Link, useRoute } from '../router';
@@ -74,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <LiveProfilesIndicator />
           <TestModeIndicator />
           <LiveIndicator />
-          {user && <UserMenu username={user.username} role={user.role} onLogout={() => void logout()} />}
+          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled)} onLogout={() => void logout()} />}
         </div>
         <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
           {user && (
@@ -225,8 +225,13 @@ export function LiveIndicator() {
   );
 }
 
-function UserMenu({ username, role, onLogout }: { username: string; role: string; onLogout: () => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * The account menu under the person's name. `links` come between "Profile & security" and Log
+ * out (shared/shell.ts: the Studio's own Settings and Connections pages for someone who has no
+ * Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
+ */
+export function UserMenu({ username, role, links = [], onLogout, defaultOpen = false }: { username: string; role: string; links?: readonly ShellNavItem[]; onLogout: () => void; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
   const route = useRoute();
 
@@ -273,6 +278,17 @@ function UserMenu({ username, role, onLogout }: { username: string; role: string
           <Link to="/profile" className="menu-item" role="menuitem">
             Profile &amp; security
           </Link>
+          {links.map((item) =>
+            isServerPage(item.href) ? (
+              <a key={item.id} href={item.href} className="menu-item" role="menuitem">
+                {item.label}
+              </a>
+            ) : (
+              <Link key={item.id} to={item.href} className="menu-item" role="menuitem">
+                {item.label}
+              </Link>
+            ),
+          )}
           <button type="button" className="menu-item is-danger" role="menuitem" onClick={onLogout}>
             Log out
           </button>

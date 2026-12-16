@@ -15,7 +15,7 @@ import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
 import { overlayName, relayName, setRelayPro } from '../src/ui/names.js';
-import { currentItem, readShell, routeOf, safePath, signInAddress } from '../src/ui/pro-shell.js';
+import { currentItem, currentProfileId, formatDuration, liveProfilesText, pairingText, pendingPairings, readShell, readStatus, REPO_URL, routeOf, safePath, showLiveSummary, signInAddress, versionLabel } from '../src/ui/pro-shell.js';
 import { profileWords } from '../src/ui/streams.js';
 import { browserSkip, launchBrowser } from './cdp.js';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir, TESTBED } from './helpers.js';
@@ -45,11 +45,25 @@ const NAV = [
   ['profile', 'Profile', '/profile'],
 ].map(([id, label, href]) => ({ id, label, href }));
 const LOGOUT = { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' };
-const SHELL = { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, logout: LOGOUT, studio: { enabled: true } };
+const LIVE = { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' };
+const VERSION = { version: '0.2.120', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: '1.22' };
+const SHELL = { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], logout: LOGOUT, studio: { enabled: true }, live: LIVE, version: VERSION };
+// What Relay serves an operator: no admin pages, the Studio's own Settings and Connections in the account menu.
+const OPERATOR_SHELL = {
+  ...SHELL,
+  user: { username: 'alex', role: 'operator' },
+  nav: NAV.filter((item) => !['destinations', 'accounts', 'settings'].includes(item.id)),
+  account: [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],
+  live: { ...LIVE, profiles: null, pairings: null },
+};
+// The live side as Relay serves it (GET /api/pro/status): one profile, nothing on air.
+const MAIN = { id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false };
+const STATUS = { profiles: [MAIN], pairings: [] };
 
 // Relay's fonts and stylesheet, when this is Relay Pro's checkout (overlay/ beside relay/).
 const FONTS = fileURLToPath(new URL('../../relay/web/public/fonts/', import.meta.url));
 const RELAY_CSS = fileURLToPath(new URL('../../relay/web/src/styles.css', import.meta.url));
+const RELAY_SHELL = fileURLToPath(new URL('../../relay/shared/shell.ts', import.meta.url));
 const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#1e6bff"/></svg>';
 
 function sign(secret, claims) {
@@ -79,7 +93,7 @@ async function relayPro(t, { managed = true } = {}) {
   defer(t, () => platform.stop());
   const target = new URL(platform.url);
 
-  const relay = { platform, shell: SHELL, signedIn: true, logoutStatus: 200, refuse: undefined, requests: [] };
+  const relay = { platform, shell: SHELL, status: STATUS, signedIn: true, logoutStatus: 200, refuse: undefined, requests: [] };
   const json = (res, status, body, headers = {}) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }).end(JSON.stringify(body));
   const page = (res, title) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><link rel="icon" href="/favicon.svg"></head><body><h1>${title}</h1></body></html>`);
   const server = http.createServer((req, res) => {
@@ -129,6 +143,12 @@ async function relayPro(t, { managed = true } = {}) {
       else if (relay.shell === undefined) json(res, 404, { error: 'Not found' });
       else if (!relay.signedIn) json(res, 401, { error: 'Not logged in', code: 'unauthenticated' });
       else json(res, 200, relay.shell);
+    } else if (at === '/api/pro/status' && req.method === 'GET') {
+      // relay.status: the answer's body, or a function that answers; undefined is a 404.
+      if (typeof relay.status === 'function') relay.status(req, res);
+      else if (relay.status === undefined) json(res, 404, { error: 'Not found' });
+      else if (!relay.signedIn) json(res, 401, { error: 'Not logged in', code: 'unauthenticated' });
+      else json(res, 200, relay.status);
     } else if (at === '/api/auth/me' && req.method === 'GET') {
       if (relay.signedIn) json(res, 200, { user: { username: 'juan', role: 'admin' }, csrfToken: CSRF });
       else json(res, 401, { error: 'Not logged in', code: 'unauthenticated' });
@@ -142,7 +162,7 @@ async function relayPro(t, { managed = true } = {}) {
     } else if (at === '/login' && relay.signedIn && url.searchParams.get('next')?.startsWith(`${PREFIX}/`)) {
       // Signed in already: Relay's sign-in page goes on to where the person was going.
       res.writeHead(302, { location: url.searchParams.get('next') }).end();
-    } else if (['/', '/login', '/chat', '/profile', '/settings'].includes(at)) {
+    } else if (['/', '/login', '/chat', '/profile', '/profiles', '/settings'].includes(at)) {
       page(res, at === '/login' ? 'Relay sign-in' : `Relay ${at}`);
     } else if (at === '/favicon.svg') {
       res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
@@ -213,7 +233,9 @@ test('safePath: only a path of this origin', () => {
 });
 
 test('readShell: Relay\'s answer checked; items with another origin\'s address, no id or no label are left out', () => {
-  assert.deepEqual(readShell(SHELL), { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, logout: LOGOUT });
+  assert.deepEqual(readShell(SHELL), { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], logout: LOGOUT, live: LIVE, version: VERSION });
+  assert.deepEqual(readShell(OPERATOR_SHELL).account, OPERATOR_SHELL.account);
+  assert.deepEqual(readShell(OPERATOR_SHELL).live, { ...LIVE, profiles: undefined, pairings: undefined });
   const shell = readShell({
     brand: '  ',
     user: { username: ' sam ', role: 'operator' },
@@ -237,8 +259,22 @@ test('readShell: Relay\'s answer checked; items with another origin\'s address, 
     brand: 'Relay Pro',
     user: { username: 'sam', role: 'operator' },
     nav: [{ id: 'dashboard', label: 'Dashboard', href: '/' }, { id: 'live', label: '<b>Live</b>', href: '/studio/#/live' }],
+    account: [],
     logout: { method: 'POST', path: '/api/auth/logout', next: undefined },
+    live: undefined,
+    version: undefined,
   });
+  // The account menu's links are checked like the menu's; the live side and the build are used
+  // only as far as they can be: a path of this origin, a commit of hex digits, a date that is one.
+  assert.deepEqual(readShell({ ...SHELL, account: [{ id: 'a', label: 'Elsewhere', href: 'https://evil.example/' }, { id: 'b', label: 'Script', href: 'javascript:alert(1)' }, { id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, 'x', null] }).account, [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }]);
+  assert.equal(readShell({ ...SHELL, account: 'x' }).account.length, 0);
+  for (const live of [undefined, null, 'x', {}, { ...LIVE, path: '//evil.example/status' }, { ...LIVE, path: 'https://evil.example/status' }]) assert.equal(readShell({ ...SHELL, live }).live, undefined, JSON.stringify(live));
+  assert.deepEqual(readShell({ ...SHELL, live: { path: '/api/pro/status', everyMs: 1, profileKey: 'a b<script>', home: '//evil.example', profiles: 'javascript:alert(1)', pairings: 'https://evil.example/' } }).live,
+    { path: '/api/pro/status', everyMs: 2000, profileKey: undefined, home: '/', profiles: undefined, pairings: undefined });
+  assert.equal(readShell({ ...SHELL, live: { ...LIVE, everyMs: 'soon' } }).live.everyMs, 5000);
+  assert.equal(readShell({ ...SHELL, live: { ...LIVE, everyMs: 9e9 } }).live.everyMs, 60000);
+  for (const version of [undefined, null, 'x', {}, { ...VERSION, version: '<b>1</b>' }, { ...VERSION, version: '' }]) assert.equal(readShell({ ...SHELL, version }).version, undefined, JSON.stringify(version));
+  assert.deepEqual(readShell({ ...SHELL, version: { version: '0.2.120', commit: '../../evil?x=<script>', buildDate: 'never', apiRevision: '<i>1</i>' } }).version, { version: '0.2.120', commit: null, buildDate: null, apiRevision: '' });
   // No way to sign out that can be used as described: none offered.
   for (const logout of [undefined, null, 'x', { method: 'GET', path: '/api/auth/logout' }, { method: 'POST', path: '//evil.example/logout' }, { method: 'POST', path: 'https://evil.example/logout' }, { ...LOGOUT, csrf: { ...LOGOUT.csrf, from: '//evil.example/me' } }, { ...LOGOUT, csrf: { ...LOGOUT.csrf, header: 'x csrf\r\nx-evil: 1' } }, { ...LOGOUT, csrf: { header: 'x-csrf-token' } }]) {
     assert.equal(readShell({ ...SHELL, logout }).logout, undefined, JSON.stringify(logout));
@@ -248,6 +284,68 @@ test('readShell: Relay\'s answer checked; items with another origin\'s address, 
   for (const bad of [undefined, null, 'Relay Pro', 5, [], {}, { ...SHELL, user: undefined }, { ...SHELL, user: { username: '' } }, { ...SHELL, user: { username: 7 } }, { ...SHELL, nav: 'x' }, { ...SHELL, nav: [] }, { ...SHELL, nav: [{ id: 'x', label: 'X', href: '//evil.example' }] }]) {
     assert.equal(readShell(bad), undefined, JSON.stringify(bad));
   }
+});
+
+test('readStatus: the live side checked; a profile or a pairing request that can\'t be used is left out', () => {
+  assert.deepEqual(readStatus(STATUS), STATUS);
+  const club = { id: 'club', name: 'Miami or Bust', color: '#E11D48', status: 'live', startedAt: '2026-12-10T21:30:00.000Z', testMode: true };
+  const pair = { id: 'p-1', appName: 'CTD OBS plugin', code: 'KQ7-2MX', expiresAt: '2026-12-10T21:40:00.000Z' };
+  assert.deepEqual(readStatus({ profiles: [MAIN, club], pairings: [pair] }), { profiles: [MAIN, club], pairings: [pair] });
+  const odd = readStatus({
+    profiles: [
+      { id: 'default', name: ' Main ', color: 'red; background: url(//evil.example)', status: 'on fire', startedAt: 'yesterday', testMode: 'yes', destinations: 4 },
+      { id: 'a b', name: 'Bad id' }, { id: 'x', name: '' }, { id: 'default', name: 'Twice' }, { name: 'No id' }, null, 'x', 7,
+      { id: 'c', name: '<b>Club</b>', color: '#12abEF', status: 'starting' },
+    ],
+    pairings: [{ id: '../x', code: 'A' }, { id: 'p-2', code: '' }, { id: 'p-3', appName: 7, code: ' ZZ9 ', expiresAt: 5 }, null],
+  });
+  assert.deepEqual(odd, {
+    profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }, { id: 'c', name: '<b>Club</b>', color: '#12abEF', status: 'starting', startedAt: null, testMode: false }],
+    pairings: [{ id: 'p-3', appName: '', code: 'ZZ9', expiresAt: '' }],
+  });
+  assert.deepEqual(readStatus({ profiles: [] }), { profiles: [], pairings: [] });
+  for (const bad of [undefined, null, 'x', 5, [], {}, { profiles: 'x' }, { pairings: [] }]) assert.equal(readStatus(bad), undefined, JSON.stringify(bad));
+});
+
+test('the live side in words, as Relay\'s web UI says them: the profile on screen, who is live, the timer, a pairing request, the build', () => {
+  const p = (id, status = 'offline', name = id) => ({ id, name, color: null, status, startedAt: null, testMode: false });
+  // The profile on screen: the one remembered in this browser when it exists, else the default one.
+  assert.equal(currentProfileId([p('default'), p('club')], 'club'), 'club');
+  assert.equal(currentProfileId([p('default'), p('club')], 'gone'), 'default');
+  assert.equal(currentProfileId([p('default'), p('club')], undefined), 'default');
+  assert.equal(currentProfileId([p('default'), p('club')], 'x"><script>'), 'default');
+  assert.equal(currentProfileId([], 'club'), 'default');
+  assert.equal(currentProfileId([p('a'), p('b')], null), 'a');
+  // Who is live.
+  assert.equal(liveProfilesText([p('default'), p('club')]), '');
+  assert.equal(liveProfilesText([p('default', 'offline', 'Main'), p('club', 'live', 'DPRTMNT')]), 'DPRTMNT is live');
+  assert.equal(liveProfilesText([p('a', 'live', 'Miami or Bust'), p('b', 'live', 'DPRTMNT'), p('c', 'starting')]), '2 live: Miami or Bust · DPRTMNT');
+  assert.equal(showLiveSummary([p('default', 'live'), p('club')], 'default'), false, 'the one on screen: its own pill says so');
+  assert.equal(showLiveSummary([p('default'), p('club', 'live')], 'default'), true);
+  assert.equal(showLiveSummary([p('default', 'live'), p('club', 'live')], 'default'), true);
+  assert.equal(showLiveSummary([p('default'), p('club')], 'default'), false);
+  // The timer.
+  assert.deepEqual([0, 75, 3599, 3725, -4, NaN].map(formatDuration), ['00:00', '01:15', '59:59', '1:02:05', '00:00', '00:00']);
+  // A pairing request.
+  const now = Date.parse('2026-12-10T21:35:00.000Z');
+  const pairs = [{ id: 'a', appName: 'CTD OBS plugin', code: 'KQ7-2MX', expiresAt: '2026-12-10T21:40:00.000Z' }, { id: 'b', appName: '', code: 'AAA-111', expiresAt: '2026-12-10T21:30:00.000Z' }, { id: 'c', appName: '', code: 'BBB-222', expiresAt: '' }];
+  assert.deepEqual(pendingPairings(pairs, now).map((x) => x.id), ['a', 'c']);
+  assert.equal(pairingText([], 'Relay Pro'), '');
+  assert.equal(pairingText([pairs[0]], 'Relay Pro'), 'CTD OBS plugin wants to connect to Relay Pro (code KQ7-2MX).');
+  assert.equal(pairingText([pairs[2]], 'Relay Pro'), 'An app wants to connect to Relay Pro (code BBB-222).');
+  assert.equal(pairingText([pairs[0], pairs[2]], 'Relay Pro'), '2 apps want to connect to Relay Pro.');
+  // The build.
+  assert.deepEqual(versionLabel({ version: '0.2.120', commit: null, buildDate: null, apiRevision: '1.22' }), { version: 'v0.2.120', build: 'dev build' });
+  assert.equal(versionLabel({ version: '0.2.120', commit: 'd6b0c9e', buildDate: null }).build, 'build d6b0c9e');
+  assert.match(versionLabel(VERSION).build, /^build d6b0c9e \(.*\d.*\)$/);
+});
+
+test('the footer\'s build link goes to Relay Pro\'s repository, the one Relay\'s own footer names', { skip: existsSync(RELAY_SHELL) ? false : 'Relay\'s shell is not beside overlay/ (not Relay Pro\'s checkout)' }, () => {
+  const theirs = /export const REPO_URL = '([^']+)';/.exec(readFileSync(RELAY_SHELL, 'utf8'))?.[1];
+  assert.equal(REPO_URL, theirs);
+  assert.match(REPO_URL, /^https:\/\/github\.com\/[\w-]+\/[\w-]+$/);
+  // And the key the current profile is remembered under is the one Relay serves.
+  assert.match(readFileSync(RELAY_SHELL, 'utf8'), new RegExp(`export const PROFILE_STORAGE_KEY = '${LIVE.profileKey}';`));
 });
 
 test('the item of the page shown: its own, its section\'s, Settings for the Studio\'s Settings and Connections', () => {
@@ -379,16 +477,16 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   await page.eval('delete document.documentElement.dataset.theme, document.documentElement.style.removeProperty("--accent")');
 
   // The account menu: who it is, Relay's profile page, Log out; Escape closes it.
-  assert.equal(await page.eval('document.querySelector(".pro-menu").hidden'), true);
+  assert.equal(await page.eval('document.querySelector(".pro-user-menu .pro-menu").hidden'), true);
   await page.eval('document.querySelector(".pro-user-button").click()');
   const menu = await page.eval(`(() => {
-    const m = document.querySelector('.pro-menu');
+    const m = document.querySelector('.pro-user-menu .pro-menu');
     const b = m.getBoundingClientRect();
     return { hidden: m.hidden, expanded: document.querySelector('.pro-user-button').getAttribute('aria-expanded'), header: m.querySelector('.pro-menu-header').innerText.split('\\n').map((s) => s.trim()).filter(Boolean), items: [...m.querySelectorAll('[role=menuitem]')].map((i) => [i.textContent, i.getAttribute('href')]), onScreen: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight };
   })()`);
-  assert.deepEqual(menu, { hidden: false, expanded: 'true', header: ['juan', 'Administrator'], items: [['Profile & security', '/profile'], ['Log out', null]], onScreen: true });
+  assert.deepEqual(menu, { hidden: false, expanded: 'true', header: ['juan', 'Administrator'], items: [['Profile & security', '/profile'], ['Log out', null]], onScreen: true }, 'an admin: Profile and Log out (Relay\'s Settings page has the Studio\'s)');
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  assert.deepEqual(await page.eval('[document.querySelector(".pro-menu").hidden, document.activeElement === document.querySelector(".pro-user-button")]'), [true, true]);
+  assert.deepEqual(await page.eval('[document.querySelector(".pro-user-menu .pro-menu").hidden, document.activeElement === document.querySelector(".pro-user-button")]'), [true, true]);
 
   // Between the two: the row a little tighter, still every item on it.
   await page.resize(1110, 800);
@@ -426,8 +524,8 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.deepEqual(await page.eval('[getComputedStyle(document.querySelector(".pro-nav")).display, document.activeElement === document.querySelector(".pro-nav-toggle")]'), ['none', true]);
 
   assert.deepEqual(page.problems, [], 'no console error or CSP violation');
-  const outside = relay.requests.map((r) => r.path).filter((p) => !p.startsWith('/studio/') && !/^\/(o|sdk|media|fonts)\//.test(p) && !['/api/pro/shell', '/favicon.svg', '/favicon.ico'].includes(p));
-  assert.deepEqual(outside, [], 'of Relay, the UI asks only for the shell, the mark and the fonts');
+  const outside = relay.requests.map((r) => r.path).filter((p) => !p.startsWith('/studio/') && !/^\/(o|sdk|media|fonts)\//.test(p) && !['/api/pro/shell', '/api/pro/status', '/favicon.svg', '/favicon.ico'].includes(p));
+  assert.deepEqual(outside, [], 'of Relay, the UI asks only for the shell, the live side of its header, the mark and the fonts');
 });
 
 test('a template\'s live preview through Relay Pro is asked for under /studio/, where Relay says who is signed in', opts, async (t) => {
@@ -458,22 +556,221 @@ test('a template\'s live preview through Relay Pro is asked for under /studio/, 
   assert.deepEqual(page.problems.filter((p) => !(p.includes('401') && p.includes(`${relay.url}/o/`))), []);
 });
 
-test('an operator\'s menu is Relay\'s for them: the Studio\'s Settings pages mark nothing when Relay shows them no Settings', opts, async (t) => {
+test('an operator\'s menu is Relay\'s for them: no Settings item to mark, the Studio\'s Settings and Connections pages in the account menu', opts, async (t) => {
   const relay = await relayPro(t);
-  relay.shell = { ...SHELL, user: { username: 'alex', role: 'operator' }, nav: NAV.filter((item) => !['destinations', 'accounts', 'settings'].includes(item.id)) };
+  relay.shell = OPERATOR_SHELL;
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
   await drawn(page);
   const header = await headerOf(page);
   assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'Profile']);
   assert.deepEqual(header.current, ['Live']);
+  // The way to the Studio's own Settings and Connections, for someone with no Settings page in
+  // Relay: the account menu, on every page of both halves. Links of this app: no page load.
+  const accountMenu = () => page.eval('(() => { const m = document.querySelector(".pro-user-menu .pro-menu"); return { hidden: m.hidden, items: [...m.querySelectorAll("[role=menuitem]")].map((i) => [i.textContent, i.getAttribute("href")]) }; })()');
+  await page.eval('window.__same = true; document.querySelector(".pro-user-button").click()');
+  assert.deepEqual(await accountMenu(), { hidden: false, items: [['Profile & security', '/profile'], ['Overlay settings', '#/settings'], ['Connections', '#/connections'], ['Log out', null]] });
+  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Overlay settings');
+  await drawn(page, '/settings');
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Appearance[\s\S]*Account[\s\S]*API tokens/i);
+  assert.equal((await accountMenu()).hidden, true, 'closed as it goes');
+  await page.eval('document.querySelector(".pro-user-button").click()');
+  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Connections');
+  await drawn(page, '/connections');
+  assert.equal(await page.eval('window.__same'), true, 'no page load');
+  assert.deepEqual((await headerOf(page)).current, [], 'no Settings item in their menu to mark');
+  // An admin has Relay's Settings page for these (its "Overlays and shows"): none here.
   await go(page, '/settings/account');
   assert.deepEqual((await headerOf(page)).current, []);
   await page.eval('document.querySelector(".pro-user-button").click()');
-  assert.deepEqual(await page.eval('document.querySelector(".pro-menu-header").innerText.split("\\n").map((s) => s.trim()).filter(Boolean)'), ['alex', 'Operator']);
+  assert.deepEqual(await page.eval('document.querySelector(".pro-user-menu .pro-menu-header").innerText.split("\\n").map((s) => s.trim()).filter(Boolean)'), ['alex', 'Operator']);
   // The Account tab leaves signing out to Relay Pro's header.
   assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /signed in through Relay Pro[\s\S]*Log out is in the menu under your name/);
   assert.equal(await page.eval('[...document.querySelectorAll("[data-view] button")].some((b) => /sign out/i.test(b.textContent))'), false);
+  assert.deepEqual(page.problems, []);
+});
+
+// The live side of the header, as it is on screen.
+const liveOf = (page) => page.eval(`(() => {
+  const pro = document.querySelector('header[data-pro-shell]');
+  const bar = pro.querySelector('.pro-topbar-inner');
+  const pill = (el) => (el ? { tag: el.tagName, text: el.textContent.trim(), cls: [...el.classList].filter((c) => c.startsWith('is-')), href: el.getAttribute('href'), title: el.getAttribute('title'), label: el.getAttribute('aria-label'), role: el.getAttribute('role') } : null);
+  const button = pro.querySelector('.pro-profile-button');
+  const banner = document.querySelector('.pro-pairing-banner');
+  const shown = (el) => Boolean(el) && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+  return {
+    bar: [...bar.children].map((c) => c.className.split(' ')[0].replace('pro-', '')),
+    profile: { name: button.querySelector('.pro-profile-button-name').textContent, label: button.getAttribute('aria-label'), othersLive: Boolean(button.querySelector('.pro-profile-button-live')), dot: [button.querySelector('.pro-profile-dot').classList.contains('is-empty'), button.querySelector('.pro-profile-dot').style.background] },
+    underline: [pro.classList.contains('has-profile-color'), getComputedStyle(pro).boxShadow],
+    summary: pill(pro.querySelector('.pro-live-summary')),
+    test: pill(pro.querySelector('.pro-live-pill.is-test')),
+    status: pill(pro.querySelector('[data-pro-status]')),
+    banner: shown(banner) ? { text: banner.querySelector('.pro-pairing-banner-text').textContent, review: banner.querySelector('a').getAttribute('href'), role: banner.getAttribute('role') } : null,
+  };
+})()`);
+const profileMenuOf = (page) => page.eval(`(() => {
+  const m = document.querySelector('.pro-profile-menu');
+  return {
+    hidden: m.hidden,
+    head: m.querySelector('.pro-menu-header').innerText.split('\\n').map((x) => x.trim()).filter(Boolean),
+    items: [...m.querySelectorAll('[role=menuitemradio]')].map((i) => [i.querySelector('.pro-profile-menu-name').textContent, i.getAttribute('aria-checked'), i.getAttribute('aria-label'), i.querySelector('.pro-profile-menu-status')?.textContent ?? null]),
+    manage: m.querySelector('.pro-profile-menu-manage')?.getAttribute('href') ?? null,
+    focus: document.activeElement?.querySelector?.('.pro-profile-menu-name')?.textContent ?? null,
+  };
+})()`);
+// What Relay says now, shown without waiting for the next time the header asks.
+const askNow = async (page, ready) => {
+  await page.eval('document.dispatchEvent(new Event("visibilitychange"))');
+  await page.waitFor(ready, 10000);
+};
+const CLUB = { id: 'club', name: 'Miami or Bust', color: '#E11D48', status: 'offline', startedAt: null, testMode: false };
+
+test('the header has what Relay\'s has from its live socket: the profile switcher, who is live, test mode, the stream\'s status with its timer, the pairing banner; and Relay\'s footer', opts, async (t) => {
+  const relay = await relayPro(t);
+  relay.status = { profiles: [MAIN, CLUB], pairings: [] };
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
+  await drawn(page);
+  await page.waitFor('document.querySelector("[data-pro-status]")?.textContent.trim() === "Offline"', 10000);
+  assert.equal(relay.asked('/api/pro/status')[0].headers.cookie, 'ctd_session=relay-session', 'asked with the Relay session');
+
+  // Nothing on air: Relay's top bar, item for item.
+  const idle = await liveOf(page);
+  assert.deepEqual(idle.bar, ['icon-btn', 'brand', 'profile-switcher', 'spacer', 'live-pill', 'user-menu']);
+  assert.deepEqual(idle.profile, { name: 'Main', label: 'Streaming profile: Main. Switch profile', othersLive: false, dot: [true, ''] });
+  assert.deepEqual(idle.underline, [false, 'none']);
+  assert.deepEqual([idle.summary, idle.test, idle.banner], [null, null, null]);
+  assert.deepEqual(idle.status, { tag: 'A', text: 'Offline', cls: [], href: '/', title: 'Stream status (Main)', label: 'Stream status (Main): Offline', role: null });
+
+  // Relay's bottom line, at the foot of the page: the product, its version, the build linked to its commit.
+  const footer = await page.eval(`(() => {
+    const f = document.querySelector('footer[data-pro-footer]');
+    const a = f.querySelector('a');
+    const box = f.getBoundingClientRect();
+    return { text: f.textContent, link: [a.textContent, a.href, a.target, a.rel], after: Boolean(document.querySelector('[data-view]').compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING), atFoot: Math.round(box.bottom) >= innerHeight - 1, sideways: document.documentElement.scrollWidth > innerWidth + 1 };
+  })()`);
+  assert.match(footer.text, /^Relay Pro v0\.2\.120 · build d6b0c9e \(.+\) · API 1\.22$/);
+  assert.match(footer.link[0], /^build d6b0c9e \(.+\)$/);
+  assert.deepEqual(footer.link.slice(1), ['https://github.com/ItsLimitlezz/Relay-Pro/commit/d6b0c9e', '_blank', 'noreferrer']);
+  assert.deepEqual([footer.after, footer.atFoot, footer.sideways], [true, true, false]);
+
+  // Another profile goes live, and an app asks to pair: a pill says who is live, the switcher has
+  // its dot, the banner is over the page.
+  const since = new Date(Date.now() - 75_000).toISOString();
+  relay.status = { profiles: [MAIN, { ...CLUB, status: 'live', startedAt: since }], pairings: [{ id: 'p-1', appName: 'CTD OBS plugin', code: 'KQ7-2MX', expiresAt: new Date(Date.now() + 600_000).toISOString() }] };
+  await askNow(page, 'document.querySelector(".pro-live-summary")');
+  const other = await liveOf(page);
+  assert.deepEqual(other.bar, ['icon-btn', 'brand', 'profile-switcher', 'spacer', 'live-pill', 'live-pill', 'user-menu']);
+  assert.deepEqual(other.summary, { tag: 'A', text: '1 liveMiami or Bust is live', cls: ['is-live'], href: '/profiles', title: 'Miami or Bust is live', label: 'Miami or Bust is live', role: null });
+  assert.equal(other.profile.othersLive, true);
+  assert.equal(other.profile.label, 'Streaming profile: Main. Miami or Bust is live. Switch profile');
+  assert.equal(other.status.text, 'Offline', 'the profile on screen is not the one on air');
+  assert.deepEqual(other.banner, { text: 'CTD OBS plugin wants to connect to Relay Pro (code KQ7-2MX).', review: '/settings?tab=api&pair=p-1', role: 'status' });
+  const bannerBox = await page.eval('(() => { const b = document.querySelector(".pro-pairing-banner").getBoundingClientRect(); const h = document.querySelector(".pro-topbar").getBoundingClientRect(); const m = document.querySelector("[data-view] > *").getBoundingClientRect(); return [Math.round(b.top - h.bottom), Math.round(m.top - b.bottom)]; })()');
+  assert.deepEqual(bannerBox, [20, 16], 'as in Relay: 20 px under the header, 16 px over the page');
+
+  // The switcher's menu: every profile with its status, the one on screen ticked; arrow keys move.
+  await page.eval('document.querySelector(".pro-profile-button").click()');
+  const menu = await profileMenuOf(page);
+  assert.deepEqual(menu, {
+    hidden: false, head: ['Streaming profile', 'Miami or Bust is live'],
+    items: [['Main', 'true', 'Main', null], ['Miami or Bust', 'false', 'Miami or Bust (live)', 'LIVE']],
+    manage: '/profiles', focus: 'Main',
+  });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+  assert.equal((await profileMenuOf(page)).focus, 'Miami or Bust');
+  // The account menu opening closes it: one menu at a time.
+  await page.eval('document.querySelector(".pro-user-button").click()');
+  assert.deepEqual(await page.eval('[document.querySelector(".pro-profile-menu").hidden, document.querySelector(".pro-user-menu .pro-menu").hidden]'), [true, false]);
+  await page.eval('document.querySelector(".pro-profile-button").click()');
+  assert.deepEqual(await page.eval('[document.querySelector(".pro-profile-menu").hidden, document.querySelector(".pro-user-menu .pro-menu").hidden]'), [false, true]);
+  // Escape closes it, the focus back on its button.
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  assert.deepEqual(await page.eval('[document.querySelector(".pro-profile-menu").hidden, document.activeElement === document.querySelector(".pro-profile-button")]'), [true, true]);
+
+  // The other profile chosen: remembered where Relay's pages read it, its colour under the
+  // header, and the stream's status is LIVE with the time on air, counting.
+  await page.eval('document.querySelector(".pro-profile-button").click()');
+  await page.eval('[...document.querySelectorAll(".pro-profile-menu [role=menuitemradio]")].find((i) => i.textContent.includes("Miami")).click()');
+  assert.equal(await page.eval('localStorage.getItem("ctd.profile")'), 'club');
+  const club = await liveOf(page);
+  assert.deepEqual(club.profile, { name: 'Miami or Bust', label: 'Streaming profile: Miami or Bust. Miami or Bust is live. Switch profile', othersLive: false, dot: [false, 'rgb(225, 29, 72)'] });
+  assert.deepEqual(club.underline, [true, 'rgb(225, 29, 72) 0px -2px 0px 0px inset']);
+  assert.equal(club.summary, null, 'the one on air is the one on screen: its own pill says so');
+  assert.deepEqual([club.status.tag, club.status.cls, club.status.href, club.status.label], ['A', ['is-live'], '/', 'Stream status (Miami or Bust): LIVE']);
+  assert.match(club.status.text, /^LIVE0[12]:\d\d$/);
+  const first = club.status.text;
+  await page.waitFor(`document.querySelector("[data-pro-status]").textContent.trim() !== ${JSON.stringify(first)}`, 5000);
+  assert.deepEqual(await page.eval('(() => { const p = getComputedStyle(document.querySelector("[data-pro-status]")); return [p.backgroundColor, p.color]; })()'), ['rgb(255, 0, 184)', 'rgb(4, 7, 12)'], 'the solid magenta LIVE pill');
+  assert.deepEqual((await profileMenuOf(page)).items.map((i) => i[1]), ['false', 'true']);
+
+  // A page load later (as coming back from a page of Relay's): the same profile, from the browser.
+  await page.goto(`${relay.url}/studio/?again#/shows`);
+  await drawn(page, '/shows');
+  await page.waitFor('document.querySelector("[data-pro-status]")?.classList.contains("is-live")', 10000);
+  assert.equal((await liveOf(page)).profile.name, 'Miami or Bust');
+
+  // Test mode on that profile: Relay's orange pill, before the status.
+  relay.status = { profiles: [MAIN, { ...CLUB, testMode: true }], pairings: [] };
+  await askNow(page, 'document.querySelector(".pro-live-pill.is-test")');
+  const testing = await liveOf(page);
+  assert.deepEqual(testing.bar, ['icon-btn', 'brand', 'profile-switcher', 'spacer', 'live-pill', 'live-pill', 'user-menu']);
+  assert.deepEqual([testing.test.tag, testing.test.text, testing.test.href, testing.test.label], ['A', 'TEST MODE', '/', 'Test mode is on']);
+  assert.deepEqual([testing.status.text, testing.status.cls, testing.banner], ['Offline', [], null], 'off air again, the request answered');
+  assert.deepEqual(page.problems, []);
+
+  // Relay not answering: said, as Relay's own header says it; what it last said stays.
+  relay.status = undefined;
+  await askNow(page, 'document.querySelector("[data-pro-status]")?.classList.contains("is-warn")');
+  const lost = await liveOf(page);
+  assert.deepEqual(lost.status, { tag: 'SPAN', text: 'Reconnecting…', cls: ['is-warn'], href: null, title: 'Live updates from the server are unavailable', label: null, role: 'status' });
+  assert.equal(lost.profile.name, 'Miami or Bust');
+  relay.status = { profiles: [MAIN, CLUB], pairings: [] };
+  await askNow(page, 'document.querySelector("[data-pro-status]")?.textContent.trim() === "Offline"');
+
+  // Phone width: the same items, nothing sideways.
+  await page.resize(390, 844);
+  const phone = await page.eval('({ sideways: document.documentElement.scrollWidth > innerWidth + 1, pill: getComputedStyle(document.querySelector("[data-pro-status]")).display, switcher: document.querySelector(".pro-profile-button").getBoundingClientRect().width > 0 })');
+  assert.deepEqual(phone, { sideways: false, pill: 'flex', switcher: true });
+});
+
+test('the live side for someone who is not an admin, and when Relay\'s answer is not to be trusted', opts, async (t) => {
+  const relay = await relayPro(t);
+  const MARKUP = '<img src=x onerror="window.__pwned=1"><b>Club</b>';
+  relay.shell = OPERATOR_SHELL;
+  relay.status = {
+    profiles: [MAIN, { id: 'club', name: MARKUP, color: 'red;background:url(//evil.example/x)', status: 'live', startedAt: new Date(Date.now() - 5000).toISOString(), testMode: false }, { id: 'x y', name: 'Bad id', status: 'live' }],
+    // Not theirs to see: Relay sends an operator none, and the shell names no place to review them.
+    pairings: [{ id: 'p-1', appName: MARKUP, code: 'KQ7-2MX', expiresAt: new Date(Date.now() + 600_000).toISOString() }],
+  };
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
+  await drawn(page);
+  await page.waitFor('document.querySelector(".pro-live-summary")', 10000);
+  const seen = await liveOf(page);
+  assert.deepEqual(seen.summary, { tag: 'SPAN', text: `1 live${MARKUP} is live`, cls: ['is-live'], href: null, title: `${MARKUP} is live`, label: `${MARKUP} is live`, role: 'status' }, 'no page of profiles for them: not a link');
+  assert.equal(seen.banner, null);
+  await page.eval('document.querySelector(".pro-profile-button").click()');
+  const menu = await profileMenuOf(page);
+  assert.deepEqual(menu.items.map((i) => i[0]), ['Main', MARKUP], 'markup in a name shows as text; a profile with an id that isn\'t one is left out');
+  assert.equal(menu.manage, null, 'no "Manage profiles" for them');
+  await page.eval('[...document.querySelectorAll(".pro-profile-menu [role=menuitemradio]")][1].click()');
+  const chosen = await liveOf(page);
+  assert.deepEqual(chosen.profile.dot, [true, ''], 'a colour that isn\'t six hex digits is no colour');
+  assert.deepEqual(chosen.underline, [false, 'none']);
+  assert.equal(await page.eval('document.querySelectorAll("header[data-pro-shell] img:not(.pro-brand img), header[data-pro-shell] b, .pro-banners b, .pro-banners img").length'), 0);
+  assert.equal(await page.eval('window.__pwned'), undefined);
+
+  // A shell that names no place to ask (an older Relay): the header without the live side, and
+  // without a footer when it names no build. Nothing asked.
+  const asked = relay.asked('/api/pro/status').length;
+  relay.shell = { ...OPERATOR_SHELL, live: undefined, version: undefined };
+  await page.goto(`${relay.url}/studio/?older`);
+  await drawn(page);
+  await sleep(500);
+  assert.deepEqual(await page.eval('[...document.querySelector(".pro-topbar-inner").children].map((c) => c.className.split(" ")[0])'), ['pro-icon-btn', 'pro-brand', 'pro-spacer', 'pro-user-menu']);
+  assert.equal(await page.eval('document.querySelector("footer[data-pro-footer]")'), null);
+  assert.equal(relay.asked('/api/pro/status').length, asked);
   assert.deepEqual(page.problems, []);
 });
 
@@ -540,8 +837,8 @@ test('Relay\'s answer is untrusted: an address of another origin or with a scrip
       made: [...pro.querySelectorAll('img:not(.pro-brand img), b, i, u, s, script, iframe, [onclick], [onerror]')].length,
       origins: [...pro.querySelectorAll('a')].every((a) => new URL(a.href).origin === location.origin),
       name: pro.querySelector('.pro-user-name').textContent,
-      role: pro.querySelector('.pro-menu-header').innerText,
-      items: [...pro.querySelectorAll('.pro-menu [role=menuitem]')].map((i) => i.textContent),
+      role: pro.querySelector('.pro-user-menu .pro-menu-header').innerText,
+      items: [...pro.querySelectorAll('.pro-user-menu .pro-menu [role=menuitem]')].map((i) => i.textContent),
       footer: pro.querySelector('.pro-nav-mobile-footer').textContent,
       pwned: window.__pwned,
     };
@@ -688,7 +985,7 @@ test('Log out in Relay Pro\'s header signs out of Relay and lands on its sign-in
   await page.waitFor('document.querySelector("[data-pro-shell]:not([hidden])") && document.querySelector("[data-view] .form-actions .btn.primary")', 20000);
   const logOut = async () => {
     await page.eval('document.querySelector(".pro-user-button").click()');
-    await click(page, '.pro-menu [role=menuitem]', 'Log out');
+    await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Log out');
   };
   const question = async () => {
     await page.waitFor('document.querySelector("dialog[open]")', 5000);
@@ -781,34 +1078,73 @@ test('a session that ends under Relay Pro\'s header goes to Relay\'s sign-in and
   assert.equal(relay.asked('/login').length, 3, 'sent to Relay\'s sign-in once for it');
 });
 
-// Relay's own header, as its web UI draws it (relay/web/src/components/AppShell.tsx: the same
-// elements and classes, an admin's menu with the Studio on, Live the page shown, the account menu
-// open), on Relay's own stylesheet. Without what only Relay's pages have: the profile switcher and
-// the live indicators.
-function relayHeaderPage() {
-  const icon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+// Relay's own page frame, as its web UI draws it (relay/web/src/components/AppShell.tsx,
+// ProfileSwitcher.tsx, PairingBanner.tsx: the same elements and classes): an admin's menu with the
+// Studio on, Live the page shown; two profiles on air, the one on screen (with a colour, in test
+// mode) and another; an app asking to pair; the footer. `open`: which menu is open.
+const ICON_PATHS = {
+  menu: ['M4 7h16M4 12h16M4 17h16'], chevron: ['m6 9 6 6 6-6'], check: ['m5 12.5 4.5 4.5L19 7.5'],
+  flask: ['M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9'],
+  layers: ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 13 9 5 9-5'], plug: ['M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5'],
+};
+const svg = (name, size = 20, cls = '') => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"${cls ? ` class="${cls}"` : ''}>${ICON_PATHS[name].map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+const LOOK_COLOR = '#E11D48';
+function relayHeaderPage(open = 'account') {
   const links = NAV.map((item) => `<a class="nav-link" href="${item.href}"${item.id === 'live' ? ' aria-current="page"' : ''}>${item.label}</a>`).join('');
+  const liveStatus = '<span class="profile-menu-status tone-live"><span class="dot tone-live dot-pulse" aria-hidden="true"></span>LIVE</span>';
+  const profileMenu = `<div class="menu profile-menu" role="menu" aria-label="Streaming profiles"><div class="menu-header"><div class="small muted">Streaming profile</div><div class="profile-menu-live">2 live: Main · Miami or Bust</div></div>
+<button type="button" role="menuitemradio" aria-checked="false" class="menu-item profile-menu-item"><span class="profile-dot is-empty" aria-hidden="true"></span><span class="profile-menu-name truncate">Main</span>${liveStatus}<span class="profile-menu-check"></span></button>
+<button type="button" role="menuitemradio" aria-checked="true" class="menu-item profile-menu-item is-current"><span class="profile-dot" style="background:${LOOK_COLOR}" aria-hidden="true"></span><span class="profile-menu-name truncate">Miami or Bust</span><span class="profile-menu-test" title="Test mode">${svg('flask', 14)}<span class="sr-only">test mode</span></span>${liveStatus}<span class="profile-menu-check">${svg('check', 16)}</span></button>
+<a class="menu-item profile-menu-manage" role="menuitem" href="/profiles">${svg('layers', 16)}Manage profiles</a></div>`;
+  const accountMenu = '<div class="menu" role="menu"><div class="menu-header"><div class="truncate"><strong>juan</strong></div><div class="muted small">Administrator</div></div><a class="menu-item" role="menuitem" href="/profile">Profile &amp; security</a><button type="button" class="menu-item is-danger" role="menuitem">Log out</button></div>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Relay Pro</title>
-<link rel="stylesheet" href="/styles.css"><link rel="icon" href="/favicon.svg"></head><body><div class="app">
+<link rel="stylesheet" href="/styles.css"><link rel="icon" href="/favicon.svg"></head><body><div class="app has-profile-color" style="--profile-color:${LOOK_COLOR}">
 <header class="topbar"><div class="topbar-inner">
-<button type="button" class="icon-btn nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">${icon}</button>
+<button type="button" class="icon-btn nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">${svg('menu')}</button>
 <a class="brand" href="/" aria-label="Relay Pro home"><img src="/favicon.svg" alt="" width="26" height="26"><span class="brand-text">Relay Pro</span></a>
+<div class="profile-switcher"><button type="button" class="profile-button" aria-haspopup="menu" aria-expanded="${open === 'profile'}"><span class="profile-dot" style="background:${LOOK_COLOR}" aria-hidden="true"></span><span class="profile-button-name truncate">Miami or Bust</span><span class="dot tone-live dot-pulse profile-button-live" aria-hidden="true"></span>${svg('chevron', 14, 'profile-button-chevron')}</button>${open === 'profile' ? profileMenu : ''}</div>
 <div class="spacer"></div>
-<div class="user-menu"><button type="button" class="user-button" aria-haspopup="menu" aria-expanded="true" aria-label="Account menu for juan"><span class="avatar" aria-hidden="true">j</span><span class="user-name truncate">juan</span></button>
-<div class="menu" role="menu"><div class="menu-header"><div class="truncate"><strong>juan</strong></div><div class="muted small">Administrator</div></div><a class="menu-item" role="menuitem" href="/profile">Profile &amp; security</a><button type="button" class="menu-item is-danger" role="menuitem">Log out</button></div></div>
+<a href="/profiles" class="live-pill is-live live-summary"><span class="dot tone-live dot-pulse" aria-hidden="true"></span><span class="live-summary-short">2<span class="live-summary-word"> live</span></span><span class="live-summary-long truncate">2 live: Main · Miami or Bust</span></a>
+<a href="/" class="live-pill is-test">${svg('flask', 14)}<span>TEST<span class="test-pill-long"> MODE</span></span></a>
+<a href="/" class="live-pill is-live" data-status><span class="dot tone-live dot-pulse" aria-hidden="true"></span>LIVE<span class="live-elapsed">01:15</span></a>
+<div class="user-menu"><button type="button" class="user-button" aria-haspopup="menu" aria-expanded="${open === 'account'}" aria-label="Account menu for juan"><span class="avatar" aria-hidden="true">j</span><span class="user-name truncate">juan</span></button>
+${open === 'account' ? accountMenu : ''}</div>
 </div>
 <nav id="main-nav" class="nav" aria-label="Main"><div class="nav-inner">${links}<div class="nav-mobile-footer"><span class="muted small truncate">Signed in as <strong>juan</strong> (admin)</span><button type="button" class="btn btn-secondary btn-sm">Log out</button></div></div></nav>
-</header><main class="main" id="main"><h1>Live</h1></main></div></body></html>`;
+</header><main class="main" id="main"><div class="pairing-banner" role="status">${svg('plug', 18)}<span class="pairing-banner-text">CTD OBS plugin wants to connect to Relay Pro (code KQ7-2MX).</span><a class="btn btn-primary btn-sm" href="/settings?tab=api&amp;pair=p-1">Review</a></div><h1>Live</h1></main>
+<footer class="app-footer muted small">Relay Pro v0.2.120 · <a href="https://github.com/ItsLimitlezz/Relay-Pro/commit/d6b0c9e" target="_blank" rel="noreferrer">build d6b0c9e</a> · API 1.22</footer></div></body></html>`;
 }
+// The same on the Studio's side: what Relay serves for it.
+const LOOK_SHELL = { ...SHELL, version: { ...VERSION, buildDate: null } };
+const lookStatus = () => ({
+  profiles: [{ ...MAIN, status: 'live', startedAt: new Date(Date.now() - 3600_000).toISOString() }, { id: 'club', name: 'Miami or Bust', color: LOOK_COLOR, status: 'live', startedAt: new Date(Date.now() - 75_000).toISOString(), testMode: true }],
+  pairings: [{ id: 'p-1', appName: 'CTD OBS plugin', code: 'KQ7-2MX', expiresAt: new Date(Date.now() + 3600_000).toISOString() }],
+});
 
-// Each part of the header: Relay's selector; the Studio's is the same with "pro-" before each class.
+// Each part of the page frame: Relay's selector; the Studio's is the same with "pro-" before each
+// class (STUDIO_PARTS: where it isn't).
 const PARTS = {
   header: '.topbar', bar: '.topbar-inner', toggle: '.nav-toggle', toggleIcon: '.nav-toggle svg', brand: '.brand', mark: '.brand img', brandText: '.brand-text', spacer: '.spacer',
+  switcher: '.profile-switcher', profileButton: '.profile-button', profileDot: '.profile-button .profile-dot', profileName: '.profile-button-name', othersLive: '.profile-button-live', chevron: '.profile-button-chevron',
+  summary: '.live-summary', summaryDot: '.live-summary .dot', summaryShort: '.live-summary-short', summaryWord: '.live-summary-word', summaryLong: '.live-summary-long',
+  testPill: '.live-pill.is-test', testIcon: '.live-pill.is-test svg', testLong: '.test-pill-long',
+  status: '.live-pill[data-status]', statusDot: '.live-pill[data-status] .dot', elapsed: '.live-elapsed',
   account: '.user-menu', accountButton: '.user-button', avatar: '.avatar', userName: '.user-name',
-  menu: '.menu', menuHeader: '.menu-header', menuName: '.menu-header strong', menuRole: '.menu-header .muted', menuLink: 'a.menu-item', menuLogOut: 'button.menu-item',
   nav: '.nav', navRow: '.nav-inner', first: '.nav-link', current: '.nav-link[aria-current="page"]', last: '.nav-link:last-of-type',
   footer: '.nav-mobile-footer', footerWho: '.nav-mobile-footer span', footerLogOut: '.nav-mobile-footer button',
+  banner: '.pairing-banner', bannerIcon: '.pairing-banner > svg', bannerText: '.pairing-banner-text', review: '.pairing-banner a',
+  foot: '.app-footer', footLink: '.app-footer a',
 };
+// With one of the two menus open.
+const ACCOUNT_PARTS = { menu: '.user-menu .menu', menuHeader: '.user-menu .menu-header', menuName: '.user-menu .menu-header strong', menuRole: '.user-menu .menu-header .muted', menuLink: '.user-menu a.menu-item', menuLogOut: '.user-menu button.menu-item' };
+const PROFILE_PARTS = {
+  profileMenu: '.profile-menu', profileMenuHead: '.profile-menu .menu-header', profileMenuTitle: '.profile-menu .menu-header .muted', profileMenuLive: '.profile-menu-live',
+  item: '.profile-menu-item', itemDot: '.profile-menu-item .profile-dot', itemName: '.profile-menu-name', itemStatus: '.profile-menu-status', itemStatusDot: '.profile-menu-status .dot', itemCheck: '.profile-menu-check',
+  chosen: '.profile-menu-item.is-current', chosenDot: '.profile-menu-item.is-current .profile-dot', chosenTest: '.profile-menu-test', chosenTestIcon: '.profile-menu-test svg', chosenCheck: '.profile-menu-item.is-current .profile-menu-check svg',
+  manage: '.profile-menu-manage', manageIcon: '.profile-menu-manage svg',
+};
+const STUDIO_PARTS = { status: '.pro-live-pill[data-pro-status]', statusDot: '.pro-live-pill[data-pro-status] .pro-dot', foot: '.pro-footer', footLink: '.pro-footer a', review: '.pro-pairing-banner a' };
+const studioOf = (parts) => Object.fromEntries(Object.entries(parts).map(([name, selector]) => [name, STUDIO_PARTS[name] ?? selector.replace(/\.(?!is-)/g, '.pro-')]));
 const LOOK = ['display', 'position', 'zIndex', 'boxSizing', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderBottomStyle', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderTopLeftRadius', 'borderBottomRightRadius',
   'backgroundColor', 'backgroundImage', 'backdropFilter', 'boxShadow', 'color', 'opacity', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'textDecorationLine', 'textAlign', 'whiteSpace', 'textOverflow',
@@ -826,11 +1162,12 @@ const lookOf = (page, parts) => page.eval(`(async () => {
   return out;
 })()`);
 
-test('the header has Relay\'s look: every part the same box and the same computed style as Relay\'s own stylesheet gives it, Night and Paper, wide to phone', { ...opts, skip: browserSkip || (existsSync(RELAY_CSS) ? false : 'Relay\'s stylesheet is not beside overlay/ (not Relay Pro\'s checkout)') }, async (t) => {
+test('the page frame has Relay\'s look: every part of the header, the banner and the footer the same box and the same computed style as Relay\'s own stylesheet gives it, Night and Paper, wide to phone', { ...opts, timeout: 300000, skip: browserSkip || (existsSync(RELAY_CSS) ? false : 'Relay\'s stylesheet is not beside overlay/ (not Relay Pro\'s checkout)') }, async (t) => {
   // Relay's side: its stylesheet as it is in relay/, on the structure its web UI draws.
   const own = http.createServer((req, res) => {
-    const at = new URL(req.url, 'http://relay.invalid').pathname;
-    if (at === '/') res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(relayHeaderPage());
+    const url = new URL(req.url, 'http://relay.invalid');
+    const at = url.pathname;
+    if (at === '/') res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(relayHeaderPage(url.searchParams.get('open') ?? 'account'));
     else if (at === '/styles.css') res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }).end(readFileSync(RELAY_CSS));
     else if (at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
     else if (/^\/fonts\/[\w-]+\.woff2$/.test(at) && existsSync(path.join(FONTS, path.basename(at)))) res.writeHead(200, { 'content-type': 'font/woff2' }).end(readFileSync(path.join(FONTS, path.basename(at))));
@@ -839,36 +1176,62 @@ test('the header has Relay\'s look: every part the same box and the same compute
   await new Promise((resolve) => own.listen(0, '127.0.0.1', resolve));
   defer(t, () => new Promise((resolve) => { own.close(resolve); own.closeAllConnections(); }));
   const relay = await relayPro(t);
+  relay.shell = LOOK_SHELL;
+  relay.status = lookStatus();
   const browser = await launchBrowser(t);
   const theirs = await browser.open(`http://127.0.0.1:${own.address().port}/`, { width: 1440, height: 900 });
   const ours = await browser.open(`${relay.url}/studio/`, { width: 1440, height: 900 });
   await drawn(ours);
-  await ours.eval('document.querySelector(".pro-user-button").click()'); // the account menu open, as on Relay's side
-  const studioParts = Object.fromEntries(Object.entries(PARTS).map(([name, selector]) => [name, selector.replace(/\./g, '.pro-')]));
+  // The profile on screen is the second one, as on Relay's side.
+  await ours.waitFor('document.querySelectorAll(".pro-profile-menu [role=menuitemradio]").length === 2', 10000);
+  await ours.eval('document.querySelector(".pro-profile-button").click(); document.querySelectorAll(".pro-profile-menu [role=menuitemradio]")[1].click()');
+  await ours.waitFor('document.querySelector(".pro-live-elapsed") && document.querySelector(".pro-pairing-banner-text")', 10000);
   for (const page of [theirs, ours]) await page.send('Emulation.setScrollbarsHidden', { hidden: true });
+  // Still: a dot's pulse is a shadow that changes by the moment. Both stylesheets stop it here.
+  const media = (page, value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+  // A button's colours move to the other theme's over 80 ms, and only in the tab in front.
+  const look = async (page, parts, value) => {
+    await page.send('Page.bringToFront');
+    await media(page, value);
+    await sleep(250);
+    return lookOf(page, parts);
+  };
+  const same = (want, got, parts, where) => {
+    // Relay's header is an item of its page's column, as the Studio's is of its body; what "auto"
+    // computes to for its least size is the one thing that may differ, and lays out the same.
+    for (const part of [want.header, got.header]) if (part) { delete part.minWidth; delete part.minHeight; }
+    // The footer is under the page, and the two pages are not the same height: not its top.
+    for (const side of [want, got]) for (const name of ['foot', 'footLink']) if (side[name]?.box) side[name].box[1] = 0;
+    // The time on air counts on the Studio's side: the same width (the same number of figures).
+    for (const name of Object.keys(parts)) {
+      assert.notEqual(want[name], 'missing', `${name}: Relay's side has it`);
+      assert.deepEqual(got[name], want[name], `${name} ${where}`);
+    }
+  };
 
-  for (const [width, height] of [[1440, 900], [1280, 800], [1180, 800], [1000, 800], [700, 800], [390, 844]]) {
+  // The account menu open on both sides, nothing focused (a focus ring is a shadow).
+  await ours.eval('document.querySelector(".pro-user-button").click(); document.activeElement?.blur()');
+  for (const [width, height] of [[1600, 900], [1440, 900], [1280, 800], [1180, 800], [1000, 800], [700, 800], [390, 844]]) {
     for (const page of [theirs, ours]) await page.resize(width, height);
     // Below the menu button's breakpoint: the menu open on both sides, as its button leaves it.
     const small = width <= 1100;
     await theirs.eval(`document.querySelector('.nav').classList.toggle('is-open', ${small})`);
     if (small !== await ours.eval('document.querySelector(".pro-nav").classList.contains("is-open")')) await ours.eval('document.querySelector(".pro-nav-toggle").click()');
     for (const value of ['dark', 'light']) {
-      // A button's colours move to the other theme's over 80 ms, and only in the tab in front.
-      const look = async (page, parts) => {
-        await page.send('Page.bringToFront');
-        await scheme(page, value);
-        await sleep(250);
-        return lookOf(page, parts);
-      };
-      const [want, got] = [await look(theirs, PARTS), await look(ours, studioParts)];
-      // Relay's header is an item of its page's column, the Studio's a block of its body: the one
-      // thing that differs is what "auto" computes to for its least size, which lays out the same.
-      for (const part of [want.header, got.header]) { delete part.minWidth; delete part.minHeight; }
-      for (const name of Object.keys(PARTS)) {
-        assert.notEqual(want[name], 'missing', `${name}: Relay's side has it`);
-        assert.deepEqual(got[name], want[name], `${name} at ${width}px, ${value}`);
-      }
+      const parts = { ...PARTS, ...ACCOUNT_PARTS };
+      same(await look(theirs, parts, value), await look(ours, studioOf(parts), value), parts, `at ${width}px, ${value}`);
+    }
+  }
+
+  // The profile menu open on both sides.
+  await theirs.goto(`http://127.0.0.1:${own.address().port}/?open=profile`);
+  await theirs.send('Emulation.setScrollbarsHidden', { hidden: true });
+  await ours.eval('if (document.querySelector(".pro-nav").classList.contains("is-open")) document.querySelector(".pro-nav-toggle").click(); document.querySelector(".pro-profile-button").click(); document.activeElement?.blur()');
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const page of [theirs, ours]) await page.resize(width, height);
+    for (const value of ['dark', 'light']) {
+      const parts = { profileButton: PARTS.profileButton, ...PROFILE_PARTS };
+      same(await look(theirs, parts, value), await look(ours, studioOf(parts), value), parts, `at ${width}px, ${value}, the profile menu open`);
     }
   }
   assert.deepEqual(ours.problems, []);

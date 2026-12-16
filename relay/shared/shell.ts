@@ -3,8 +3,8 @@
 // Overlay's admin UI under /studio/) at GET /api/pro/shell, so the two headers can't drift apart.
 // Nothing here is secret.
 
-import { CSRF_HEADER } from './api.js';
-import type { Role } from './types.js';
+import { CSRF_HEADER, type VersionResponse } from './api.js';
+import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
 
 /** The product's name, wherever a person sees one: the top bar, the tab title, sign-in, the footer. */
 export const PRODUCT_NAME = 'Relay Pro';
@@ -57,6 +57,16 @@ export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: 
   { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections', help: 'What feeds the overlays, and its status.' },
 ];
 
+/**
+ * The account menu (under the person's name), between "Profile & security" and Log out. Someone
+ * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
+ * and Connections pages from, so while the Studio is on they are linked here for them.
+ */
+export function shellAccountLinks(role: Role, studioEnabled: boolean): ShellNavItem[] {
+  if (!studioEnabled || role === 'admin') return [];
+  return STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }));
+}
+
 /** A menu item as it is served and shown. */
 export interface ShellNavItem {
   id: string;
@@ -83,22 +93,112 @@ export const SHELL_LOGOUT = {
 
 export type ShellLogout = typeof SHELL_LOGOUT;
 
-/** GET /api/pro/shell [user]: what a page needs to draw Relay Pro's header. `cache-control: no-store`. */
+/** localStorage key of the last profile used in this browser: both halves read the current profile from it. */
+export const PROFILE_STORAGE_KEY = 'ctd.profile';
+
+/** Where the header's live parts come from (GET, below) and how often a page without Relay's live socket asks. */
+export const SHELL_STATUS_PATH = '/api/pro/status';
+export const SHELL_STATUS_EVERY_MS = 5000;
+
+/**
+ * What the Studio needs for the parts of the header that Relay's web UI draws from its own state:
+ * the profile switcher, the live indicators and the pairing banner.
+ */
+export interface ShellLive {
+  /** GET this (same origin, the session cookie) for a ShellStatusResponse. */
+  path: typeof SHELL_STATUS_PATH;
+  everyMs: number;
+  /** The key the current profile's id is remembered under in this browser (localStorage). */
+  profileKey: typeof PROFILE_STORAGE_KEY;
+  /** Where the live pill goes: the dashboard. */
+  home: string;
+  /** "Manage profiles", for admins; null for others. */
+  profiles: string | null;
+  /** Where an admin reviews pairing requests; null for others. */
+  pairings: string | null;
+}
+
+/** GET /api/pro/shell [user]: what a page needs to draw Relay Pro's header and footer. `cache-control: no-store`. */
 export interface ShellResponse {
   brand: typeof PRODUCT_NAME;
   user: { username: string; role: Role };
   /** Already filtered for this person's role and the Studio's state; every href is a same-origin absolute path. */
   nav: ShellNavItem[];
+  /** More links of the account menu, for this person (shellAccountLinks). */
+  account: ShellNavItem[];
   logout: ShellLogout;
   studio: { enabled: boolean };
+  live: ShellLive;
+  /** The build that is running, for the footer (as GET /api/version). */
+  version: VersionResponse;
 }
 
-export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean): ShellResponse {
+const UNKNOWN_BUILD: VersionResponse = { version: '', commit: null, buildDate: null, apiRevision: '' };
+
+export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean, version: VersionResponse = UNKNOWN_BUILD): ShellResponse {
+  const admin = user.role === 'admin';
   return {
     brand: PRODUCT_NAME,
     user: { username: user.username, role: user.role },
     nav: shellNav(user.role, studioEnabled),
+    account: shellAccountLinks(user.role, studioEnabled),
     logout: SHELL_LOGOUT,
     studio: { enabled: studioEnabled },
+    live: {
+      path: SHELL_STATUS_PATH,
+      everyMs: SHELL_STATUS_EVERY_MS,
+      profileKey: PROFILE_STORAGE_KEY,
+      home: '/',
+      profiles: admin ? '/profiles' : null,
+      pairings: admin ? '/settings?tab=api' : null,
+    },
+    version,
+  };
+}
+
+/** A streaming profile as the header shows it. */
+export interface ShellProfile {
+  id: string;
+  name: string;
+  color: string | null;
+  status: SessionStatus;
+  startedAt: string | null;
+  testMode: boolean;
+}
+
+/** A pairing request as the banner shows it. */
+export interface ShellPairing {
+  id: string;
+  appName: string;
+  code: string;
+  expiresAt: string;
+}
+
+/**
+ * GET /api/pro/status [user]: the live side of the header, for a page that has no live socket of
+ * Relay's (the Studio asks every `live.everyMs`). Read-only, `cache-control: no-store`.
+ */
+export interface ShellStatusResponse {
+  /** Every streaming profile with its live situation, the default one first. */
+  profiles: ShellProfile[];
+  /** Pairing requests waiting for an admin, newest first; always empty for anyone else. */
+  pairings: ShellPairing[];
+}
+
+export function shellStatus(role: Role, profiles: readonly ProfileSummary[], pairings: readonly PairingRequest[], now: number): ShellStatusResponse {
+  const one = ({ id, name, color, status, startedAt, testMode }: ProfileSummary): ShellProfile => ({ id, name, color: color ?? null, status, startedAt, testMode });
+  const waiting = (p: PairingRequest): boolean => {
+    const expires = Date.parse(p.expiresAt);
+    return Number.isNaN(expires) || expires > now;
+  };
+  return {
+    profiles: [...profiles.filter((p) => p.id === DEFAULT_PROFILE_ID), ...profiles.filter((p) => p.id !== DEFAULT_PROFILE_ID)].map(one),
+    pairings:
+      role === 'admin'
+        ? pairings
+            .filter(waiting)
+            .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+            .map(({ id, appName, code, expiresAt }) => ({ id, appName, code, expiresAt }))
+        : [],
   };
 }

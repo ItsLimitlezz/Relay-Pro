@@ -106,6 +106,15 @@ describe('buildApp + external API', () => {
     // No Studio is bound to these services: Relay's own items only.
     expect(res.json()).toMatchObject({ brand: 'Relay Pro', user: { username: 'shell-admin', role: 'admin' }, studio: { enabled: false } });
     expect(res.json<{ nav: { id: string }[] }>().nav.map((item) => item.id)).toEqual(['dashboard', 'chat', 'reports', 'destinations', 'accounts', 'assets', 'settings', 'profile']);
+
+    // And the live side of the header, from the real orchestrators and pairing service.
+    expect((await app.inject({ method: 'GET', url: '/api/pro/status' })).statusCode).toBe(401);
+    const status = await app.inject({ method: 'GET', url: '/api/pro/status', headers: { cookie: `${SESSION_COOKIE}=${token}` } });
+    expect(status.statusCode).toBe(200);
+    expect(status.headers['cache-control']).toBe('no-store');
+    const body = status.json<{ profiles: { id: string; status: string }[]; pairings: unknown[] }>();
+    expect(body.profiles[0]).toMatchObject({ id: 'default', status: 'offline', startedAt: null, testMode: false });
+    expect(body.pairings).toEqual([]);
   });
 
   it('registers the profile, pairing and connected-app routes (login required)', async () => {

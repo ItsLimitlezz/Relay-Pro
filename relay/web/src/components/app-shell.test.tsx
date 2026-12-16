@@ -3,11 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PRODUCT_NAME, REPO_URL, shellNav, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, STUDIO_SETTINGS_LINKS } from '@shared/shell';
 import { API_DOCS_URL } from '../pages/settings/ApiTab';
 import { API_SCOPE_INFO } from '../pages/settings/settings-helpers';
 import { StudioSettingsSection } from '../pages/settings/StudioSection';
-import { MainNav } from './AppShell';
+import { MainNav, UserMenu } from './AppShell';
 import { AuthLayout } from './AuthLayout';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -70,6 +70,32 @@ describe('the menu before it is known whether the Studio is on', () => {
     const out = html(<MainNav items={[]} currentPath="/" open={false} busy />);
     expect(out).toBe('<nav id="main-nav" class="nav" aria-label="Main" aria-busy="true"><div class="nav-inner"></div></nav>');
     expect(html(<MainNav items={shellNav('operator', false)} currentPath="/" open={false} />)).not.toContain('aria-busy');
+  });
+});
+
+describe('the account menu (UserMenu)', () => {
+  const items = (out: string) => [...out.matchAll(/<(a|button) ([^>]*role="menuitem"[^>]*)>([^<]*)</g)].map((m) => [m[3], /href="([^"]*)"/.exec(m[2] ?? '')?.[1] ?? null]);
+
+  it('gives someone with no Settings page the Studio\'s own Settings and Connections, as page loads', () => {
+    const out = html(<UserMenu username="alex" role="operator" links={shellAccountLinks('operator', true)} onLogout={() => {}} defaultOpen />);
+    expect(items(out)).toEqual([
+      ['Profile &amp; security', '/profile'],
+      ['Overlay settings', '/studio/#/settings'],
+      ['Connections', '/studio/#/connections'],
+      ['Log out', null],
+    ]);
+    expect(out).toContain('<div class="muted small">Operator</div>');
+  });
+
+  it('is Profile and Log out for an admin (Settings has the section), and for everyone while the Studio is off', () => {
+    for (const links of [shellAccountLinks('admin', true), shellAccountLinks('operator', false), shellAccountLinks('admin', false)]) {
+      expect(links).toEqual([]);
+      const out = html(<UserMenu username="alex" role="admin" links={links} onLogout={() => {}} defaultOpen />);
+      expect(items(out)).toEqual([
+        ['Profile &amp; security', '/profile'],
+        ['Log out', null],
+      ]);
+    }
   });
 });
 

@@ -718,12 +718,18 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   .dot { forced-color-adjust: none; }
 }
 
+/* Under Relay Pro's header the page is Relay's column: the header, the page taking the room there
+   is, Relay's bottom line (.pro-footer) at the foot of a short page. */
+:root[data-header="pro"] body { display: flex; flex-direction: column; }
+:root[data-header="pro"] .main { flex: 1 0 auto; }
+
 /* ==== RELAY PRO HEADER: BEGIN ==================================================================
    The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of
    its own (.top above). It is Relay's header: these are the header rules of
    relay/web/src/styles.css (.topbar, .topbar-inner, .brand, .nav, .nav-inner, .nav-link,
-   .nav-toggle, .icon-btn, .user-menu, .menu …), each class with "pro-" before it and each token
-   with "--pro-" before it, values unchanged. A change to Relay's header is made here too.
+   .nav-toggle, .icon-btn, .user-menu, .menu, .profile-switcher, .live-pill …), each class with
+   "pro-" before it and each token with "--pro-" before it, values unchanged. A change to Relay's
+   header is made here too.
    The block stands alone: it uses no token and no class from outside it, and nothing outside it
    may style a .pro-* class or set a --pro-* token. Night by default, Paper when the system is
    light, as Relay; the theme, accent and density a user chose here don't reach it. */
@@ -742,10 +748,20 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   --pro-border-strong: #2a3540;
   --pro-text: #f2fbff;
   --pro-text-muted: #8ba3af;
+  --pro-text-faint: #6f8794;
   --pro-accent: #39e7ff;
+  --pro-accent-hover: #7aeeff;
+  --pro-accent-fg: #04070c;
   --pro-accent-soft: #0d2b33;
   --pro-accent-text: #39e7ff;
+  --pro-magenta: #ff00b8;
+  --pro-warn: #f2aa3c;
   --pro-danger: #ff5a6e;
+  --pro-live: #ff00b8;
+  --pro-test: #ff8a1f;
+  --pro-test-soft: rgb(255 138 31 / 0.14);
+  --pro-neutral: #8ba3af;
+  --pro-shadow-offset-magenta: 4px 4px 0 0 var(--pro-magenta);
   --pro-focus-ring: 0 0 0 2px var(--pro-bg), 0 0 0 4px var(--pro-accent);
   --pro-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
   --pro-radius: 4px;
@@ -767,9 +783,16 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
     --pro-border-strong: #788a95;
     --pro-text: #04070c;
     --pro-text-muted: #4f6470;
+    --pro-text-faint: #5d717c;
+    --pro-accent-hover: #00d3f0;
     --pro-accent-soft: #d4f8ff;
     --pro-accent-text: #00708a;
+    --pro-warn: #9a5b00;
     --pro-danger: #c8102e;
+    --pro-live: #b8007f;
+    --pro-test: #b35000;
+    --pro-test-soft: rgb(235 120 20 / 0.12);
+    --pro-neutral: #4f6470;
     --pro-shadow: 0 12px 32px rgb(4 7 12 / 0.14);
   }
 }
@@ -1012,6 +1035,283 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 .pro-menu-item.is-danger { color: var(--pro-danger); }
 
 /* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */
+/* ---- the live side of the header (pro-shell.js draws it from GET /api/pro/status): Relay's
+   .profile-switcher, .profile-button, .profile-dot, .profile-menu…, .dot, .tone-*, .live-pill,
+   .live-summary…, .pairing-banner, .btn-primary and .app-footer. The banner and the footer are
+   outside the header, so they carry Relay's body text themselves. */
+.pro-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pro-tone-neutral { --pro-tone: var(--pro-neutral); }
+.pro-tone-warn { --pro-tone: var(--pro-warn); }
+.pro-tone-live { --pro-tone: var(--pro-live); }
+.pro-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pro-tone, var(--pro-neutral));
+}
+.pro-dot-pulse { animation: pro-dot-pulse 1.6s ease-out infinite; }
+@keyframes pro-dot-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pro-tone, var(--pro-neutral)) 60%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pro-dot-pulse { animation: none; }
+}
+
+.pro-profile-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pro-neutral);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.pro-profile-dot.is-empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--pro-text-faint);
+}
+/* The current profile's colour underlines the header. */
+.pro-topbar.has-profile-color { box-shadow: inset 0 -2px 0 var(--pro-profile-color); }
+.pro-profile-switcher {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pro-profile-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--pro-border);
+  border-radius: 999px;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text);
+  font-size: 0.88rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+.pro-profile-button:hover,
+.pro-profile-button[aria-expanded='true'] {
+  border-color: var(--pro-border-strong);
+  background: var(--pro-bg-hover);
+}
+.pro-profile-button-name { min-width: 0; }
+.pro-profile-button .pro-dot.pro-profile-button-live {
+  width: 7px;
+  height: 7px;
+}
+.pro-profile-button-chevron {
+  flex: none;
+  color: var(--pro-text-muted);
+}
+.pro-profile-menu {
+  left: 0;
+  right: auto;
+  min-width: 260px;
+  max-width: min(340px, calc(100vw - 2 * var(--pro-gutter)));
+  max-height: calc(100dvh - var(--pro-topbar-h) - 16px);
+  overflow-y: auto;
+}
+.pro-profile-menu-live {
+  margin-top: 4px;
+  color: var(--pro-live);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.pro-profile-menu-item {
+  gap: 10px;
+  min-height: 42px;
+}
+.pro-profile-menu-item.is-current { background: var(--pro-accent-soft); }
+.pro-profile-menu-name {
+  flex: 1;
+  font-weight: 560;
+}
+.pro-profile-menu-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--pro-tone);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.pro-profile-menu-status .pro-dot {
+  width: 7px;
+  height: 7px;
+}
+.pro-profile-menu-test {
+  display: inline-flex;
+  flex: none;
+  color: var(--pro-test);
+}
+.pro-profile-menu-check {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  color: var(--pro-accent-text);
+}
+.pro-profile-menu-manage {
+  gap: 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--pro-border);
+  border-radius: 0 0 var(--pro-radius) var(--pro-radius);
+  color: var(--pro-text-muted);
+}
+.pro-menu-note { padding: 8px 10px; }
+
+.pro-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--pro-border);
+  border-radius: 999px;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text-muted);
+  font-family: var(--pro-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+.pro-live-pill:hover { border-color: var(--pro-border-strong); }
+.pro-live-pill .pro-dot {
+  width: 8px;
+  height: 8px;
+}
+/* On air: the solid magenta LIVE pill (dark label and dot on magenta). */
+.pro-live-pill.is-live {
+  border-color: var(--pro-magenta);
+  background: var(--pro-magenta);
+  color: var(--pro-accent-fg);
+}
+.pro-live-pill.is-live .pro-dot { background: var(--pro-accent-fg); }
+.pro-live-pill.is-live .pro-live-elapsed { color: var(--pro-accent-fg); }
+.pro-live-pill.is-warn { color: var(--pro-warn); }
+.pro-live-pill.is-test {
+  gap: 6px;
+  padding: 0 10px;
+  border-color: color-mix(in srgb, var(--pro-test) 60%, transparent);
+  background: var(--pro-test-soft);
+  color: var(--pro-test);
+  letter-spacing: 0.03em;
+}
+.pro-live-pill.is-test svg { flex: none; }
+.pro-live-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--pro-text);
+}
+.pro-live-summary {
+  max-width: 360px;
+  min-width: 0;
+}
+.pro-live-summary-long { display: none; }
+@media (min-width: 1440px) {
+  .pro-live-summary-short { display: none; }
+  .pro-live-summary-long { display: inline; }
+}
+/* Phones: a compact "● 2" pill (the full list is in its title / aria-label). */
+@media (max-width: 560px) {
+  .pro-live-pill.pro-live-summary {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .pro-live-summary-word { display: none; }
+}
+
+/* The main action (Relay's .btn-primary on its small button): the banner's Review. */
+.pro-btn.pro-btn-primary {
+  border-color: var(--pro-accent);
+  background: var(--pro-accent);
+  color: var(--pro-accent-fg);
+  box-shadow: var(--pro-shadow-offset-magenta);
+  text-decoration: none;
+  transition: background-color 0.08s, border-color 0.08s, color 0.08s, opacity 0.08s, transform 0.08s linear, box-shadow 0.08s linear;
+}
+.pro-btn.pro-btn-primary:hover {
+  background: var(--pro-accent-hover);
+  text-decoration: none;
+  transform: translate(-1px, -1px);
+}
+.pro-btn.pro-btn-primary:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.pro-btn.pro-btn-primary:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+
+/* What Relay shows over every page: in the page's column, above the page. Relay's is the first
+   thing in its <main>, 20 px under the header and 16 px over the page: here the column's own 20 px
+   are taken back from under it, so the page's are the only ones. */
+.pro-banners {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto -20px;
+  padding: 20px max(var(--pro-gutter), env(safe-area-inset-right)) 0 max(var(--pro-gutter), env(safe-area-inset-left));
+  color: var(--pro-text);
+  font: 13.5px/1.55 var(--pro-mono);
+}
+.pro-pairing-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--pro-accent) 50%, var(--pro-border));
+  border-radius: var(--pro-radius);
+  background: var(--pro-accent-soft);
+  color: var(--pro-text);
+  font-size: 0.92rem;
+}
+.pro-pairing-banner > svg {
+  flex: none;
+  color: var(--pro-accent-text);
+}
+.pro-pairing-banner-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Relay's bottom line, under the page. */
+.pro-footer {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 12px var(--pro-gutter) 20px;
+  border-top: 1px solid var(--pro-border);
+  color: var(--pro-text-muted);
+  font: 0.85rem/1.55 var(--pro-mono);
+  text-align: center;
+}
+.pro-footer a {
+  color: inherit;
+  text-decoration: underline dotted;
+}
+.pro-footer a:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+/* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
+[data-pro-held] { display: none !important; }
+
 @media (min-width: 1101px) and (max-width: 1240px) {
   .pro-nav-link {
     padding: 0 8px;
@@ -1073,5 +1373,15 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 }
 @media (max-width: 480px) {
   .pro-brand { display: none; }
+  .pro-profile-button {
+    max-width: 100%;
+    padding: 0 6px 0 9px;
+  }
+  .pro-test-pill-long { display: none; }
+  /* The page starts 14 px under the header there, in Relay and here. */
+  .pro-banners {
+    margin-bottom: -14px;
+    padding-top: 14px;
+  }
 }
 /* ==== RELAY PRO HEADER: END ==================================================================== */
