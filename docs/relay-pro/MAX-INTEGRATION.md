@@ -89,3 +89,39 @@ connection. The password is never logged and never leaves the server.
 - Never skip or loosen a test to get green.
 - Changes to shared API types are additive.
 - No version bump and no CHANGELOG entry on `max`; the release does one bump.
+
+## The first test target (CTO, 2026-12-16)
+
+The image and the first test are planned for this machine. No address or name of it goes in any
+repository.
+
+| | |
+| --- | --- |
+| System | Ubuntu 24.04 virtual machine, x86_64, Docker |
+| CPU | 8 cores, Xeon E5-2690 class: AVX, **no AVX2** |
+| Memory | 15 GiB, no swap |
+| GPU | none: software x264 only |
+
+What follows for the lanes:
+
+- **amd64 only** for the `max-*` tag line.
+- **Nothing in the image may need AVX2.** No `-march=native`, no `x86-64-v3` base image or
+  packages, no AVX2-only build of FFmpeg, x264, CTD OBS, the embedded browser or Mesa. Libraries
+  that pick their code path at run time (x264, FFmpeg, llvmpipe) are fine. The image lane (L1)
+  proves it by starting each binary on a CPU model without AVX2 in CI, for example under QEMU with
+  a Sandy Bridge CPU model; the run on the target is the final check.
+- **Defaults sized for 8 cores, to be confirmed by the benchmark lane (L4), not assumed:**
+  start from 1280×720 landscape and 720×1280 vertical at 30 fps, x264 `veryfast`, 2 s keyframes.
+  1080p30 is an option the benchmark has to earn: on the owner's 32-thread server of the same CPU
+  class one 1080p30 `veryfast` encode already measured at about 73 % of what one encoder managed
+  (`relay/docs/TRANSCODING.md`), and this machine has a quarter of the threads. The benchmark
+  reports CPU, fps and skipped frames for both sizes, with the compositing and one browser source
+  running, so the default is a measured one.
+- **Memory with no swap:** run the container with a hard limit below the machine's memory and the
+  same value for memory plus swap, so a leak ends the container and not the machine. Starting
+  point: 10 GiB limit, 2 GiB shared memory. The benchmark records peak memory so the limit can be
+  set from a number.
+- **The test job** (pull, run with a test data folder, check `/healthz`, run the end-to-end test in
+  test mode, report pass or fail) goes from Lester to the CTO for the Mac Runner once
+  `:max-sha-*` builds. It uses its own data folder and ports, test mode only, and no production
+  address or key.
