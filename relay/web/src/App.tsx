@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { PRODUCT_NAME } from '@shared/shell';
 import { AppShell } from './components/AppShell';
 import { Button, buttonClass } from './components/Button';
 import { EmptyState } from './components/EmptyState';
@@ -72,13 +73,13 @@ function Root() {
       navigate('/setup', { replace: true });
     } else if (status === 'anonymous' && route.name === 'login') {
       // Relay Pro's Studio (/studio/) sends people here to sign in: back there afterwards.
-      const next = nextFromQuery(route.search);
+      const next = nextFromQuery(route.search, location.hash);
       if (next) rememberReturnTo(next);
     } else if (status === 'anonymous' && route.name !== 'login') {
       if (route.name !== 'setup') rememberReturnTo(route.pathname + route.search);
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && (route.name === 'login' || route.name === 'setup')) {
-      navigate((route.name === 'login' ? nextFromQuery(route.search) : null) ?? takeReturnTo(), { replace: true });
+      navigate((route.name === 'login' ? nextFromQuery(route.search, location.hash) : null) ?? takeReturnTo(), { replace: true });
     } else if (status === 'authenticated' && route.pathname !== route.path) {
       // Unknown or non-canonical path (e.g. "/Chat/"): show the canonical URL.
       navigate(route.path + route.search, { replace: true });
@@ -89,7 +90,7 @@ function Root() {
   if (status === 'error') {
     return (
       <div className="full-center">
-        <h1>Can't reach CTD Relay</h1>
+        <h1>Can't reach {PRODUCT_NAME}</h1>
         <p>{auth.error}</p>
         <Button variant="primary" onClick={auth.retry}>
           Try again
@@ -149,15 +150,15 @@ function Root() {
 }
 
 /**
- * "Chat · CTD Relay", prefixed with "LIVE" while streaming; with several profiles, the
- * profile's name follows the page ("LIVE · Dashboard · DPRTMNT · CTD Relay").
+ * "Chat · Relay Pro", prefixed with "LIVE" while streaming; with several profiles, the
+ * profile's name follows the page ("LIVE · Dashboard · DPRTMNT · Relay Pro").
  */
 function DocumentTitle({ label }: { label: string }) {
   const live = useSession()?.status === 'live';
   const { profiles, current } = useProfileContext();
   const profileName = current && profiles && profiles.length > 1 ? current.name : null;
   useEffect(() => {
-    document.title = `${live ? 'LIVE · ' : ''}${label}${profileName ? ` · ${profileName}` : ''} · CTD Relay`;
+    document.title = `${live ? 'LIVE · ' : ''}${label}${profileName ? ` · ${profileName}` : ''} · ${PRODUCT_NAME}`;
   }, [label, live, profileName]);
   return null;
 }

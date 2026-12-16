@@ -228,7 +228,7 @@ test('the admin UI in a browser: sign in, every section, desktop and phone, with
       await page.waitFor(`location.hash.startsWith(${JSON.stringify(section)}) && !document.querySelector("[data-view] > .loading")`, 15000);
       await new Promise((r) => setTimeout(r, 400));
       const state = await page.eval('({ text: document.querySelector("[data-view]").innerText, h1: document.querySelectorAll("[data-view] h1").length, sideways: document.documentElement.scrollWidth > innerWidth + 1 })');
-      assert.doesNotMatch(state.text, /This page could not load/, `${route} at ${width}px: ${state.text.slice(0, 300)}`);
+      assert.doesNotMatch(state.text, /This page could not load/i, `${route} at ${width}px: ${state.text.slice(0, 300)}`);
       assert.equal(state.h1, 1, `${route} at ${width}px has one h1`);
       assert.equal(state.sideways, false, `${route} at ${width}px scrolls sideways`);
       assert.deepEqual(page.problems.slice(before), [], `${route} at ${width}px`);
@@ -313,14 +313,14 @@ test('the pages use each overlay\'s own template version and the gallery\'s summ
   let text = await visit(undefined, 'document.querySelector("[data-view] .stream-card")');
   assert.match(text, /old\s+Overlay outside a show/);
   text = await visit('/live?overlay=old', '[...document.querySelectorAll("[data-view] .pad button")].some((b) => b.textContent.includes("First scene"))');
-  assert.match(text, /First scene/);
-  assert.doesNotMatch(text, /Second scene|Only in two/);
+  assert.match(text, /FIRST SCENE/);
+  assert.doesNotMatch(text, /Second scene|Only in two/i);
 
   // The overlay's page: its version's settings and scenes, with no word about another version's.
   text = await visit('/overlays/old', 'document.querySelector("[data-view] h1")?.textContent === "old" && document.querySelector("[data-view] .inline-form select")');
-  assert.match(text, /Accent/);
-  assert.match(text, /Update available/);
-  assert.doesNotMatch(text, /Only in version two|newest installed/);
+  assert.match(text, /ACCENT/);
+  assert.match(text, /UPDATE AVAILABLE/);
+  assert.doesNotMatch(text, /Only in version two|newest installed/i);
   assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] .inline-form select option")].map((o) => o.textContent)'), ['As on air', 'First scene']);
   const read = await asked();
   assert.ok(read.includes('/api/v1/templates/dev.skp.sample/versions/1.0.0'), read.join(', '));
@@ -356,7 +356,7 @@ test('the pages use each overlay\'s own template version and the gallery\'s summ
   assert.ok(offered.includes('First scene') && !offered.includes('Second scene') && !offered.includes('Only in two'), offered.join(', '));
   await click('dialog[open] button', 'Cancel');
   text = await visit('/live?show=Night', '[...document.querySelectorAll("[data-view] .pad button")].some((b) => b.textContent.includes("First scene"))');
-  assert.doesNotMatch(text, /Second scene|Only in two/);
+  assert.doesNotMatch(text, /Second scene|Only in two/i);
 
   // Media: a picture whole, a placeholder centred, its menus named, the drop outline a class.
   await visit('/media', 'document.querySelector("[data-view] img.thumb") && document.querySelector("[data-view] .thumb.icon")');

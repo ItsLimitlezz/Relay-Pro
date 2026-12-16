@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { STUDIO_PREFIX, STUDIO_ROOT_PATHS } from '../server/src/studio/config.ts';
+import { SHELL_NAV } from '../shared/shell.ts';
+import viteConfig from '../vite.config.ts';
 import vitestConfig from '../vitest.config.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +29,24 @@ describe('vitest.config.ts', () => {
     const web = projects.find((p) => p.test.name === 'web');
     const files = (web?.test.include ?? []).flatMap((pattern) => fs.globSync(pattern, { cwd: root }));
     expect(files.some((f) => f.replaceAll('\\', '/').startsWith('web/src/'))).toBe(true);
+  });
+});
+
+describe('vite.config.ts dev proxy', () => {
+  const rules = Object.keys(/** @type {{ server?: { proxy?: Record<string, unknown> } }} */ (viteConfig).server?.proxy ?? {});
+  /** As Vite matches a request: a key that starts with ^ is a pattern, any other a prefix. */
+  const proxied = (/** @type {string} */ url) => rules.some((rule) => (rule.startsWith('^') ? new RegExp(rule).test(url) : url.startsWith(rule)));
+
+  it('sends the API and what Relay forwards to Overlay to the backend', () => {
+    for (const url of ['/api/pro/shell', '/api/live', '/overlay/x', `${STUDIO_PREFIX}/`, STUDIO_PREFIX, `${STUDIO_PREFIX}/ui/app.js`, `${STUDIO_PREFIX}/api/v1/auth/session`]) {
+      expect(proxied(url), url).toBe(true);
+    }
+    for (const root of STUDIO_ROOT_PATHS) expect(proxied(`${root}x`), root).toBe(true);
+  });
+
+  it('sends every Studio item of the menu to the backend, and leaves Relay\'s own pages to Vite', () => {
+    for (const item of SHELL_NAV) expect(proxied(item.href.split('#')[0] ?? ''), item.id).toBe(item.studio);
+    for (const url of ['/', '/login', '/setup', '/favicon.svg', '/fonts/SpaceMono-Bold.woff2', '/src/main.tsx', '/studious', '/obs', '/mediax']) expect(proxied(url), url).toBe(false);
   });
 });
 

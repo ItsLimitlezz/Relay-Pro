@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { TranscodeCapabilities } from '@shared/api';
+import { PRODUCT_NAME } from '@shared/shell';
 import { api } from '../../api';
 import { Card } from '../../components/Card';
 import { useApi } from '../../state/hooks';
@@ -20,7 +21,7 @@ const PROBING_POLL_MS = 3000;
 
 export function AboutTab({ version }: { version: string | null }) {
   return (
-    <Card title="CTD Relay" subtitle="Self-hosted multistreaming: one OBS, every platform.">
+    <Card title={PRODUCT_NAME} subtitle="Self-hosted multistreaming, overlays and shows: one OBS, every platform.">
       <div className="stack">
         <dl className="kv kv-start">
           <dt>Version</dt>

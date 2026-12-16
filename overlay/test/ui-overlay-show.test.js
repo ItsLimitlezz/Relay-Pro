@@ -254,7 +254,7 @@ test('Live: an overlay that reads a show but is in none says so on its card and 
   const card = (name) => page.eval(`(() => { const c = [...document.querySelectorAll('[data-view] .stream-card')].find((x) => x.querySelector('h2').textContent === ${JSON.stringify(name)}); return { text: c.innerText, buttons: [...c.querySelectorAll('.needs-show button')].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().height)]) }; })()`);
   const solo = await card('solo-h');
   assert.match(solo.text, /Overlay outside a show[\s\S]*Set times, the countdown, REC and title cards come from a show\. This overlay isn't in one yet\./);
-  assert.doesNotMatch(solo.text, /Until it is/, 'the card keeps to one sentence');
+  assert.doesNotMatch(solo.text, /Until it is/i, 'the card keeps to one sentence');
   assert.deepEqual(solo.buttons.map((b) => b[0]), ['Add it to Night', 'Make a show from this overlay'], 'the show its twin is in, first');
   for (const [label, height] of solo.buttons) assert.ok(height >= 44, `${label}: ${height} px`);
   assert.deepEqual((await card('diag')).buttons, []);
@@ -272,7 +272,7 @@ test('Live: an overlay that reads a show but is in none says so on its card and 
   const consoleNotice = await needsText(page);
   assert.match(consoleNotice, /^Set times, the countdown, REC and title cards come from a show\. This overlay isn't in one yet\.\n+Until it is, a title card has no act to name, so it shows nothing\./);
   assert.equal(await page.eval('!!(document.querySelector("[data-view] .needs-show").compareDocumentPosition(document.querySelector("[data-view] .stream-status")) & Node.DOCUMENT_POSITION_FOLLOWING)'), true, 'before the stream\'s status');
-  assert.match(await page.eval('[...document.querySelectorAll("[data-view] section.card")].find((c) => c.querySelector("h2")?.textContent === "Actions").innerText'), /Title card[\s\S]*This overlay isn't in a show, so Title card has no act to name: it shows nothing\./);
+  assert.match(await page.eval('[...document.querySelectorAll("[data-view] section.card")].find((c) => c.querySelector("h2")?.textContent === "Actions").innerText'), /TITLE CARD[\s\S]*This overlay isn't in a show, so Title card has no act to name: it shows nothing\./);
   assert.equal(await page.eval('document.documentElement.scrollWidth > innerWidth + 1'), false, 'no sideways scrolling');
 
   // Added to a show from here: its console is the show's, with it chosen.
@@ -286,7 +286,7 @@ test('Live: an overlay that reads a show but is in none says so on its card and 
   // In its show's console the panel says nothing of it any more.
   await page.waitFor('document.querySelector("[data-view] [role=group][aria-label=\'Actions of solo-h\']")', 10000);
   assert.equal(await needsText(page), '');
-  assert.doesNotMatch(await viewText(page), /no act to name/);
+  assert.doesNotMatch(await viewText(page), /no act to name/i);
 
   // Back on the streams page: only diag is left outside, and says nothing.
   await page.eval('location.hash = "#/live"');
@@ -435,7 +435,7 @@ test('Live: a show made meanwhile offers "Add it to a show" in the console; a ti
   await page.eval('location.hash = "#/live"');
   await page.waitFor('document.querySelectorAll("[data-view] .stream-card").length === 3 && document.querySelectorAll("[data-view] .stream-card .needs-show").length === 1', 15000);
   const clockCard = await page.eval('[...document.querySelectorAll("[data-view] .stream-card")].find((c) => c.querySelector("h2").textContent === "clock").innerText');
-  assert.doesNotMatch(clockCard, /show\.|from a show|Make a show/);
+  assert.doesNotMatch(clockCard, /show\.|from a show|Make a show/i);
 
   // Its page: a quiet line, not the warning, with the ways into a show; Sample data says what it makes up.
   await go(page, '/overlays/clock', 'document.querySelector("[data-view] h1")?.textContent === "clock" && document.querySelector("[data-view] .show-times")');

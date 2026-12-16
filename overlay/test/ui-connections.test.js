@@ -101,7 +101,7 @@ test('set up CTD Relay with a pasted token until it runs, its profile to pick; a
   await page.waitFor('location.hash.startsWith("#/connections/con_") && /Partly working/.test(document.querySelector("[data-view]").innerText)', 15000);
   const text = await page.eval('document.querySelector("[data-view]").innerText');
   assert.match(text, /Instagram \(Miami or Bust\): ended the live/);
-  assert.match(text, /What it feeds now\s+Miami or Bust[\s\S]*Twitch viewers\s+214[\s\S]*DPRTMNT\s+Kick live\s+No/, 'its values, profile by profile');
+  assert.match(text, /WHAT IT FEEDS NOW\s+Miami or Bust[\s\S]*Twitch viewers\s+214[\s\S]*DPRTMNT\s+Kick live\s+No/, 'its values, profile by profile');
   assert.equal(await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(ms.token)}) || [...document.querySelectorAll('input')].some((i) => i.value === ${JSON.stringify(ms.token)})`), false, 'the token never comes back');
   // The token reads every profile: it follows every one, unless one is picked in its settings.
   await page.waitFor('[...document.querySelectorAll("select")].some((s) => [...s.options].map((o) => o.textContent).join() === "Default: Every profile,Every profile,Miami or Bust,DPRTMNT")', 15000);

@@ -542,6 +542,74 @@ describe('studio proxy: Overlay down, Studio off, none bound', () => {
     }
   });
 
+  it('a person\'s browser loading a page of the Studio gets a page in Relay Pro\'s name with a way back, not JSON', async () => {
+    const asBrowser = { 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+    const down = await relay({ port: await freePort(), status: { ...running, state: 'restarting', restarts: 3, pid: null } });
+    try {
+      for (const p of ['/studio/', '/studio/?x=<script>alert(1)</script>#/shows']) {
+        const res = await fetch(`${down.url}${p}`, { headers: asBrowser });
+        expect(res.status, p).toBe(502);
+        expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(res.headers.get('x-frame-options')).toBe('DENY');
+        const csp = res.headers.get('content-security-policy') ?? '';
+        expect(csp).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+        const html = await res.text();
+        expect(html).toContain("<h1>Overlays and shows can't be reached right now</h1>");
+        expect(html).toContain('<p class="brand">Relay Pro</p>');
+        expect(html).toContain('Streaming is not affected.');
+        expect(html).toContain('<a href="/">Back to the dashboard</a>');
+        expect(html).toContain('<meta http-equiv="refresh" content="5">');
+        // One product name, no script, and nothing of the request in it.
+        expect(html).not.toMatch(/CTD Overlay|CTD Relay|Studio|<script|alert/);
+        // The style it carries is the one its policy allows.
+        const style = /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
+        expect(csp).toContain(`'sha256-${crypto.createHash('sha256').update(style).digest('base64')}'`);
+      }
+      // An older browser, without Sec-Fetch-Dest: by what it accepts.
+      const old = await fetch(`${down.url}/studio/`, { headers: { accept: 'text/html' } });
+      expect(old.headers.get('content-type')).toBe('text/html; charset=utf-8');
+
+      // Not a page load of the Studio: the JSON, as before. A script of the app, the page's frames,
+      // a change, and an overlay at Relay's root, which OBS loads as a document and would put on air.
+      const json: [string, RequestInit][] = [
+        ['/studio/api/v1/overlays', { headers: { 'sec-fetch-dest': 'empty', accept: 'application/json' } }],
+        ['/studio/ui/app.js', { headers: { 'sec-fetch-dest': 'script', accept: '*/*' } }],
+        ['/studio/o/~p.x@1.0.0?mock=1', { headers: { 'sec-fetch-dest': 'iframe', accept: 'text/html' } }],
+        ['/studio/', { method: 'POST', headers: asBrowser }],
+        ['/o/diag?key=k', { headers: asBrowser }],
+        ['/sdk/v1/sk.js', { headers: asBrowser }],
+      ];
+      for (const [p, init] of json) {
+        const res = await fetch(`${down.url}${p}`, init);
+        expect(res.status, p).toBe(502);
+        expect(res.headers.get('content-type'), p).toMatch(/^application\/json/);
+        expect(await res.json(), p).toMatchObject({ code: 'studio_unavailable' });
+      }
+      // HEAD: the page's headers, no body.
+      const head = await fetch(`${down.url}/studio/`, { method: 'HEAD', headers: asBrowser });
+      expect([head.status, head.headers.get('content-type'), await head.text()]).toEqual([502, 'text/html; charset=utf-8', '']);
+    } finally {
+      await down.app.close();
+    }
+
+    const off = await relay({ enabled: false });
+    try {
+      const res = await fetch(`${off.url}/studio/`, { headers: asBrowser });
+      expect(res.status).toBe(503);
+      expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      const html = await res.text();
+      expect(html).toContain('<h1>Overlays and shows are turned off on this server</h1>');
+      expect(html).toContain('<a href="/">Back to the dashboard</a>');
+      expect(html).not.toContain('http-equiv="refresh"'); // nothing to wait for
+      expect(html).not.toMatch(/CTD Overlay|CTD Relay|<script/);
+      expect(seen).toHaveLength(0);
+    } finally {
+      await off.app.close();
+    }
+  });
+
   it('registers nothing when no Studio is bound', async () => {
     const { app, url } = await relay({ bind: false });
     try {

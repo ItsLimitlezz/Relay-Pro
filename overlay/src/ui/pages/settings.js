@@ -9,6 +9,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
+import { overlayName, relayName } from '../names.js';
 
 // ---- words -----------------------------------------------------------------------------------
 const ROLES = {
@@ -67,7 +68,8 @@ const OPTIONS = [
   ['More names', '--hosts nas.home.arpa', 'SKP_HOSTS'],
 ];
 
-// Audit actions (src/**: audit.record), in plain words; others show as they are.
+// Audit actions (src/**: audit.record), in plain words; others show as they are. One that names
+// the app the streams are in is a function: it is read when the row is drawn (names.js).
 const ACTIONS = {
   setup: 'Owner account created', 'setup.failure': 'Wrong setup code',
   login: 'Signed in', 'login.failure': 'Failed sign-in', 'session.end': 'Signed out', 'session.revoke': 'Ended a session',
@@ -88,7 +90,7 @@ const ACTIONS = {
   'import.v0.overlay.create': 'Imported an overlay from v0', 'import.v0.overlay.update': 'Updated an overlay from v0',
   'import.v0.media.add': 'Imported v0\'s Line clip', 'import.v0.cues.build': 'Built a v0 show\'s cues', 'import.v0.cue.add': 'Imported a v0 cue',
   'import.v0.plan.add': 'Imported a v0 planned date', 'import.v0.connection.keep': 'Kept v0 credentials for a connection',
-  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': 'Started REC: CTD Relay went live', 'show.found-stream': 'A show found its stream: CTD Relay went live near its go-live', 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
+  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': () => `Started REC: ${relayName()} went live`, 'show.found-stream': () => `A show found its stream: ${relayName()} went live near its go-live`, 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
   'cue.rearm-all': 'Re-armed a show\'s cues', 'cue.skip-passed': 'Skipped cues for acts already played',
 };
 const REASONS = { password: 'wrong password', code: 'wrong code' };
@@ -189,7 +191,7 @@ const passwordField = { name: 'password', label: 'Your password', type: 'passwor
 // The accent colour the theme uses now (with no colour of the user's own).
 function themeAccent() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#0b7fa8';
+  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#39e7ff';
 }
 
 // "Chrome on Windows" from a user agent.
@@ -324,8 +326,13 @@ async function appearanceTab(panel, ctx, life) {
   mount(panel, h('div.stack',
     card('How the admin looks',
       h('p.muted', 'Just for you, on every device you sign in on. Overlays never change.'),
-      theme,
-      h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
+      // Through Relay Pro the page is light or dark as the device is and its accent is Relay
+      // Pro's, like Relay's own pages and its header (styles.css, app.js): there is neither to
+      // choose. What was chosen on Overlay's own port is kept for there.
+      ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', 'Light or dark follows this device\'s setting, as everywhere in Relay Pro.')) : theme,
+      ctx.proShell
+        ? h('div.field', h('span.label', 'Accent colour'), h('span.hint', 'Relay Pro\'s own, as everywhere in Relay Pro.'))
+        : h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
     ctx.can('system:admin') ? installationCard(ctx, life) : null));
 }
@@ -358,7 +365,7 @@ async function templatesTab(panel, ctx, life) {
     return h('li', h('label.field.check', box, h('span', h('strong', name), ' ', h('span.small.muted', `version ${t.latest}`), h('br'), 'Show in the new-overlay list', h('br'), state)));
   };
   mount(panel, h('div.stack', card('The new-overlay list',
-    h('p.muted', 'The templates that come with CTD Overlay, and whether Overlays → New overlay offers them. Untick one you don\'t use so it can\'t be picked by mistake. Hiding one deletes nothing: it stays installed and in ', h('a', { href: '#/templates' }, 'Templates'), ' (tagged Hidden), the overlays already on it keep working, and its own page still makes new ones.'),
+    h('p.muted', `The templates that come with ${overlayName()}, and whether Overlays → New overlay offers them. Untick one you don\'t use so it can\'t be picked by mistake. Hiding one deletes nothing: it stays installed and in `, h('a', { href: '#/templates' }, 'Templates'), ' (tagged Hidden), the overlays already on it keep working, and its own page still makes new ones.'),
     builtIn.length ? h('ul.list', builtIn.map(row)) : h('p.muted', 'No built-in templates are installed.'),
     h('p.small.muted', 'Templates you installed are always offered: uninstall one to take it out.'))));
 }
@@ -366,7 +373,10 @@ async function templatesTab(panel, ctx, life) {
 // The installation's name and logo, for everyone (system:admin).
 function installationCard(ctx, life) {
   const body = h('div');
-  const el = card('This installation', h('p.muted', 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
+  // Under Relay Pro's header (app.js) the name and logo shown are Relay Pro's.
+  const el = card('This installation', h('p.muted', ctx.proShell
+    ? 'The name and logo in the header and the browser tab when overlays and shows are opened at their own address, not through Relay Pro: here the header is Relay Pro\'s.'
+    : 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
   const attempt = async () => {
     mount(body, h('p.loading', 'Loading…'));
     const [settingsR, mediaR] = await Promise.allSettled([api.get('/api/v1/system/settings'), api.all('/api/v1/media')]);
@@ -445,7 +455,9 @@ async function accountTab(panel, ctx, life) {
         ['Username', me.username || 'Unknown'],
         ['Role', [h('strong', roleLabel(relayRole)), ROLES[relayRole] ? [h('br'), h('span.small.muted', ROLES[relayRole].text)] : null]],
       ]),
-      h('p.small.muted', 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
+      h('p.small.muted', ctx.proShell
+        ? 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them there. Log out is in the menu under your name, at the top.'
+        : 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
     return;
   }
 
@@ -1033,7 +1045,7 @@ async function integrationsTab(panel, ctx, life) {
         h('summary', 'How to make a token'),
         h('ol',
           h('li', 'On GitHub, open ', h('a', { href: TOKEN_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Fine-grained personal access tokens → Generate new token'), '.'),
-          h('li', 'Give it a name ("CTD Overlay templates") and an expiry.'),
+          h('li', `Give it a name ("${overlayName()} templates") and an expiry.`),
           h('li', 'Repository access: Only select repositories, and choose the template\'s repository (for a repository of an organisation, choose the organisation as Resource owner first).'),
           h('li', 'Repository permissions: Contents: Read-only. Metadata: Read-only is added by itself.'),
           h('li', 'Generate it, copy it, and paste it above.')),
@@ -1221,7 +1233,8 @@ async function auditTab(panel, ctx, life) {
   const box = h('div');
 
   const row = (e) => {
-    const plain = ACTIONS[e.action];
+    const words = ACTIONS[e.action];
+    const plain = typeof words === 'function' ? words() : words;
     const target = typeof e.target === 'string' && !INTERNAL_ID.test(e.target) ? e.target : undefined;
     const what = e.details?.username || e.details?.name || target;
     const reason = e.details?.reason ? REASONS[e.details.reason] || e.details.reason : null;

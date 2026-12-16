@@ -9,12 +9,21 @@ user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) 
 ## What people see
 
 - `/studio/` on Relay's port needs a Relay sign-in. Opening it signed out goes to Relay's sign-in
-  page (`/login?next=/studio/…`) and back to the Studio after it. An API call signed out gets
-  Relay's `401 { "code": "unauthenticated" }`.
+  page (`/login?next=/studio/…`) and back to the Studio after it, on the page that was asked for
+  (the browser keeps `#/overlays` over the redirect; the sign-in page puts it back). An API call
+  signed out gets Relay's `401 { "code": "unauthenticated" }`.
 - Signed in, the Studio opens as that person: Relay's admins are Overlay admins, operators are
   operators, and the person who set Relay Pro up (Relay's earliest admin) is Overlay's owner.
 - Overlay prints no setup code of its own; Relay's is the only one. Overlay's setup
   (`POST /api/v1/setup`) answers `409 managed`.
+- Every page of both halves has the same header ([STUDIO.md](STUDIO.md) → One interface), with
+  the signed-in person's menu at its right: their name and role, **Profile & security** (Relay's
+  `/profile`: password, two-factor) and **Log out**.
+- **Log out**, on a Relay page or a Studio page, signs out of Relay and lands on Relay's sign-in
+  page (`/login`). The Studio is signed out with it: Relay signs nothing for a request without a
+  session (a Studio API call gets Relay's `401`), and an open event stream ends within 30 s. From a Studio page it is the same request Relay's web UI
+  makes (`GET /api/auth/me` for the session's CSRF token, then `POST /api/auth/logout` with it in
+  `x-csrf-token`), as `GET /api/pro/shell` describes it in `logout`.
 - Settings → Account in the Studio says the account is Relay Pro's: its password, two-factor,
   sessions and sign-out are in Relay.
 - Overlay pages (`/o/`, `/sdk/`, `/media/`) are not touched: they need no sign-in and carry their
@@ -146,7 +155,9 @@ because:
   real Overlay: no setup code, the owner with no second sign-in, roles, CSRF, a forged header; through
   the tunnel listener: a change saves, a token meets the LAN-only rule, no sign-in route for a
   made-up token), `tunnel/trust.test.ts` (what Relay passes on is never LAN to Overlay),
-  `web/src/router.test.ts` (back to the Studio after sign-in).
+  `web/src/router.test.ts` (back to the Studio after sign-in), `http/routes/shell.test.ts` (the
+  sign-out `GET /api/pro/shell` describes, done as a Studio page does it: refused without the CSRF
+  token, the session gone with it).
 - Overlay (`node --test`): `test/relay-identity.test.js` (forged, expired, replayed, misdirected and
   non-loopback headers; role mapping and the owner; break-glass, refused from reserved addresses;
   tokens; CSRF; the LAN-only rule), `test/net-exposure.test.js` (which client addresses are LAN).

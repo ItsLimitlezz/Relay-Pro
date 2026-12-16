@@ -7,6 +7,7 @@ import type {
   ObsRelayTestResult,
   UpdateObsRelayRequest,
 } from '@shared/api';
+import { PRODUCT_NAME, REPO_URL } from '@shared/shell';
 import type { ApiScope, ApiTokenInfo, ConnectedApp, PairingRequest, ProfileSummary, ScopeUpgradeRequest } from '@shared/types';
 import { API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
 import { api } from '../../api';
@@ -73,7 +74,7 @@ import {
 } from './settings-helpers';
 import { ScopeUpgradesCard } from './ScopeUpgradesCard';
 
-export const API_DOCS_URL = 'https://github.com/ItsLimitlezz/ctd-relay/blob/main/docs/API.md';
+export const API_DOCS_URL = `${REPO_URL}/blob/main/relay/docs/API.md`;
 
 type Profiles = readonly ProfileSummary[] | null;
 
@@ -662,7 +663,7 @@ function TokenRow({
           <div className="item-title">
             <span>{t.name}</span>
             {t.builtIn ? (
-              <Badge tone="neutral" title="Relay Pro issues this token for its built-in overlays (Studio). It can't be revoked here.">
+              <Badge tone="neutral" title="Relay Pro issues this token for its built-in overlays and shows. It can't be revoked here.">
                 built in
               </Badge>
             ) : null}
@@ -874,7 +875,7 @@ export function ConnectedAppsCard({
   return (
     <Card
       title="Connected apps"
-      subtitle="Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through CTD Relay and can message each other."
+      subtitle="Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through Relay Pro and can message each other."
       flush
     >
       <div style={{ marginTop: 10 }}>{body}</div>
@@ -1163,7 +1164,7 @@ export function PhoneConnectCard({
         )}
         {offer && state === 'expired' && <div className="alert">That code expired or was replaced. Show a new one.</div>}
         <p className="muted small">
-          The phone can control OBS through CTD Relay (scenes, previews, starting and stopping the stream; set up OBS below) and
+          The phone can control OBS through {PRODUCT_NAME} (scenes, previews, starting and stopping the stream; set up OBS below) and
           read{several ? ' the profile you pick' : ''}: live status, viewers, chat and the feed previews. Never your stream keys or
           settings.
         </p>
@@ -1252,7 +1253,7 @@ export function ObsRelayCard() {
   };
 
   return (
-    <Card title="OBS on your computer" subtitle="CTD Live mobile controls OBS through CTD Relay, from anywhere.">
+    <Card title="OBS on your computer" subtitle={`CTD Live mobile controls OBS through ${PRODUCT_NAME}, from anywhere.`}>
       {!s ? (
         res.error ? (
           <EmptyState

@@ -21,6 +21,12 @@ export default defineConfig({
     proxy: {
       '/api': { target: devApi, ws: true, changeOrigin: false },
       '/overlay': { target: devApi, ws: true, changeOrigin: false },
+      // The Studio (the menu's Live, Shows, Overlays, Templates, Media) and what Relay forwards to
+      // Overlay at its root (server/src/studio/config.ts: STUDIO_PREFIX, STUDIO_ROOT_PATHS). Without
+      // these Vite answers /studio/ with Relay's own index.html. Patterns, so "/o/" doesn't take
+      // "/overlay" too.
+      '^/studio(/|$)': { target: devApi, ws: true, changeOrigin: false },
+      '^/(o|sdk|media)/': { target: devApi, ws: true, changeOrigin: false },
     },
   },
 });

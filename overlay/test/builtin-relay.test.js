@@ -1,5 +1,5 @@
 // Relay Pro §3: inside Relay Pro, Overlay links to Relay by itself. With SKP_RELAY_INTERNAL_URL and
-// SKP_RELAY_INTERNAL_TOKEN_FILE set (Relay's supervisor sets them), one "CTD Relay (built in)"
+// SKP_RELAY_INTERNAL_TOKEN_FILE set (Relay's supervisor sets them), one "Relay Pro (built in)"
 // connection is made at startup, following every profile with the token from the file: no
 // pairing. It can't be deleted or paired, and its connection settings are Relay Pro's; the rest
 // is the operator's. A token Relay replaces is read again from the file when Relay refuses the
@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { startPlatform } from '../src/app.js';
 import { ConfigError, loadConfig } from '../src/config.js';
-import { BUILTIN_NAME, BUILTIN_SOURCE } from '../src/connectors/builtin-relay.js';
+import { BUILTIN_NAME, BUILTIN_SOURCE, FORMER_BUILTIN_NAME } from '../src/connectors/builtin-relay.js';
 import { until } from './connector-helpers.js';
 import { startFakeMultistream } from './fixtures/fake-multistream.mjs';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir } from './helpers.js';
@@ -79,6 +79,7 @@ test('made at startup with no pairing: every profile, overlays in the hub, OBS s
   await until(() => running(get().health.status) && get().info?.profiles?.length === 2, 8000, 'connected to every profile');
   assert.equal(ms.pairings.length, 0, 'no pairing');
   assert.equal(get().name, BUILTIN_NAME, 'the name it was given stays (not "Relay")');
+  assert.equal(BUILTIN_NAME, 'Relay Pro (built in)', 'one product name (docs/PLAN.md §9)');
 
   // Shares overlays through the hub like a paired connection (CTD OBS reads them from Relay).
   platform.overlays.create({ slug: 'chat', template: { id: 'dev.skp.testbed', version: '1.0.0' }, settings: {}, connections: [c.id] });
@@ -155,7 +156,18 @@ test('started again: the same connection, its address brought up to date; withou
   const list = builtins(second.platform);
   assert.deepEqual(list.map((c) => [c.id, c.config.baseUrl]), [[id, `${ms2.url}/api/v1`]]);
   await until(() => running(second.platform.connectors.get(id).health.status), 8000, 'connected to the new address');
+  // Its name: the one it was made with before Relay Pro had one product name becomes today's at
+  // the next start; a name someone gave it stays.
+  assert.equal(second.platform.connectors.get(id).name, BUILTIN_NAME);
+  assert.equal((await second.api('PATCH', `/connections/${id}`, { name: FORMER_BUILTIN_NAME })).status, 200);
   await second.stop();
+  const third = await boot(t, configFor(root, { ...env, SKP_RELAY_INTERNAL_URL: `${ms2.url}/api/v1` }));
+  assert.deepEqual(builtins(third.platform).map((c) => [c.id, c.name]), [[id, BUILTIN_NAME]], 'made with the former name: renamed');
+  assert.equal((await third.api('PATCH', `/connections/${id}`, { name: 'Main rig' })).status, 200);
+  await third.stop();
+  const fourth = await boot(t, configFor(root, { ...env, SKP_RELAY_INTERNAL_URL: `${ms2.url}/api/v1` }));
+  assert.deepEqual(builtins(fourth.platform).map((c) => [c.id, c.name]), [[id, 'Main rig']], 'the operator\'s own name stays');
+  await fourth.stop();
 
   // Overlay on its own (not inside Relay Pro): the connection left is an ordinary one.
   const alone = await boot(t, configFor(root));

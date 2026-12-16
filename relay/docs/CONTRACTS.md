@@ -14,6 +14,7 @@ This is the implementation guide for contributors. The design lives in [ARCHITEC
 ```
 shared/types.ts            domain types (Feed, PlatformId, Destination, SessionState, ...)
 shared/api.ts              REST + WebSocket contract (request/response types, routes in comments)
+shared/shell.ts            Relay Pro's product name and the one menu of both halves (GET /api/pro/shell)
 server/src/config.ts       env config (AppConfig)
 server/src/events.ts       EventBus (typed events: feed, push, session, destination, chat, account, ...)
 server/src/services.ts     service interfaces + AppServices
@@ -84,6 +85,27 @@ Rules: obs-websocket messages are never rewritten inside a channel except the pl
 are additive (unknown ones are ignored on both sides); a new framing gets a new subprotocol name.
 `ObsRelayStatus.via` / `.uplinks` and `ObsRelayTestResult.via` / `.uplink` in `shared/api.ts` are
 the admin UI's view of it (additive).
+
+## Shell contract (Relay Pro §9, one interface)
+
+Both halves of Relay Pro show one header and one menu. Design and the full answer: the repository's
+`docs/PLAN.md` section 9; the header's structure: `docs/relay-pro/STUDIO.md` → One interface.
+
+| Link | Role | Does |
+|---|---|---|
+| **`shared/shell.ts`** | The definition | `PRODUCT_NAME`, `REPO_URL`, `SHELL_NAV` (items, order, addresses, admin-only, Studio pages), `shellNav(role, studioEnabled)`, `shellAccountLinks(role, studioEnabled)`, `SHELL_LOGOUT`, `PROFILE_STORAGE_KEY`, `shellResponse()`, `shellStatus()` |
+| **Relay web** (`web/src/components/AppShell.tsx`, `web/src/state/shell.ts`) | Renders it | The header and menu from `shellNav`; Studio items are full page loads; whether the Studio is on comes from the route below |
+| **Relay server** (`server/src/http/routes/shell.ts`) | Serves it | `GET /api/pro/shell` (`requireUser`, `no-store`, read-only): `{ brand, user, nav, account, logout, studio, live, version }` for the session's user; Studio items only while `studioOf(services).config.enabled`. `GET /api/pro/status` (the same): `{ profiles, pairings }`, the live side of the header (pairing requests for admins only) |
+| **Overlay's admin UI** (`overlay/src/ui`, managed mode) | Consumer | Fetches both routes, draws the same header, banner and footer, treats the answers as untrusted input |
+
+Rules: a menu change is made in `shared/shell.ts` only. Item ids are stable (the Studio marks the
+current item by them; `settings` also stands for its own Settings and Connections pages, `profile`
+is the user menu's "Profile & security"). New fields in the answer are additive; nothing secret goes
+in it (the CSRF token stays on `/api/auth/me`). The page frame's elements and rules in
+`AppShell.tsx` / `styles.css` (the header, the pairing banner, the footer) are mirrored by Overlay:
+the same structure, each class with `pro-` before it and each token with `--pro-` before it, in the
+block "RELAY PRO HEADER" of `overlay/src/ui/styles.css`, drawn by `overlay/src/ui/pro-shell.js`.
+Change both halves together; `overlay/test/ui-pro-shell.test.js` compares them part by part.
 
 ## Storage conventions
 

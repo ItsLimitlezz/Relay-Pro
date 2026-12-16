@@ -3,13 +3,17 @@
 // live in profile.tsx.
 
 import type { Profile, ProfileSummary } from '@shared/types';
+import { PROFILE_STORAGE_KEY } from '@shared/shell';
 import { DEFAULT_PROFILE_ID } from '@shared/types';
 import { plural } from '../components/format';
 
 /** Query parameter that carries the current profile (kept on every in-app link, see router.tsx). */
 export const PROFILE_QUERY = 'profile';
-/** localStorage key of the last profile used: the default for links and tabs without `?profile=`. */
-export const PROFILE_STORAGE_KEY = 'ctd.profile';
+/**
+ * localStorage key of the last profile used: the default for links and tabs without `?profile=`.
+ * Defined in shared/shell.ts: the Studio's header reads the current profile from it too.
+ */
+export { PROFILE_STORAGE_KEY };
 /** Same limits as the server (routes/profiles.ts). */
 export const PROFILE_NAME_MAX = 60;
 
