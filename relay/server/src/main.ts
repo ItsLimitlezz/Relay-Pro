@@ -44,7 +44,7 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
-import { bindObs, createObs, describeObs, obsOf } from './studio/obs.js'; // Relay Pro Max
+import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, type Obs } from './studio/obs.js'; // Relay Pro Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { studioHostsEnv } from './studio/hosts.js';
@@ -78,6 +78,75 @@ function readVersion(): string {
  * leaving the rest for the browser session save and closing the listeners.
  */
 export const SHUTDOWN_FORCE_EXIT_MS = 28_000;
+
+/**
+ * The hard deadline while CTD OBS is switched on (Relay Pro Max). CTD OBS gets up to 30 s to stop
+ * (OBS_STOP_TIMEOUT_MS), and it is stopped only after the lives have ended and the pushes have
+ * stopped, so its 30 s come on top of that teardown: 28 s + 30 s = 58 s. Keep it under the
+ * container's stop grace period, which is 60 s for an image that runs CTD OBS.
+ */
+export const SHUTDOWN_FORCE_EXIT_WITH_OBS_MS = SHUTDOWN_FORCE_EXIT_MS + OBS_STOP_TIMEOUT_MS;
+
+/** The forced-exit limit for this shutdown: SHUTDOWN_FORCE_EXIT_MS, as ever, unless CTD OBS is switched on. */
+export function shutdownForceExitMs(obs: Pick<Obs, 'status'> | null): number {
+  try {
+    return obs?.status().enabled ? SHUTDOWN_FORCE_EXIT_WITH_OBS_MS : SHUTDOWN_FORCE_EXIT_MS;
+  } catch {
+    return SHUTDOWN_FORCE_EXIT_MS;
+  }
+}
+
+/** What main() hands to stopServices(). */
+export interface ShutdownParts {
+  services: AppServices;
+  studio: { stop(): Promise<void> } | null;
+  obs: { stop(): Promise<void> } | null;
+  internalLink: { close(): Promise<unknown> } | null;
+  app: { close(): Promise<unknown> };
+  /** The background parts with nothing to wait for (music, reports, blob GC, …), closed last. */
+  closeRest: () => void;
+}
+
+/**
+ * Relay's shutdown, in order: the lives end, the pushes stop, then the children. The Studio is told
+ * to stop at once, beside the rest, as it always was (SIGTERM, SIGKILL after 10 s): no stream goes
+ * through it. CTD OBS is where the picture comes from when it runs here, so it is told to stop only
+ * once the lives have ended and the pushes have stopped (SIGTERM, SIGKILL after 30 s); the rest of
+ * the teardown goes on beside it. Never throws.
+ */
+export async function stopServices(parts: ShutdownParts): Promise<void> {
+  const { services } = parts;
+  const { log } = services;
+  // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
+  const studioStopped = parts.studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
+  let obsStopped: Promise<unknown> | undefined;
+  const stopObs = (): Promise<unknown> | undefined => (obsStopped ??= parts.obs?.stop().catch((err: unknown) => log.warn({ err }, 'stopping CTD OBS failed')));
+  try {
+    // Save browser sessions up front (storage state only, contexts stay open for end()), so a
+    // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
+    const earlySave = saveBrowserSessions(services);
+    // Every profile's session ends in parallel, within the same budget.
+    await services.orchestrators.shutdown();
+    await earlySave;
+    await services.pushes.stopAll();
+    await guestRoutesOf(services)?.stopAll();
+    // Nothing is being sent any more: now CTD OBS, while the rest closes.
+    void stopObs();
+    await services.browser.shutdown();
+    await services.media.stop();
+    await remoteAccessOf(services)?.stop(); // Relay Pro §5
+    await services.tls.stop();
+    await studioStopped;
+    await stopObs();
+    await parts.internalLink?.close(); // Relay Pro §3
+    await parts.app.close();
+    parts.closeRest();
+  } catch (err) {
+    log.error({ err }, 'error during shutdown');
+  }
+  // A teardown that failed half way still stops CTD OBS before Relay exits.
+  await stopObs();
+}
 
 async function saveBrowserSessions(services: AppServices): Promise<void> {
   let accounts: { id: string }[];
@@ -487,41 +556,28 @@ export async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log.info({ signal }, 'shutting down');
+    // 28 s as ever; 58 s while CTD OBS is switched on (it gets 30 s to stop, after the pushes).
     const force = setTimeout(() => {
       log.warn('shutdown took too long; exiting');
       process.exit(1);
-    }, SHUTDOWN_FORCE_EXIT_MS);
+    }, shutdownForceExitMs(obs));
     force.unref();
-    // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
-    const studioStopped = studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
-    const obsStopped = obs?.stop().catch((err: unknown) => log.warn({ err }, 'stopping CTD OBS failed'));
-    try {
-      // Save browser sessions up front (storage state only, contexts stay open for end()), so a
-      // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
-      const earlySave = saveBrowserSessions(services);
-      // Every profile's session ends in parallel, within the same budget.
-      await services.orchestrators.shutdown();
-      await earlySave;
-      await services.pushes.stopAll();
-      await guestRoutesOf(services)?.stopAll();
-      await services.browser.shutdown();
-      await services.media.stop();
-      await remoteAccessOf(services)?.stop(); // Relay Pro §5
-      await services.tls.stop();
-      await studioStopped;
-      await obsStopped;
-      await internalLink?.close(); // Relay Pro §3
-      await app.close();
-      music.close();
-      reports.close();
-      stopBlobGc();
-      transcodeCaps.close();
-      issueHistory?.close();
-      apiEvents.close();
-      closeHub(services);
-    } catch (err) {
-      log.error({ err }, 'error during shutdown');
-    }
+    await stopServices({
+      services,
+      studio,
+      obs,
+      internalLink,
+      app,
+      closeRest: () => {
+        music.close();
+        reports.close();
+        stopBlobGc();
+        transcodeCaps.close();
+        issueHistory?.close();
+        apiEvents.close();
+        closeHub(services);
+      },
+    });
     // Last, once nothing writes: app.db checkpointed and closed (no -wal left after a clean stop).
     closeAppDatabase(services);
     log.info('stopped');

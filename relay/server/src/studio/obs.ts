@@ -1,8 +1,8 @@
 // Relay Pro Max: CTD OBS, headless, as a child process Relay supervises beside the Studio
 // (docs/relay-pro/OBS.md). Off unless RELAY_PRO_OBS=1 or the Settings toggle (settings key
 // 'relayPro.obs') is on; switched on and off at runtime without restarting Relay. The same
-// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL on shutdown,
-// and its output read within limits (OBS_OUTPUT_LIMITS).
+// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL (after 30 s
+// for this child) on shutdown, and its output read within limits (OBS_OUTPUT_LIMITS).
 // While it runs, its GET /healthz is read every few seconds into Relay's status (GET
 // /api/system/obs, GET /api/v1/status → obs, /healthz → obs).
 //
@@ -28,6 +28,11 @@ export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from 
 export const OBS_NAME = 'CTD OBS';
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
+/**
+ * How long CTD OBS gets to stop after SIGTERM before SIGKILL: it needs up to 30 s to quit cleanly
+ * (docs/relay-pro/MAX-INTEGRATION.md). The Studio keeps the supervisor's 10 s.
+ */
+export const OBS_STOP_TIMEOUT_MS = 30_000;
 /**
  * What Relay takes from CTD OBS's stdout and stderr: 8 KiB of a line (what the log keeps of one)
  * and 500 lines a second. OBS's start-up burst fits; a flood or a line without an end costs Relay
@@ -202,6 +207,7 @@ export function createObs(opts: CreateObsOptions): Obs {
       env: () => obsChildEnv(config, opts.config, env, childEnv),
       port: config.webPort,
       log,
+      stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
       outputLimits: OBS_OUTPUT_LIMITS,
       prepare: () => {
         prepareObsDirs(config);
