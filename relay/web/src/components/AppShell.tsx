@@ -98,11 +98,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The "OBS" nav item: CTD OBS Web on this server, a full page load (Relay's server serves it). */
+/** The "CTD OBS" nav item: CTD OBS Web on this server, a full page load (Relay's server serves it). */
 export function ObsNavLink() {
   return (
     <a href={SERVER_OBS_PATH} className="nav-link" title="CTD OBS on this server (Relay Pro Max)">
-      OBS
+      CTD OBS
     </a>
   );
 }

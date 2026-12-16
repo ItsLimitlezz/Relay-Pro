@@ -13,12 +13,24 @@ import { Spinner } from '../../components/Spinner';
 import { toast } from '../../components/Toast';
 import { Toggle } from '../../components/Toggle';
 import { errorMessage } from '../../state/errors';
-import { refreshServerObs, SERVER_OBS_STATE_UI, serverObsHealth, setServerObs, useServerObs, type ServerObsSnapshot } from '../../state/server-obs';
+import { useProfileContext } from '../../state/profile';
+import {
+  refreshServerObs,
+  restartQuestion,
+  SERVER_OBS_STATE_UI,
+  serverObsHealth,
+  setServerObs,
+  turnOffQuestion,
+  useServerObs,
+  type ServerObsSnapshot,
+} from '../../state/server-obs';
 
 const TITLE = 'CTD OBS on this server';
 
 export function ServerObsSettingsCard() {
   const snap = useServerObs();
+  const { profiles } = useProfileContext();
+  const profileName = (id: string) => profiles?.find((p) => p.id === id)?.name ?? null;
   const [saving, setSaving] = useState(false);
   const toggle = async (enabled: boolean) => {
     setSaving(true);
@@ -31,19 +43,33 @@ export function ServerObsSettingsCard() {
       setSaving(false);
     }
   };
-  return <ServerObsSettingsView snap={snap} saving={saving} onToggle={toggle} onRestart={restartServerObs} onRetry={() => void refreshServerObs()} />;
+  return (
+    <ServerObsSettingsView
+      snap={snap}
+      saving={saving}
+      profileName={profileName}
+      onToggle={toggle}
+      onRestart={restartServerObs}
+      onRetry={() => void refreshServerObs()}
+    />
+  );
 }
 
 export interface ServerObsSettingsViewProps {
   snap: ServerObsSnapshot;
   saving: boolean;
+  profileName: (id: string) => string | null;
   onToggle: (enabled: boolean) => void;
   onRestart: () => void | Promise<unknown>;
   onRetry: () => void;
+  /** Tests: start with the turn-off question open. */
+  initialAsk?: boolean;
 }
 
-export function ServerObsSettingsView({ snap, saving, onToggle, onRestart, onRetry }: ServerObsSettingsViewProps) {
+export function ServerObsSettingsView({ snap, saving, profileName, onToggle, onRestart, onRetry, initialAsk = false }: ServerObsSettingsViewProps) {
   const data: ServerObsResponse | null = snap.data;
+  // Turning off while an output is sending asks first; an idle server keeps the one-click switch.
+  const [askOff, setAskOff] = useState(initialAsk);
   if (!data) {
     return (
       <Card title={TITLE} subtitle={SERVER_OBS_PRODUCT}>
@@ -68,6 +94,11 @@ export function ServerObsSettingsView({ snap, saving, onToggle, onRestart, onRet
   const ui = SERVER_OBS_STATE_UI[status.state];
   const crashed = status.state === 'crashed';
   const canRestart = available && on;
+  const offQuestion = turnOffQuestion(status, profileName);
+  const change = (enabled: boolean) => {
+    if (!enabled && offQuestion) setAskOff(true);
+    else onToggle(enabled);
+  };
 
   return (
     <Card
@@ -82,7 +113,7 @@ export function ServerObsSettingsView({ snap, saving, onToggle, onRestart, onRet
       <div className="stack">
         <Toggle
           checked={envForced || setting}
-          onChange={onToggle}
+          onChange={change}
           busy={saving}
           disabled={envForced}
           label="Run CTD OBS on this server"
@@ -93,6 +124,27 @@ export function ServerObsSettingsView({ snap, saving, onToggle, onRestart, onRet
             ? `On because ${SERVER_OBS_ENV}=1 is set for this server. Remove it to control this here.`
             : 'Off unless you turn it on. Turning it off stops CTD OBS and whatever it is sending.'}
         </p>
+        {askOff && offQuestion && (
+          <div className="alert alert-warn" role="alertdialog" aria-label="Confirm turning off CTD OBS on this server">
+            <p>{offQuestion}</p>
+            <div className="row">
+              <Button
+                size="sm"
+                variant="danger"
+                loading={saving}
+                onClick={() => {
+                  setAskOff(false);
+                  onToggle(false);
+                }}
+              >
+                Turn off
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setAskOff(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
         {snap.error && (
           <p className="small text-warn" role="status">
             Couldn’t refresh: {snap.error}. Showing the last known status.
@@ -109,7 +161,7 @@ export function ServerObsSettingsView({ snap, saving, onToggle, onRestart, onRet
         )}
         {canRestart && (
           <div className="row">
-            <ConfirmButton size="sm" variant={crashed ? 'primary' : 'secondary'} confirmLabel="Restart CTD OBS now?" onConfirm={onRestart}>
+            <ConfirmButton size="sm" variant={crashed ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status)} onConfirm={onRestart}>
               Restart CTD OBS
             </ConfirmButton>
             <a className={buttonClass('secondary', 'sm')} href={SERVER_OBS_PATH}>

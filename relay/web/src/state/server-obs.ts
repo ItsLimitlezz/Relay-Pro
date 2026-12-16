@@ -1,5 +1,5 @@
 // CTD OBS on this server (Relay Pro Max): one shared, polled copy of GET /api/obs/server for the
-// "OBS" nav item, the dashboard card and Settings → OBS, plus the pure helpers they render with.
+// "CTD OBS" nav item, the dashboard card and Settings → OBS, plus the pure helpers they render with.
 
 import { useSyncExternalStore } from 'react';
 import type { Feed } from '@shared/types';
@@ -79,7 +79,7 @@ export function resetServerObsForTests(next: ServerObsSnapshot = { data: null, e
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-/** Whether the "OBS" nav item and the dashboard card show: server mode is on. */
+/** Whether the "CTD OBS" nav item and the dashboard card show: server mode is on. */
 export function serverObsOn(data: ServerObsResponse | null | undefined): boolean {
   return data?.status.enabled === true;
 }
@@ -126,7 +126,33 @@ const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'ver
 
 /** "Main profile · landscape input", "Not feeding a profile", with whether it is sending. */
 export function outputTarget(output: ServerObsOutput | null, profileName: (id: string) => string | null): { text: string; active: boolean } {
-  if (!output || !output.profileId || !output.feed) return { text: 'Not feeding a profile', active: false };
+  // A live output with no profile still reads as sending, never idle.
+  if (!output || !output.profileId || !output.feed) return { text: 'Not feeding a profile', active: output?.active === true };
   const name = profileName(output.profileId) ?? output.profileId;
   return { text: `${name} · ${FEED_WORD[output.feed]} input`, active: output.active };
+}
+
+/** "the landscape output feeding Main", for each output that is sending now (CTD OBS running). */
+export function sendingOutputs(status: ServerObsStatus, profileName: (id: string) => string | null): string[] {
+  if (status.state !== 'running') return [];
+  const out: string[] = [];
+  for (const feed of ['landscape', 'vertical'] as const) {
+    const o = status.outputs[feed];
+    if (!o?.active) continue;
+    const name = o.profileId ? (profileName(o.profileId) ?? o.profileId) : null;
+    out.push(name ? `the ${feed} output feeding ${name}` : `the ${feed} output`);
+  }
+  return out;
+}
+
+/** The question before turning server mode off, only while an output is sending (else null: one click). */
+export function turnOffQuestion(status: ServerObsStatus, profileName: (id: string) => string | null): string | null {
+  const sending = sendingOutputs(status, profileName);
+  if (sending.length === 0) return null;
+  return `Turn off CTD OBS? It stops ${sending.join(' and ')} now.`;
+}
+
+/** The restart button's armed label: says what a restart drops while an output is sending. */
+export function restartQuestion(status: ServerObsStatus): string {
+  return sendingOutputs(status, () => null).length > 0 ? 'Restart CTD OBS? Its outputs stop for a few seconds.' : 'Restart CTD OBS now?';
 }

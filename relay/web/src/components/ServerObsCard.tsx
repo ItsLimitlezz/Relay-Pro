@@ -14,6 +14,7 @@ import {
   formatFps,
   outputTarget,
   refreshServerObs,
+  restartQuestion,
   SERVER_OBS_STATE_UI,
   serverObsHealth,
   serverObsOn,
@@ -112,7 +113,7 @@ export function ServerObsCardView({ snap, isAdmin, profileName, onRestart }: Ser
       )}
       {isAdmin && available && (crashed || running || status.state === 'starting') && (
         <div className="row server-obs-actions">
-          <ConfirmButton size="sm" variant={crashed ? 'primary' : 'secondary'} confirmLabel="Restart CTD OBS now?" onConfirm={onRestart}>
+          <ConfirmButton size="sm" variant={crashed ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status)} onConfirm={onRestart}>
             Restart CTD OBS
           </ConfirmButton>
         </div>

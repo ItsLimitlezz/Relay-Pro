@@ -2857,3 +2857,14 @@ img {
     grid-row: 2;
   }
 }
+/* Phone: the card's badge and "Open CTD OBS" go on their own row under the title. */
+@media (max-width: 560px) {
+  .server-obs-card > .card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .server-obs-card > .card-header .card-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
