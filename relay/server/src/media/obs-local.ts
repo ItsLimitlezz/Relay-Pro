@@ -341,6 +341,11 @@ export class ObsLocal {
     if (this.publishing.delete(`${state.profileId}|${state.feed}`)) this.changed();
   }
 
+  /** The local OBS is publishing into at least one input right now (the supervisor's "is it on air" check). */
+  anyPublishing(): boolean {
+    return this.publishing.size > 0;
+  }
+
   isPublishing(profileId: string, feed: Feed): boolean {
     return this.publishing.has(`${profileId}|${feed}`);
   }

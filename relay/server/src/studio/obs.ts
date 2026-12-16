@@ -38,6 +38,15 @@ export const OBS_HEALTH_INTERVAL_MS = 5000;
  */
 export const OBS_STOP_TIMEOUT_MS = 30_000;
 /**
+ * A running CTD OBS that has not answered /healthz for this long, while nothing of it arrives in
+ * Relay, is restarted: it is hung, not busy, and there is no picture of it on air to lose. Three
+ * reads in a row. Short enough that a frozen child is back and feeding before the show's 15 s
+ * without a picture are over (its inputs go offline about 10 s after it froze).
+ */
+export const OBS_SILENT_RESTART_MS = 15_000;
+/** A hung child gets this long after SIGTERM, not the 30 s of a clean quit: it is not answering. */
+export const OBS_SILENT_STOP_TIMEOUT_MS = 3000;
+/**
  * What Relay takes from CTD OBS's stdout and stderr: 8 KiB of a line (what the log keeps of one)
  * and 500 lines a second. OBS's start-up burst fits; a flood or a line without an end costs Relay
  * neither memory nor its log.
@@ -123,6 +132,13 @@ export interface Obs {
    * (ObsRelayLinkEnv) and the media loopback's addresses reach it.
    */
   addChildEnv(more: ObsChildEnv): void;
+  /**
+   * How Relay knows whether CTD OBS is sending into it right now (the loopback media's publishing
+   * state). Only with it is a hung child restarted (OBS_SILENT_RESTART_MS), and only while it
+   * answers false: a child that still sends is never restarted under a show, however silent its
+   * /healthz. Without it (tests, tools) a silent child is left alone.
+   */
+  setSendingCheck(sending: () => boolean): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
 }
@@ -137,6 +153,8 @@ export interface CreateObsOptions {
   users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   childEnv?: ObsChildEnv[];
   healthIntervalMs?: number;
+  /** Tests: OBS_SILENT_RESTART_MS. */
+  silentRestartMs?: number;
   /** Tests: the health read (default: probeObsHealth on the web port). A report counts as a 200 answer, null as none. */
   fetchHealth?: () => Promise<ObsHealth | null>;
   now?: () => number;
@@ -158,6 +176,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
+  const silentRestartMs = opts.silentRestartMs ?? OBS_SILENT_RESTART_MS;
   const testHealth = opts.fetchHealth;
   const probe: () => Promise<ObsHealthProbe> = testHealth
     ? async () => {
@@ -234,11 +253,39 @@ export function createObs(opts: CreateObsOptions): Obs {
     return read;
   };
 
+  /**
+   * A hung child. The supervisor restarts one that exits; one that is still there but answers
+   * nothing (frozen, deadlocked) would stay `running` for good, with nothing sent and /obs/ dead.
+   * Restarted once it has been silent for OBS_SILENT_RESTART_MS AND is not sending into Relay.
+   */
+  let sending: (() => boolean) | null = null;
+  let silentSince: number | null = null;
+  const watchSilence = (p: ObsHealthProbe, forRun: StudioSupervisor | null): void => {
+    if (!sup || sup !== forRun || sup.status().state !== 'running' || p.status !== null) {
+      silentSince = null;
+      return;
+    }
+    silentSince ??= now();
+    const silentMs = now() - silentSince;
+    if (silentMs < silentRestartMs || !sending) return;
+    let onAir: boolean;
+    try {
+      onAir = sending();
+    } catch {
+      onAir = true; // not known: leave it
+    }
+    if (onAir) return;
+    silentSince = null;
+    log.warn({ pid: sup.status().pid, silentMs }, `${OBS_NAME} is not answering and sends nothing: restarting it`);
+    void apply({ hung: forRun });
+  };
+
   const startHealth = (): void => {
     if (healthTimer) return;
     healthTimer = setInterval(() => {
       const state = sup?.status().state;
-      if (state === 'running') void readHealth();
+      const forRun = sup;
+      if (state === 'running') void readHealth().then((p) => watchSilence(p, forRun));
       else if (state !== 'starting') health = null; // restarting, stopped: nothing to show
     }, healthIntervalMs);
     healthTimer.unref();
@@ -280,11 +327,12 @@ export function createObs(opts: CreateObsOptions): Obs {
     startHealth();
   };
 
-  const halt = async (): Promise<void> => {
+  const halt = async (how: { timeoutMs?: number } = {}): Promise<void> => {
     const s = sup;
     if (!s) return;
     stopHealth();
-    await s.stop();
+    silentSince = null;
+    await s.stop(how);
     const st = s.status();
     restartsBefore += st.restarts;
     lastExit = st.lastExit;
@@ -297,10 +345,16 @@ export function createObs(opts: CreateObsOptions): Obs {
    * turn (an admin's hold or release); `fresh` stops a child that is there first (a restart), and
    * `retry` one that stopped for good (a configuration error), so it is started anew.
    */
-  const apply = (how: { before?: () => void; fresh?: boolean; retry?: boolean } = {}): Promise<void> => {
+  const apply = (how: { before?: () => void; fresh?: boolean; retry?: boolean; hung?: StudioSupervisor | null } = {}): Promise<void> => {
     applying = applying
       .then(async () => {
         how.before?.();
+        if (how.hung) {
+          // Still that run (an admin's stop or restart may have come first): killed quickly, and it counts as a restart.
+          if (sup !== how.hung) return;
+          await halt({ timeoutMs: OBS_SILENT_STOP_TIMEOUT_MS });
+          restartsBefore += 1;
+        }
         if (how.fresh || (how.retry && sup?.status().state === 'stopped')) await halt();
         if (wanted()) {
           if (!sup) launch();
@@ -369,6 +423,9 @@ export function createObs(opts: CreateObsOptions): Obs {
     },
     addChildEnv(more) {
       childEnv.push(more);
+    },
+    setSendingCheck(check) {
+      sending = check;
     },
     wsPassword: () => readObsWsPassword(config.passwordFile),
   };

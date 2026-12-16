@@ -23,6 +23,7 @@ import {
   OBS_CONFIG_PROBLEM,
   OBS_FIXED_ENV,
   OBS_HELD_PROBLEM,
+  OBS_SILENT_STOP_TIMEOUT_MS,
   OBS_SETTINGS_KEY,
   OBS_STOP_TIMEOUT_MS,
   type CreateObsOptions,
@@ -526,6 +527,108 @@ describe('health belongs to the process that gave it', () => {
     answers = true;
     await running(obs);
     expect(obs.status().health).toMatchObject({ ok: true });
+  });
+});
+
+describe('a hung child: there, but answering nothing', () => {
+  const hung = (o: Partial<CreateObsOptions> & { stubborn?: boolean } = {}) => {
+    const state = { answers: true };
+    const cap = captureLog();
+    const made = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => (state.answers ? GOOD() : null), healthIntervalMs: 15, silentRestartMs: 90, log: cap.log, ...o });
+    return { ...made, state, lines: cap.lines };
+  };
+
+  it('is restarted once it has been silent long enough and sends nothing into Relay; it counts as a restart', async () => {
+    const { obs, spawned, state, lines } = hung();
+    obs.setSendingCheck(() => false);
+    obs.start();
+    await running(obs);
+    await sleep(150); // answering: never touched, however long
+    expect(spawned).toHaveLength(1);
+
+    state.answers = false;
+    await sleep(50);
+    expect(spawned).toHaveLength(1); // not yet: one slow answer is not a hang
+    await waitFor(() => spawned.length === 2, 2000, 'the restart');
+    expect(spawned[0]!.child.signals).toEqual(['SIGTERM']);
+    state.answers = true;
+    await running(obs);
+    expect(obs.status()).toMatchObject({ state: 'running', pid: spawned[1]!.child.pid, restarts: 1, problem: null });
+    expect(lines.filter((l) => l.level === 'warn' && l.msg.includes('not answering'))).toHaveLength(1);
+    await sleep(150);
+    expect(spawned).toHaveLength(2);
+  });
+
+  it('is never restarted while it still sends: a picture on air outweighs a silent /healthz', async () => {
+    const { obs, spawned, state } = hung();
+    let sending = true;
+    obs.setSendingCheck(() => sending);
+    obs.start();
+    await running(obs);
+    state.answers = false;
+    await sleep(300);
+    expect(spawned).toHaveLength(1);
+    expect(obs.status()).toMatchObject({ state: 'running', health: null, restarts: 0 });
+    sending = false; // its inputs went offline: nothing left to lose
+    await waitFor(() => spawned.length === 2, 2000, 'the restart');
+  });
+
+  it('answering again in time is not a hang; nor is silence when Relay cannot tell whether it sends', async () => {
+    const { obs, spawned, state } = hung();
+    obs.start();
+    await running(obs);
+    state.answers = false;
+    await sleep(300); // no check set (tests, tools): left alone
+    expect(spawned).toHaveLength(1);
+
+    obs.setSendingCheck(() => {
+      throw new Error('unknown');
+    });
+    await sleep(150); // the check failed: treated as sending
+    expect(spawned).toHaveLength(1);
+
+    state.answers = true;
+    await sleep(60);
+    obs.setSendingCheck(() => false);
+    state.answers = false;
+    await sleep(45);
+    state.answers = true; // back before the 90 ms were over: the count starts again
+    await sleep(45);
+    state.answers = false;
+    await sleep(45);
+    state.answers = true;
+    await sleep(100);
+    expect(spawned).toHaveLength(1);
+    expect(obs.status().restarts).toBe(0);
+  });
+
+  it('a frozen process that ignores SIGTERM is killed after 3 s, not the 30 s of a clean quit', async () => {
+    const { obs, spawned, state } = hung({ stubborn: true, supervisor: { stopTimeoutMs: 30_000 } });
+    obs.setSendingCheck(() => false);
+    obs.start();
+    await running(obs);
+    state.answers = false;
+    await waitFor(() => spawned[0]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    const at = Date.now();
+    await waitFor(() => spawned.length === 2, 6000, 'the new process');
+    expect(spawned[0]!.child.signals).toEqual(['SIGTERM', 'SIGKILL']);
+    expect(Date.now() - at).toBeGreaterThanOrEqual(OBS_SILENT_STOP_TIMEOUT_MS - 100);
+    expect(Date.now() - at).toBeLessThan(5500);
+    state.answers = true;
+    await running(obs);
+  }, 15_000);
+
+  it('an admin\'s stop wins over a pending restart of the hung child', async () => {
+    const { obs, spawned, state } = hung();
+    obs.setSendingCheck(() => false);
+    obs.start();
+    await running(obs);
+    state.answers = false;
+    await sleep(80);
+    await obs.stopNow();
+    await sleep(250);
+    expect(spawned).toHaveLength(1);
+    expect(obs.status()).toMatchObject({ state: 'stopped', problem: OBS_HELD_PROBLEM });
   });
 });
 

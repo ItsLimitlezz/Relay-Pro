@@ -429,7 +429,7 @@ export function turnOffQuestion(status: ServerObsStatus, profileName: (id: strin
 /** The restart button's armed label: says what a restart drops while something is at stake. */
 export function restartQuestion(status: ServerObsStatus, fedStatus: SessionStatus | null = null): string {
   if (atStake(status, () => null, fedStatus) === null) return 'Restart CTD OBS now?';
-  return fedStatus === 'live' || fedStatus === 'starting' ? 'Restart CTD OBS? The live show loses its picture until it is back.' : 'Restart CTD OBS? Its outputs stop for a few seconds.';
+  return fedStatus === 'live' || fedStatus === 'starting' ? 'Restart CTD OBS? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.' : 'Restart CTD OBS? Its outputs stop for a few seconds.';
 }
 
 /** Where auto go-live is turned on and off: the stream status card on that profile's dashboard. */

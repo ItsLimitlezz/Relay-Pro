@@ -455,7 +455,7 @@ describe('live safety: what is at stake when CTD OBS is turned off or restarted'
     expect(turnOffQuestion(idle, profileName, 'stopping')).toBeNull();
     for (const live of ['live', 'starting'] as const) {
       expect(turnOffQuestion(idle, profileName, live)).toBe('Turn off CTD OBS? Main is live, and CTD OBS is what feeds it.');
-      expect(restartQuestion(idle, live)).toBe('Restart CTD OBS? The live show loses its picture until it is back.');
+      expect(restartQuestion(idle, live)).toBe('Restart CTD OBS? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.');
     }
     expect(turnOffQuestion(running, profileName, 'live')).toBe('Turn off CTD OBS? It stops the landscape output feeding Main now, and Main is live.');
     expect(turnOffQuestion(st({ state: 'starting', health: null }), profileName, 'live')).toBe('Turn off CTD OBS? Main is live, and CTD OBS is what feeds it.');

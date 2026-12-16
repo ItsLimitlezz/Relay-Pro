@@ -203,7 +203,14 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
   }
   const state = status.state === 'running' ? 'not answering' : status.state;
   // Stopped (by an admin, or for a configuration error) stays stopped: there is nothing to wait for.
-  const hint = status.state === 'stopped' ? 'An admin can start it again.' : 'It restarts by itself, so try again in a few seconds.';
+  // `running` here is a child that is there but silent: Relay restarts that one only once nothing
+  // of it arrives any more (studio/obs.ts), so "a few seconds" would not be true for it.
+  const hint =
+    status.state === 'stopped'
+      ? 'An admin can start it again.'
+      : status.state === 'running'
+        ? 'Relay restarts it by itself once it sends nothing; an admin can restart it now in Settings, under OBS.'
+        : 'It restarts by itself, so try again in a few seconds.';
   return {
     status: 502,
     code: 'obs_unavailable',

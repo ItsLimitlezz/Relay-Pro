@@ -484,6 +484,8 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   const obsLink = createObsLink(services);
   bindObsLink(services, obsLink);
   obsOf(services)?.addChildEnv(obsLink.childEnv);
+  // A hung CTD OBS is restarted only while nothing of it arrives in Relay (studio/obs.ts).
+  obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   appDatabases.set(services, db);
   return services;
 }

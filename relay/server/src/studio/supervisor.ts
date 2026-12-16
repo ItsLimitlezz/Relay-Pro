@@ -91,8 +91,8 @@ export interface StudioSupervisorOptions {
 
 export interface StudioSupervisor {
   start(): void;
-  /** Stop it (and its restarts); resolves once the child has exited. */
-  stop(): Promise<void>;
+  /** Stop it (and its restarts); resolves once the child has exited. `timeoutMs`: SIGKILL after this long instead of the usual wait. */
+  stop(how?: { timeoutMs?: number }): Promise<void>;
   status(): StudioStatus;
 }
 
@@ -438,7 +438,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
       launch();
     },
 
-    async stop() {
+    async stop(how = {}) {
       if (!opts.enabled) return;
       stopping = true;
       process.off('exit', onParentExit);
@@ -462,7 +462,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
         } catch {
           // already gone
         }
-      }, stopTimeoutMs);
+      }, how.timeoutMs ?? stopTimeoutMs);
       kill.unref();
       await wait;
       clearTimeout(kill);
