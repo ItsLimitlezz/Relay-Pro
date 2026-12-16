@@ -185,7 +185,10 @@ The service is `obsOf(services)` (`studio/obs.ts`):
   `config.webPort` as its target. It is signed with the OBS child's own key
   (`$DATA_DIR/obs-config/relay-identity.key`), which is another secret than the Studio's.
 - `wsPassword()` and `config.wsPort`: for the local OBS link to obs-websocket. `wsPassword()` reads
-  the file each time; it is `null` until CTD OBS first started. Never log it.
+  the file each time; it is `null` until CTD OBS first started. Never log it. The link is built
+  (`relay/server/src/api/obs-local.ts`): while CTD OBS is `running`, the Live apps' socket
+  `GET /api/v1/obs/socket` reaches it on `127.0.0.1` ([MAX-INTEGRATION.md](MAX-INTEGRATION.md) →
+  The local OBS link; `relay/docs/API.md` §12.4).
 - `addChildEnv(fn)`: more environment for CTD OBS, `CTD_OBS_*` only (the built-in link's
   `ObsRelayLinkEnv`, the media loopback's addresses).
 - `status()` / `apiStatus()`: for the dashboard. `startNow()`, `stopNow()`, `restart()`,

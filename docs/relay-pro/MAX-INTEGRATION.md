@@ -8,14 +8,16 @@ lane already chose differently, say so in your pull request and we settle it the
 ## As built on max
 
 - **Merged:** R5, the stand-in CTD OBS (`relay/tools/ctd-obs-stub`); R1, the supervisor of the
-  OBS child (`relay/server/src/studio/obs.ts`); and R2, the `/obs/` proxy
-  (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`), each with its post-merge review
-  (R2's was a security review). What they provide is written down below as built: "The OBS
-  child's supervisor, as built (R1)", "The `/obs/` proxy, as built (R2)" and "The stand-in CTD
-  OBS, as merged (R5)". Where R1 chose another name than this page first had, the page now has
-  R1's.
-- **To come:** R3 (the Live apps' socket to the local OBS), R4 (loopback media), R6 (the web UI).
-  Their sections below are still the plan.
+  OBS child (`relay/server/src/studio/obs.ts`); R2, the `/obs/` proxy
+  (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`); and R3, the Live apps' socket to the
+  local OBS (`relay/server/src/api/obs-local.ts`, `obs-relay.ts`, `v1-obs-socket.ts`), each with
+  its post-merge review (R2's was a security review; R3 was integrated onto R1 and R2 after they
+  merged). What they provide is written down below as built: "The OBS child's supervisor, as built
+  (R1)", "The `/obs/` proxy, as built (R2)", "The local OBS link, as built (R3)" and "The stand-in
+  CTD OBS, as merged (R5)". Where R1 chose another name than this page first had, the page now
+  has R1's. R6, the web UI, is merged too (`relay/web`; [OBS.md](OBS.md) → In the web UI); it has
+  no section of its own on this page.
+- **To come:** R4 (loopback media, and the built-in token). Its sections below are still the plan.
 
 ## Names
 
@@ -32,8 +34,8 @@ lane already chose differently, say so in your pull request and we settle it the
 | obs-websocket password | `$DATA_DIR/obs-config/ws-password` (0600) |
 | Identity key | `$DATA_DIR/obs-config/relay-identity.key` (0600). Its own key, never Overlay's |
 | Built-in token | `$DATA_DIR/obs-config/relay-internal.token` (0600) |
-| Built-in app id | `ctd-obs-server` |
-| Built-in token's name | "Relay Pro Max OBS (built in)" |
+| Built-in app id | `ctd-obs-server` (`LOCAL_OBS_APP_ID`). As built (R3) it is reserved: no token can register it or open an OBS uplink under it |
+| Built-in token's name | "Relay Pro Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`). Not issued yet: R4 |
 
 ## Environment Relay gives the child
 
@@ -144,6 +146,8 @@ Order when more than one OBS can be reached: the local one first, when server mo
 child is running; then the uplink; then dial-in. A desktop CTD OBS keeps its uplink (hybrid).
 The local dial connects to loopback only, with the password read from the file for each
 connection. The password is never logged and never leaves the server.
+
+As built: [The local OBS link, as built (R3)](#the-local-obs-link-as-built-r3), below.
 
 ## Media
 
@@ -285,6 +289,106 @@ Tests: `relay/server/src/studio/obs-routes.test.ts` (a stand-in CTD OBS Web that
 as CTD OBS must), `obs-app.test.ts` (Relay's real app), `obs-proxy.e2e.test.ts` (the real stand-in
 under R1's supervisor, on all four listeners), `relay/web/src/router.test.ts` (back to `/obs/…`
 after sign-in), `overlay/test/relay-identity.test.js` (Overlay refuses CTD OBS's audience).
+
+## The local OBS link, as built (R3)
+
+`relay/server/src/api/obs-local.ts` (what the local OBS is, and which OBS a session reaches),
+`obs-relay.ts` (the OBS socket relay that acts on it) and `v1-obs-socket.ts` (the routes). Detail
+for apps: `relay/docs/API.md` §12.4; who does what: `relay/docs/CONTRACTS.md` → Local CTD OBS
+contract. Everything it knows of the child is R1's, read through `obsOf(services)` at every call:
+`obs.status().enabled` (server mode), `obs.status().state`, `obs.config.wsPort` and
+`obs.wsPassword()`. It keeps no copy of any of it, reads no file itself, and has no switch of its
+own. No service bound (tests, tools) is server mode off.
+
+**Which OBS.** One function decides, `chooseObs(reach)` in `obs-local.ts`: pure, with a test for
+every combination of what can be reached. `ObsRelay.decide()` gathers the input, `route()` acts on
+the answer.
+
+| Order | Reached when | How |
+| --- | --- | --- |
+| 0. The phone's pick | `GET /api/v1/apps/{appId}/obs/socket` | That OBS or nothing: `ctd-obs-server` is the local one, any other id a desktop plugin's uplink the token may use (the profile rules, `uplinkServes`). Never another OBS in its place |
+| 1. Local | Server mode on **and** the child's state is `running` | `ws://127.0.0.1:<obs.config.wsPort>`; Relay answers the child's challenge with `obs.wsPassword()` |
+| 2. Uplink | A CTD OBS plugin's uplink the token may use is connected | As before (API 1.21). In server mode a desktop CTD OBS keeps its uplink (hybrid): it is not disconnected, it is just not chosen while the local one runs, and it is chosen while the local one is down |
+| 3. Dial-in | An address is known (Settings, the plugin's share, where OBS streams from) | As before, with one exception: while server mode is on, an address that is loopback at the child's own port (`dialIsLocalChild`) is not dialled. That port is reached as 1 or not at all |
+
+When nothing is chosen:
+
+| Case (`ObsChoice.why`) | The phone gets |
+| --- | --- |
+| `local-down`: server mode on, the child not running, and nothing else to reach; or the local one was picked and is not running | **4101** "CTD OBS on the server isn't answering (starting or restarting): try again in a moment." |
+| `local-off`: the local one was picked with server mode off | 404 before the upgrade (4100 if it was switched off in between) |
+| `picked-gone`: the picked desktop OBS has no usable uplink | 4100 |
+| `none`: server mode off and no OBS set up | 4100, with the text it always had |
+
+**The rules of the local dial**, each enforced where the socket is made (`ObsRelay.open`):
+
+- **Only while `running`.** The state is read when the OBS is chosen and again right before the
+  dial. `starting` does not count (the proxy's `obsReachable` takes `starting` too, because the
+  child's web port answers before `/healthz` says 200; obs-websocket belongs to the OBS inside, so
+  this link waits for `running`, as "The OBS child's supervisor" above says). A hung child still
+  counts as `running`, as R1 defines it.
+- **Loopback only.** `assertLoopback(target)` refuses any host that is not loopback
+  (`LocalObsNotLoopbackError`, no socket is made); the target is `127.0.0.1` from a constant.
+- **Never without the password.** `obs.wsPassword()` is read for each connection. Null (the file
+  is missing, or is not one Relay wrote): **4102** "CTD OBS on the server has no usable WebSocket
+  password file: restart CTD OBS in Settings.", nothing dialled. The child rejecting it (4009):
+  **4102** "CTD OBS on the server rejected its WebSocket password: restart CTD OBS in Settings."
+- **The password** is held in memory for the one session, never logged, never stored, in no API
+  answer and in no frame a phone gets. The phone's Hello has no `authentication`.
+
+**When the child restarts** (a crash, an admin's stop or restart, server mode switched off): its
+sessions close with the existing code for "OBS closed", **4103**, because the child's socket
+closes. A phone that connects before it is `running` again is **not held waiting**: the order goes
+on to the uplink and dial-in, and with neither it gets **4101** at once. Why not wait: phones
+already try again with backoff on 4101, the supervisor may be up to 30 s away from the next start,
+which is longer than an obs-websocket client waits, and a held socket would count against the four
+a token may have.
+
+**Off means inert.** With server mode off: nothing is dialled, `chooseObs` answers what the relay
+did before, `GET /api/obs-relay` has no `local`, and the socket's answers are what they were. Two
+things hold whether it is on or off, because they are what makes the id safe to switch on: the app
+id `ctd-obs-server` is reserved (409 `app_owned`), and API revision 1.23 has two new routes
+(`GET /api/v1/obs/targets`, `GET /api/v1/apps/{appId}/obs/socket`), which with it off list and
+reach desktop OBSes by uplink only.
+
+**Endpoints and shapes** (all additive; types in `relay/shared/api.ts`, `ObsTargetInfo` in
+`obs-relay.ts`):
+
+| Endpoint | Change |
+| --- | --- |
+| `GET /api/v1/obs/socket` (`obs:control`) | Reaches the local OBS by the order above. Auth, the four sockets per token, close codes and frames are unchanged |
+| `GET /api/v1/apps/{appId}/obs/socket` (`obs:control`, WebSocket) | New: the picked OBS. Refused before the upgrade with 400, 401, 403 `missing_scope`, 403 `profile_forbidden`, 404, 429. Also handed over on the LAN plain-HTTP port (`isLanUpgradePath`) |
+| `GET /api/v1/obs/targets` (`obs:control`) | New: `{ items: [{ appId, name, kind: 'server' \| 'desktop', profileId, obsVersion, default }] }`. The local one is listed while server mode is on, `default` only while it runs |
+| `GET /api/obs-relay` (admin) → `ObsRelayStatus` | `via` may be `'local'`; optional `local: ObsLocalInfo` `{ appId, name, enabled, running, port, sessions }`, present only while server mode is on |
+| `POST /api/obs-relay/test` (admin) → `ObsRelayTestResult` | `via` may be `'local'`, with `host: "127.0.0.1"` and the port; also on a failure because the local one is down |
+| `PUT /api/v1/apps/ctd-obs-server`, `GET /api/v1/apps/ctd-obs-server/obs/uplink` | 409 `app_owned`: the id is reserved |
+
+**API revision.** `API_REVISION` is **1.23**: the one revision for the Max work so far, documented
+once (`relay/docs/API.md` → Changelog → v1.23), which also covers R1's `obs` in
+`GET /api/v1/status`. R4 adds to 1.23 if it is in the same release; it does not take 1.24.
+
+**The seam for the built-in token (R4).** The id is reserved and nothing holds it. In
+`obs-local.ts`: `LOCAL_OBS_APP_ID`, `LOCAL_OBS_TOKEN_NAME` ("Relay Pro Max OBS (built in)") and
+`mayRegisterLocalObs(token)`, which answers false for every token today and is the one place
+`api/hub.ts` asks before it refuses the id. R4 issues the token as `studio/internal-link.ts` does
+the Studio's (`ensureInternalToken`, `isBuiltinToken`), writes it to
+`obs.config.configDir/relay-internal.token` (0600), hands the file to the child with
+`obs.addChildEnv((): ObsRelayLinkEnv => …)`, and makes `mayRegisterLocalObs` answer true for that
+token's id only. The local link itself needs no token: Relay dials the child, the child never
+signs in for it.
+
+**Exports** for other parts, from `obs-local.ts`: `chooseObs`, `dialIsLocalChild`, `ObsReach`,
+`ObsChoice`, `LocalObs`, `LocalObsService`, `isLoopbackHost`, `assertLoopback`,
+`LocalObsNotLoopbackError`, `LOCAL_OBS_APP_ID`, `LOCAL_OBS_NAME`, `LOCAL_OBS_HOST`,
+`LOCAL_OBS_TOKEN_NAME`, `mayRegisterLocalObs`; from `obs-relay.ts`: `obsRelayFor(services).local`,
+`.route()`, `.targets()`, and the texts `LOCAL_UNREACHABLE_TEXT`, `LOCAL_AUTH_FAILED_TEXT`,
+`LOCAL_NO_PASSWORD_TEXT`.
+
+Tests: `relay/server/src/api/obs-local.test.ts` (R1's own service through `startTestObs`, a fake
+obs-websocket on its port and a fake plugin's uplink) and `obs-local.e2e.test.ts` (a phone through
+`GET /api/v1/obs/socket` to the real stand-in under R1's supervisor: no challenge in the Hello,
+Identify, GetVersion, SetCurrentProgramScene, an event, a wrong password file, the child crashed
+and stopped, server mode off; about 8 s, not on Windows).
 
 ## The stand-in CTD OBS, as merged (R5)
 
