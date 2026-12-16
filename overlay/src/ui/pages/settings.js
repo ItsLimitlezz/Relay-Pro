@@ -366,7 +366,10 @@ async function templatesTab(panel, ctx, life) {
 // The installation's name and logo, for everyone (system:admin).
 function installationCard(ctx, life) {
   const body = h('div');
-  const el = card('This installation', h('p.muted', 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
+  // Under Relay Pro's header (app.js) the name and logo shown are Relay Pro's.
+  const el = card('This installation', h('p.muted', ctx.proShell
+    ? 'The name and logo in the header and the browser tab when overlays and shows are opened at their own address, not through Relay Pro: here the header is Relay Pro\'s.'
+    : 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
   const attempt = async () => {
     mount(body, h('p.loading', 'Loading…'));
     const [settingsR, mediaR] = await Promise.allSettled([api.get('/api/v1/system/settings'), api.all('/api/v1/media')]);
@@ -445,7 +448,9 @@ async function accountTab(panel, ctx, life) {
         ['Username', me.username || 'Unknown'],
         ['Role', [h('strong', roleLabel(relayRole)), ROLES[relayRole] ? [h('br'), h('span.small.muted', ROLES[relayRole].text)] : null]],
       ]),
-      h('p.small.muted', 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
+      h('p.small.muted', ctx.proShell
+        ? 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them there. Log out is in the menu under your name, at the top.'
+        : 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
     return;
   }
 

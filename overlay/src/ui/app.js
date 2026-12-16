@@ -4,6 +4,7 @@
 // edits not saved yet says so (ctx.guardLeave), and leaving it asks first.
 import * as api from './api.js';
 import { confirm, h, holdsFocus, mount, q, toast } from './dom.js';
+import * as pro from './pro-shell.js';
 
 const ROUTES = [
   { path: '/login', page: 'auth', fn: 'login', open: true, title: 'Sign in' },
@@ -26,7 +27,9 @@ const ROUTES = [
 // guards: the page's ctx.guardLeave functions; asking: the "Leave without saving?" open now;
 // place: where the page shown is in the tab's history (placeOf); pushing: the address the app is
 // moving to with a new entry; undoing: a move away from unsaved edits being undone (undo()).
-const state = { session: undefined, system: {}, cleanup: undefined, seq: 0, guards: new Set(), asking: undefined, place: 0, pushing: undefined, undoing: undefined };
+// shell: Relay Pro's shell when the header shown is Relay Pro's (loadShell), for the user shellFor;
+// header: that header.
+const state = { session: undefined, system: {}, shell: undefined, shellFor: undefined, header: undefined, cleanup: undefined, seq: 0, guards: new Set(), asking: undefined, place: 0, pushing: undefined, undoing: undefined };
 
 function match(hashPath) {
   const parts = hashPath.split('/').filter(Boolean);
@@ -235,6 +238,79 @@ export function applySystem(system = {}) {
   }
 }
 
+// The product's name, in the tab's title: Relay Pro's under its header, else the installation's.
+const productName = () => state.shell?.brand || state.system.name || 'CTD Overlay';
+
+// ---- Relay Pro's header (pro-shell.js) -------------------------------------------------------
+// Signed in through Relay Pro (managed mode), the header is Relay Pro's: its name, its menu for
+// this person, its account menu. Read again whenever the session is (a role changed in Relay
+// changes the menu). When Relay can't be asked (Overlay on its own port, the owner's break-glass
+// sign-in) or doesn't answer with one, the admin UI's own header stays; a later read that fails
+// keeps the header the same person already has. Outside managed mode nothing is asked and nothing
+// changes.
+async function loadShell() {
+  const session = state.session;
+  const who = session?.user?.id;
+  let shell;
+  if (session?.managed === true && session.via === 'relay') shell = (await pro.fetchShell()) ?? (who && who === state.shellFor ? state.shell : undefined);
+  if (session !== state.session) return; // read again meanwhile: that read draws it
+  state.shellFor = shell ? who : undefined;
+  if (shell && shell === state.shell) return;
+  state.header?.stop();
+  state.header?.el.remove();
+  state.shell = shell;
+  state.header = shell ? pro.header(shell, { onLogout: logOutOfRelay }) : undefined;
+  if (state.header) {
+    state.header.el.hidden = true; // shown by updateShell()
+    q('[data-shell]')?.before(state.header.el);
+  }
+  // styles.css: a control focused under the header stops below it, whichever header it is.
+  if (shell) document.documentElement.dataset.header = 'pro';
+  else delete document.documentElement.dataset.header;
+}
+
+// "Log out" in Relay Pro's header: out of Relay (which signs the Studio out too), then Relay's
+// sign-in page. Edits not saved are asked about first, as for any other way out of the page.
+async function logOutOfRelay(button) {
+  const logout = state.shell?.logout;
+  if (!logout || button?.disabled) return;
+  const lost = lostWords();
+  if (lost && !(await confirmLeave(lost))) return;
+  if (button) button.disabled = true;
+  try {
+    await pro.signOut(logout);
+  } catch (err) {
+    if (button) button.disabled = false;
+    toast(err);
+    return;
+  }
+  leaveTo(logout.next);
+}
+
+// Away from the app, to a page of Relay's (its sign-in), or this page loaded again when none is
+// named: signed out, Relay sends a page load of the Studio to its sign-in itself. The session is
+// over here first, so nothing it left (edits, an upload queue) asks or goes on.
+function leaveTo(address) {
+  state.seq += 1;
+  dropGuards();
+  state.session = null;
+  api.endSession();
+  if (address) location.assign(address);
+  else location.reload();
+}
+
+// Sent to Relay's sign-in a moment ago, in this tab? Then Relay has the person signed in and sent
+// them back, and it is the Studio that refuses them: going there again would go round in circles,
+// so the page says the session ended instead. Remembers this time when it wasn't.
+function sentToSignIn() {
+  const KEY = 'skp.pro.sign-in';
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 20000) return true;
+    sessionStorage.setItem(KEY, String(Date.now()));
+  } catch { /* no storage (a private window): go */ }
+  return false;
+}
+
 async function loadSession() {
   try {
     const session = await api.get('/api/v1/auth/session');
@@ -265,7 +341,9 @@ function context(route, params, seq) {
     can: (scope) => scopes.has(scope),
     alive,
     navigate: (hash, opts) => { if (alive()) navigate(hash, opts); },
-    setTitle: (t) => { if (alive()) document.title = `${t} · ${state.system.name || 'CTD Overlay'}`; },
+    setTitle: (t) => { if (alive()) document.title = `${t} · ${productName()}`; },
+    // Relay Pro's header is the one shown: the installation's own name and logo are not.
+    proShell: Boolean(state.shell),
     // Edits not saved yet: fn() says what leaving the page now would lose, in words ('' for
     // nothing), and leaving asks first. Returns a function that takes it back; it goes with the page.
     guardLeave: (fn) => {
@@ -285,6 +363,7 @@ function context(route, params, seq) {
     // After a sign-in, a sign-out or a preference change: read the session again and redraw.
     refreshSession: async () => {
       await loadSession();
+      await loadShell();
       updateShell();
     },
     // After a deliberate sign-out: forget the session, without the "session ended" error.
@@ -296,6 +375,7 @@ function context(route, params, seq) {
     },
     signedIn: async (next = '/live') => {
       await loadSession();
+      await loadShell();
       await loadSystem();
       updateShell();
       navigate(next, { replace: true });
@@ -308,9 +388,14 @@ async function loadSystem() {
 }
 
 function updateShell() {
-  const shell = q('[data-shell]');
-  if (shell) shell.hidden = !state.session;
   const path = location.hash.replace(/^#/, '').split('?')[0];
+  const shell = q('[data-shell]');
+  // One header: Relay Pro's when there is one, else the admin UI's own.
+  if (shell) shell.hidden = !state.session || Boolean(state.header);
+  if (state.header) {
+    state.header.el.hidden = !state.session;
+    state.header.mark(path);
+  }
   for (const a of document.querySelectorAll('[data-nav] a')) {
     const target = a.getAttribute('href').slice(1);
     if (path === target || path.startsWith(`${target}/`)) a.setAttribute('aria-current', 'page');
@@ -334,6 +419,7 @@ function freshView() {
 function closeNav() {
   q('[data-nav]')?.classList.remove('open');
   q('[data-menu-toggle]')?.setAttribute('aria-expanded', 'false');
+  state.header?.close();
 }
 
 async function render() {
@@ -380,6 +466,10 @@ async function render() {
   } catch (err) {
     console.error(err);
     if (seq !== state.seq) return;
+    // Through Relay Pro the app's own files need Relay's session too: a page that can't load may
+    // be a session that ended. Asking finds out, and a 401 goes to Relay's sign-in (start()).
+    if (state.shell) await api.get('/api/v1/auth/session').catch(() => {});
+    if (seq !== state.seq) return;
     // H17: a page that fails still leaves the app usable.
     mount(view,
       h('div.card', { role: 'alert' },
@@ -419,6 +509,12 @@ async function start() {
   wireShell();
   api.onUnauthenticated(() => {
     if (!state.session) return;
+    // Under Relay Pro's header the session that ended is Relay's: its sign-in page, and back to
+    // this page after it. The admin UI's own sign-in can't sign anyone in to Relay.
+    if (state.shell && !sentToSignIn()) {
+      leaveTo(pro.signInAddress(state.shell.logout, location.pathname, location.hash));
+      return;
+    }
     state.session = null;
     updateShell();
     toast('Your session ended. Sign in again.', { kind: 'error' });
@@ -428,6 +524,7 @@ async function start() {
   api.onSessionChanged(async (session) => {
     toast(`${session.user?.username || 'Someone else'} signed in on this browser, in another tab: this page shows their account now.`, { kind: 'error' });
     await loadSession().catch(() => { state.session = null; });
+    await loadShell();
     await loadSystem();
     updateShell();
     render();
@@ -435,6 +532,7 @@ async function start() {
   window.addEventListener('hashchange', onHashChange);
   document.addEventListener('click', onLinkClick);
   await loadSession().catch(() => { state.session = null; });
+  await loadShell();
   if (state.session) await loadSystem();
   // This entry's place: its own after a reload, else the first.
   if (!location.hash || location.hash === '#' || location.hash === '#/') history.replaceState(history.state, '', '#/live');

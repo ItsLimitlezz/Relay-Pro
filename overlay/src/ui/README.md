@@ -17,7 +17,8 @@ them at its root too.
 |---|---|
 | `index.html` | The shell: header, navigation, `<main data-view>`, the toast region. |
 | `styles.css` | Design tokens (`:root` custom properties) and every class the pages use. |
-| `app.js` | Session, preferences, the hash router, the error boundary. |
+| `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
+| `pro-shell.js` | Relay Pro's header, drawn from Relay's `GET /api/pro/shell` when the UI is opened through Relay Pro (below). |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
 | `schema-form.js` | The settings form generated from a template's schema (04 §4.3). |
@@ -29,6 +30,33 @@ them at its root too.
 | `time-field.js` | A time of day typed as text (`timeInput()`), the same in every browser: reads "9pm", "9:30 PM", "21:30", "2130"; on a 12-hour clock "10:30" asks for AM or PM. Its value is "HH:MM" (or "HH:MM:SS" with `seconds`), "" when empty, or "?" and the text as typed when it can't be read: never time-shaped, so a page's own check refuses it, and setting it back keeps it as typed. What's wrong shows right under the box once it's left (`inline: false` when the page says it; `timeError(value)` gives the words), and a form sent with it says the same words naming the box (`timeProblem(value, what, { missing })`), never a "like 22:30" of its own. Use it instead of `<input type="time">`, whose AM/PM in Safari looks set before it is; the lineup, Details, cues, plans and a template's time settings do. |
 | `github.js` | GitHub for templates: which token is used (`usingText`), **Test** for a repository with its releases to pick from (`repoTest`), and `problemNotice(err)`, which links a problem whose `fix` is `"connect-github"` to Settings → Integrations. |
 | `pages/<section>.js` | One file per section; one exported function per route. `pages/live-overlay.js` is Live's overlay panel. |
+
+## Relay Pro's header
+
+Opened through Relay Pro (the session says `managed: true` and `via: "relay"`), the UI asks Relay
+for its shell, `GET /api/pro/shell` at the origin's root (`relay/shared/shell.ts`: `{ brand, user:
+{ username, role }, nav: [{ id, label, href }], logout: { method, path, csrf: { header, from,
+field }, next } }`), and draws Relay's header in place of its own: the same structure as Relay's
+`AppShell.tsx`, each class Relay's with `pro-` before it, styled by the **Relay Pro header** block
+at the end of `styles.css` (Relay's header rules under those names, on `--pro-*` tokens of its own).
+A change to Relay's header is made in all three; `test/ui-pro-shell.test.js` compares the two
+headers part by part, on Relay's own stylesheet.
+
+- The tab's title and the brand are Relay Pro's; the installation's own name and logo are not shown.
+- An item whose page is this app's (`/studio/#/live` on `/studio/`) is a link of the router's
+  (`#/live`); the others are page loads. The item of the page shown is marked
+  (`aria-current="page"`); the UI's own Settings and Connections pages are no items and mark
+  Relay's Settings (`settings`), whose page links to them.
+- **Log out** signs out of Relay as its own web UI does (the session's CSRF token read from Relay,
+  then the sign-out), after asking about edits not saved, and goes to Relay's sign-in page. A
+  session that ends goes there too and comes back to the page (`?next=`), at most once in a row.
+- The answer is untrusted input: `readShell()` keeps only same-origin absolute paths (`safePath`:
+  starting with one `/`, no backslash, no control character), and every label and name is text.
+- No shell (Relay not answering with one within 5 s, Overlay opened on its own port, the owner's
+  break-glass sign-in, where it isn't asked for at all): the UI's own header, as before. Outside
+  managed mode nothing is asked and nothing changes.
+
+`ctx.proShell` is true while Relay Pro's header is the one shown.
 
 ## A page
 
@@ -48,7 +76,7 @@ export async function detail(view, ctx) {
 
 `ctx` is `{ params, query, session, system, can(scope), alive(), navigate(path, { replace }),
 setTitle(t), guardLeave(fn), confirmLeave(consequence), refreshSession(), signedOut(),
-applyPreferences(prefs), applySystem(settings) }` (`signedOut()` after a deliberate sign-out: back
+applyPreferences(prefs), applySystem(settings), proShell }` (`signedOut()` after a deliberate sign-out: back
 to sign-in without the "session ended" error). `ctx.session` is `GET /api/v1/auth/session`:
 `{ user: { id, username, role, preferences, totp… }, role, scopes, csrf, expiresAt }`.
 

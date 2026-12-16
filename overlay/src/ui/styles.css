@@ -434,3 +434,361 @@ dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25
   .btn.primary, .btn.active, .btn[aria-pressed="true"] { border: 2px solid ButtonText; }
   .dot { forced-color-adjust: none; }
 }
+
+/* ==== RELAY PRO HEADER: BEGIN ==================================================================
+   The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of
+   its own (.top above). It is Relay's header: these are the header rules of
+   relay/web/src/styles.css (.topbar, .topbar-inner, .brand, .nav, .nav-inner, .nav-link,
+   .nav-toggle, .icon-btn, .user-menu, .menu …), each class with "pro-" before it and each token
+   with "--pro-" before it, values unchanged. A change to Relay's header is made here too.
+   The block stands alone: it uses no token and no class from outside it, and nothing outside it
+   may style a .pro-* class or set a --pro-* token. Night by default, Paper when the system is
+   light, as Relay; the theme, accent and density a user chose here don't reach it. */
+
+/* Relay's fonts, at its origin's root (the header is only drawn through Relay). */
+@font-face { font-family: 'Chakra Petch'; src: url('/fonts/ChakraPetch-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/fonts/SpaceMono-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/fonts/SpaceMono-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --pro-bg: #04070c;
+  --pro-bg-elev: #08111a;
+  --pro-bg-elev-2: #0b1821;
+  --pro-bg-hover: #10222c;
+  --pro-border: #1a2127;
+  --pro-border-strong: #2a3540;
+  --pro-text: #f2fbff;
+  --pro-text-muted: #8ba3af;
+  --pro-accent: #39e7ff;
+  --pro-accent-soft: #0d2b33;
+  --pro-accent-text: #39e7ff;
+  --pro-danger: #ff5a6e;
+  --pro-focus-ring: 0 0 0 2px var(--pro-bg), 0 0 0 4px var(--pro-accent);
+  --pro-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  --pro-radius: 4px;
+  --pro-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --pro-font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
+  /* The top bar and, on wide screens, the menu row under it; --pro-topbar-h is the whole header. */
+  --pro-bar-h: 56px;
+  --pro-nav-h: 40px;
+  --pro-topbar-h: calc(var(--pro-bar-h) + var(--pro-nav-h));
+  --pro-gutter: 16px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --pro-bg: #f2fbff;
+    --pro-bg-elev: #ffffff;
+    --pro-bg-elev-2: #e3eef3;
+    --pro-bg-hover: #dbe8ee;
+    --pro-border: #cfdbe2;
+    --pro-border-strong: #788a95;
+    --pro-text: #04070c;
+    --pro-text-muted: #4f6470;
+    --pro-accent-soft: #d4f8ff;
+    --pro-accent-text: #00708a;
+    --pro-danger: #c8102e;
+    --pro-shadow: 0 12px 32px rgb(4 7 12 / 0.14);
+  }
+}
+
+/* A control focused by Tab, or scrolled to, stops below this header (app.js sets the attribute
+   while it is the one shown). */
+:root[data-header="pro"] { scroll-padding-top: calc(var(--pro-topbar-h) + 8px); }
+
+.pro-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  height: var(--pro-topbar-h);
+  border-bottom: 1px solid var(--pro-border);
+  background: var(--pro-bg-elev); /* where color-mix() isn't known */
+  background: color-mix(in srgb, var(--pro-bg-elev) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
+  /* Relay's body text. */
+  color: var(--pro-text);
+  font: 13.5px/1.55 var(--pro-mono);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.pro-topbar[hidden], .pro-topbar [hidden] { display: none; }
+.pro-topbar a, .pro-topbar a:hover { text-decoration: none; }
+/* As Relay's "button { font: inherit; color: inherit }": no more specific than an element rule,
+   so each class below sets its own type and colour over it. */
+:where(.pro-topbar) button { font: inherit; color: inherit; }
+.pro-topbar :focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+.pro-spacer { flex: 1; }
+.pro-muted { color: var(--pro-text-muted); }
+.pro-small { font-size: 0.85rem; }
+.pro-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pro-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: var(--pro-radius);
+  background: transparent;
+  color: var(--pro-text-muted);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.pro-icon-btn:hover {
+  background: var(--pro-bg-hover);
+  color: var(--pro-text);
+}
+.pro-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+/* Relay's small button (.btn.btn-secondary.btn-sm): Log out in the small-screen menu. */
+.pro-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--pro-border-strong);
+  border-radius: 0;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text);
+  font-family: var(--pro-mono);
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.08s, border-color 0.08s, color 0.08s, opacity 0.08s;
+}
+.pro-btn:hover:not(:disabled) { background: var(--pro-bg-hover); }
+.pro-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pro-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 var(--pro-gutter);
+}
+.pro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-right: 12px;
+  color: var(--pro-text);
+  font-family: var(--pro-font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pro-brand img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.pro-nav {
+  flex: none;
+  height: var(--pro-nav-h);
+  border-top: 1px solid var(--pro-border);
+}
+.pro-nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 var(--pro-gutter);
+  /* More items than fit (a narrow window, a larger text size): the row scrolls, nothing wraps. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pro-nav-inner::-webkit-scrollbar { display: none; }
+.pro-nav-link {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--pro-radius);
+  color: var(--pro-text-muted);
+  font-family: var(--pro-mono);
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pro-nav-link:hover {
+  color: var(--pro-text);
+  background: var(--pro-bg-hover);
+}
+.pro-nav-link[aria-current='page'] {
+  color: var(--pro-accent-text);
+  background: var(--pro-accent-soft);
+}
+/* The focus ring is drawn outside the link: keep it inside the scrolling row. */
+.pro-topbar .pro-nav-link:focus-visible { box-shadow: inset 0 0 0 2px var(--pro-accent); }
+.pro-nav-toggle { display: none; }
+.pro-nav-mobile-footer { display: none; }
+
+.pro-user-menu {
+  position: relative;
+  flex: none;
+}
+.pro-user-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+.pro-user-button:hover,
+.pro-user-button[aria-expanded='true'] {
+  background: var(--pro-bg-hover);
+}
+.pro-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--pro-accent-soft);
+  color: var(--pro-accent-text);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+.pro-user-name {
+  max-width: 140px;
+  font-size: 0.9rem;
+  font-weight: 560;
+}
+.pro-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--pro-border);
+  border-radius: var(--pro-radius);
+  background: var(--pro-bg-elev);
+  box-shadow: var(--pro-shadow);
+}
+.pro-menu-header {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--pro-border);
+  margin-bottom: 6px;
+}
+.pro-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pro-radius);
+  background: none;
+  color: var(--pro-text);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pro-menu-item:hover { background: var(--pro-bg-hover); }
+.pro-menu-item.is-danger { color: var(--pro-danger); }
+
+/* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */
+@media (min-width: 1101px) and (max-width: 1240px) {
+  .pro-nav-link {
+    padding: 0 8px;
+    letter-spacing: 0.1em;
+  }
+}
+
+/* Small screens: the menu is a drop-down behind the menu button, and the header is the top bar alone. */
+@media (max-width: 1100px) {
+  :root { --pro-nav-h: 0px; }
+  .pro-nav-toggle {
+    display: inline-flex;
+    margin-left: -6px;
+  }
+  .pro-nav {
+    display: none;
+    position: fixed;
+    top: var(--pro-topbar-h);
+    left: 0;
+    right: 0;
+    height: auto;
+    max-height: calc(100vh - var(--pro-topbar-h)); /* where dvh isn't known */
+    max-height: calc(100dvh - var(--pro-topbar-h));
+    overflow-y: auto;
+    border-top: 0;
+    border-bottom: 1px solid var(--pro-border);
+    background: var(--pro-bg-elev);
+    box-shadow: var(--pro-shadow);
+  }
+  .pro-nav.is-open { display: block; }
+  .pro-nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    max-width: none;
+    padding: 8px var(--pro-gutter) 16px;
+    overflow-x: visible;
+  }
+  .pro-nav-link {
+    height: 46px;
+    font-size: 1rem;
+  }
+  .pro-nav-mobile-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pro-border);
+  }
+  .pro-brand { margin-right: 0; }
+  .pro-user-name { display: none; }
+}
+
+/* Narrower still: the brand is its mark alone; phones hide it. */
+@media (max-width: 760px) {
+  .pro-brand-text { display: none; }
+}
+@media (max-width: 480px) {
+  .pro-brand { display: none; }
+}
+/* ==== RELAY PRO HEADER: END ==================================================================== */

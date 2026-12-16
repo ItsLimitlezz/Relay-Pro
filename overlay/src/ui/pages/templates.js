@@ -234,7 +234,7 @@ export async function list(view, ctx) {
     const first = arr(t.previews).find((p) => typeof p === 'string');
     // The whole design, whatever its shape (a 4:1 chip is not cropped to 16:9).
     const picture = first
-      ? h('img.thumb.contain', { src: first, alt: `Preview of ${name}`, loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.replaceWith(blank()) })
+      ? h('img.thumb.contain', { src: api.url(first), alt: `Preview of ${name}`, loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.replaceWith(blank()) })
       : blank();
     return h('article.card.stack',
       picture,
@@ -789,7 +789,7 @@ export async function detail(view, ctx) {
     shown.length
       ? h('div.stack', h('div.inline-form', scenePick ? field('Scene', scenePick) : null, field('Dark backdrop behind see-through parts', darkPick)), h('div.grid.wide', shown.map((p) => p.box)))
       : arr(t.previews)[0]
-        ? h('img.thumb.contain', { src: t.previews[0], alt: `Preview of ${name}` })
+        ? h('img.thumb.contain', { src: api.url(t.previews[0]), alt: `Preview of ${name}` })
         : h('p.muted', 'This template has no preview.'));
 
   // -- what it has: cards in a grid
