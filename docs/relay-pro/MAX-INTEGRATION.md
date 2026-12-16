@@ -8,14 +8,17 @@ lane already chose differently, say so in your pull request and we settle it the
 ## As built on max
 
 - **Merged:** R5, the stand-in CTD OBS (`relay/tools/ctd-obs-stub`); R1, the supervisor of the
-  OBS child (`relay/server/src/studio/obs.ts`); and R2, the `/obs/` proxy
-  (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`), each with its post-merge review
-  (R2's was a security review). What they provide is written down below as built: "The OBS
-  child's supervisor, as built (R1)", "The `/obs/` proxy, as built (R2)" and "The stand-in CTD
+  OBS child (`relay/server/src/studio/obs.ts`); R2, the `/obs/` proxy
+  (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`); and R6, the web UI
+  (`relay/web/src/state/server-obs.ts`, `components/ServerObsCard.tsx`,
+  `pages/settings/ServerObsSettingsCard.tsx`, the menu item in `relay/shared/shell.ts`), each with
+  its post-merge review (R2's was a security review). What they provide is written down below as
+  built: "The OBS child's supervisor, as built (R1)", "The `/obs/` proxy, as built (R2)", "The web
+  UI, as built (R6)", "Auto go-live and the profile CTD OBS feeds, as built" and "The stand-in CTD
   OBS, as merged (R5)". Where R1 chose another name than this page first had, the page now has
   R1's.
-- **To come:** R3 (the Live apps' socket to the local OBS), R4 (loopback media), R6 (the web UI).
-  Their sections below are still the plan.
+- **To come:** R3 (the Live apps' socket to the local OBS), R4 (loopback media). Their sections
+  below are still the plan; what they must know of what is built is under "For R3 and R4".
 
 ## Names
 
@@ -41,7 +44,9 @@ The contract's variables, plus three agreed with Lucia on 2026-12-16:
 
 - `CTD_OBS_RELAY_URL`: Relay's API on the loopback internal link, `http://127.0.0.1:<port>/api/v1`.
 - `CTD_OBS_RELAY_TOKEN_FILE`: the built-in token's file.
-- `CTD_OBS_RELAY_PROFILE` (optional): the profile this server's OBS runs.
+- `CTD_OBS_RELAY_PROFILE` (optional): the profile this server's OBS runs. Relay goes by the same
+  value: it is `profileId` in the status, and that profile's auto go-live is off unless turned on
+  for it ("Auto go-live and the profile CTD OBS feeds, as built", below).
 
 The environment is an allow-list, as `studioChildEnv` is. Relay's own secrets never reach the
 child. A `CTD_OBS_*` set on the container is passed on; Relay's own values win.
@@ -102,7 +107,10 @@ As built:
 As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types in `studio/obs.ts`):
 
 - **`GET /api/system/obs`** → `ObsStatus`:
-  `{ enabled, forced, setting, state, pid, webPort, wsPort, restarts, lastExit, problem, since, health }`.
+  `{ enabled, forced, setting, state, pid, webPort, wsPort, restarts, lastExit, problem, since, health, profileId }`.
+  - `profileId` (added with R6, additive): the profile CTD OBS runs, or would run while it is off
+    (below). It is in this answer only: not in `/healthz`, not in `GET /api/v1/status`, whose `obs`
+    block is unchanged and absent while CTD OBS is off.
   - `enabled`: it should run (`forced || setting`). `forced`: `RELAY_PRO_OBS=1`. `setting`: the
     saved toggle.
   - `state`: `starting` \| `running` \| `restarting` \| `stopped` (on, but not running: see
@@ -168,6 +176,7 @@ and uses:
 | The local OBS link (R3) | `obs.config.wsPort` on `127.0.0.1`; `obs.wsPassword()`, read from the file at each call (`null` before the child first started); `obs.status().state === 'running'` for "the local one first" |
 | The built-in token and media (R3, R4) | `obs.addChildEnv((): ObsRelayLinkEnv => …)` for `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`, `CTD_OBS_RELAY_PROFILE`; the same call with an `ObsChildEnv` for any other `CTD_OBS_*`. They reach the child at its next start: call `obs.restart()` after a change that must take effect now. The token's file goes in `obs.config.configDir` |
 | The web UI (R6) | `GET /api/system/obs`, `PUT /api/system/obs`, `POST /api/system/obs/start` \| `stop` \| `restart` (above). The setting is `relayPro.obs`, and only Relay writes it: the page calls the `PUT`, it stores nothing of its own |
+| Auto go-live, and whatever else depends on which profile CTD OBS feeds | `obs.feedsProfile(profileId)`, or `serverObsFeeds(services, profileId)` (`null` when no CTD OBS is bound); after a change of the answer, `serverObsFeedChanged(services)` |
 
 Files, made before the child's every start and kept across restarts (a file whose content is not
 what Relay wrote, an empty one too, is replaced; a mode that was opened up is closed again):
@@ -285,6 +294,110 @@ Tests: `relay/server/src/studio/obs-routes.test.ts` (a stand-in CTD OBS Web that
 as CTD OBS must), `obs-app.test.ts` (Relay's real app), `obs-proxy.e2e.test.ts` (the real stand-in
 under R1's supervisor, on all four listeners), `relay/web/src/router.test.ts` (back to `/obs/…`
 after sign-in), `overlay/test/relay-identity.test.js` (Overlay refuses CTD OBS's audience).
+
+## The web UI, as built (R6)
+
+Detail for people: [OBS.md](OBS.md) → In the web UI.
+
+- **The setting and the endpoints are R1's and nothing else.** The switch is
+  `PUT /api/system/obs { enabled }`, saved as `relayPro.obs`. Restart is
+  `POST /api/system/obs/restart`. The status is `GET /api/system/obs`. There is no `serverObs`
+  setting (an early R6 had one), no second status endpoint and no copy of the state: the page keeps
+  only what it last read. `relay/shared/server-obs.ts` is the web UI's view of `ObsStatus`
+  (`ServerObsStatus`: the same fields without `pid`, the ports and `lastExit`); a test holds the
+  server's type assignable to it.
+- **One menu.** The item is in `SHELL_NAV` (`relay/shared/shell.ts`):
+  `{ id: "obs", label: "CTD OBS", href: "/obs/" }`, after Media and before Chat, for admins and
+  operators (`SHELL_OBS_ROLES`, as `obsRoleOf`), only while CTD OBS is on, a full page load.
+  Relay's web UI draws it from that file; the Studio from `GET /api/pro/shell`, whose `nav` has it
+  under the same rule. With CTD OBS off the shell's answer is byte for byte what it was. Fourteen
+  items fit the menu row at 1280 px and down to 1101 px in both halves; no header rule changed.
+- **Off means inert for the web UI.** It knows CTD OBS is on from the shell's answer every page
+  already asks for (`shellHasObs`), remembered in the browser (`relaypro.obs`). With CTD OBS off:
+  no menu item, no dashboard card, no changed word, no request. Settings → OBS reads the status
+  once when it opens (the session lookup every request has, one settings row, about 300 bytes) and
+  not again while the answer is off. While on: every 5 s, only by the dashboard card or Settings →
+  OBS, not while the tab is hidden, not when signed out.
+- **Browser storage it uses:** `relaypro.obs` (`1`/`0`) and `relaypro.obs.profile` (the profile it
+  fed at the last read; a hint for the words under the auto go-live switch on first paint).
+- Tests: `relay/web/src/components/server-obs.test.tsx`,
+  `relay/server/src/http/routes/server-obs.ui.test.ts` (Chromium, Relay's real app with the
+  stand-in child), `relay/server/src/http/routes/shell.test.ts`,
+  `overlay/test/ui-pro-shell.test.js`.
+
+## Auto go-live and the profile CTD OBS feeds, as built
+
+The rule (CTO, 2026-12-16): **while CTD OBS on the server is on, auto go-live is off for the
+profile it feeds, unless someone turned it on for that profile, with a confirmation.** A server
+without CTD OBS keeps its default (on) and behaves as before. Detail: [OBS.md](OBS.md) → Auto
+go-live.
+
+**"The profile CTD OBS feeds", today.** `obs.feedsProfile(profileId)` in `studio/obs.ts` is the
+one place that says it: CTD OBS is switched on (`enabled`: `RELAY_PRO_OBS=1` or the setting;
+whether the process runs does not matter, so a stop, a crash or exit 78 changes nothing) and
+`profileId` is the profile it runs. That profile is `CTD_OBS_RELAY_PROFILE` as the child was given
+it at its last start (the container's value, or one given with `obs.addChildEnv`, which wins);
+before the first start, what Relay's own environment says; with none, the default profile. It is
+what Relay tells the child, not a measurement: an output address set by hand (`CTD_OBS_OUTPUT_*`)
+that points at another profile's input is not seen, and a name that is no profile of this server
+protects nothing (the dashboard card says so).
+
+**The rule in the go-live engine** (`orchestrator/orchestrator.ts`):
+
+| Case | What happens |
+| --- | --- |
+| A new server started with `RELAY_PRO_OBS=1`, nothing ever switched | Off for that profile from the first answer; a feed coming online, or already there at start, starts nothing |
+| Switched on in Settings | Off for that profile at once (a `session` event, audited `session.auto`); its own setting is not written |
+| Another profile; a profile created while it is on | Its own setting (on by default), unless it is the profile CTD OBS runs |
+| CTD OBS is started for another profile | The new one is off; the old one has its own setting again |
+| Turned on for that profile | Saved as `session.autoGoLiveObs` (per profile, beside `session.autoGoLive`, which is never written for this). If CTD OBS is sending, the show starts at once |
+| Relay restarts while CTD OBS still feeds the profile | The choice is kept: on stays on, off stays off |
+| CTD OBS no longer feeds the profile (switched off, the variable removed, another profile) | The profile's own setting counts again; the choice made for CTD OBS is deleted, so it is asked anew next time. Nothing is started because of a switch |
+| The profile is going live, live or ending | Nothing changes. What was switched meanwhile counts once it is offline |
+
+**No client turns it on by accident.** The only route that writes auto go-live is the web UI's
+`PUT /api/session/auto` (a session and its CSRF token). For the profile CTD OBS feeds,
+`{ "autoGoLive": true }` needs `"confirm": true`; without it: 409
+`{ "code": "confirm_required" }` with what it means, and nothing changes. `confirm` is additive and
+ignored where it is not needed. No `/api/v1` route changes auto go-live, with any token (a test
+holds that, and that `setAutoGoLive` has one caller). `relay/docs/API.md` → `session.autoGoLive`.
+
+**Where R4 plugs in.** R4 marks the inputs CTD OBS feeds and has Relay give the child
+`CTD_OBS_RELAY_PROFILE`:
+
+1. Give it with `obs.addChildEnv((): ObsRelayLinkEnv => …)`. It counts, for the child and for
+   Relay alike, from the child's next start: call `obs.restart()`.
+2. If "fed" becomes something other than "the profile the child was told" (a per-input mark, more
+   than one profile), change `feedsProfile` and nothing else: the engine, the confirmation and the
+   status all ask it.
+3. After any change of its answer that does not go through `PUT /api/system/obs` or
+   `POST /api/system/obs/start|stop|restart` (those do it), call `serverObsFeedChanged(services)`:
+   every profile's engine looks again and its dashboards are told. A missed call delays only what
+   a dashboard shows; the engine looks by itself whenever it is asked while offline.
+4. `ObsStatus.profileId` is a single profile. If CTD OBS can feed more than one, add a field; do
+   not change what this one means.
+
+Tests: `relay/server/src/orchestrator/server-obs.test.ts`,
+`relay/server/src/http/routes/session-obs.test.ts`.
+
+## For R3 and R4
+
+- **R3 (the Live apps' socket to the local OBS).** Nothing R6 or the rule above built is in your
+  way: `obs.config.wsPort`, `obs.wsPassword()` and `obs.status().state === 'running'` are as R1
+  left them. There is no `/api/v1` route that starts a show or changes auto go-live, with any
+  token. If you add one that changes auto go-live, it must keep the confirmation
+  (`serverObsFeeds`, `confirm: true`), and `session-obs.test.ts` will tell you. Pressing Go live
+  is not auto go-live: the rule does not touch it. The web UI reads `GET /api/system/obs` only; a field you
+  add to `ObsStatus` must be added to `ServerObsStatus` in `relay/shared/server-obs.ts` only if the
+  page shows it.
+- **R4 (loopback media, the built-in token).** "Where R4 plugs in", above. Also: the built-in token
+  must not be able to turn auto go-live on (today no token can); the card's "Sending" comes from
+  the child's `/healthz` (`outputs`), not from Relay's ingest, so until your lane the card and the
+  feed cards can disagree; and a restart of the child (which you call after giving it a profile)
+  takes a live show's picture away for as long as it takes, so do it while that profile is offline.
+- **Both.** The Studio's proxy now drops a `Set-Cookie` for Relay's session cookie from Overlay's
+  answers too (`isRelaySetCookie`, now in `studio/proxy.ts` and exported from `obs-proxy.ts` as
+  before). `stop_grace_period: 60s` is still not in the deploy files.
 
 ## The stand-in CTD OBS, as merged (R5)
 
