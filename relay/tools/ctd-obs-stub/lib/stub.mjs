@@ -12,7 +12,7 @@ import path from 'node:path';
 import { acceptUpgrade } from './ws.mjs';
 import { ObsModel, EventSub } from './obs.mjs';
 import { IDENTITY_HEADER, IdentitySecretError, createIdentityVerifier, isLoopback, readIdentitySecret, unverifiedClaims } from './identity.mjs';
-import { Publisher } from './publisher.mjs';
+import { Publisher, outputUrlProblem } from './publisher.mjs';
 
 export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
 const STATE_FILE = 'ctd-obs-stub-state.json';
@@ -79,6 +79,10 @@ export function parseConfig(env = process.env, argv = []) {
     if (!Number.isInteger(v) || v < 0) throw new ConfigError(`${k} must be a whole number ≥ 0`);
   }
   for (const [k, v] of Object.entries({ webPort: cfg.webPort, wsPort: cfg.wsPort })) if (v > 65535) throw new ConfigError(`${k} must be a port from 0 to 65535`);
+  for (const name of ['landscape', 'vertical']) {
+    const problem = cfg.outputs[name] ? outputUrlProblem(cfg.outputs[name]) : null;
+    if (problem) throw new ConfigError(`CTD_OBS_OUTPUT_${name.toUpperCase()} ${problem}`);
+  }
   // obs-websocket and CTD OBS Web are loopback only, whatever the container's environment says.
   if (!isLoopback(cfg.host)) throw new ConfigError(`CTD_OBS_BIND must be a loopback address (127.0.0.1 or ::1), not "${cfg.host}": CTD OBS's ports are never on the network`);
   return cfg;
@@ -249,6 +253,11 @@ export async function startStub(cfg, opts = {}) {
     );
   }
 
+  // However the stub ends (a simulated crash, an uncaught error), FFmpeg does not outlive it.
+  // Only SIGKILL of the stub itself leaves it behind: see the README's limits.
+  const killPublishers = () => publishers.forEach((p) => p.kill());
+  if (publishers.length) process.on('exit', killPublishers);
+
   // ---------- web ----------
   const identity = createIdentityVerifier({ file: cfg.identityFile, log });
   const json = (res, status, body) => {
@@ -380,6 +389,7 @@ export async function startStub(cfg, opts = {}) {
         pageSockets: pageSockets.size,
         unhealthy: [...unhealthy],
         wsPort: wsPort(),
+        publishers: publishers.map((p) => ({ name: p.opts.name, state: p.state, pid: p.pid, restarts: p.restarts })),
         listening: { host: web.address()?.address ?? null, webPort: web.address()?.port ?? 0, wsPort: wsPort() },
       });
     }
@@ -476,7 +486,9 @@ export async function startStub(cfg, opts = {}) {
     obs.emit('ExitStarted', EventSub.General);
     obs.closeAll(1001, 'Server stopping');
     for (const c of pageSockets) c.close(1001, 'Server stopping');
-    publishers.forEach((p) => p.stop());
+    process.off('exit', killPublishers);
+    // FFmpeg is gone before the stub is: a stopped OBS sends nothing more.
+    await Promise.all(publishers.map((p) => p.stop()));
     await new Promise((r) => setTimeout(r, 20));
     for (const s of sockets) s.destroy();
     await Promise.all([web, ws].map((srv) => (srv.listening ? new Promise((r) => srv.close(() => r())) : null)));
@@ -485,7 +497,7 @@ export async function startStub(cfg, opts = {}) {
   function crash(code = cfg.crashCode) {
     log(`simulated crash (exit ${code})`);
     state.phase = 'crashed';
-    publishers.forEach((p) => p.stop());
+    killPublishers();
     dropSessions();
     for (const s of sockets) s.destroy();
     exit(code);

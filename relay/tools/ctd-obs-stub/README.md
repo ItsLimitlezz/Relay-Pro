@@ -21,7 +21,7 @@ cd relay/tools/ctd-obs-stub && npm test
 | | `GET /ws` (WebSocket; the browser's `/obs/ws`) | the page's socket: sends `{ type: "hello", path, user, obs, program }`, answers a text message with `{ type: "echo", data }`, and sends `{ type: "scene", sceneName }` when the program scene changes |
 | | `ANY /echo` | `{ method, path, basePath, forwardedPrefix, headers, body, identity }`: what the proxy forwarded. Never refused |
 | obs-websocket 5 | `ws://127.0.0.1:<CTD_OBS_WS_PORT>` | Hello/Identify with real auth (password from the file), requests, batches, events |
-| Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC |
+| Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC, a keyframe every 2 s, MPEG-TS over SRT to loopback |
 | Control | `/__stub/…` on the web port | push it into states from a test (below) |
 
 **The prefix is stripped.** Relay's proxy forwards `/obs/x` as `/x` with `X-Forwarded-Prefix: /obs`
@@ -74,13 +74,20 @@ Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name anot
 address (`::1`); anything else is exit 78, so a variable set on the container can never put CTD
 OBS's ports on the network.
 
-Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (output URLs: `srt://…` and
-`udp://…` as MPEG-TS, `rtmp://…` as FLV), `FFMPEG_PATH`,
-`CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags (`_START_DELAY_MS`,
-`_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`, `_IGNORE_SIGTERM=1`,
-`_PUBLISH_ON_STREAM=1`, `_CONTROL=0`).
+Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (where the two outputs go),
+`FFMPEG_PATH`, `CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags
+(`_START_DELAY_MS`, `_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`,
+`_IGNORE_SIGTERM=1`, `_PUBLISH_ON_STREAM=1`, `_CONTROL=0`). Relay passes every `CTD_OBS_*` set on
+the container on to the child, so these can be set there for an end-to-end test.
 
-Output URLs are never logged (they can carry a passphrase or a stream id).
+**Outputs** follow the rules for CTD OBS's own (`docs/relay-pro/MAX-INTEGRATION.md`, Media): an
+output address is `srt://` to a loopback host (the feed's `srtUrl`, with its stream id and
+passphrase), or `udp://` to loopback for a plain test receiver. `rtmp://`, `rtsp://` and any host
+that is not this machine are a configuration error (exit 78). The address is never logged, and no
+error message repeats it. Set it in the variable, not with the `--landscape-url` flag, when it
+carries a key: a flag is in the process list. FFmpeg itself gets the address as an argument, as
+Relay's own pushes do. When the stub stops (SIGTERM) it waits for FFmpeg to exit first; when it
+crashes it kills FFmpeg at once: a stopped or dead OBS sends nothing more.
 
 ## Flags
 
@@ -88,7 +95,7 @@ Output URLs are never logged (they can carry a passphrase or a stream id).
 | --- | --- |
 | `--web-port N`, `--ws-port N` | `0` picks free ports; read them from the ready line |
 | `--base-path P`, `--data-dir D`, `--password-file F`, `--identity-file F` | override the variables |
-| `--landscape-url URL`, `--vertical-url URL`, `--ffmpeg PATH` | outputs |
+| `--landscape-url URL`, `--vertical-url URL`, `--ffmpeg PATH` | outputs (prefer the variables for an address with a key in it) |
 | `--publish-on-stream` | outputs run only while streaming (`StartStream`/`StopStream`); by default they start when OBS is ready |
 | `--scenes A,B,C` | scene names (default `Main,BRB,Ending`) |
 | `--start-delay MS` | **slow start**: the web side answers `obs: "starting"` (503) and the WebSocket port is closed for MS |
@@ -143,7 +150,7 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 
 | Call | |
 | --- | --- |
-| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `listening: { host, webPort, wsPort }` |
+| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }` |
 | `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
@@ -176,6 +183,10 @@ await obs.nextEvent('CurrentProgramSceneChanged');
 `X-Forwarded-For` with them, as Relay's proxy does) and `createIdentityVerifier({ file })`.
 
 ## Limits
+
+If the stub itself is killed with SIGKILL (a supervisor's last resort, `--ignore-sigterm`), its
+FFmpeg processes are left running until their output fails: the real CTD OBS encodes in its own
+process and has no such leftovers. A test that kills a publishing stub should check for them.
 
 It fakes OBS's control surface, not OBS: no sources, filters, transitions, audio, profiles or real
 recording files. Stats are made up. Run it on loopback only: it has no rate limits and its control
