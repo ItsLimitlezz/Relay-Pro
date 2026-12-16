@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApi, silentLog, type TestApi } from '../api/test-helpers.js';
 import { MIGRATIONS, openDatabase } from '../db/database.js';
 import { createRepos } from '../db/repos.js';
@@ -16,8 +16,8 @@ import { importCommand } from '../import.js';
 import { hashPassword, verifyPassword } from '../security/passwords.js';
 import { createSecretBox, loadMasterKey } from '../security/secretbox.js';
 import { internalLinkEnv, startInternalLink, INTERNAL_TOKEN_NAME } from '../studio/internal-link.js';
-import { hashTree } from './files.js';
-import { ImportError, runImport } from './index.js';
+import { hashTree, walkTree } from './files.js';
+import { HalfMovedError, ImportError, runImport } from './index.js';
 
 const OVERLAY = path.resolve(import.meta.dirname, '../../../../overlay');
 const hasOverlay = fs.existsSync(path.join(OVERLAY, 'src', 'app.js'));
@@ -101,6 +101,7 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-pro-import-'));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -116,6 +117,26 @@ function statTree(root: string): Record<string, string> {
     out[rel] = `${hash} ${st.size} ${(st.mode & 0o777).toString(8)} ${st.mtimeMs}`;
   }
   return out;
+}
+
+/** statTree and every directory (empty ones too) with its mode: a data directory, byte for byte. */
+function snapshot(root: string): Record<string, string> {
+  const out = statTree(root);
+  const visit = (dir: string, rel: string): void => {
+    for (const name of fs.readdirSync(dir)) {
+      const st = fs.lstatSync(path.join(dir, name));
+      if (!st.isDirectory()) continue;
+      out[`${rel}${name}/`] = `dir ${(st.mode & 0o7777).toString(8)}`;
+      visit(path.join(dir, name), `${rel}${name}/`);
+    }
+  };
+  visit(root, '');
+  return out;
+}
+
+/** An error as node:fs throws it. */
+function fsError(code: string, call: string, target: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`${code}: injected by the test, ${call} '${target}'`), { code, syscall: call, path: target });
 }
 
 /**
@@ -255,6 +276,34 @@ describe.skipIf(!hasOverlay)('relay-pro import', () => {
     db.close();
   });
 
+  it('Overlay\'s directories too: lost+found at their top is left out, and a file it may not read is refused by name', { timeout: 30_000 }, async () => {
+    const overlay = await makeOldOverlay(path.join(root, 'old-overlay'), `ctd_pat_${'z'.repeat(43)}`);
+    for (const dir of [overlay.data, overlay.config]) {
+      fs.mkdirSync(path.join(dir, 'lost+found'));
+      fs.writeFileSync(path.join(dir, 'lost+found', '#9'), 'a recovered fragment');
+    }
+    const target = path.join(root, 'new');
+    const r = await runImport({ dataDir: target, overlay: overlay.data, overlayConfig: overlay.config, env: {}, overlayDir: OVERLAY, ...quiet });
+    expect(r.lines.filter((l) => l.includes('left out: lost+found (the filesystem\'s own folder, not app data)'))).toHaveLength(2);
+    expect(fs.readdirSync(target).sort()).toEqual(['overlay', 'overlay-config']);
+    expect(fs.existsSync(path.join(target, 'overlay', 'lost+found'))).toBe(false);
+    expect(fs.existsSync(path.join(target, 'overlay-config', 'lost+found'))).toBe(false);
+
+    const open = fs.openSync.bind(fs) as (...args: unknown[]) => number;
+    for (const denied of [path.join(overlay.data, 'skp.db'), path.join(overlay.config, 'master.key')]) {
+      vi.spyOn(fs, 'openSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+        if (String(p) === denied) throw fsError('EACCES', 'open', denied);
+        return open(p, ...rest);
+      }) as Loose);
+      const other = path.join(root, 'other');
+      await expect(runImport({ dataDir: other, overlay: overlay.data, overlayConfig: overlay.config, env: {}, overlayDir: OVERLAY, ...quiet })).rejects.toThrow(
+        `The import can't read the file ${denied} (permission denied)`,
+      );
+      vi.restoreAllMocks();
+      expect(fs.existsSync(other)).toBe(false);
+    }
+  });
+
   it('refuses a Relay or Overlay whose schema is newer than this build knows', { timeout: 30_000 }, async () => {
     const relay = await makeOldRelay(path.join(root, 'old-relay'));
     const db = new DatabaseSync(path.join(relay.dir, 'app.db'));
@@ -389,5 +438,327 @@ describe.skipIf(!hasOverlay)('relay-pro import', () => {
       if (t) await t.close();
       else db.close();
     }
+  });
+});
+
+/** What a Relay Pro data directory held before `import --force`: files, a folder with files, an empty lost+found. */
+function seedTarget(target: string): void {
+  fs.mkdirSync(path.join(target, 'lost+found'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'app.db'), 'what Relay Pro had');
+  fs.writeFileSync(path.join(target, 'master.key'), 'the key it had', { mode: 0o600 });
+  fs.writeFileSync(path.join(target, 'notes.txt'), 'mine');
+  fs.mkdirSync(path.join(target, 'overlay', 'media'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'overlay', 'media', 'logo.png'), 'a picture');
+  fs.mkdirSync(path.join(target, 'overlay', 'empty'), { mode: 0o750 });
+}
+/** seedTarget's entries (lost+found doesn't count), and what importing makeOldRelay's directory stages: both in the order they are moved. */
+const HELD = ['app.db', 'master.key', 'notes.txt', 'overlay'];
+const STAGED = ['app.db', 'blobs', 'master.key', 'tls'];
+
+type Move = (from: string, to: string) => boolean;
+/** The rename of DATA_DIR's `name` into the backup folder. */
+const toBackup = (name: string): Move => (from, to) => path.basename(to) === name && path.basename(path.dirname(to)).startsWith('pre-import-') && path.dirname(from) === path.dirname(path.dirname(to));
+/** The rename of the staged `name` into DATA_DIR. */
+const intoPlace = (name: string): Move => (from, to) => path.basename(to) === name && path.basename(path.dirname(from)).startsWith('.relay-pro-import-') && path.dirname(to) === path.dirname(path.dirname(from));
+
+/**
+ * Makes fs.renameSync fail as a filesystem would (EXDEV: nothing moved): the first rename that
+ * `first` matches, and after that one every rename `later` matches (the moves back).
+ */
+function failRenames(first: Move, later: Move = () => false): { failed: () => number } {
+  const real = fs.renameSync.bind(fs);
+  let failed = 0;
+  vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    if (failed === 0 ? first(String(from), String(to)) : later(String(from), String(to))) {
+      failed++;
+      throw fsError('EXDEV', 'rename', `${String(from)}' -> '${String(to)}`);
+    }
+    real(from, to);
+  });
+  return { failed: () => failed };
+}
+
+describe('relay-pro import: into place, all or nothing', () => {
+  it('a rename that fails part way (any entry, to the backup or into place) is taken back: the data directory is byte for byte as it was', { timeout: 60_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const old = hashTree(relay.dir);
+    const target = path.join(root, 'new');
+    seedTarget(target);
+    const before = snapshot(target);
+    expect(Object.keys(before).filter((k) => !k.includes('/') || k.endsWith('/')).length).toBeGreaterThan(HELD.length);
+
+    const points: [string, Move][] = [...HELD.map((n) => [`${n} to the backup`, toBackup(n)] as [string, Move]), ...STAGED.map((n) => [`${n} into place`, intoPlace(n)] as [string, Move])];
+    for (const [what, move] of points) {
+      const injected = failRenames(move);
+      const err: unknown = await runImport({ dataDir: target, relay: relay.dir, force: true, env: {}, ...quiet }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      vi.restoreAllMocks();
+      expect(injected.failed(), what).toBe(1);
+      expect(err, what).toBeInstanceOf(Error);
+      expect((err as Error).message, what).toMatch(/^EXDEV: /);
+      expect(err, what).not.toBeInstanceOf(HalfMovedError);
+      expect(snapshot(target), what).toEqual(before);
+    }
+
+    // The command line says the data directory is as it was, and it is.
+    const injected = failRenames(intoPlace('master.key'));
+    const lines: string[] = [];
+    expect(await importCommand(['--force', '--relay', relay.dir, '--data-dir', target], {}, (l) => lines.push(l))).toBe(1);
+    vi.restoreAllMocks();
+    expect(injected.failed()).toBe(1);
+    expect(lines.join('\n')).toMatch(/^The import failed: EXDEV: /m);
+    expect(lines.join('\n')).toContain('Relay Pro\'s data directory is as it was');
+    expect(snapshot(target)).toEqual(before);
+    expect(hashTree(relay.dir)).toEqual(old);
+
+    // Nothing injected: the same import goes through (the entries above are the ones it moves).
+    const r = await runImport({ dataDir: target, relay: relay.dir, force: true, env: {}, ...quiet });
+    expect(fs.readdirSync(r.backup!).sort()).toEqual(HELD);
+    expect(fs.readdirSync(target).sort()).toEqual([...STAGED, 'lost+found', path.basename(r.backup!)].sort());
+    expect(fs.readdirSync(target).some((n) => n.startsWith('.relay-pro-import-'))).toBe(false);
+  });
+
+  it('without --force too: an empty data directory (or one with only lost+found, or none yet) is as it was after a failed move', { timeout: 30_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const target = path.join(root, 'new');
+    for (const name of STAGED) {
+      // No data directory yet: it is not left behind.
+      failRenames(intoPlace(name));
+      await expect(runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet })).rejects.toThrow(/^EXDEV: /);
+      vi.restoreAllMocks();
+      expect(fs.existsSync(target), name).toBe(false);
+    }
+    fs.mkdirSync(path.join(target, 'lost+found'), { recursive: true });
+    failRenames(intoPlace('tls'));
+    await expect(runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet })).rejects.toThrow(/^EXDEV: /);
+    vi.restoreAllMocks();
+    expect(snapshot(target)).toEqual({ 'lost+found/': 'dir 755' });
+  });
+
+  it('when moving back fails too, the error says where the data is, and the command never says nothing changed', { timeout: 60_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const run = async (target: string, first: Move, later: Move): Promise<{ err: HalfMovedError; backup: string }> => {
+      seedTarget(target);
+      failRenames(first, later);
+      const err: unknown = await runImport({ dataDir: target, relay: relay.dir, force: true, env: {}, now: () => new Date('2026-12-10T21:30:00.000Z'), ...quiet }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      vi.restoreAllMocks();
+      expect(err).toBeInstanceOf(HalfMovedError);
+      expect(err).not.toBeInstanceOf(ImportError);
+      const backup = path.join(target, 'pre-import-2026-12-10T21-30-00Z');
+      expect((err as HalfMovedError).backup).toBe(backup);
+      expect((err as HalfMovedError).message).toContain(`${target} is NOT as it was`);
+      expect((err as HalfMovedError).message).not.toMatch(/[Nn]othing (was|is) changed|is as it was/);
+      // The staging directory (the rest of the unfinished import) is gone either way.
+      expect(fs.readdirSync(target).some((n) => n.startsWith('.relay-pro-import-'))).toBe(false);
+      return { err: err as HalfMovedError, backup };
+    };
+
+    // The second staged entry fails, and then nothing can be moved back: what the directory held is in the backup folder.
+    const a = path.join(root, 'a');
+    const one = await run(a, intoPlace('blobs'), () => true);
+    expect(one.err.inBackup).toEqual(HELD);
+    expect(one.err.fromImport).toEqual(['app.db']);
+    expect(one.err.message).toContain(`in the backup folder ${one.backup} now: ${HELD.join(', ')}`);
+    expect(one.err.message).toContain(`remove app.db (the import's) from ${a}, then move everything in ${one.backup} back into ${a}`);
+    expect(fs.readdirSync(one.backup).sort()).toEqual(HELD);
+    expect(fs.readFileSync(path.join(one.backup, 'app.db'), 'utf8')).toBe('what Relay Pro had');
+    expect(fs.readFileSync(path.join(one.backup, 'overlay', 'media', 'logo.png'), 'utf8')).toBe('a picture');
+    expect(fs.readdirSync(a).sort()).toEqual(['app.db', 'lost+found', path.basename(one.backup)]);
+
+    // The third entry fails on its way to the backup, and the two before it can't be moved back.
+    const b = path.join(root, 'b');
+    const two = await run(b, toBackup('notes.txt'), () => true);
+    expect(two.err.inBackup).toEqual(['app.db', 'master.key']);
+    expect(two.err.fromImport).toEqual([]);
+    expect(two.err.message).toContain(`in the backup folder ${two.backup} now: app.db, master.key`);
+    expect(fs.readdirSync(two.backup).sort()).toEqual(['app.db', 'master.key']);
+    expect(fs.readFileSync(path.join(two.backup, 'master.key'), 'utf8')).toBe('the key it had');
+    expect(fs.readdirSync(b).sort()).toEqual(['lost+found', 'notes.txt', 'overlay', path.basename(two.backup)]);
+    expect(fs.readFileSync(path.join(b, 'notes.txt'), 'utf8')).toBe('mine');
+
+    // The last staged entry fails and only the import's app.db can't be taken out again: everything else goes
+    // back, and the old app.db stays in the backup folder (it is never renamed over the import's).
+    const c = path.join(root, 'c');
+    const three = await run(c, intoPlace('tls'), (from) => from === path.join(c, 'app.db'));
+    expect(three.err.inBackup).toEqual(['app.db']);
+    expect(three.err.fromImport).toEqual(['app.db']);
+    expect(fs.readdirSync(three.backup)).toEqual(['app.db']);
+    expect(fs.readFileSync(path.join(three.backup, 'app.db'), 'utf8')).toBe('what Relay Pro had');
+    expect(fs.readFileSync(path.join(c, 'app.db')).subarray(0, 15).toString('latin1')).toBe('SQLite format 3');
+    expect(fs.readdirSync(c).sort()).toEqual(['app.db', 'lost+found', 'master.key', 'notes.txt', 'overlay', path.basename(three.backup)]);
+    expect(fs.readFileSync(path.join(c, 'master.key'), 'utf8')).toBe('the key it had');
+
+    // Only an import's entry is stuck, under a name the directory didn't hold: what it held is all back, the backup folder gone.
+    const d = path.join(root, 'd');
+    const four = await run(d, intoPlace('tls'), (from) => from === path.join(d, 'blobs'));
+    expect(four.err.inBackup).toEqual([]);
+    expect(four.err.fromImport).toEqual(['blobs']);
+    expect(four.err.message).toContain('what it held before is back in place');
+    expect(fs.existsSync(four.backup)).toBe(false);
+    expect(fs.readdirSync(d).sort()).toEqual([...HELD, 'blobs', 'lost+found'].sort());
+    expect(fs.readFileSync(path.join(d, 'app.db'), 'utf8')).toBe('what Relay Pro had');
+
+    // The command line: where the data is, and never "nothing was changed" or "as it was".
+    const e = path.join(root, 'e');
+    seedTarget(e);
+    failRenames(intoPlace('blobs'), () => true);
+    const lines: string[] = [];
+    expect(await importCommand(['--force', '--relay', relay.dir, '--data-dir', e], {}, (l) => lines.push(l))).toBe(1);
+    vi.restoreAllMocks();
+    const text = lines.join('\n');
+    const backup = path.join(e, fs.readdirSync(e).find((n) => n.startsWith('pre-import-'))!);
+    expect(fs.readdirSync(backup).sort()).toEqual(HELD);
+    expect(text).toMatch(/^The import failed: Moving the import into place failed \(EXDEV: /m);
+    expect(text).toContain(`in the backup folder ${backup} now: ${HELD.join(', ')}`);
+    expect(text).toContain('was changed and could not be put back');
+    expect(text).not.toMatch(/Nothing was changed|nothing was changed|is as it was|Refused/);
+  });
+});
+
+describe('relay-pro import: what it may not read', () => {
+  /** Makes reading `denied` (a directory's listing, or a file) fail with EACCES, as for a user without the permission. */
+  function deny(denied: string): { tried: () => number } {
+    const readdir = fs.readdirSync.bind(fs) as (...args: unknown[]) => unknown;
+    const open = fs.openSync.bind(fs) as (...args: unknown[]) => number;
+    let tried = 0;
+    vi.spyOn(fs, 'readdirSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p) === denied) {
+        tried++;
+        throw fsError('EACCES', 'scandir', denied);
+      }
+      return readdir(p, ...rest);
+    }) as Loose);
+    vi.spyOn(fs, 'openSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p) === denied) {
+        tried++;
+        throw fsError('EACCES', 'open', denied);
+      }
+      return open(p, ...rest);
+    }) as Loose);
+    return { tried: () => tried };
+  }
+  const who = typeof process.geteuid === 'function' ? `user ${process.geteuid()}` : 'user ';
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+
+  it('lost+found at the top of an old directory is left out, said, and never read', { timeout: 30_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    // As ext4 makes it at the root of a volume: root's, 0700. Reading it fails for the import's user.
+    const lostFound = path.join(relay.dir, 'lost+found');
+    fs.mkdirSync(lostFound);
+    fs.writeFileSync(path.join(lostFound, '#1234'), 'a recovered fragment');
+    fs.chmodSync(lostFound, 0o000);
+    try {
+      const denied = deny(lostFound);
+      const target = path.join(root, 'new');
+      fs.mkdirSync(path.join(target, 'lost+found'), { recursive: true });
+      fs.writeFileSync(path.join(target, 'lost+found', '#77'), 'the new volume\'s own');
+
+      const dry = await runImport({ dataDir: target, relay: relay.dir, dryRun: true, env: {}, ...quiet });
+      expect(dry.lines.join('\n')).toContain('left out: lost+found (the filesystem\'s own folder, not app data)');
+      expect(dry.relay!.tree.entries.some((e) => e.rel.startsWith('lost+found'))).toBe(false);
+
+      await runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet });
+      expect(denied.tried()).toBe(0);
+      expect(fs.readdirSync(target).sort()).toEqual(['app.db', 'blobs', 'lost+found', 'master.key', 'tls']);
+      expect(fs.readdirSync(path.join(target, 'lost+found'))).toEqual(['#77']);
+    } finally {
+      fs.chmodSync(lostFound, 0o700);
+    }
+  });
+
+  it('only at the top: a lost+found deeper down is data like any other', () => {
+    const dir = path.join(root, 'old');
+    fs.mkdirSync(path.join(dir, 'lost+found'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'media', 'lost+found'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'media', 'lost+found', 'clip.mp4'), 'a clip');
+    const tree = walkTree(dir);
+    expect(tree.skipped).toEqual([{ rel: 'lost+found', why: 'the filesystem\'s own folder, not app data' }]);
+    expect(tree.entries.map((e) => e.rel)).toEqual(['media', 'media/lost+found', 'media/lost+found/clip.mp4']);
+  });
+
+  it('any other directory or file it may not read is refused by name, with the user it runs as and what to do (permission denied injected)', { timeout: 30_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const old = hashTree(relay.dir);
+    const target = path.join(root, 'new');
+    const cases: ['directory' | 'file', string][] = [
+      ['directory', path.join(relay.dir, 'blobs', 'ab')],
+      ['directory', relay.dir],
+      ['file', path.join(relay.dir, 'tls', 'self-signed.key')],
+      ['file', path.join(relay.dir, 'app.db')],
+    ];
+    for (const [what, denied] of cases) {
+      for (const dryRun of [true, false]) {
+        const injected = deny(denied);
+        const err: unknown = await runImport({ dataDir: target, relay: relay.dir, dryRun, env: {}, ...quiet }).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        vi.restoreAllMocks();
+        expect(injected.tried(), denied).toBeGreaterThan(0);
+        expect(err, denied).toBeInstanceOf(ImportError);
+        const message = (err as Error).message;
+        expect(message).toContain(`can't read the ${what} ${denied} (permission denied)`);
+        expect(message).toContain(`it runs as ${who}`);
+        expect(message).toMatch(/Give user \S+ .*read access to it .*or run the import as root \(Docker: -u 0:0\)/);
+        expect(message).not.toContain('EACCES');
+        expect(fs.existsSync(target), denied).toBe(false);
+      }
+    }
+
+    // The command line: refused (exit 1), nothing changed.
+    deny(path.join(relay.dir, 'blobs', 'ab'));
+    const lines: string[] = [];
+    expect(await importCommand(['--relay', relay.dir, '--data-dir', target], {}, (l) => lines.push(l))).toBe(1);
+    vi.restoreAllMocks();
+    expect(lines.join('\n')).toMatch(/^Refused: The import can't read the directory .*blobs.ab \(permission denied\)/m);
+    expect(lines.at(-1)).toBe('Nothing was changed.');
+    expect(fs.existsSync(target)).toBe(false);
+    expect(hashTree(relay.dir)).toEqual(old);
+
+    // An old directory that can't be entered at all (accessSync) is refused the same way.
+    vi.spyOn(fs, 'accessSync').mockImplementation((p) => {
+      if (String(p) === relay.dir) throw fsError('EACCES', 'access', relay.dir);
+    });
+    await expect(runImport({ dataDir: target, relay: relay.dir, dryRun: true, env: {}, ...quiet })).rejects.toThrow(`can't read the directory ${relay.dir} (permission denied)`);
+    vi.restoreAllMocks();
+
+    // Another failure of the filesystem is not called a permission problem.
+    vi.spyOn(fs, 'readdirSync').mockImplementation(() => {
+      throw fsError('EIO', 'scandir', relay.dir);
+    });
+    expect(() => walkTree(relay.dir)).toThrow(/^EIO: /);
+  });
+
+  // root reads everything whatever the mode says, so real modes prove nothing then; the test above covers the refusal by injection.
+  it.skipIf(asRoot || process.platform === 'win32')('a directory or file with a mode this user may not read is refused by name (real modes)', { timeout: 30_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const target = path.join(root, 'new');
+    const dir = path.join(relay.dir, 'blobs', 'ab');
+    const file = path.join(relay.dir, 'tls', 'self-signed.crt');
+    for (const [what, denied] of [['directory', dir], ['file', file]] as const) {
+      const mode = fs.statSync(denied).mode & 0o777;
+      fs.chmodSync(denied, 0o000);
+      try {
+        for (const dryRun of [true, false]) {
+          const err: unknown = await runImport({ dataDir: target, relay: relay.dir, dryRun, env: {}, ...quiet }).then(
+            () => null,
+            (e: unknown) => e,
+          );
+          expect(err).toBeInstanceOf(ImportError);
+          expect((err as Error).message).toContain(`can't read the ${what} ${denied} (permission denied): it runs as ${who}`);
+          expect(fs.existsSync(target)).toBe(false);
+        }
+      } finally {
+        fs.chmodSync(denied, mode);
+      }
+    }
+    // Readable again: imported.
+    await runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet });
+    expect(fs.readdirSync(target).sort()).toEqual(['app.db', 'blobs', 'master.key', 'tls']);
   });
 });

@@ -16,7 +16,10 @@
 //     then make or update the -shm shared-memory index beside it, as any reader does; the database
 //     itself is never written).
 // - Every other regular file is copied with its mode; directories are made as they come. Symbolic
-//   links and special files are left out (and said).
+//   links and special files are left out (and said), and so is lost+found at the top of an old
+//   directory (the filesystem's own folder at the root of a volume, readable by root only).
+// - A directory or file this user may not read is refused by name (walkTree), never left out: what
+//   is in it would be missing afterwards.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -27,6 +30,8 @@ import { pathToFileURL } from 'node:url';
 
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'latin1');
 const SIDE_FILES = ['-wal', '-shm', '-journal'] as const;
+/** The filesystem's own folder at the root of a volume (ext4: root's, mode 0700). Never app data. */
+export const LOST_FOUND = 'lost+found';
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -35,17 +40,74 @@ export class ImportError extends Error {
   }
 }
 
-export function isSqliteFile(file: string): boolean {
-  let fd: number | null = null;
+/** Who the import runs as, for a message about permissions: "user 568 (group 568)". */
+export function runsAs(): string {
+  if (typeof process.geteuid === 'function') {
+    return `user ${process.geteuid()}${typeof process.getegid === 'function' ? ` (group ${process.getegid()})` : ''}`;
+  }
   try {
-    fd = fs.openSync(file, 'r');
+    return `user ${os.userInfo().username}`;
+  } catch {
+    return 'this user';
+  }
+}
+
+/** The refusal for a directory or file in an old directory that this user may not read. */
+export function unreadable(what: 'directory' | 'file', full: string): ImportError {
+  const who = runsAs();
+  return new ImportError(
+    `The import can't read the ${what} ${full} (permission denied): it runs as ${who}. It is not left out, because what is in it would be missing afterwards. ` +
+      `Give ${who} read access to it${what === 'directory' ? ' (for a directory: read and search, r-x)' : ''} through the old directory's owner, group or ACL (on TrueNAS: the dataset's permissions), ` +
+      `or run the import as root (Docker: -u 0:0), which may read everything: the copy is then given to the owner of Relay Pro's data directory. Then run this again.`,
+  );
+}
+
+function denied(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === 'EACCES' || code === 'EPERM';
+}
+
+/** Runs `read` on the directory `dir`; "permission denied" becomes the refusal that names it (unreadable()). */
+function readingDir<T>(dir: string, read: () => T): T {
+  try {
+    return read();
+  } catch (err) {
+    if (denied(err)) throw unreadable('directory', dir);
+    throw err;
+  }
+}
+
+/** Whether `file` starts with SQLite's header. Throws when the file can't be opened or read. */
+function startsAsSqlite(file: string): boolean {
+  const fd = fs.openSync(file, 'r');
+  try {
     const buf = Buffer.alloc(SQLITE_HEADER.length);
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     return n === buf.length && buf.equals(SQLITE_HEADER);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function isSqliteFile(file: string): boolean {
+  try {
+    return startsAsSqlite(file);
   } catch {
     return false;
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
+  }
+}
+
+/**
+ * isSqliteFile for the walk: the file is opened here, so one this user may not read is refused now
+ * (unreadable()), not half way through the copy. Any other failure reads as "not SQLite", as in
+ * isSqliteFile (a running app's -shm may be gone again by now).
+ */
+function sqliteOrRefused(file: string): boolean {
+  try {
+    return startsAsSqlite(file);
+  } catch (err) {
+    if (denied(err)) throw unreadable('file', file);
+    return false;
   }
 }
 
@@ -187,18 +249,23 @@ export interface Tree {
 
 /**
  * Everything under `root` that would be copied. `skip(rel, isDir)` returns a reason to leave
- * something out (e.g. a lock file), or null.
+ * something out (e.g. a lock file), or null. lost+found at the top is left out without being read.
+ * A directory or file that may not be read is refused (unreadable()): nothing is left out silently.
  */
 export function walkTree(root: string, skip: (rel: string, isDir: boolean) => string | null = () => null): Tree {
   const tree: Tree = { root, entries: [], skipped: [], files: 0, bytes: 0 };
   const visit = (dirRel: string): void => {
     const abs = dirRel ? path.join(root, dirRel) : root;
-    const names = fs.readdirSync(abs).sort();
+    const names = readingDir(abs, () => fs.readdirSync(abs)).sort();
     const nameSet = new Set(names);
     for (const name of names) {
       const rel = dirRel ? `${dirRel}/${name}` : name;
       const full = path.join(abs, name);
-      const st = fs.lstatSync(full);
+      if (!dirRel && name === LOST_FOUND) {
+        tree.skipped.push({ rel, why: 'the filesystem\'s own folder, not app data' });
+        continue;
+      }
+      const st = readingDir(abs, () => fs.lstatSync(full)); // needs search permission on `abs`
       if (st.isSymbolicLink()) {
         tree.skipped.push({ rel, why: 'a symbolic link (not followed)' });
         continue;
@@ -217,10 +284,11 @@ export function walkTree(root: string, skip: (rel: string, isDir: boolean) => st
         visit(rel);
         continue;
       }
+      const sqlite = sqliteOrRefused(full);
       // SQLite's own files beside a database go with it (the copy is a snapshot of all of them).
       const side = SIDE_FILES.find((s) => name.endsWith(s));
       if (side && nameSet.has(name.slice(0, -side.length)) && isSqliteFile(path.join(abs, name.slice(0, -side.length)))) continue;
-      if (isSqliteFile(full)) {
+      if (sqlite) {
         tree.entries.push({ rel, kind: 'sqlite', size: st.size, mode: st.mode & 0o777, inUse: hasOpenJournal(full) });
       } else {
         tree.entries.push({ rel, kind: 'file', size: st.size, mode: st.mode & 0o777 });

@@ -139,6 +139,14 @@ function readJsonStore(file: string): DocReader {
 /** Reads regular Overlay's data and config directories (nothing in them is changed). */
 export function inspectOverlay(dataDir: string, configDir: string, mods: OverlayModules, opts: { sources: SourceDbs; env: NodeJS.ProcessEnv; now: Date }): OverlaySource {
   const notes: string[] = [];
+  // Walked first: a directory or file this user may not read is refused by name (files.ts) before
+  // anything below trips over it.
+  const dataTree = walkTree(dataDir, (rel) => {
+    const top = !rel.includes('/');
+    if (top && (rel === 'skp.lock' || rel.startsWith('skp.lock.') || rel.startsWith('.skp-link-'))) return 'Overlay\'s lock (the running app\'s own)';
+    return null;
+  });
+  const configTree = walkTree(configDir);
   const configJson = readJson(path.join(configDir, 'config.json'));
   const configChanges: OverlaySource['configChanges'] = [];
 
@@ -162,13 +170,6 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
       throw new ImportError(`CTD Overlay looks like it is running (${lock} was refreshed ${Math.max(0, Math.round(age / 1000))} s ago). Stop the old app and run this again (or add --live if nothing runs).`);
     }
   }
-
-  const dataTree = walkTree(dataDir, (rel) => {
-    const top = !rel.includes('/');
-    if (top && (rel === 'skp.lock' || rel.startsWith('skp.lock.') || rel.startsWith('.skp-link-'))) return 'Overlay\'s lock (the running app\'s own)';
-    return null;
-  });
-  const configTree = walkTree(configDir);
 
   const reader = backend === 'json' ? readJsonStore(storeFile) : readSqliteStore(storeFile, opts.sources);
   try {
