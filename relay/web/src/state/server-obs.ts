@@ -369,11 +369,12 @@ export const OUTPUT_UNKNOWN: { label: string; tone: Tone } = { label: 'Unknown',
 const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'vertical' };
 
 /**
- * A profile's name for a sentence. A profile this page has no name for (deleted, or not in this
- * person's list) is "this profile": plain words, never the raw id.
+ * A profile's name for a sentence. A profile this page has no name for (deleted, not in this
+ * person's list, or a name that is empty) is "this profile": plain words, never the raw id and
+ * never nothing ("CTD OBS sends ’s landscape…").
  */
 export function profileWords(profileId: string, profileName: (id: string) => string | null): string {
-  return profileName(profileId) ?? 'this profile';
+  return profileName(profileId)?.trim() || 'this profile';
 }
 
 /** "Main · landscape input": the profile input an output feeds. */
@@ -400,7 +401,7 @@ export function atStake(status: ServerObsStatus, profileName: (id: string) => st
   const sending = sendingOutputs(status, profileName);
   const live = fedStatus === 'live' || fedStatus === 'starting';
   if (sending.length > 0) return `It stops ${sending.join(' and ')} now${live ? `, and ${name} is live` : ''}.`;
-  if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId) ?? 'This profile'} is live, and CTD OBS is what feeds it.`;
+  if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId)?.trim() || 'This profile'} is live, and CTD OBS is what feeds it.`;
   if (status.state === 'running' && !status.health) return 'CTD OBS is not answering its health check, so it may be sending now.';
   return null;
 }

@@ -435,6 +435,11 @@ describe('"CTD OBS" nav item and helpers', () => {
     // A sentence that starts with it starts with a capital.
     expect(texts[5]).toBe('This profile is live, and CTD OBS is what feeds it.');
     expect(profileWords('default', (i) => (i === 'default' ? 'Main' : null))).toBe('Main');
+    // An empty name is no name: the sentence never loses its subject.
+    expect(profileWords('default', () => '')).toBe('this profile');
+    expect(profileWords('default', () => '   ')).toBe('this profile');
+    expect(autoGoLiveNote(false, id, () => '')?.text).toContain('off for this profile');
+    expect(atStake(st({ profileId: id, health: null, state: 'starting' }), () => '', 'live')).toBe('This profile is live, and CTD OBS is what feeds it.');
     expect(autoGoLiveNote(null, 'default', profileName)).toBeNull();
   });
 });
