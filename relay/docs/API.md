@@ -64,7 +64,7 @@ Authorization: Bearer ctd_pat_3fK9wQ1v…
 | `apps:read` | `GET /apps`, `GET /profiles/{id}/overlays`, `GET /profiles/{id}/overlay-summary` (§9.5), `apps.changed` and `app.message` events |
 | `apps:write` | `PUT`/`DELETE /apps/{id}`, `POST /apps/{id}/heartbeat`, `POST /messages` |
 | `obs:write` | `POST /apps/{id}/events`: OBS events into the hub (the CTD OBS plugin; v1.4, §10); `PUT /apps/{id}/obs-websocket` (v1.6, §12.1) and the OBS uplink `GET /apps/{id}/obs/uplink` (v1.21, §12.3), only for the app the token registered |
-| `obs:control` | `GET /obs/socket`: control OBS through Relay's OBS socket relay (CTD Live mobile; v1.6, §12) |
+| `obs:control` | `GET /obs/socket`: control OBS through Relay's OBS socket relay (CTD Live mobile; v1.6, §12); `GET /apps/{id}/obs/socket` (a picked OBS) and `GET /obs/targets` (v1.23, §12.4) |
 | `show:read` | Show profiles (§14): `GET /profiles/{id}/show…` (manifests, bundles), `GET /blobs/{sha256}`, `GET /library`, `show.changed` and `library.changed` events (v1.9) |
 | `show:write` | `POST /profiles/{id}/show/revisions`, `POST /blobs/check`, `PUT /blobs/{sha256}`: save revisions and upload files (v1.9) |
 | `show:secrets` | `GET /profiles/{id}/show/revisions/{rev}/secrets`: third-party secrets (URL keys, passwords) saved with a show profile. Grant it per trusted machine only (v1.9) |
@@ -1284,6 +1284,8 @@ uplink (v1.21, preferred):
 phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ◀──wss …/apps/{appId}/obs/uplink── CTD OBS plugin ──ws──▶ OBS 127.0.0.1:4455
 dial-in (fallback):
 phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
+local (v1.23, Relay Pro server mode, §12.4):
+phone ──wss://<public address>/api/v1/obs/socket + token──▶ Relay Pro ──ws 127.0.0.1 + password file──▶ CTD OBS (same server)
 ```
 
 - **The OBS uplink (§12.3):** the CTD OBS plugin connects *out* to Relay and keeps that connection
@@ -1364,7 +1366,9 @@ silent for 60 s. **Which OBS:** with dial-in there is one OBS per Relay, and a t
 profile reaches the same OBS. With uplinks, each plugin serves its token's profile: a phone limited
 to a profile uses an uplink of that profile, else one serving every profile, else dials (never
 another profile's plugin); an every-profile phone (and Relay's Test connection) uses an every-profile
-plugin, else the default profile's, else dials (never a plugin limited to another profile). Integration guide for the app:
+plugin, else the default profile's, else dials (never a plugin limited to another profile). With
+Relay Pro's server mode on (v1.23), the CTD OBS on the server comes before all of these, unless the
+phone picks another OBS (§12.4). Integration guide for the app:
 [`LIVE-MOBILE-INTEGRATION.md`](LIVE-MOBILE-INTEGRATION.md).
 
 ### 12.3 `GET /api/v1/apps/{appId}/obs/uplink` — `obs:write` (WebSocket, v1.21, Relay Pro)
@@ -1520,6 +1524,87 @@ Example (`→` plugin to Relay, `←` Relay to plugin):
   no port opened anywhere but Relay's.
 - Relay's tests: `server/src/api/obs-uplink.test.ts` (a fake plugin and a fake OBS: round trip,
   two sessions, the uplink dropping, refusals, fallback, preference, the tunnel listener).
+
+### 12.4 The CTD OBS on the server, and picking an OBS (v1.23, Relay Pro server mode)
+
+In **server mode** CTD OBS runs headless inside the Relay Pro image, as a child process Relay Pro
+supervises. Phones control it through the same OBS socket relay, and **can't tell it from a desktop
+OBS**: obs-websocket 5 unchanged, a Hello without `authentication`, the same close codes.
+
+```
+phone ──/api/v1/obs/socket──────────────────────▶ Relay Pro ──ws 127.0.0.1:4455──▶ CTD OBS (server, default)
+phone ──/api/v1/apps/{desktop app id}/obs/socket──▶ Relay Pro ◀──uplink (§12.3)── CTD OBS plugin (desktop)
+```
+
+**How Relay reaches it.** CTD OBS's obs-websocket listens on loopback only: `127.0.0.1`, port
+`CTD_OBS_WS_PORT` (default 4455), never published from the container. Its password is in the file
+`CTD_OBS_WS_PASSWORD_FILE` (mode 0600), written by Relay Pro's supervisor. Relay reads the file on
+every new session and answers CTD OBS's challenge with it, as it does for a dialled OBS (§12.2); the
+password never reaches a phone, the API, the logs or the database, and a rotated password applies to
+the next session. A file that is missing, empty or readable by others (anything looser than 0600) is
+not used: the phone gets 4102 with a reason. **Server mode** is on while Relay runs CTD OBS:
+`RELAY_PRO_OBS=1` or the Settings toggle ([relay-pro/OBS.md](../../docs/relay-pro/OBS.md)); Relay
+follows the supervisor's state as it changes.
+
+**A built-in target.** The CTD OBS on the server has the reserved app id **`ctd-obs-server`**, like
+the built-in "Relay Pro Studio" token (§20.2): no token can register that id (`PUT
+/apps/ctd-obs-server` answers `409 app_owned`), so no app can pose as it or take it over, and
+nothing revokes it. It is not in `GET /apps` (it is not a registered app); `GET /obs/targets` lists it.
+
+**Which OBS a phone reaches** when both exist:
+
+1. The phone picked one: `GET /api/v1/apps/{appId}/obs/socket` reaches that OBS and **only** that
+   one. `ctd-obs-server` is the CTD OBS on the server; any other id is a desktop CTD OBS plugin
+   connected by uplink (§12.3). If it isn't connected, the socket closes with **4100** and a reason;
+   Relay never puts another OBS in its place (controlling the wrong OBS live is worse than none).
+2. No pick (`GET /api/v1/obs/socket`), server mode on and CTD OBS **running**: the **CTD OBS on the
+   server**.
+3. No pick otherwise (server mode off, or CTD OBS still starting, restarting or stopped): as before
+   (§12.2): the uplink, else dialling. Picking `ctd-obs-server` while it isn't running gets 4101.
+
+The profile rules of §12.2 (#49) still decide which **desktop** OBS a phone may use, picked or not:
+a phone limited to a profile, that profile's plugins and every-profile ones; an every-profile phone,
+every-profile plugins and the default profile's; never a plugin limited to another profile. The CTD
+OBS on the server serves every profile, like a dialled OBS (one per server). Relay's own **Test
+connection** follows rule 2/3. A server and a desktop OBS on one show is allowed; Relay doesn't
+fail over between them (later).
+
+#### `GET /api/v1/apps/{appId}/obs/socket` — `obs:control` (WebSocket)
+
+Exactly §12.2 (subprotocol `obswebsocket.json`, `Authorization: Bearer`, the same Hello, frames and
+close codes), to the OBS `appId` names. The 4-sockets-per-token limit counts both routes together.
+Refused before the upgrade with `400 invalid` (bad app id), `401`, `403 missing_scope`, `403
+profile_forbidden` (a desktop plugin serving another profile), `404 not_found` (no app with that id,
+or `ctd-obs-server` while server mode is off) or `429 rate_limited`. On the LAN,
+`ws://<NAS-IP>:30080/api/v1/apps/{appId}/obs/socket` works too (§1).
+
+Close reasons specific to the CTD OBS on the server: 4101 "CTD OBS on the server isn't answering
+(starting or restarting)…" (retry with backoff); 4102 "CTD OBS on the server rejected its WebSocket
+password…" or a password-file problem; 4100 when it is picked while server mode is off.
+
+#### `GET /api/v1/obs/targets` — `obs:control`
+
+The OBSes this token can control, for a picker:
+
+```json
+{ "items": [
+  { "appId": "ctd-obs-server", "name": "CTD OBS (server)", "kind": "server", "profileId": null, "obsVersion": null, "default": true },
+  { "appId": "ctd-obs-plugin-studio", "name": "Studio PC", "kind": "desktop", "profileId": null, "obsVersion": "31.1.2", "default": false } ] }
+```
+
+- `kind`: `server` (the CTD OBS in Relay Pro, listed first while server mode is on) or `desktop` (a
+  CTD OBS plugin connected by uplink that this token may use, newest first).
+- `default: true` marks the one `GET /obs/socket` reaches; none when only dialling (or nothing) is
+  set up. The server's CTD OBS is listed while server mode is on, and is the default only while it
+  runs.
+- Poll it when the picker opens, or on `apps.changed`; it holds no secrets.
+
+Settings → API (`GET /api/obs-relay`, admin) gains `via: "local"` and `local: { appId, name, enabled,
+running, port, sessions }`; Test connection answers `via: "local"` with `host: "127.0.0.1"`.
+
+Relay's tests: `server/src/api/obs-local.test.ts` (a fake obs-websocket for the server's CTD OBS and
+one behind a fake CTD OBS plugin's uplink: default, picking, profile rules, rotation, refusals).
+Fakes: `server/src/api/obs-fake/test-helpers.ts`.
 
 ## 13. Spotify: now playing and song requests (v1.8)
 
@@ -2762,6 +2847,16 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.23
+
+- **The CTD OBS on the server, and picking an OBS (§12.4, additive; Relay Pro server mode):** while
+  server mode is on and CTD OBS runs, `GET /obs/socket` reaches the CTD OBS inside Relay Pro (reserved app id
+  `ctd-obs-server`, loopback obs-websocket, password from a 0600 file), unless the phone picks
+  another OBS with the new `GET /apps/{appId}/obs/socket` (`obs:control`, WebSocket; a desktop CTD
+  OBS plugin's uplink under the §12.2 profile rules). New `GET /obs/targets` (`obs:control`) lists
+  what a phone may pick and the default. `PUT /apps/ctd-obs-server` is `409 app_owned`. With server
+  mode off nothing changes. Admin `GET /api/obs-relay`: `via` may be `"local"`, plus `local`.
 
 ### v1.22
 

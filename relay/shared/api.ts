@@ -550,10 +550,28 @@ export interface ObsRelayStatus {
    * How a phone reaches OBS right now (Relay Pro): 'uplink' = the CTD OBS plugin connected out to
    * Relay (no port opened on the OBS computer; preferred), 'dial' = Relay connects to OBS's address
    * on its network, null = neither is set up (or the plugin says sharing is off).
+   * 'local' (RELAY PRO MAX, API 1.23) = the CTD OBS running inside Relay Pro (server mode), the
+   * default for phones while server mode is on.
    */
-  via: 'uplink' | 'dial' | null;
+  via: 'local' | 'uplink' | 'dial' | null;
   /** CTD OBS plugins connected through the OBS uplink (docs/API.md §12.3), newest first. */
   uplinks: ObsUplinkInfo[];
+  /** The local CTD OBS (docs/API.md §12.4, API 1.23). */
+  local: ObsLocalInfo;
+}
+/** The CTD OBS that runs inside Relay Pro in server mode (docs/API.md §12.4, API 1.23). */
+export interface ObsLocalInfo {
+  /** Its reserved app id, `ctd-obs-server`. */
+  appId: string;
+  name: string;
+  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle): phones can pick this OBS. */
+  enabled: boolean;
+  /** On and running: phones reach this OBS unless they pick a desktop one. */
+  running: boolean;
+  /** Its obs-websocket port on 127.0.0.1. */
+  port: number;
+  /** Phone sessions on it now. */
+  sessions: number;
 }
 /** A CTD OBS plugin's OBS uplink (GET /api/v1/apps/{appId}/obs/uplink), as Settings → API shows it. */
 export interface ObsUplinkInfo {
@@ -573,18 +591,18 @@ export interface UpdateObsRelayRequest {
   /** Omitted = keep the saved one; '' or null = none (OBS's "Enable Authentication" is off). */
   password?: string | null;
 }
-/** `via`/`uplink`: the way the test reached OBS (host and port are null over the uplink). */
+/** `via`/`uplink`: the way the test reached OBS (host and port are null over the uplink; 127.0.0.1 for 'local'). */
 export type ObsRelayTestResult =
   | {
       ok: true;
-      via: 'uplink' | 'dial';
+      via: 'local' | 'uplink' | 'dial';
       host: string | null;
       port: number | null;
       uplink: { appId: string; name: string } | null;
       obsVersion: string | null;
       obsWebSocketVersion: string | null;
     }
-  | { ok: false; via: 'uplink' | 'dial' | null; host: string | null; port: number; error: string };
+  | { ok: false; via: 'local' | 'uplink' | 'dial' | null; host: string | null; port: number; error: string };
 
 // ---------------------------------------------------------------------------
 // Spotify (now playing + chat song requests), per profile [admin]
