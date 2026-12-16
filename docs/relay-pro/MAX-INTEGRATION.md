@@ -125,3 +125,16 @@ What follows for the lanes:
   test mode, report pass or fail) goes from Lester to the CTO for the Mac Runner once
   `:max-sha-*` builds. It uses its own data folder and ports, test mode only, and no production
   address or key.
+
+## The container, from Lucia (2026-12-16)
+
+- **No capability and no relaxed security option is needed.** CTD OBS's browser source already
+  runs without its own sandbox, and the virtual display needs nothing. Keep dropped capabilities
+  and no-new-privileges in every deploy file.
+- **Shared memory is required:** at least 1 GiB (`shm_size: 1gb`; on TrueNAS "Shared memory size").
+  Docker's default of 64 MB is too small for the browser source and OBS.
+- **Two launcher paths, one entry point:** `/opt/ctd-obs/ctd-obs-supervised.sh` and
+  `/opt/ctd-obs/bin/ctd-obs-server`. Either may be `CTD_OBS_BIN`.
+- The stage is named `ctd-obs`; its licence files are in `/usr/share/doc/ctd-obs/`. There is one
+  Linux build of CTD OBS, from ctd-obs's own builder.
+- arm64 only if the embedded browser exists for it; nobody waits for that.
