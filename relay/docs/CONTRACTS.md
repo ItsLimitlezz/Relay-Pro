@@ -79,6 +79,21 @@ has a port opened. Wire format, auth, reconnect rules and tests: [API.md §12.3]
 | **CTD OBS plugin** (CTD OBS repo, its owner) | Client | Dials out and keeps the uplink open with backoff; per channel connects to OBS on 127.0.0.1, answers OBS's challenge with the password from OBS's own config, passes every other message unchanged; stops sending its password in `PUT …/obs-websocket` |
 | **CTD Live mobile** | Unchanged | `/api/v1/obs/socket` as before; can't tell uplink from dial-in |
 
+## Local CTD OBS contract (v1.23, RELAY PRO MAX server mode)
+
+In server mode CTD OBS runs headless inside the Relay Pro image and phones control it through the
+OBS socket relay as if it were any other OBS. Wire format and rules: [API.md §12.4](API.md). Who does
+what:
+
+| Link | Role | Does |
+|---|---|---|
+| **Relay Pro supervisor** (`server/src/studio/`, R1) | Starts CTD OBS | Runs CTD OBS as a child; writes its obs-websocket password to `CTD_OBS_WS_PASSWORD_FILE` (mode 0600, rewritten to rotate); gives the child and Relay the same `CTD_OBS_WS_PORT` (default 4455); sets `CTD_OBS_SERVER_MODE=1`, or calls `obsRelayFor(services).local.configure({ enabled, port, passwordFile })` at run time |
+| **CTD OBS** (Lucia's team) | obs-websocket 5 server | Listens on **127.0.0.1 only**, `CTD_OBS_WS_PORT`, with authentication on and the password from the file; never published from the container |
+| **Relay** (`server/src/api/obs-local.ts`, used by `obs-relay.ts`, routes in `v1-obs-socket.ts`) | Router | Treats it as the built-in target `ctd-obs-server` (reserved: `PUT /apps/ctd-obs-server` is `409 app_owned`); reads the password file on every session (refuses one missing, empty or looser than 0600: 4102) and answers CTD OBS's challenge; strips `authentication` from the Hello as for every OBS. **Which OBS:** a phone's pick (`GET /apps/{appId}/obs/socket`) and only that one (4100 when it isn't connected, never a stand-in); else, with server mode on, the server's CTD OBS; else the uplink, else dialling (v1.21 rules). Desktop OBSes keep the OBS uplink contract's profile rules (#49) for picks too (`uplinkServes` in `obs-uplink.ts`); the server's CTD OBS serves every profile. `GET /obs/targets` lists what a phone may pick and the default |
+| **Desktop CTD OBS plugin** (hybrid) | Unchanged | Keeps its uplink (§12.3); phones reach it by picking its app id |
+| **CTD Live apps** | Unchanged, optionally pick | `/api/v1/obs/socket` as before (now the server's CTD OBS in server mode); a picker may read `GET /obs/targets` and open `GET /apps/{appId}/obs/socket` |
+
+
 Rules: obs-websocket messages are never rewritten inside a channel except the plugin's
 `authentication` on the first Identify and the removal of the Hello's challenge; new control `op`s
 are additive (unknown ones are ignored on both sides); a new framing gets a new subprotocol name.

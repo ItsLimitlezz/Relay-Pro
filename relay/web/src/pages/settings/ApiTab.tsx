@@ -1194,6 +1194,7 @@ export function PhoneConnectCard({
 export function obsTestText(r: Extract<ObsRelayTestResult, { ok: true }>): string {
   const what = [r.obsVersion ? `OBS ${r.obsVersion}` : 'OBS', r.obsWebSocketVersion ? `(WebSocket ${r.obsWebSocketVersion})` : null].filter(Boolean).join(' ');
   if (r.via === 'uplink') return `Connected to ${what} through ${r.uplink?.name ?? 'the CTD OBS plugin'} (connected from OBS, no port needed).`;
+  if (r.via === 'local') return `Connected to ${what}, the CTD OBS running on this server.`;
   return `Connected to ${what} at ${r.host}:${r.port}.`;
 }
 

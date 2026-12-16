@@ -425,6 +425,18 @@ export class ObsUplink {
   }
 }
 
+/**
+ * Whether a plugin whose token is limited to `ownerProfile` (null = every profile) may serve a
+ * caller limited to `callerProfile` (the profile rules of pick(), #49): a profile's caller, that
+ * profile's plugins and every-profile ones; an every-profile caller, every-profile plugins and the
+ * default profile's. Never another profile's plugin. Also decides which OBS a phone may pick by app
+ * id (GET /apps/{appId}/obs/socket, API 1.23).
+ */
+export function uplinkServes(ownerProfile: string | null, callerProfile: string | null): boolean {
+  if (callerProfile !== null) return ownerProfile === callerProfile || ownerProfile === null;
+  return ownerProfile === null || ownerProfile === DEFAULT_PROFILE_ID;
+}
+
 /** Every connected uplink: one per app id, one per token, UPLINK_MAX_UPLINKS in all. */
 export class ObsUplinks {
   private readonly byApp = new Map<string, ObsUplink>();
@@ -496,6 +508,13 @@ export class ObsUplinks {
     const of = (p: string | null) => ready.find((u) => u.owner.profileId === p) ?? null;
     if (profileId !== null) return of(profileId) ?? of(null);
     return of(null) ?? of(DEFAULT_PROFILE_ID);
+  }
+
+  /** The uplinks a caller of `profileId` may use (uplinkServes), newest first: what a phone may pick (API 1.23). */
+  usableBy(profileId: string | null): ObsUplink[] {
+    return this.list()
+      .filter((u) => uplinkServes(u.owner.profileId, profileId))
+      .sort((a, b) => b.connectedAt.localeCompare(a.connectedAt));
   }
 
   /** Close the uplinks `stale` says no longer count (app removed or taken over, token revoked). */

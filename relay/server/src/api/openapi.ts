@@ -14,6 +14,7 @@ import { OBS_WEBHOOK_APP_ID, OBS_WEBHOOK_BODY_LIMIT, OBS_WEBHOOK_PER_MINUTE_PER_
 import { PREVIEW_MAX_AGE_MS } from './previews.js';
 import { DEFAULT_LIVE_MAX_VIEWERS, VIEWER_IDLE_MS } from '../media/live-preview.js';
 import { CONNECT_OFFER_TTL_MS, DEVICE_NAME_MAX, MOBILE_SCOPES } from './connect.js';
+import { LOCAL_OBS_APP_ID } from './obs-local.js';
 import { MAX_SOCKETS_PER_TOKEN, OBS_SUBPROTOCOL } from './obs-relay.js';
 import {
   OBS_UPLINK_SUBPROTOCOL,
@@ -31,7 +32,7 @@ import { reportPaths, reportSchemas } from './openapi-reports.js';
 import { showPaths, showSchemas } from './openapi-show.js';
 
 /** Minor revision of the v1 contract (additive changes only; see the changelog in docs/API.md). */
-export const API_REVISION = '1.22';
+export const API_REVISION = '1.23';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const nullable = (schema: object) => ({ oneOf: [schema, { type: 'null' }] });
@@ -469,10 +470,64 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'OBS socket relay: obs-websocket 5 to OBS on the LAN, from anywhere (WebSocket, v1.6)',
           operationId: 'obsSocket',
           tags: ['status'],
-          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21: a phone limited to a profile uses that profile's plugin, else an every-profile one; an every-profile phone uses an every-profile plugin, else the default profile's; never a plugin limited to another profile), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
+          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). v1.23 (Relay Pro server mode): the CTD OBS running inside Relay Pro (\`${LOCAL_OBS_APP_ID}\`) is the default; pick another OBS with GET /apps/{appId}/obs/socket. Otherwise Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21: a phone limited to a profile uses that profile's plugin, else an every-profile one; an every-profile phone uses an every-profile plugin, else the default profile's; never a plugin limited to another profile), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
           responses: {
             '101': { description: 'Switching protocols: obs-websocket 5 follows' },
             '403': problemResponse('The token lacks `obs:control` (`missing_scope`)'),
+            '401': errors['401'],
+            '429': errors['429'],
+          },
+        },
+      },
+      '/obs/targets': {
+        get: {
+          summary: 'The OBSes this phone can control, and the default one (v1.23)',
+          operationId: 'obsTargets',
+          tags: ['status'],
+          description: `Needs \`obs:control\`. \`items\`: the CTD OBS inside Relay Pro (\`${LOCAL_OBS_APP_ID}\`, kind \`server\`) while server mode is on, then the desktop CTD OBS plugins connected by uplink that this token may use (kind \`desktop\`; the profile rules of GET /obs/socket), newest first. \`default: true\` marks the one GET /obs/socket reaches. Empty when only dialling (or nothing) is set up. See docs/API.md §12.4.`,
+          responses: {
+            '200': {
+              description: 'Targets',
+              content: json({
+                type: 'object',
+                required: ['items'],
+                properties: {
+                  items: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: ['appId', 'name', 'kind', 'profileId', 'obsVersion', 'default'],
+                      properties: {
+                        appId: { type: 'string', description: 'Pick it with GET /apps/{appId}/obs/socket' },
+                        name: { type: 'string' },
+                        kind: { enum: ['server', 'desktop'] },
+                        profileId: { type: ['string', 'null'], description: "The plugin token's profile (null = every profile; always null for the server's)" },
+                        obsVersion: { type: ['string', 'null'] },
+                        default: { type: 'boolean', description: 'GET /obs/socket reaches this one' },
+                      },
+                    },
+                  },
+                },
+              }),
+            },
+            '403': problemResponse('The token lacks `obs:control` (`missing_scope`)'),
+            '401': errors['401'],
+            '429': errors['429'],
+          },
+        },
+      },
+      '/apps/{appId}/obs/socket': {
+        get: {
+          summary: 'OBS socket relay to the OBS this phone picked (WebSocket, v1.23)',
+          operationId: 'obsSocketPicked',
+          tags: ['status'],
+          description: `Needs \`obs:control\`. Exactly GET /obs/socket (subprotocol \`${OBS_SUBPROTOCOL}\`, the same Hello, close codes and ${MAX_SOCKETS_PER_TOKEN}-socket limit, counted together), but to one OBS: \`${LOCAL_OBS_APP_ID}\` (the CTD OBS inside Relay Pro, while server mode is on) or the app id of a desktop CTD OBS plugin whose uplink this token may use. A picked OBS that is registered but not connected closes with 4100; Relay never puts another OBS in its place. See docs/API.md §12.4.`,
+          parameters: [appIdPath],
+          responses: {
+            '101': { description: 'Switching protocols: obs-websocket 5 follows' },
+            '400': problemResponse('Bad app id (`invalid`)'),
+            '403': problemResponse('The token lacks `obs:control` (`missing_scope`), or the app serves another profile (`profile_forbidden`)'),
+            '404': problemResponse(`No app registered under this id, or \`${LOCAL_OBS_APP_ID}\` while server mode is off (\`not_found\`)`),
             '401': errors['401'],
             '429': errors['429'],
           },

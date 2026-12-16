@@ -197,7 +197,8 @@ export function isLanPath(url: string | undefined): boolean {
  */
 export function isLanUpgradePath(url: string | undefined): boolean {
   const path = lanPath(url);
-  return path === '/overlay/ws' || path === '/api/v1/obs/socket' || (path !== null && /^\/api\/v1\/apps\/[a-z0-9-]{1,40}\/obs\/uplink$/.test(path));
+  // /apps/{appId}/obs/socket (API 1.23): a phone on the LAN picking which OBS it controls.
+  return path === '/overlay/ws' || path === '/api/v1/obs/socket' || (path !== null && /^\/api\/v1\/apps\/[a-z0-9-]{1,40}\/obs\/(?:uplink|socket)$/.test(path));
 }
 
 export interface HttpListener {
