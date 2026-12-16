@@ -136,7 +136,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const log = opts.log;
   const config = loadObsConfig(env, opts.config);
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
-  // Audience 'ctd-obs' (identity.ts): its own key, aud claim and MAC input, so an Overlay header is no good here.
+  // Audience 'ctd-obs' (identity.ts): its own key (obs-config/, never overlay-config/) and its own aud claim, so an Overlay header is no good here.
   const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;

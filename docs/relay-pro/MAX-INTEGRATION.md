@@ -7,19 +7,21 @@ lane already chose differently, say so in your pull request and we settle it the
 
 ## As built on max
 
-- **Merged:** R5, the stand-in CTD OBS (`relay/tools/ctd-obs-stub`), and R1, the supervisor of the
-  OBS child (`relay/server/src/studio/obs.ts`), with its post-merge integration review. What they
-  provide is written down below as built: "The OBS child's supervisor, as built (R1)" and "The
-  stand-in CTD OBS, as merged (R5)". Where R1 chose another name than this page first had, the
-  page now has R1's.
-- **To come:** R2 (the `/obs/` proxy), R3 (the Live apps' socket to the local OBS), R4 (loopback
-  media), R6 (the web UI). Their sections below are still the plan.
+- **Merged:** R5, the stand-in CTD OBS (`relay/tools/ctd-obs-stub`); R1, the supervisor of the
+  OBS child (`relay/server/src/studio/obs.ts`); and R2, the `/obs/` proxy
+  (`relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`), each with its post-merge review
+  (R2's was a security review). What they provide is written down below as built: "The OBS
+  child's supervisor, as built (R1)", "The `/obs/` proxy, as built (R2)" and "The stand-in CTD
+  OBS, as merged (R5)". Where R1 chose another name than this page first had, the page now has
+  R1's.
+- **To come:** R3 (the Live apps' socket to the local OBS), R4 (loopback media), R6 (the web UI).
+  Their sections below are still the plan.
 
 ## Names
 
 | Thing | Value |
 | --- | --- |
-| Relay's code for the OBS child | The supervisor (R1), as built: `relay/server/src/studio/obs.ts`, `obs-config.ts`, `obs-health.ts`, beside the `supervisor.ts` it reuses. The parts to come: `relay/server/src/obs-server/` |
+| Relay's code for the OBS child | The supervisor (R1), as built: `relay/server/src/studio/obs.ts`, `obs-config.ts`, `obs-health.ts`, beside the `supervisor.ts` it reuses. The proxy (R2), as built: `relay/server/src/studio/obs-routes.ts`, `obs-proxy.ts`, beside the Studio's `routes.ts` and `proxy.ts`. The parts to come: `relay/server/src/obs-server/` |
 | URL prefix | `/obs` (`OBS_PREFIX`) |
 | The stand-in CTD OBS | `relay/tools/ctd-obs-stub/` |
 | On switch | `RELAY_PRO_OBS=1` (also `on`, `true`, `yes`) forces it on; else the setting. As built the settings key is **`relayPro.obs`** with the value `{ "enabled": true \| false }` (`OBS_SETTINGS_KEY`; this page first said `obsServer.enabled`). Written only by `PUT /api/system/obs` |
@@ -134,6 +136,8 @@ As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types i
 - Signed out: a page load goes to `/login?next=/obs/…`; an API call or a WebSocket gets 401.
 - Child down: 502 `{ "code": "obs_unavailable" }`.
 
+As built: [The `/obs/` proxy, as built (R2)](#the-obs-proxy-as-built-r2), below.
+
 ## OBS control
 
 Order when more than one OBS can be reached: the local one first, when server mode is on and the
@@ -179,6 +183,109 @@ Tests: `relay/server/src/studio/obs*.test.ts`, `supervisor-output.test.ts`,
 `relay/server/src/http/routes/system-obs*.test.ts`, `relay/server/src/main-shutdown.test.ts`.
 `obs.e2e.test.ts` runs the stand-in below as the real child.
 
+## The `/obs/` proxy, as built (R2)
+
+`relay/server/src/studio/obs-routes.ts` (who may ask, and for what) and `obs-proxy.ts` (what is
+forwarded, and how). Detail for people: [STUDIO.md](STUDIO.md) → CTD OBS Web; the header:
+[SIGN-IN.md](SIGN-IN.md) → CTD OBS. Everything it knows of the child is R1's (`obsOf(services)`):
+`obs.config.webPort`, `obs.status()` and `obs.identity`. It keeps no copy of any of it, and its
+tests run R1's `createObs` too (`startTestObs` in `obs-test-helpers.ts`).
+
+**Where it is served.** On the Fastify app, so wherever `/studio/` is and nowhere else:
+
+| Listener | `/obs/…` |
+| --- | --- |
+| Relay's own port (8443, HTTPS) | Served |
+| The Cloudflare tunnel's listener | Served. The scheme is `https`, the client is Cloudflare's visitor, as for the Studio |
+| The LAN plain-HTTP port | Not handed over (`isLanPath`, `isLanUpgradePath`): 301 to HTTPS, upgrades too, with or without a session cookie |
+| The loopback internal link | 404, and every upgrade refused (it serves `/api/v1` only) |
+
+`TRUST_PROXY` applies as for every route of Relay's: the client's address, host and scheme the
+child is told are Fastify's `req.ip`, `req.host` and `req.protocol`, the same values the Studio's
+proxy passes on.
+
+**Paths.** `/obs` → 308 to `/obs/` (the query kept). `/obs/x?q` → the child's `/x?q`, with dot
+segments resolved first. Refused before anything is sent:
+
+| The request target | Answer |
+| --- | --- |
+| Leaves `/obs/` once `..` is resolved (`%2e%2e` too) | 404 `not_found` |
+| Holds `%2f`, `%5c`, `%00`, a `\`, or an empty segment (`//`) in its path | 400 `bad_path` |
+| Over 2048 bytes (`OBS_MAX_URL_BYTES`) | 414 `uri_too_long` |
+
+**Who.** Decided in `obs-routes.ts`, in this order, before the child is asked anything:
+
+| Request | Answer |
+| --- | --- |
+| Signed out, a page load (`Sec-Fetch-Dest: document`, else `Accept: text/html`; GET or HEAD) | 302 to `/login?next=<the /obs/… path asked for>` (the web UI takes a `next` under `/obs` or `/studio` only, on its own origin) |
+| Signed out, anything else, a WebSocket and any `Authorization` included | 401 `unauthenticated`. There is no token way in: not Relay's tokens, not Overlay's `skp_pat_` |
+| Signed in, a role that is neither admin nor operator | 403 `forbidden` (Relay has no such role today) |
+| A change (not GET, HEAD, OPTIONS) or a WebSocket from a foreign `Origin` or `Sec-Fetch-Site: cross-site`; a WebSocket with no `Origin` | 403 `origin` |
+| CTD OBS off, or no service bound | **503** `obs_disabled` |
+| CTD OBS on, its child not there (R1's state is not `starting` or `running`), not reachable, or silent for 30 s | **502** `obs_unavailable`, `Retry-After: 5`, `{ obs: { state, restarts } }`. While the state says the child is not there, no connection is made |
+
+Admin and operator both get in, with their own role in the header; the earliest admin is `owner`.
+The role is read from Relay's user at every request. A signed-out request never learns whether
+CTD OBS is on (the sign-in rule comes first), as for `/studio/`.
+
+**What the child gets.** The request as sent, from `127.0.0.1`, with:
+
+- removed: hop-by-hop headers and those the client's `Connection` names (never an end-to-end one:
+  the Studio's `connectionMayDrop`); `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`,
+  `CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-Pseudo-IPv4`, `True-Client-IP`; every
+  `x-relaypro-*` and `x-ctd-*`; `Authorization`; Relay's session cookie (`ctd_session`) out of
+  `Cookie` (other cookies pass);
+- set: `Host: 127.0.0.1:<web port>`; `Origin: http://127.0.0.1:<web port>` when it was Relay's own
+  (else left, for the child to refuse); `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`;
+  `X-Forwarded-Prefix: /obs`; and `x-relaypro-identity`.
+
+So CTD OBS Web's own client headers must not begin `x-ctd-` or `x-relaypro-`, and it reads the
+client's address from `X-Forwarded-For` only.
+
+**The identity header.** `v1.<payload>.<mac>` as the Studio's, HMAC-SHA256 with the key in
+`$DATA_DIR/obs-config/relay-identity.key` (`obs.identity`, `createObsIdentity`). The payload is the
+Studio's plus **`aud: "ctd-obs"`**, which this page's plan did not have: CTD OBS must require it,
+and Overlay refuses any header that has an `aud` (`overlay/src/auth/relay-identity.js`, reason
+`audience`), so a header for one is refused by the other even if both keys held the same secret.
+`sid` is a hash of the session under CTD OBS's own label, so it is not Overlay's `sid`. `m` and `p`
+are the method and target as the child gets them (`GET` and `/ws` for the page's WebSocket). 30 s
+to live, a new `jti` each time; the child keeps each `jti` until it expires. Nothing is forwarded
+without a header (500 `obs_proxy` if none could be signed).
+
+**What the client gets.** The child's answer and its own headers; Relay's Content-Security-Policy
+is not put on its pages. One thing is taken out: a `Set-Cookie` that names Relay's session cookie
+(`isRelaySetCookie`). Everything else the child sets is a cookie on Relay's origin, and its pages
+run on Relay's origin: CTD OBS Web is trusted as the Studio is. Relay's own refusals are JSON
+`{ error, code }`, or a short page for a browser loading one.
+
+**WebSockets.** Routed through Fastify like any request, so Relay's session, role and Origin checks
+come first. A GET with no body only (else 405 `method_not_allowed`, 400 `bad_request`). The
+upgrade goes upstream on a connection of its own with its own identity header; the child has
+`OBS_WS_HANDSHAKE_TIMEOUT_MS` (10 s) to answer, else 502. Its refusal is passed back (64 KiB of it
+at most). At most `OBS_MAX_TUNNELS` (256) are open at once; one more gets 503 `obs_busy`. A tunnel
+ends when either side closes, within 30 s of its sender's session ending or role changing
+(`SESSION_RECHECK_MS`), and when Relay closes. Relay's other WebSocket routes (`/api/ws`,
+`/overlay/ws`, `/api/v1/obs/socket`, the uplink) are untouched.
+
+**Limits, the proxy's own** (the Studio's has none of them): a body of 8 MiB
+(`OBS_MAX_BODY_BYTES`, streamed, never held in memory; 413 `too_large`); 30 s without progress
+before the answer begins (`OBS_RESPONSE_TIMEOUT_MS`: 502 if the child had the whole request, 408
+`request_timeout` if the client had not sent it all); 256 upstream connections for plain requests,
+as the Studio. An answer that has begun (an event stream, a download) is not timed. If CTD OBS Web
+needs larger uploads or an answer that takes longer than 30 s to begin, these two constants are
+where to say so.
+
+**Exports** for other parts: from `obs-routes.ts` the plugin (default), `obsTarget`,
+`smugglesPath`, `fromRelayPage`, `upgradeOf`; from `obs-proxy.ts` `createObsProxy`,
+`obsUpstreamHeaders`, `obsStripped`, `obsReachable`, `isRelaySetCookie`, `declaresBody`,
+`unavailableAnswer` and the `OBS_*` limits; from `identity.ts` `createObsIdentity`, `obsRoleOf`,
+`OBS_AUDIENCE`, `verifyIdentity` (the receiving side's check, the reference for CTD OBS).
+
+Tests: `relay/server/src/studio/obs-routes.test.ts` (a stand-in CTD OBS Web that checks the header
+as CTD OBS must), `obs-app.test.ts` (Relay's real app), `obs-proxy.e2e.test.ts` (the real stand-in
+under R1's supervisor, on all four listeners), `relay/web/src/router.test.ts` (back to `/obs/…`
+after sign-in), `overlay/test/relay-identity.test.js` (Overlay refuses CTD OBS's audience).
+
 ## The stand-in CTD OBS, as merged (R5)
 
 `relay/tools/ctd-obs-stub/` is the child to test against until the CTD OBS stage is in the image.
@@ -198,7 +305,8 @@ Its README has the detail; its tests are `cd relay/tools/ctd-obs-stub && npm tes
 - **The identity is required** on all of those but `/echo` (401 `identity_required` or
   `identity_invalid`, with Overlay's reason names), on the WebSocket upgrade too. It is checked as
   Overlay checks its own, so the request must also come over loopback **with a forwarding header**
-  (`X-Forwarded-For`), and `p` is the path with its query after the prefix is stripped.
+  (`X-Forwarded-For`), and `p` is the path with its query after the prefix is stripped. Since R2
+  it also requires `aud: "ctd-obs"` (reason `audience`).
 - **`/healthz`** needs no identity. It answers 200 only when `ok` is true and 503 otherwise, which
   includes an output in `error` and a low frame rate, not only OBS starting or crashed. The values
   in `outputs` are `off`, `starting`, `live` or `error`.
