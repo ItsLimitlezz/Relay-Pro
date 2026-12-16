@@ -134,7 +134,7 @@ export default function DashboardPage() {
         {testMode && <TestModeBanner plan={plan} running={running} loadError={dests.data ? null : dests.error} />}
         <IssuesStrip issues={issues} />
         <StatusCard session={session} />
-        <FeedsRow feeds={session?.feeds ?? null} issues={issues} />
+        <FeedsRow feeds={session?.feeds ?? null} issues={issues} linked={session?.linkedToServerObs ?? NO_LINKED} live={!!session && session.status !== 'offline'} />
         <ServerObsCard />
         <GuestFeedsCard profileId={profileId} isAdmin={isAdmin} />
         <TitleCard session={session} destinations={dests.data ?? []} />
@@ -427,7 +427,7 @@ export function StatusCard({ session }: { session: SessionState | null }) {
         </div>
       </div>
       <div className="status-auto status-toggles">
-        <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive)} inline>
+        <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive, session.autoGoLiveWaits === true)} inline>
           <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
         </Field>
         <AlertToggle help="Sound + notification in this browser when a platform ends the live" />
@@ -448,9 +448,24 @@ const FEED_HINT: Record<Feed, string> = {
   vertical: 'Start the vertical stream in CTD OBS.',
 };
 
-function FeedsRow({ feeds, issues }: { feeds: FeedState[] | null; issues: readonly ApiIssue[] }) {
+const NO_LINKED: readonly Feed[] = [];
+
+function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; issues: readonly ApiIssue[]; linked: readonly Feed[]; live: boolean }) {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
+  // Relay Pro Max: this profile is the one CTD OBS on this server feeds (an input of it can be linked or not).
+  const fed = useFedByServerObs(profileId);
+  const [linking, setLinking] = useState<Feed | null>(null);
+  const setLink = async (feed: Feed, on: boolean) => {
+    setLinking(feed);
+    try {
+      await api.setServerObsLink(profileId, feed, on);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setLinking(null);
+    }
+  };
   const [watching, setWatching] = useState<Feed | null>(null);
   // Guest feeds routed into this profile's inputs (docs/GUEST-FEEDS.md → Routing).
   const routes = useApi(() => api.profileGuestRoutes(profileId).catch(() => null), [profileId]);
@@ -468,6 +483,9 @@ function FeedsRow({ feeds, issues }: { feeds: FeedState[] | null; issues: readon
           profileId={profileId}
           onWatch={() => setWatching(feed)}
           routedFrom={routedFrom(routes.data ?? null, feed)}
+          {...(fed || linked.includes(feed)
+            ? { serverObs: { linked: linked.includes(feed), isAdmin, live, busy: linking === feed, onLink: (on: boolean) => void setLink(feed, on) } }
+            : {})}
           pullLink={{ isAdmin }}
           issues={feedIssues(issues, feed)}
         />
@@ -497,6 +515,39 @@ export function routedFrom(routes: ProfileGuestRoutes | null, feed: Feed): strin
   return r ? (r.guestName ?? r.name) : null;
 }
 
+/** The line on an input card of the profile CTD OBS on this server feeds: linked or not, and the admin's button. */
+export interface ServerObsLinkProps {
+  linked: boolean;
+  isAdmin: boolean;
+  /** A show runs: linking is refused then (unlinking never is). */
+  live: boolean;
+  busy: boolean;
+  onLink: (linked: boolean) => void;
+}
+
+export const SERVER_OBS_LINKED_TEXT = 'Linked to CTD OBS on this server. Another OBS with this profile’s stream key is refused here; unlink to send from another OBS.';
+export const SERVER_OBS_UNLINKED_TEXT = 'Not linked to CTD OBS on this server: this input takes another OBS with the profile’s stream key, and CTD OBS doesn’t send to it.';
+export const SERVER_OBS_UNLINK_WARNING = 'Unlinking disconnects CTD OBS from this input at once.';
+
+export function ServerObsLink({ feed, serverObs }: { feed: Feed; serverObs: ServerObsLinkProps }) {
+  const { linked, isAdmin, live, busy, onLink } = serverObs;
+  return (
+    <p className="small feed-source feed-server-obs" data-testid={`feed-server-obs-${feed}`}>
+      <span>{linked ? SERVER_OBS_LINKED_TEXT : SERVER_OBS_UNLINKED_TEXT}</span>
+      {isAdmin &&
+        (linked ? (
+          <Button size="sm" variant="secondary" disabled={busy} title={SERVER_OBS_UNLINK_WARNING} onClick={() => onLink(false)}>
+            Unlink
+          </Button>
+        ) : (
+          <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: link it once the show has ended.' : undefined} onClick={() => onLink(true)}>
+            Link to CTD OBS
+          </Button>
+        ))}
+    </p>
+  );
+}
+
 export function FeedCard({
   feed,
   state,
@@ -506,6 +557,7 @@ export function FeedCard({
   routedFrom: source = null,
   pullLink,
   issues = NO_ISSUES,
+  serverObs,
 }: {
   feed: Feed;
   state: FeedState | null;
@@ -519,6 +571,8 @@ export function FeedCard({
   pullLink?: { isAdmin: boolean };
   /** This feed's open issues (a badge in the header). */
   issues?: readonly ApiIssue[];
+  /** Relay Pro Max: this profile is fed by CTD OBS on this server, and whether this input is linked to it. */
+  serverObs?: ServerObsLinkProps;
 }) {
   const online = !!state?.online;
   const Icon = feed === 'landscape' ? LandscapeIcon : VerticalIcon;
@@ -554,6 +608,7 @@ export function FeedCard({
           <Badge tone="accent">Source: extra feed {source}</Badge>
         </p>
       )}
+      {serverObs && <ServerObsLink feed={feed} serverObs={serverObs} />}
       {profileId && !loading && state && (
         <FeedThumbnail profileId={profileId} feed={feed} state={state} {...(onWatch ? { onWatch } : {})} />
       )}

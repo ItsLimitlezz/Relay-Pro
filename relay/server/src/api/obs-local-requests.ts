@@ -112,6 +112,29 @@ export const LOCAL_ALLOWED_REQUESTS: ReadonlySet<string> = new Set([
   'SetStudioModeEnabled',
 ]);
 
+/**
+ * Vendor requests (`CallVendorRequest`) a phone may send: exact `vendorName` → `requestType` pairs,
+ * READ-ONLY ones only (CTD Live shows the vertical canvas through such requests). Every other
+ * vendor request is refused like any request that is not on the list. Empty until the CTD OBS side
+ * names the pairs; adding one is the same security decision as above.
+ */
+export const LOCAL_ALLOWED_VENDOR_REQUESTS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([]);
+
+/** Whether `requestData` of a CallVendorRequest names an allowed pair (exact strings, own data only). */
+export function vendorRequestAllowed(requestData: unknown, allowed: ReadonlyMap<string, ReadonlySet<string>> = LOCAL_ALLOWED_VENDOR_REQUESTS): boolean {
+  if (!isObject(requestData)) return false;
+  const { vendorName, requestType } = requestData;
+  return typeof vendorName === 'string' && typeof requestType === 'string' && allowed.get(vendorName)?.has(requestType) === true;
+}
+
+/** One request of a frame: on the list, or an allowed vendor request. */
+function requestAllowed(r: Record<string, unknown>, inBatch: boolean): boolean {
+  const t = r.requestType;
+  if (typeof t !== 'string') return false;
+  if (t === 'CallVendorRequest') return vendorRequestAllowed(r.requestData);
+  return LOCAL_ALLOWED_REQUESTS.has(t) || (inBatch && BATCH_ONLY.has(t));
+}
+
 /** Only inside a batch (obs-websocket rejects it elsewhere itself). */
 const BATCH_ONLY = new Set(['Sleep']);
 
@@ -160,7 +183,7 @@ export function screenLocalFrame(raw: string | null): LocalFrameVerdict {
 
   if (msg.op === OP.request) {
     const type = typeOf(d.requestType);
-    if (typeof d.requestType === 'string' && LOCAL_ALLOWED_REQUESTS.has(d.requestType)) {
+    if (requestAllowed(d, false)) {
       return { act: 'forward', text: JSON.stringify({ op: OP.request, d }) };
     }
     const answer = { op: OP.requestResponse, d: { requestType: type, requestId: typeof d.requestId === 'string' ? d.requestId : '', requestStatus: refusal(type) } };
@@ -172,8 +195,7 @@ export function screenLocalFrame(raw: string | null): LocalFrameVerdict {
     if (!requests || requests.length > LOCAL_BATCH_MAX) return unreadable;
     const refused: string[] = [];
     for (const r of requests) {
-      const t = isObject(r) ? r.requestType : null;
-      if (typeof t !== 'string' || !(LOCAL_ALLOWED_REQUESTS.has(t) || BATCH_ONLY.has(t))) refused.push(typeOf(t));
+      if (!isObject(r) || !requestAllowed(r, true)) refused.push(typeOf(isObject(r) ? r.requestType : null));
     }
     if (refused.length === 0) return { act: 'forward', text: JSON.stringify({ op: OP.requestBatch, d }) };
     // One request Relay won't pass: none of the batch runs (half a batch is not what was asked for).

@@ -35,6 +35,7 @@ import {
   type ObsChoice,
   type ObsReach,
 } from './obs-local.js';
+import { LOCAL_ALLOWED_VENDOR_REQUESTS, vendorRequestAllowed } from './obs-local-requests.js';
 import { LOCAL_AUTH_FAILED_TEXT, LOCAL_NO_PASSWORD_TEXT, LOCAL_UNREACHABLE_TEXT, MAX_SOCKETS_PER_TOKEN, OBS_RELAY_CLOSE, OBS_RELAY_SETTINGS_KEY, OBS_SUBPROTOCOL, ObsRelay, obsRelayFor } from './obs-relay.js';
 import { OBS_UPLINK_SUBPROTOCOL } from './obs-uplink.js';
 import { createTestApi, silentLog, type TestApi } from './test-helpers.js';
@@ -608,6 +609,19 @@ describe('what a phone may ask of the CTD OBS on this server', () => {
     await ph.identify();
     expect((await ask(ph, 'SetRecordDirectory')).requestStatus).toEqual({ result: true, code: 100 });
     expect(desktop.requests).toEqual(['SetRecordDirectory']);
+  });
+});
+
+describe('vendor requests to the CTD OBS on this server', () => {
+  it('only an exact, listed vendorName and requestType pair is allowed; the list ships empty', () => {
+    expect(LOCAL_ALLOWED_VENDOR_REQUESTS.size).toBe(0);
+    expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes' })).toBe(false);
+    const allowed = new Map([['ctd', new Set(['GetProgramScenes'])]]);
+    expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes' }, allowed)).toBe(true);
+    expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes', requestData: { any: 1 } }, allowed)).toBe(true);
+    for (const data of [{ vendorName: 'ctd', requestType: 'switch_scene' }, { vendorName: 'other', requestType: 'GetProgramScenes' }, { vendorName: 'CTD', requestType: 'GetProgramScenes' }, { vendorName: 'ctd' }, { requestType: 'GetProgramScenes' }, { vendorName: ['ctd'], requestType: 'GetProgramScenes' }, { vendorName: 'toString', requestType: 'GetProgramScenes' }, null, 'ctd', []]) {
+      expect(vendorRequestAllowed(data, allowed), JSON.stringify(data)).toBe(false);
+    }
   });
 });
 

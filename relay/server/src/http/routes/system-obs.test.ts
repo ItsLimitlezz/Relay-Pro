@@ -107,6 +107,7 @@ describe('/api/system/obs', () => {
       state: 'running',
       since: expect.any(String),
       restarts: 0,
+      crashes: 0,
       problem: null,
       health: { ok: true, obs: 'running', outputs: { landscape: 'active', vertical: 'inactive' }, fps: 30, cpu: 5, skippedFrames: 1, at: '2026-12-16T00:00:00.000Z' },
     });

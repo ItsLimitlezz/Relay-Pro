@@ -206,7 +206,7 @@ describe('CTD OBS supervisor', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(spawned).toHaveLength(0);
     expect(obs.status()).toMatchObject({ enabled: false, forced: false, setting: false, state: 'disabled', pid: null, problem: null, health: null });
-    expect(obs.apiStatus()).toEqual({ enabled: false, state: 'disabled', since: expect.any(String), restarts: 0, problem: null, health: null });
+    expect(obs.apiStatus()).toEqual({ enabled: false, state: 'disabled', since: expect.any(String), restarts: 0, crashes: 0, problem: null, health: null });
   });
 
   it('RELAY_PRO_OBS=1 runs it: the command, the CTD_OBS_* environment, directories 0700, secret files 0600, then running with health', async () => {

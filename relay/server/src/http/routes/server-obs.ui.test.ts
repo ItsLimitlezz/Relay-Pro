@@ -264,7 +264,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const question = t.page.getByRole('alertdialog');
     await question.waitFor();
     expect(await question.textContent()).toMatch(/Turn on auto go-live for .+\?/);
-    expect(await question.textContent()).toContain('the show goes live to every enabled destination the moment CTD OBS starts sending');
+    expect(await question.textContent()).toContain('the show goes live to every enabled destination the next time CTD OBS starts sending');
+    expect(await question.textContent()).toContain('Turning it on never starts a show by itself');
     await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
     expect(t.autoPuts()).toEqual([]);
     // Escape, like Cancel, changes nothing.
@@ -285,7 +286,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(defaultSession().autoGoLive).toBe(true);
     await expect.poll(() => question.count()).toBe(0);
     await card(t.page).getByText('Auto go-live is on for').waitFor();
-    expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the moment CTD OBS on this server starts sending');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the next time CTD OBS on this server starts sending');
     // Off again: one click, no question.
     await auto.click();
     await expect.poll(() => auto.getAttribute('aria-checked')).toBe('false');

@@ -497,6 +497,21 @@ img {
 .card-body {
   padding: 16px 18px 18px;
 }
+/* A phone: a long action beside the heading (Extra feeds: "How to send video to an extra feed") left
+   the heading no room and the two overlapped. The action goes under the heading when both don't fit. */
+@media (max-width: 560px) {
+  .card-header {
+    flex-wrap: wrap;
+  }
+  .card-header-text {
+    flex: 1 1 11rem;
+  }
+  .card-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
 .card-body.is-flush {
   padding: 0;
 }
@@ -2081,6 +2096,18 @@ img {
 .feed-icon {
   color: var(--text-muted);
   flex: none;
+}
+/* Relay Pro Max: "Linked to CTD OBS on this server…" and the admin's Unlink / Link button. */
+.feed-server-obs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 10px;
+  color: var(--text-muted);
+}
+.feed-server-obs > span {
+  flex: 1 1 14rem;
 }
 .feed-icon svg {
   display: block;

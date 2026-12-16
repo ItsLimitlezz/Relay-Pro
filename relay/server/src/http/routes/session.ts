@@ -99,9 +99,10 @@ const sessionRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
     const parsed = AutoBody.safeParse(req.body);
     if (!parsed.success) return sendError(reply, 400, issues(parsed.error), 'invalid');
     // Relay Pro Max (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this server sends all the
-    // time, so for the profile it feeds auto go-live means "live the moment CTD OBS starts
-    // sending". No client turns that on by accident: it has to say `confirm: true`. Turning it
-    // off, and every profile CTD OBS does not feed, is as it always was.
+    // time, so for the profile it feeds auto go-live means "live the next time CTD OBS starts
+    // sending". No client turns that on by accident: it has to say `confirm: true`, and turning
+    // it on never starts a show by itself (orchestrator: autoWaitsForNextSend). Turning it off,
+    // and every profile CTD OBS does not feed, is as it always was.
     const fedByServerObs = serverObsFeeds(services, orch.profileId) === true;
     if (parsed.data.autoGoLive && fedByServerObs && parsed.data.confirm !== true) {
       return sendError(reply, 409, `${AUTO_GO_LIVE_CONFIRM_MEANING} To turn it on, send { "autoGoLive": true, "confirm": true }.`, AUTO_GO_LIVE_CONFIRM_CODE);

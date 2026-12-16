@@ -327,6 +327,12 @@ export const api = {
   // sent only after the person was asked (409 'confirm_required' without it; shared/server-obs.ts).
   setAutoGoLive: (autoGoLive: boolean, profileId?: string, confirm = false) =>
     put<SessionState>(withProfileQuery('/api/session/auto', profileId), confirm ? { autoGoLive, confirm: true } : { autoGoLive }),
+  /**
+   * Relay Pro Max, admin: link an input to CTD OBS on this server or unlink it (PUT /api/obs-local/:profileId).
+   * Linking is refused with 409 while the profile is live.
+   */
+  setServerObsLink: (profileId: string, feed: 'landscape' | 'vertical', linked: boolean) =>
+    put<unknown>(`/api/obs-local/${encodeURIComponent(profileId)}`, { [feed]: linked }),
   /** 409 code 'session_live' while a session runs (test mode only changes while offline). */
   setTestMode: (testMode: boolean, profileId?: string) =>
     put<SessionState>(withProfileQuery('/api/session/test-mode', profileId), { testMode }),

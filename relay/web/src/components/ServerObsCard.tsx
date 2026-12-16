@@ -14,6 +14,7 @@ import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import {
   autoGoLiveNote,
+  restartsValue,
   formatCount,
   formatCpu,
   formatFps,
@@ -245,7 +246,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         <dt>Skipped frames</dt>
         <dd>{formatCount(health?.skippedFrames)}</dd>
         <dt>Restarts</dt>
-        <dd>{formatCount(status.restarts)}</dd>
+        <dd>{restartsValue(status)}</dd>
       </dl>
       <h3 className="server-obs-subhead">Outputs</h3>
       <ul className="server-obs-outputs">

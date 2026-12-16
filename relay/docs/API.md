@@ -275,8 +275,10 @@ event stream.
   has one (`null` if none does; check `destinations[].down` for the down state itself).
 - `obs` (v1.23, Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
   otherwise): CTD OBS run headless by Relay, the same for every profile:
-  `{ enabled, state, since, restarts, problem, health }`, with `state` one of `starting`, `running`,
-  `restarting`, `stopped`, and `health` CTD OBS's own report
+  `{ enabled, state, since, restarts, crashes, problem, health }`, with `state` one of `starting`,
+  `running`, `restarting`, `stopped`; `restarts` every new CTD OBS process since Relay started (an
+  admin's Restart counts) and `crashes` the part of them Relay made by itself (CTD OBS exited or
+  hung); and `health` CTD OBS's own report
   `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }` (`obs` is `running`,
   `starting`, `crashed` or `unknown`; `ok: false` is a report too), or `null` while it isn't running
   or didn't answer. docs/relay-pro/OBS.md in Relay Pro.
@@ -1587,6 +1589,11 @@ A `RequestBatch` (op 8, at most 100 requests) runs whole or not at all: with one
 not passed, every result of the batch is that refusal. `Reidentify` passes. Any other frame (not
 JSON, binary, not a client op) closes the socket with 4002. Events from CTD OBS are not filtered.
 Scenes and sources are set up by an admin in Relay Pro, under CTD OBS.
+
+`CallVendorRequest` passes only for an exact `vendorName` and `requestType` pair on Relay's list of
+read-only vendor requests (`LOCAL_ALLOWED_VENDOR_REQUESTS` in the same file). The list is empty
+today, so every vendor request is answered 703; the pairs CTD Live needs for the vertical canvas
+are added when the CTD OBS side names them.
 
 **Whose phones reach it.** The CTD OBS on the server runs one profile's show. A token limited to
 another profile does not see it in `GET /obs/targets`, is never routed to it by `GET /obs/socket`
@@ -3024,7 +3031,7 @@ is not Relay Pro, every answer is what it was in v1.22, but for the app id `ctd-
 is reserved everywhere.
 
 - **`GET /status` → `obs` (§4, additive; Relay Pro Max):** CTD OBS run headless by Relay,
-  `{ enabled, state, since, restarts, problem, health }`, only while it is switched on.
+  `{ enabled, state, since, restarts, crashes, problem, health }`, only while it is switched on.
 - **The CTD OBS on the server, and picking an OBS (§12.4, additive; Relay Pro server mode):** while
   server mode is on and CTD OBS runs, `GET /obs/socket` reaches the CTD OBS inside Relay Pro
   (reserved app id `ctd-obs-server`; its obs-websocket on loopback, with the supervisor's password),

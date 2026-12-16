@@ -27,7 +27,7 @@ export const AUTO_GO_LIVE_CONFIRM_CODE = 'confirm_required';
  * 409 answer, and of the question the web UI asks before it sends `confirm: true`.
  */
 export const AUTO_GO_LIVE_CONFIRM_MEANING =
-  'CTD OBS on this server feeds this profile and sends all the time. With auto go-live on, the show goes live to every enabled destination the moment CTD OBS starts sending (at once, if it is sending now).';
+  'CTD OBS on this server feeds this profile and sends all the time. With auto go-live on, the show goes live to every enabled destination the next time CTD OBS starts sending (after it is restarted, for example). Turning it on never starts a show by itself, also not while CTD OBS is sending now.';
 
 /** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
 export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
@@ -60,8 +60,10 @@ export interface ServerObsStatus {
   /** The Settings toggle as saved. */
   setting: boolean;
   state: ServerObsState;
-  /** Restarts since Relay started. */
+  /** New processes since Relay started: an admin's restarts plus `crashes`. */
   restarts: number;
+  /** The restarts Relay made by itself: CTD OBS exited (a crash) or hung and was killed. */
+  crashes: number;
   /** Why it isn't running when it should; null otherwise. Plain words, no addresses or keys. */
   problem: string | null;
   since: string;

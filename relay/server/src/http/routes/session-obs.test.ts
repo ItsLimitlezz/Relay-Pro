@@ -102,7 +102,7 @@ describe('PUT /api/session/auto for the profile CTD OBS feeds', () => {
       const body = res.json<{ error: string; code: string }>();
       expect(Object.keys(body).sort()).toEqual(['code', 'error']); // the API's usual problem shape
       expect(body.code).toBe(AUTO_GO_LIVE_CONFIRM_CODE);
-      expect(body.error).toMatch(/goes live to every enabled destination the moment CTD OBS starts sending/);
+      expect(body.error).toMatch(/goes live to every enabled destination the next time CTD OBS starts sending.*never starts a show by itself/);
       expect(body.error).toContain('"confirm": true');
     }
     expect((await session(r, op)).autoGoLive).toBe(false);
@@ -168,8 +168,11 @@ describe('PUT /api/system/obs and the profile it feeds', () => {
 
     expect((await put(r, admin, true)).json()).toMatchObject({ enabled: true, setting: true, profileId: 'default' });
     expect((await session(r, admin)).autoGoLive).toBe(false);
-    expect(events).toHaveLength(1); // the dashboards are told at once
+    // The dashboards are told at once: auto go-live is off, and both inputs are linked to CTD OBS.
     expect(events[0]).toMatchObject({ profileId: 'default', autoGoLive: false });
+    expect(events.every((e) => e.profileId === 'default' && e.autoGoLive === false)).toBe(true);
+    expect(events.at(-1)!.linkedToServerObs).toEqual(['landscape', 'vertical']);
+    expect(events.length).toBeLessThanOrEqual(2);
     expect(audits(r, 'session.auto')).toEqual(['off: CTD OBS on this server feeds profile default']);
     expect(sessionSettings(r)).toEqual([null, null]);
     // Saved again while on: no second entry, nothing undone.

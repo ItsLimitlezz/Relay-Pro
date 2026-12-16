@@ -1013,12 +1013,13 @@ export function openApiDocument(version: string): Record<string, unknown> {
         ObsStatus: {
           type: 'object',
           description: 'v1.23, Relay Pro Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present only while CTD OBS is switched on (RELAY_PRO_OBS=1 or the Settings toggle); with it off the answer has no `obs`. docs/relay-pro/OBS.md',
-          required: ['enabled', 'state', 'since', 'restarts', 'problem', 'health'],
+          required: ['enabled', 'state', 'since', 'restarts', 'crashes', 'problem', 'health'],
           properties: {
             enabled: { type: 'boolean', description: 'RELAY_PRO_OBS=1 or the Settings toggle' },
             state: { enum: ['starting', 'running', 'restarting', 'stopped', 'disabled'] },
             since: { type: 'string', format: 'date-time' },
-            restarts: { type: 'integer' },
+            restarts: { type: 'integer', description: 'New CTD OBS processes since Relay started: an admin\'s restarts plus `crashes`.' },
+            crashes: { type: 'integer', description: 'The restarts Relay made by itself: CTD OBS exited or hung.' },
             problem: { ...nullable(str), description: 'Why it is not running when it should' },
             health: nullable({
               type: 'object',

@@ -297,7 +297,7 @@ export interface TitleResponse {
  */
 export interface SetAutoGoLiveRequest {
   autoGoLive: boolean;
-  /** "I know the show goes live the moment CTD OBS starts sending." Only looked at where it is needed. */
+  /** "I know the show goes live the next time CTD OBS starts sending." Only looked at where it is needed. */
   confirm?: boolean;
 }
 /** PUT /api/session/test-mode [user] -> SessionState. 409 code 'session_live' while a session runs. */

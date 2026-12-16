@@ -45,6 +45,7 @@ import {
 } from './destination-runner.js';
 import { guestRoutesOf } from '../media/guest-routes.js';
 import { serverObsFeeds } from '../studio/obs.js'; // Relay Pro Max
+import { inputSourceOf } from '../media/obs-local.js'; // Relay Pro Max: inputs linked to CTD OBS on this server
 import { requiredFeedsOf } from './feeds.js';
 import { TEST_MODE_CHANNEL_TITLE, TEST_MODE_SETTING, testModeLockedError } from './test-mode.js';
 
@@ -159,6 +160,13 @@ export class SessionOrchestrator implements Orchestrator {
    * turned it on for this profile ('session.autoGoLiveObs').
    */
   private autoGoLiveObs = false;
+  /**
+   * Auto go-live was turned on for the profile CTD OBS on this server feeds while CTD OBS was
+   * already sending. Turning the switch on never starts a show by itself: it counts from the NEXT
+   * time CTD OBS starts sending, so this holds until every input of the profile has been offline
+   * once. In memory only (after a restart of Relay, CTD OBS starts anew anyway).
+   */
+  private autoWaitsForNextSend = false;
   /** Whether this server's CTD OBS feeds this profile, as last looked at while no session ran (serverObsFed). */
   private obsFed = false;
   /** Session test mode ('session.testMode'); only changes while offline, so it is fixed per session. */
@@ -281,6 +289,9 @@ export class SessionOrchestrator implements Orchestrator {
       startedAt: this.startedAt,
       title: this.title,
       autoGoLive: this.autoGoLiveNow(),
+      // Only while it applies (never with CTD OBS on this server off): on, and waiting for CTD OBS to start sending anew.
+      ...(this.autoGoLiveNow() && this.obsFed && this.autoWaitsForNextSend ? { autoGoLiveWaits: true as const } : {}),
+      ...(this.linkedInputs().length > 0 ? { linkedToServerObs: this.linkedInputs() } : {}),
       testMode: this.testMode,
       feeds: FEEDS.map((f) => this.feeds.get(f) ?? offlineFeed(f, this.profileId)),
       destinations,
@@ -393,10 +404,14 @@ export class SessionOrchestrator implements Orchestrator {
       if (value) settings.set(this.settingKey('autoGoLiveObs'), true);
       else settings.delete(this.settingKey('autoGoLiveObs'));
       this.autoGoLiveObs = value;
-    } else {
-      settings.set(this.settingKey('autoGoLive'), value);
-      this.autoGoLive = value;
+      // Live safety: the switch arms, it never starts. While CTD OBS is sending now, the show goes
+      // live the next time it STARTS sending; with nothing online there is nothing to start either.
+      this.autoWaitsForNextSend = value && this.anyObsFeedOnline();
+      this.emitSession();
+      return;
     }
+    settings.set(this.settingKey('autoGoLive'), value);
+    this.autoGoLive = value;
     this.emitSession();
     if (value) this.maybeAutoStart();
   }
@@ -409,7 +424,20 @@ export class SessionOrchestrator implements Orchestrator {
   serverObsChanged(): void {
     if (!this.loaded || this.shuttingDown) return;
     const before = this.obsFed ? this.autoGoLiveObs : this.autoGoLive;
-    if (this.autoGoLiveNow() !== before) this.emitSession();
+    const linked = this.linkedInputs().join(',');
+    const linkedChanged = linked !== this.linkedShown;
+    this.linkedShown = linked;
+    if (this.autoGoLiveNow() !== before || linkedChanged) this.emitSession();
+  }
+
+  /** The inputs of this profile linked to CTD OBS on this server (media/obs-local.ts); none while it is off. Never throws. */
+  private linkedShown = '';
+  private linkedInputs(): Feed[] {
+    try {
+      return FEEDS.filter((f) => inputSourceOf(this.services, this.profileId, f) !== null);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -522,8 +550,13 @@ export class SessionOrchestrator implements Orchestrator {
       this.clearObsGrace();
       if (this.status === 'stopping') this.feedReturnedWhileStopping = true;
       this.maybeAutoStart();
-    } else if (!this.anyFeedOnline() && (this.status === 'live' || this.status === 'starting')) {
-      this.armObsGrace();
+    } else {
+      // CTD OBS stopped sending altogether: auto go-live (if it waited for that) counts from its next start.
+      if (this.autoWaitsForNextSend && !this.anyObsFeedOnline()) {
+        this.autoWaitsForNextSend = false;
+        this.emitSession();
+      }
+      if (!this.anyFeedOnline() && (this.status === 'live' || this.status === 'starting')) this.armObsGrace();
     }
   }
 
@@ -588,6 +621,7 @@ export class SessionOrchestrator implements Orchestrator {
     if (this.status !== 'offline') return this.obsFed;
     const fed = serverObsFeeds(this.services, this.profileId);
     // null: no CTD OBS is bound to these services at all (tests, tools). Nothing is known, nothing is forgotten.
+    if (fed === false) this.autoWaitsForNextSend = false;
     if (fed === false && this.autoGoLiveObs) {
       this.autoGoLiveObs = false;
       try {
@@ -615,6 +649,7 @@ export class SessionOrchestrator implements Orchestrator {
 
   private maybeAutoStart(): void {
     if (!this.autoGoLiveNow() || this.status !== 'offline' || this.shuttingDown || !this.anyObsFeedOnline()) return;
+    if (this.obsFed && this.autoWaitsForNextSend) return; // armed while CTD OBS was sending: its next start counts, not this
     this.start('auto').catch((err: unknown) => this.log.error({ error: errorMessage(err) }, 'auto go-live failed'));
   }
 

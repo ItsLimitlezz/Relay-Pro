@@ -64,8 +64,13 @@ export interface ObsStatus {
   pid: number | null;
   webPort: number;
   wsPort: number;
-  /** Restarts since Relay started (not counting a start after it was switched on). */
+  /**
+   * Every time since Relay started that a new CTD OBS process replaced one: an admin's restart, and
+   * the ones Relay made by itself (`crashes`). Not a start after it was switched on or stopped.
+   */
   restarts: number;
+  /** The part of `restarts` Relay made by itself: the process exited (a crash) or hung and was killed. */
+  crashes: number;
   lastExit: StudioExit | null;
   /** Why it isn't running when it should (bad setting, program missing, configuration error); null otherwise. */
   problem: string | null;
@@ -87,7 +92,10 @@ export interface ApiObsStatus {
   enabled: boolean;
   state: StudioState;
   since: string;
+  /** New processes since Relay started: an admin's restarts plus `crashes`. */
   restarts: number;
+  /** Restarts Relay made by itself (the process exited or hung). v1.23. */
+  crashes: number;
   problem: string | null;
   health: ObsHealth | null;
 }
@@ -209,7 +217,8 @@ export function createObs(opts: CreateObsOptions): Obs {
   let offProblem: string | null = null; // why it is off when it should be on
   let held = false; // an admin stopped it: on, but kept stopped until asked to run again (not saved)
   let since = new Date(now()).toISOString();
-  let restartsBefore = 0;
+  let restartsBefore = 0; // restarts Relay made by itself (crashes, hung kills) in earlier runs of the supervisor
+  let adminRestarts = 0;
   let lastExit: StudioExit | null = null;
   let health: ObsHealth | null = null;
   let healthPid: number | null = null; // the process that gave `health`: never shown for the one after it
@@ -355,7 +364,12 @@ export function createObs(opts: CreateObsOptions): Obs {
           await halt({ timeoutMs: OBS_SILENT_STOP_TIMEOUT_MS });
           restartsBefore += 1;
         }
-        if (how.fresh || (how.retry && sup?.status().state === 'stopped')) await halt();
+        if (how.fresh) {
+          // An admin's restart of a process that is there counts as a restart (not as a crash).
+          const replaces = sup !== null && sup.status().pid !== null;
+          await halt();
+          if (replaces && wanted()) adminRestarts++;
+        } else if (how.retry && sup?.status().state === 'stopped') await halt();
         if (wanted()) {
           if (!sup) launch();
         } else {
@@ -373,11 +387,11 @@ export function createObs(opts: CreateObsOptions): Obs {
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
-      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
+      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts + adminRestarts, crashes: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
     }
     // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
     const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
-    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore, lastExit, problem, since, health: null };
+    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore + adminRestarts, crashes: restartsBefore, lastExit, problem, since, health: null };
   };
 
   return {
@@ -416,7 +430,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     status,
     apiStatus() {
       const s = status();
-      return { enabled: s.enabled, state: s.state, since: s.since, restarts: s.restarts, problem: s.problem, health: s.health };
+      return { enabled: s.enabled, state: s.state, since: s.since, restarts: s.restarts, crashes: s.crashes, problem: s.problem, health: s.health };
     },
     feedsProfile(asked) {
       return (config.forced || readSetting()) && asked === profileId;

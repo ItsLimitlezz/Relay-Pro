@@ -303,17 +303,79 @@ describe('turning it on for that profile is a choice of its own, kept across a r
     expect(h.settings.get(FOR_OBS)).toBe(true);
   });
 
-  it('turning it on while CTD OBS is already sending starts the show at once, as turning it on always did', async () => {
+  it('LIVE SAFETY: turning it on while CTD OBS is already sending starts NOTHING; it arms for the next time CTD OBS starts sending', async () => {
+    const { h, prepare } = rig();
+    bind(h, FORCED);
+    await h.registry.init();
+    h.media.set('landscape', true);
+    h.media.set('vertical', true);
+    await flush();
+    expect(h.orch.state().status).toBe('offline');
+
+    h.orch.setAutoGoLive(true);
+    await flush();
+    expect(h.orch.state()).toMatchObject({ status: 'offline', autoGoLive: true, autoGoLiveWaits: true });
+    expect(prepare).not.toHaveBeenCalled();
+
+    // One input dropping and returning is not "CTD OBS starts sending": the other never stopped.
+    h.media.set('vertical', false);
+    await flush();
+    h.media.set('vertical', true);
+    await flush();
+    expect(h.orch.state()).toMatchObject({ status: 'offline', autoGoLiveWaits: true });
+    expect(prepare).not.toHaveBeenCalled();
+
+    // CTD OBS stops sending altogether (a restart): armed for real now, and still nothing started.
+    h.media.set('landscape', false);
+    h.media.set('vertical', false);
+    await flush();
+    expect(h.orch.state().status).toBe('offline');
+    expect(h.orch.state().autoGoLiveWaits).toBeUndefined();
+    expect(prepare).not.toHaveBeenCalled();
+
+    // It starts sending again: that is what auto go-live was turned on for.
+    h.media.set('landscape', true);
+    await flush();
+    expect(h.orch.state().status).toBe('live');
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('turned on while CTD OBS sends nothing: nothing to wait out, the first start of sending goes live', async () => {
+    const { h, prepare } = rig();
+    bind(h, FORCED);
+    await h.registry.init();
+    h.orch.setAutoGoLive(true);
+    await flush();
+    expect(h.orch.state()).toMatchObject({ status: 'offline', autoGoLive: true });
+    expect(h.orch.state().autoGoLiveWaits).toBeUndefined();
+    h.media.set('landscape', true);
+    await flush();
+    expect(h.orch.state().status).toBe('live');
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('turning it off again while it waits forgets the wait; a profile CTD OBS does not feed is as it always was', async () => {
     const { h, prepare } = rig();
     bind(h, FORCED);
     await h.registry.init();
     h.media.set('landscape', true);
     await flush();
-    expect(h.orch.state().status).toBe('offline');
     h.orch.setAutoGoLive(true);
+    h.orch.setAutoGoLive(false);
     await flush();
-    expect(h.orch.state().status).toBe('live');
-    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(h.orch.state()).toMatchObject({ status: 'offline', autoGoLive: false });
+    expect(h.orch.state().autoGoLiveWaits).toBeUndefined();
+    expect(prepare).not.toHaveBeenCalled();
+
+    // No CTD OBS on this server: turning it on while a desktop OBS streams starts the show, as before.
+    const plain = rig({ settings: { [OWN]: false } });
+    await plain.h.registry.init();
+    plain.h.media.set('landscape', true);
+    await flush();
+    plain.h.orch.setAutoGoLive(true);
+    await flush();
+    expect(plain.h.orch.state().status).toBe('live');
+    expect(plain.h.orch.state().autoGoLiveWaits).toBeUndefined();
   });
 });
 

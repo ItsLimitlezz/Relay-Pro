@@ -235,9 +235,18 @@ and vertical inputs it sends to. As built it is what Relay tells the child, not 
 ## Auto go-live
 
 **For the profile this server's CTD OBS feeds, auto go-live is off unless someone turned it on for
-that profile.** CTD OBS sends all the time, so with auto go-live on a show would go live to every
-enabled destination the moment CTD OBS starts sending. Every other profile, and every server
+that profile.** CTD OBS sends all the time, so with auto go-live on a show goes live to every
+enabled destination the next time CTD OBS starts sending. Every other profile, and every server
 without CTD OBS, keeps its own setting (on unless turned off) and behaves as it always did.
+
+**Turning it on never starts a show by itself** (the CTO's live-safety decision, 2026-12-16). When
+it is turned on while CTD OBS is already sending, nothing starts: it counts from the next time CTD
+OBS starts sending, which means every input of the profile has been offline once (a restart of CTD
+OBS, for example; one input dropping while the other keeps sending is not that). Until then the
+session says `autoGoLiveWaits: true` and the dashboard's switch says "On. CTD OBS on this server
+is sending now, so nothing starts: the show goes live the next time CTD OBS starts sending". The
+wait is not saved: after a restart of Relay, CTD OBS starts anew anyway. For a profile CTD OBS
+does not feed, turning auto go-live on while OBS streams starts the show, as it always did.
 
 - There are two saved values per profile, and neither overwrites the other: the profile's own
   setting (`session.autoGoLive`, on by default), and the choice made for CTD OBS
@@ -254,8 +263,8 @@ without CTD OBS, keeps its own setting (on unless turned off) and behaves as it 
   `{ "code": "confirm_required" }`, the message says what it means, and nothing changes. The
   dashboard asks first and then sends it. It is audited as
   `on (confirmed: CTD OBS on this server feeds this profile)`. If CTD OBS is sending at that
-  moment the show starts at once, as turning auto go-live on always did. Turning it off needs no
-  confirmation. No `/api/v1` route changes auto go-live, with any token.
+  moment nothing starts (above): the show goes live the next time CTD OBS starts sending. Turning
+  it off needs no confirmation. No `/api/v1` route changes auto go-live, with any token.
 - **Relay restarts:** the choice is kept as long as CTD OBS still feeds the profile, so one that
   was turned on stays on and one that is off stays off.
 - **CTD OBS no longer feeds the profile** (switched off, `RELAY_PRO_OBS=1` taken away, or CTD OBS

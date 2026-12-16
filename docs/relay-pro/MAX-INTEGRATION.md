@@ -501,7 +501,7 @@ protects nothing (the dashboard card says so).
 | Switched on in Settings | Off for that profile at once (a `session` event, audited `session.auto`); its own setting is not written |
 | Another profile; a profile created while it is on | Its own setting (on by default), unless it is the profile CTD OBS runs |
 | CTD OBS is started for another profile | The new one is off; the old one has its own setting again |
-| Turned on for that profile | Saved as `session.autoGoLiveObs` (per profile, beside `session.autoGoLive`, which is never written for this). If CTD OBS is sending, the show starts at once |
+| Turned on for that profile | Saved as `session.autoGoLiveObs` (per profile, beside `session.autoGoLive`, which is never written for this). Turning it on never starts a show: if CTD OBS is sending, it counts from the next time CTD OBS starts sending (`autoGoLiveWaits: true` in the session until every input has been offline once) |
 | Relay restarts while CTD OBS still feeds the profile | The choice is kept: on stays on, off stays off |
 | CTD OBS no longer feeds the profile (switched off, the variable removed, another profile) | The profile's own setting counts again; the choice made for CTD OBS is deleted, so it is asked anew next time. Nothing is started because of a switch |
 | The profile is going live, live or ending | Nothing changes. What was switched meanwhile counts once it is offline |
@@ -699,6 +699,17 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   good, the inputs were offline 1.1 s later and the show ended 14.9 s after that. A holding
   picture, or a longer grace for this case, is **pending with the owner**; neither is built.
   `relay/server/src/orchestrator/server-obs-stops.test.ts` states today's behaviour.
+- **Restarts and crashes.** `restarts` (the supervisor's status, `/api/system/obs`, `/api/v1/status`
+  → `obs`) counts every new process that replaced one since Relay started: an admin's Restart, and
+  the ones Relay made by itself. `crashes` is that second part (the process exited, or hung and was
+  killed). The dashboard card shows "Restarts 3 (1 crash)". A start after a stop, or after it was
+  switched on, is neither.
+- **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
+  `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
+  otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with
+  this profile's stream key is refused here; unlink to send from another OBS." An admin gets
+  Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
+  profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.
 - **A hung CTD OBS** (there, but answering nothing) is restarted by Relay once its `/healthz` has
   been silent for 15 s AND nothing of it arrives in Relay (`OBS_SILENT_RESTART_MS`,
   `obs.setSendingCheck`). It gets 3 s after SIGTERM, then SIGKILL, and it counts in `restarts`. A

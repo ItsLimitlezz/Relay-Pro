@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AUTO_GO_LIVE_CONFIRM_MEANING, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
 import { ApiRequestError } from '../api';
-import { AutoGoLiveConfirm } from '../pages/DashboardPage';
+import { AutoGoLiveConfirm, SERVER_OBS_UNLINK_WARNING, ServerObsLink, type ServerObsLinkProps } from '../pages/DashboardPage';
 import { ServerObsSettingsView } from '../pages/settings/ServerObsSettingsCard';
 import {
   atStake,
@@ -29,6 +29,7 @@ import {
   SERVER_OBS_POLL_MS,
   SERVER_OBS_STALE_MS,
   serverObsAlert,
+  restartsValue,
   serverObsHealth,
   serverObsOn,
   serverObsUiState,
@@ -62,13 +63,14 @@ const running: ServerObsStatus = {
   setting: true,
   state: 'running',
   restarts: 2,
+  crashes: 1,
   problem: null,
   since: '2026-12-16T00:00:00.000Z',
   health,
   profileId: 'default',
 };
 
-const off: ServerObsStatus = { ...running, enabled: false, setting: false, state: 'disabled', restarts: 0, health: null };
+const off: ServerObsStatus = { ...running, enabled: false, setting: false, state: 'disabled', restarts: 0, crashes: 0, health: null };
 
 function st(over: Partial<ServerObsStatus> = {}): ServerObsStatus {
   return { ...running, ...over };
@@ -123,7 +125,8 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('CTD OBS on this server');
     expect(out).toContain('Relay Pro Max');
     expect(out).toContain('Running');
-    expect(out).toContain('Restarted 2 times since Relay started.');
+    expect(out).toContain('Restarted 2 times since Relay started, 1 after a crash.');
+    expect(out).toContain('2 (1 crash)'); // the Restarts row: an admin's restart counts, crashes apart
     expect(out).toContain('59.9 fps');
     expect(out).toContain('23%');
     expect(out).toContain('1,234');
@@ -279,7 +282,7 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(offOut).toContain('CTD OBS sends all the time, so Relay doesn’t go live by itself');
     expect(offOut).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main); you are asked to confirm.');
     const onOut = card(snap(st()), { autoGoLive: true });
-    expect(onOut).toContain('Auto go-live is on for Main: Relay goes live as soon as CTD OBS sends.');
+    expect(onOut).toContain('Auto go-live is on for Main: Relay goes live the next time CTD OBS starts sending (after a restart of CTD OBS, for example). Turning it on did not start a show.');
     expect(onOut).toContain('text-warn');
     // Not known yet: nothing is said, and the line's room is kept so the card does not grow when it is.
     const unknown = card(snap(st()), { autoGoLive: null });
@@ -413,7 +416,13 @@ describe('"CTD OBS" nav item and helpers', () => {
 
   it('health lines', () => {
     expect(serverObsHealth(st({ restarts: 0 }))).toBe('Running.');
-    expect(serverObsHealth(st({ restarts: 1 }))).toContain('once');
+    expect(serverObsHealth(st({ restarts: 1, crashes: 1 }))).toBe('Running. Restarted once since Relay started, after a crash.');
+    // An admin pressed Restart: it reads 1, not 0, and says it was no crash.
+    expect(serverObsHealth(st({ restarts: 1, crashes: 0 }))).toBe('Running. Restarted once since Relay started, none after a crash.');
+    expect(serverObsHealth(st({ restarts: 3, crashes: 3 }))).toBe('Running. Restarted 3 times since Relay started, each after a crash.');
+    expect(serverObsHealth(st({ restarts: 5, crashes: 2 }))).toBe('Running. Restarted 5 times since Relay started, 2 after a crash.');
+    expect(restartsValue({ restarts: 1, crashes: 0 })).toBe('1 (0 crashes)');
+    expect(restartsValue({ restarts: 4, crashes: 1 })).toBe('4 (1 crash)');
     expect(serverObsHealth(st({ state: 'stopped', problem: null }))).toBe('CTD OBS can’t run. The server log says why.');
     expect(serverObsHealth(off)).toBe('Off.');
   });
@@ -516,8 +525,10 @@ describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch',
   });
 
   it('for that profile it says why it is off, and what on means', () => {
-    expect(autoGoLiveHelp(true, false)).toBe('Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the moment CTD OBS starts sending');
-    expect(autoGoLiveHelp(true, true)).toBe('On: the show goes live the moment CTD OBS on this server starts sending');
+    expect(autoGoLiveHelp(true, false)).toBe('Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the next time CTD OBS starts sending; turning it on never starts a show by itself');
+    // On while CTD OBS is sending: the switch says that nothing starts now.
+    expect(autoGoLiveHelp(true, true, true)).toBe('On. CTD OBS on this server is sending now, so nothing starts: the show goes live the next time CTD OBS starts sending');
+    expect(autoGoLiveHelp(true, true)).toBe('On: the show goes live the next time CTD OBS on this server starts sending');
   });
 
   it('turning it on asks first, saying what it means; Cancel has the focus', () => {
@@ -526,7 +537,7 @@ describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch',
     expect(out).toMatch(/aria-labelledby="[^"]+" aria-describedby="[^"]+"/);
     expect(out).toContain('<strong>Turn on auto go-live for Main?</strong>');
     expect(out).toContain(AUTO_GO_LIVE_CONFIRM_MEANING.replace(/'/g, '&#x27;'));
-    expect(AUTO_GO_LIVE_CONFIRM_MEANING).toMatch(/goes live to every enabled destination the moment CTD OBS starts sending/);
+    expect(AUTO_GO_LIVE_CONFIRM_MEANING).toMatch(/goes live to every enabled destination the next time CTD OBS starts sending.*never starts a show by itself/);
     expect(out).toContain('>Turn on auto go-live</button>');
     expect(out).toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Cancel/i);
     expect(out).not.toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Turn on/i);
@@ -538,7 +549,7 @@ describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch',
     expect(out).toContain('You can turn it on for Main on the dashboard; you are asked to confirm.');
     // On: the same line as the dashboard card, with the way to turn it on.
     expect(settings(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main)');
-    expect(settings(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live as soon as CTD OBS sends.');
+    expect(settings(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live the next time CTD OBS starts sending (after a restart of CTD OBS, for example). Turning it on did not start a show.');
   });
 });
 
@@ -836,5 +847,29 @@ describe('one menu: the CTD OBS item', () => {
         expect(menu).not.toContain('/obs');
       }
     }
+  });
+});
+
+describe('the input card of the profile CTD OBS on this server feeds: linked or not', () => {
+  const line = (o: Partial<ServerObsLinkProps>) => renderToStaticMarkup(<ServerObsLink feed="landscape" serverObs={{ linked: true, isAdmin: true, live: false, busy: false, onLink: noop, ...o }} />);
+
+  it('linked: says another OBS is refused here and how to change that; an admin gets Unlink', () => {
+    const out = line({});
+    expect(out).toContain('Linked to CTD OBS on this server.');
+    expect(out).toContain('unlink to send from another OBS');
+    expect(out).toContain('>Unlink<');
+    expect(out).toContain(SERVER_OBS_UNLINK_WARNING);
+    expect(line({ isAdmin: false })).not.toContain('<button'); // someone who can't change it gets the sentence only
+  });
+
+  it('not linked: says so, and an admin can link it, but not while a show runs', () => {
+    const out = line({ linked: false });
+    expect(out).toContain('Not linked to CTD OBS on this server');
+    expect(out).toContain('>Link to CTD OBS<');
+    expect(out).not.toContain('disabled');
+    const live = line({ linked: false, live: true });
+    expect(live).toContain('disabled');
+    expect(live).toContain('Not while a show runs');
+    expect(line({ linked: true, live: true })).not.toContain('disabled'); // unlinking is never refused
   });
 });

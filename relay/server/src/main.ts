@@ -44,7 +44,7 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
-import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, type Obs } from './studio/obs.js'; // Relay Pro Max
+import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Pro Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Pro Max: the child's built-in connection
@@ -486,6 +486,8 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.addChildEnv(obsLink.childEnv);
   // A hung CTD OBS is restarted only while nothing of it arrives in Relay (studio/obs.ts).
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
+  // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
+  obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
   appDatabases.set(services, db);
   return services;
 }

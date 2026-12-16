@@ -327,12 +327,25 @@ export function serverObsHealth(status: ServerObsStatus, now: number = Date.now(
       return 'CTD OBS runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.';
     case 'running':
       if (!status.health) return 'Running. Waiting for its first health report.';
-      return status.restarts > 0 ? `Running. Restarted ${restartsText(status.restarts)} since Relay started.` : 'Running.';
+      return status.restarts > 0 ? `Running. Restarted ${restartsText(status.restarts)} since Relay started${crashesText(status)}.` : 'Running.';
   }
 }
 
 function restartsText(n: number): string {
   return n === 1 ? 'once' : `${n} times`;
+}
+
+/** How many of the restarts Relay made by itself (CTD OBS exited or hung), for the line and the card. */
+function crashesText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
+  const crashes = status.crashes ?? 0;
+  if (crashes === 0) return ', none after a crash';
+  return crashes === status.restarts ? (crashes === 1 ? ', after a crash' : ', each after a crash') : `, ${crashes} after a crash`;
+}
+
+/** The card's "Restarts" value: "3 (1 crash)", so it never reads 0 right after an admin pressed Restart. */
+export function restartsValue(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
+  const crashes = status.crashes ?? 0;
+  return `${status.restarts} (${crashes === 1 ? '1 crash' : `${crashes} crashes`})`;
 }
 
 export function formatFps(fps: number | null | undefined): string {
@@ -445,7 +458,7 @@ export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, pr
   const name = profileWords(profileId, profileName);
   return autoGoLive
     ? {
-        text: `Auto go-live is on for ${name}: Relay goes live as soon as CTD OBS sends. Turn it off on the dashboard unless you want that.`,
+        text: `Auto go-live is on for ${name}: Relay goes live the next time CTD OBS starts sending (after a restart of CTD OBS, for example). Turning it on did not start a show. Turn it off on the dashboard unless you want that.`,
         tone: 'warn',
       }
     : {
@@ -460,9 +473,10 @@ export function fedByServerObs(status: ServerObsStatus | null | undefined, profi
 }
 
 /** The help under the dashboard's auto go-live switch: as it always was, except for the profile CTD OBS on this server feeds. */
-export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean): string {
+export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean, waits = false): string {
   if (!fed) return 'Start automatically when OBS starts streaming';
+  if (autoGoLive && waits) return 'On. CTD OBS on this server is sending now, so nothing starts: the show goes live the next time CTD OBS starts sending';
   return autoGoLive
-    ? 'On: the show goes live the moment CTD OBS on this server starts sending'
-    : 'Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the moment CTD OBS starts sending';
+    ? 'On: the show goes live the next time CTD OBS on this server starts sending'
+    : 'Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the next time CTD OBS starts sending; turning it on never starts a show by itself';
 }

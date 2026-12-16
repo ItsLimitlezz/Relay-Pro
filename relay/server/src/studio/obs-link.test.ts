@@ -500,13 +500,37 @@ describe('marking the inputs CTD OBS feeds', () => {
     // session event that says "auto go-live is off now" would never be sent.
     const r = await linkRelay();
     await r.services.orchestrators.init();
-    const events: { profileId?: string; autoGoLive: boolean }[] = [];
-    r.services.bus.on('session', (s) => events.push({ profileId: s.profileId, autoGoLive: s.autoGoLive }));
+    const events: { profileId?: string; autoGoLive: boolean; linked: string[] }[] = [];
+    r.services.bus.on('session', (s) => events.push({ profileId: s.profileId, autoGoLive: s.autoGoLive, linked: s.linkedToServerObs ?? [] }));
     await r.obs.setEnabled(true); // the switch, as R1 applies it; then the child starts
     r.childStarts();
-    expect(events).toEqual([{ profileId: 'default', autoGoLive: false }]);
+    // Told that auto go-live is off, and (once the inputs are marked) that both are linked to CTD OBS.
+    expect(events[0]).toMatchObject({ profileId: 'default', autoGoLive: false });
+    expect(events.every((e) => e.profileId === 'default' && e.autoGoLive === false)).toBe(true);
+    expect(events.at(-1)!.linked).toEqual(['landscape', 'vertical']);
+    expect(events.length).toBeLessThanOrEqual(2);
+    const told = events.length;
     await r.link.sync();
-    expect(events).toHaveLength(1); // told once
+    expect(events).toHaveLength(told); // nothing changed: nothing told again
+  });
+
+  it('linking and unlinking an input tells the dashboards which inputs are CTD OBS\'s; with CTD OBS off the session has no such field', async () => {
+    const r = await linkRelay();
+    await r.services.orchestrators.init();
+    expect('linkedToServerObs' in r.services.orchestrators.get('default').state()).toBe(false); // off means inert
+    await r.obs.setEnabled(true);
+    r.childStarts();
+    const state = () => r.services.orchestrators.get('default').state();
+    expect(state().linkedToServerObs).toEqual(['landscape', 'vertical']);
+    const events: (string[] | undefined)[] = [];
+    r.services.bus.on('session', (s) => events.push(s.linkedToServerObs));
+    await r.obsLocal.setMarked('default', { vertical: false });
+    expect(state().linkedToServerObs).toEqual(['landscape']);
+    expect(events).toEqual([['landscape']]);
+    await r.obsLocal.setMarked('default', { landscape: false });
+    expect('linkedToServerObs' in state()).toBe(false);
+    await r.obs.setEnabled(false);
+    expect('linkedToServerObs' in state()).toBe(false);
   });
 
   it('a profile name that is no profile of this server marks nothing', async () => {

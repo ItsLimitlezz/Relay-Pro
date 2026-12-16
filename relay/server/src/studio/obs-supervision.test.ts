@@ -632,6 +632,45 @@ describe('a hung child: there, but answering nothing', () => {
   });
 });
 
+describe('the restart count: an admin\'s restarts count, crashes apart', () => {
+  it('Restart pressed once reads 1 restart and 0 crashes; a crash adds to both; stop and start add nothing', async () => {
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    obs.start();
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 0, crashes: 0 });
+
+    await obs.restart();
+    await running(obs);
+    expect(spawned).toHaveLength(2);
+    expect(obs.status()).toMatchObject({ restarts: 1, crashes: 0 });
+    expect(obs.apiStatus()).toMatchObject({ restarts: 1, crashes: 0 });
+
+    spawned[1]!.child.exit(1); // a crash: Relay restarts it by itself
+    await waitFor(() => spawned.length === 3 && obs.status().state === 'running', 5000, 'the restart after the crash');
+    expect(obs.status()).toMatchObject({ restarts: 2, crashes: 1 });
+
+    await obs.stopNow(); // held stopped: no new process
+    expect(obs.status()).toMatchObject({ state: 'stopped', restarts: 2, crashes: 1 });
+    await obs.startNow(); // a start, not a restart
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 2, crashes: 1 });
+
+    await obs.restart(); // and it keeps counting across those
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 3, crashes: 1 });
+  });
+
+  it('Restart while it is held stopped starts it and is not counted: there was no process to replace', async () => {
+    const { obs } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    obs.start();
+    await running(obs);
+    await obs.stopNow();
+    await obs.restart();
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 0, crashes: 0 });
+  });
+});
+
 describe('an admin\'s start, stop and restart', () => {
   it('stop holds it stopped with the switch left on; start runs it again; restart gives a new process', async () => {
     const { obs, spawned, settings } = setup();
@@ -709,7 +748,7 @@ describe('nothing secret is shown', () => {
     for (const secret of [password, key, 'tunnel-token-value-0001']) expect(shown).not.toContain(secret);
     // The status has no path at all; the start-up log line has the directories, not the files' content.
     expect(JSON.stringify({ status: obs.status(), api: obs.apiStatus() })).not.toContain(dataDir);
-    expect(Object.keys(obs.status()).sort()).toEqual(['enabled', 'forced', 'health', 'lastExit', 'pid', 'problem', 'profileId', 'restarts', 'setting', 'since', 'state', 'webPort', 'wsPort']);
-    expect(Object.keys(obs.apiStatus()).sort()).toEqual(['enabled', 'health', 'problem', 'restarts', 'since', 'state']);
+    expect(Object.keys(obs.status()).sort()).toEqual(['crashes', 'enabled', 'forced', 'health', 'lastExit', 'pid', 'problem', 'profileId', 'restarts', 'setting', 'since', 'state', 'webPort', 'wsPort']);
+    expect(Object.keys(obs.apiStatus()).sort()).toEqual(['crashes', 'enabled', 'health', 'problem', 'restarts', 'since', 'state']);
   });
 });
