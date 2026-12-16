@@ -8,6 +8,7 @@ import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:c
 import http from 'node:http';
 import readline from 'node:readline';
 import type { Readable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import type { Logger } from 'pino';
 
 export type StudioState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';
@@ -45,6 +46,18 @@ export const DEFAULT_STOP_TIMEOUT_MS = 10_000;
 /** Overlay's exit code for a configuration error (EX_CONFIG): restarting can't fix it. */
 export const EXIT_CONFIG = 78;
 
+/**
+ * Limits on what Relay takes from a child's stdout and stderr. A child Relay doesn't own the code
+ * of (CTD OBS: obs.ts) sets them, so no line of any length and no flood of lines can grow Relay's
+ * memory or keep it busy logging. Without them every line is forwarded, as for the Studio.
+ */
+export interface ChildOutputLimits {
+  /** A line longer than this many bytes is cut here; the rest of it is read and thrown away. */
+  maxLineBytes: number;
+  /** Lines forwarded to Relay's log in any one second (stdout and stderr together); the rest is counted (in bytes), not logged. */
+  maxLinesPerSecond: number;
+}
+
 export interface StudioSupervisorOptions {
   /** The child's name in log lines (default: 'Studio (CTD Overlay)'; CTD OBS uses its own: obs.ts). */
   name?: string;
@@ -69,6 +82,8 @@ export interface StudioSupervisorOptions {
   readyIntervalMs?: number;
   backoff?: Partial<StudioBackoff>;
   stopTimeoutMs?: number;
+  /** Limits on the child's output (default: none, every line is forwarded). */
+  outputLimits?: ChildOutputLimits;
   now?: () => number;
   /** Tests: a stand-in for child_process.spawn. */
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
@@ -119,6 +134,143 @@ export function forwardLogLine(log: StudioSupervisorOptions['log'], line: string
   at({ stream }, text);
 }
 
+/** How many lines may still be forwarded this second, and how much of the child's output was not. */
+export interface LineBudget {
+  /** Takes one line from this second's budget; false when there is none left. */
+  take(): boolean;
+  /** True when this second's budget is used up. */
+  exhausted(): boolean;
+  /** Counts output that was not forwarded, in bytes. */
+  drop(bytes: number): void;
+  /** Reports what is counted now and stops the timer. */
+  close(): void;
+}
+
+/**
+ * `maxLinesPerSecond` lines in any one second. What is over is counted in bytes (counting lines
+ * would mean reading them) and reported with `onDropped`, at most once a second.
+ */
+export function createLineBudget(maxLinesPerSecond: number, onDropped: (bytes: number) => void, now: () => number = Date.now): LineBudget {
+  let windowStart = now();
+  let used = 0;
+  let dropped = 0;
+  let timer: NodeJS.Timeout | null = null;
+  const roll = (): void => {
+    const t = now();
+    if (t - windowStart >= 1000 || t < windowStart) {
+      windowStart = t;
+      used = 0;
+    }
+  };
+  const report = (): void => {
+    timer = null;
+    if (dropped === 0) return;
+    const n = dropped;
+    dropped = 0;
+    try {
+      onDropped(n);
+    } catch {
+      // logging must never take Relay down
+    }
+  };
+  return {
+    take() {
+      roll();
+      if (used >= maxLinesPerSecond) return false;
+      used++;
+      return true;
+    },
+    exhausted() {
+      roll();
+      return used >= maxLinesPerSecond;
+    },
+    drop(bytes) {
+      if (bytes <= 0) return;
+      dropped += bytes;
+      if (!timer) {
+        timer = setTimeout(report, 1000);
+        timer.unref();
+      }
+    },
+    close() {
+      if (timer) clearTimeout(timer);
+      report();
+    },
+  };
+}
+
+const NEWLINE = 0x0a;
+
+/**
+ * The child's output, line by line, within limits. Relay holds at most `maxLineBytes` of a line,
+ * however long the child makes it (a line without an end is read and thrown away as it comes), and
+ * hands on at most the budget's lines a second. While the budget is used up, a chunk of the child's
+ * output costs one look for its last line end: nothing of it is kept, decoded or split. The pipe is
+ * always read, so a child that floods is never blocked on it and Relay never buffers it.
+ */
+export function followBounded(stream: Readable, limits: ChildOutputLimits, budget: LineBudget, onLine: (line: string) => void): void {
+  let decoder = new StringDecoder('utf8');
+  let partial = '';
+  let partialBytes = 0;
+  // collect: `partial` grows. cut: it is full; the rest of the line is thrown away and the cut line
+  // is handed on at its end. skip: the whole line is thrown away (the budget ran out during it).
+  let mode: 'collect' | 'cut' | 'skip' = 'collect';
+
+  const reset = (next: 'collect' | 'skip'): void => {
+    partial = '';
+    partialBytes = 0;
+    decoder = new StringDecoder('utf8');
+    mode = next;
+  };
+
+  /** The line under way ends: handed on if it may be, then a new one begins. */
+  const endLine = (): void => {
+    if (mode !== 'skip') {
+      if (budget.take()) {
+        if (mode === 'collect') partial += decoder.end();
+        onLine(mode === 'cut' ? `${partial}…` : partial.endsWith('\r') ? partial.slice(0, -1) : partial);
+      } else budget.drop(partialBytes + 1);
+    }
+    reset('collect');
+  };
+
+  stream.on('data', (data: Buffer | string) => {
+    const chunk = typeof data === 'string' ? Buffer.from(data) : data;
+    let from = 0;
+    while (from < chunk.length) {
+      if (budget.exhausted()) {
+        // Nothing more is handed on this second: the rest of the chunk is counted and let go. Bytes
+        // after its last line end begin (or go on with) a line that isn't handed on either.
+        budget.drop(partialBytes + chunk.length - from);
+        reset(chunk.lastIndexOf(NEWLINE) === chunk.length - 1 ? 'collect' : 'skip');
+        return;
+      }
+      const nl = chunk.indexOf(NEWLINE, from);
+      const end = nl === -1 ? chunk.length : nl;
+      if (mode === 'collect' && end > from) {
+        const room = limits.maxLineBytes - partialBytes;
+        const take = Math.min(end - from, room);
+        if (take > 0) {
+          partial += decoder.write(chunk.subarray(from, from + take));
+          partialBytes += take;
+        }
+        if (end - from > room) {
+          partial += decoder.end();
+          mode = 'cut';
+        }
+      }
+      if (nl === -1) return;
+      endLine();
+      from = nl + 1;
+    }
+  });
+  stream.on('end', () => {
+    if (partialBytes > 0) endLine();
+    reset('collect');
+  });
+  stream.on('error', () => {});
+}
+
 export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSupervisor {
   const backoff = { ...DEFAULT_BACKOFF, ...opts.backoff };
   const stopTimeoutMs = opts.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
@@ -157,16 +309,27 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
     }
   };
 
-  const follow = (stream: Readable | null, name: 'stdout' | 'stderr'): void => {
+  // With output limits: one budget of lines a second for the child's stdout and stderr together.
+  const limits = opts.outputLimits;
+  const budget = limits
+    ? createLineBudget(limits.maxLinesPerSecond, (bytes) => log.warn({ droppedBytes: bytes, maxLinesPerSecond: limits.maxLinesPerSecond }, `${name} writes more than Relay logs (${limits.maxLinesPerSecond} lines a second): ${bytes} bytes of its output were not logged`))
+    : null;
+
+  const follow = (stream: Readable | null, which: 'stdout' | 'stderr'): void => {
     if (!stream) return;
-    const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
-    lines.on('line', (line) => {
+    const forward = (line: string): void => {
       try {
-        forwardLogLine(log, line, name);
+        forwardLogLine(log, line, which);
       } catch {
         // logging must never take Relay down
       }
-    });
+    };
+    if (limits && budget) {
+      followBounded(stream, limits, budget, forward);
+      return;
+    }
+    const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    lines.on('line', forward);
     lines.on('error', () => {});
   };
 
@@ -235,6 +398,7 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
       lastExit = { code, signal, at: new Date(now()).toISOString(), uptimeMs };
       if (child === proc) child = null;
       resolveExited();
+      budget?.close(); // what wasn't logged is reported with the exit, not a second later
       if (stopping) {
         setState('stopped');
         log.info({ code, signal }, `${name} stopped`);

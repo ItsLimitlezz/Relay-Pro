@@ -1,7 +1,8 @@
 // Relay Pro Max: CTD OBS, headless, as a child process Relay supervises beside the Studio
 // (docs/relay-pro/OBS.md). Off unless RELAY_PRO_OBS=1 or the Settings toggle (settings key
 // 'relayPro.obs') is on; switched on and off at runtime without restarting Relay. The same
-// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL on shutdown.
+// supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL on shutdown,
+// and its output read within limits (OBS_OUTPUT_LIMITS).
 // While it runs, its GET /healthz is read every few seconds into Relay's status (GET
 // /api/system/obs, GET /api/v1/status → obs, /healthz → obs).
 //
@@ -19,7 +20,7 @@ import type { SettingsRepo } from '../services.js';
 import { createStudioIdentity, type StudioIdentity } from './identity.js';
 import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsCommandProblem, prepareObsDirs, readObsWsPassword, type ObsChildEnv, type ObsConfig } from './obs-config.js';
 import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
-import { createStudioSupervisor, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
+import { createStudioSupervisor, type ChildOutputLimits, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
 export { OBS_PREFIX, OBS_SETTINGS_KEY, type ObsChildEnv, type ObsConfig } from './obs-config.js';
 export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
@@ -27,6 +28,12 @@ export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from 
 export const OBS_NAME = 'CTD OBS';
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
+/**
+ * What Relay takes from CTD OBS's stdout and stderr: 8 KiB of a line (what the log keeps of one)
+ * and 500 lines a second. OBS's start-up burst fits; a flood or a line without an end costs Relay
+ * neither memory nor its log.
+ */
+export const OBS_OUTPUT_LIMITS: ChildOutputLimits = { maxLineBytes: 8192, maxLinesPerSecond: 500 };
 
 export interface ObsStatus {
   /** Whether Relay runs it: RELAY_PRO_OBS=1, or the Settings toggle. */
@@ -195,6 +202,7 @@ export function createObs(opts: CreateObsOptions): Obs {
       env: () => obsChildEnv(config, opts.config, env, childEnv),
       port: config.webPort,
       log,
+      outputLimits: OBS_OUTPUT_LIMITS,
       prepare: () => {
         prepareObsDirs(config);
         ensureObsWsPassword(config.passwordFile);
