@@ -78,14 +78,16 @@ function ratio(w, h) {
 const shapeOf = (c) => (c.width > c.height ? 'Landscape' : c.width < c.height ? 'Vertical' : 'Square');
 const canvasesOf = (m) => arr(m?.canvases).filter((c) => c && c.width > 0 && c.height > 0);
 
-// The page of a template version in mock mode (08 §8.5), at one canvas and scene.
+// The page of a template version in mock mode (08 §8.5), at one canvas and scene. It is for someone
+// signed in, so it is asked for like the API (api.url): through Relay Pro that is under /studio/,
+// where Relay says who is signed in; the root /o/ is forwarded without that, as for OBS.
 function previewUrl(id, version, { canvas, scene, dark } = {}) {
   if (!PREVIEW_ID.test(String(id)) || !PREVIEW_VERSION.test(String(version))) return undefined;
   const q = new URLSearchParams({ mock: '1' });
   if (canvas) q.set('canvas', canvas);
   if (scene) q.set('scene', scene);
   if (dark) q.set('bg', 'dark');
-  return `/o/${api.seg(`~p.${id}@${version}`)}?${q}`;
+  return api.url(`/o/${api.seg(`~p.${id}@${version}`)}?${q}`);
 }
 
 // What a template can show, from its consumes (04 §4.2).
