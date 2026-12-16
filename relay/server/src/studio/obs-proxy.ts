@@ -197,7 +197,8 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
       status: 503,
       code: 'obs_disabled',
       title: 'CTD OBS is turned off',
-      error: 'CTD OBS is turned off on this server (or not installed), so its controls are not available here. Streaming through CTD Relay is not affected.',
+      // No "streaming is not affected" here or below: CTD OBS is what feeds the show it runs.
+      error: 'CTD OBS is turned off on this server (or not installed), so its controls are not available here. An admin turns it on in Settings, under OBS.',
     };
   }
   const state = status.state === 'running' ? 'not answering' : status.state;
@@ -207,7 +208,7 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
     status: 502,
     code: 'obs_unavailable',
     title: 'CTD OBS is not available right now',
-    error: `CTD OBS can't be reached right now (${state}). ${hint} Streaming through CTD Relay is not affected.`,
+    error: `CTD OBS can't be reached right now (${state}). ${hint} A show it feeds has no picture from it until it is back; Relay itself keeps running.`,
     headers: { 'retry-after': '5' },
     extra: { obs: { state: status.state, restarts: status.restarts ?? 0 } },
   };

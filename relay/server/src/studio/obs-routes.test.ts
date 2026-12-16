@@ -879,6 +879,9 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
         expect(page.status).toBe(503);
         expect(page.headers['content-type']).toContain('text/html');
         expect(page.body).toContain('CTD OBS is turned off');
+        // CTD OBS is what feeds the show it runs: neither answer says streaming is not affected.
+        expect(page.body).not.toMatch(/not affected/i);
+        expect(JSON.parse(api.body).error).not.toMatch(/not affected/i);
         expect(page.headers['content-security-policy']).toContain("default-src 'none'");
         // Relay's look (the Night tokens), with the code behind <details>.
         expect(page.body).toContain('background:#04070c');
@@ -908,6 +911,11 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
       const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
       expect(page.status).toBe(502);
       expect(page.body).toContain('restarting');
+      // CTD OBS down is the feed down: it says so, and never that streaming is not affected.
+      for (const text of [page.body, JSON.parse(api.body).error as string, JSON.parse(dead.body).error as string]) {
+        expect(text).not.toMatch(/not affected/i);
+        expect(text).toContain('A show it feeds has no picture from it until it is back; Relay itself keeps running.');
+      }
       expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 502 });
     } finally {
       await app.close();
