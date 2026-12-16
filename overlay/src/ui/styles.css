@@ -719,7 +719,7 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 }
 
 /* Under Relay Pro's header the page is Relay's column: the header, the page taking the room there
-   is, Relay's bottom line (.pro-footer) at the foot of a short page. */
+   is, Relay's bottom line (.pro-app-footer) at the foot of a short page. */
 :root[data-header="pro"] body { display: flex; flex-direction: column; }
 :root[data-header="pro"] .main { flex: 1 0 auto; }
 
@@ -1294,7 +1294,7 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 }
 
 /* Relay's bottom line, under the page. */
-.pro-footer {
+.pro-app-footer {
   width: 100%;
   max-width: 1480px;
   margin: 0 auto;
@@ -1304,11 +1304,11 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   font: 0.85rem/1.55 var(--pro-mono);
   text-align: center;
 }
-.pro-footer a {
+.pro-app-footer a {
   color: inherit;
   text-decoration: underline dotted;
 }
-.pro-footer a:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+.pro-app-footer a:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
 /* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
 [data-pro-held] { display: none !important; }
 

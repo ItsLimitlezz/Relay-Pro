@@ -171,7 +171,7 @@ footer.app-footer                   "Relay Pro v… · build … · API …"
 ```
 
 In the Studio the banner is in `div.pro-banners` between the header and the page's `<main>`, and
-the footer after it (the page's `<main>` is replaced on every route).
+the footer (`footer.pro-app-footer`) after it (the page's `<main>` is replaced on every route).
 
 The menu has its own row because thirteen items do not fit beside the brand, the profile switcher
 and the user menu in a 1280 px window. From 1101 to 1240 px the items are a little tighter; at

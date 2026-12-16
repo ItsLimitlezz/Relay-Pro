@@ -1143,7 +1143,7 @@ const PROFILE_PARTS = {
   chosen: '.profile-menu-item.is-current', chosenDot: '.profile-menu-item.is-current .profile-dot', chosenTest: '.profile-menu-test', chosenTestIcon: '.profile-menu-test svg', chosenCheck: '.profile-menu-item.is-current .profile-menu-check svg',
   manage: '.profile-menu-manage', manageIcon: '.profile-menu-manage svg',
 };
-const STUDIO_PARTS = { status: '.pro-live-pill[data-pro-status]', statusDot: '.pro-live-pill[data-pro-status] .pro-dot', foot: '.pro-footer', footLink: '.pro-footer a', review: '.pro-pairing-banner a' };
+const STUDIO_PARTS = { status: '.pro-live-pill[data-pro-status]', statusDot: '.pro-live-pill[data-pro-status] .pro-dot', review: '.pro-pairing-banner a' };
 const studioOf = (parts) => Object.fromEntries(Object.entries(parts).map(([name, selector]) => [name, STUDIO_PARTS[name] ?? selector.replace(/\.(?!is-)/g, '.pro-')]));
 const LOOK = ['display', 'position', 'zIndex', 'boxSizing', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderBottomStyle', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderTopLeftRadius', 'borderBottomRightRadius',

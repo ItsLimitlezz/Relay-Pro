@@ -544,7 +544,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   let footer;
   if (version) {
     const label = versionLabel(version);
-    footer = h('footer.pro-footer.pro-muted.pro-small', { dataset: { proFooter: '' } },
+    footer = h('footer.pro-app-footer.pro-muted.pro-small', { dataset: { proFooter: '' } },
       `${brand} ${label.version} · `,
       version.commit ? h('a', { href: `${REPO_URL}/commit/${version.commit}`, target: '_blank', rel: 'noreferrer' }, label.build) : label.build,
       version.apiRevision ? ` · API ${version.apiRevision}` : '');
