@@ -17,7 +17,7 @@ import type { EventBus } from '../events.js';
 import type { AppRegistry, Repos } from '../services.js';
 import { ApiProblem } from './http.js';
 import { isBuiltinToken } from '../studio/internal-link.js';
-import { LOCAL_OBS_APP_ID } from './obs-local.js';
+import { LOCAL_OBS_APP_ID, mayRegisterLocalObs } from './obs-local.js';
 import { CONTROL_RE, deepEqual, jsonBytes } from './json.js';
 import type { ApiConnectedApp, ApiOverlay } from './types.js';
 
@@ -441,8 +441,9 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
     register(token, input) {
       const parsed = parseAppRegistration(input.id, input);
       // The built-in local CTD OBS's id (obs-local.ts, docs/API.md §12.4): no token registers it,
-      // so no app can pose as the server's OBS or take the id over.
-      if (parsed.id === LOCAL_OBS_APP_ID) {
+      // so no app can pose as the server's OBS or take the id over. mayRegisterLocalObs is where the
+      // built-in token of a later lane is let in; today it lets nobody in.
+      if (parsed.id === LOCAL_OBS_APP_ID && !mayRegisterLocalObs(token)) {
         throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
       }
       const tokenProfile = token.profileId ?? null;

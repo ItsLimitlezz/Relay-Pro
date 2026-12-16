@@ -7,8 +7,8 @@
 // Relay treats it as a built-in OBS target, the way the internal link treats "Relay Pro Studio
 // (built in)" (studio/internal-link.ts):
 // - It has a reserved app id, LOCAL_OBS_APP_ID ("ctd-obs-server", docs/relay-pro/MAX-INTEGRATION.md).
-//   No token can register that id (PUT /apps/ctd-obs-server answers 409 app_owned), so no app can
-//   pose as it or take it over, and nothing can revoke it.
+//   No token can register that id (PUT /apps/ctd-obs-server answers 409 app_owned) or open an OBS
+//   uplink under it, so no app can pose as it or take it over, and nothing can revoke it.
 // - Phones reach it on GET /api/v1/obs/socket (the default while server mode is on and CTD OBS is
 //   running) or by picking it on GET /api/v1/apps/ctd-obs-server/obs/socket, exactly as they reach a
 //   desktop OBS: obs-websocket 5 passes through unchanged, the Hello carries no challenge, and Relay
@@ -19,6 +19,7 @@
 
 import fs from 'node:fs';
 import type { ObsLocalInfo } from '../../../shared/api.js';
+import type { ApiTokenInfo } from '../../../shared/types.js';
 import type { Obs } from '../studio/obs.js';
 
 /** The built-in local CTD OBS's app id (reserved: no token can register it). */
@@ -26,6 +27,25 @@ export const LOCAL_OBS_APP_ID = 'ctd-obs-server';
 /** Its name in the target list and Settings → API. */
 export const LOCAL_OBS_NAME = 'CTD OBS (server)';
 export const LOCAL_OBS_HOST = '127.0.0.1';
+/**
+ * The name of the built-in token the CTD OBS child will call Relay with (CTD_OBS_RELAY_TOKEN_FILE,
+ * docs/relay-pro/MAX-INTEGRATION.md → Names). Not issued yet: see mayRegisterLocalObs.
+ */
+export const LOCAL_OBS_TOKEN_NAME = 'Relay Pro Max OBS (built in)';
+
+/**
+ * Whether `token` may register the reserved app id LOCAL_OBS_APP_ID. Today no token may: the id is
+ * reserved and nothing holds it.
+ *
+ * THE SEAM FOR THE BUILT-IN TOKEN (a later lane; modelled on studio/internal-link.ts): that lane
+ * issues the token named LOCAL_OBS_TOKEN_NAME, writes its secret to
+ * $DATA_DIR/obs-config/relay-internal.token (0600), records its id in a setting, and makes this
+ * one function answer true for exactly that token id (as isBuiltinToken does for the Studio's).
+ * Nothing else has to change for the child to register as `ctd-obs-server`: api/hub.ts asks here.
+ */
+export function mayRegisterLocalObs(_token: Pick<ApiTokenInfo, 'id'>): boolean {
+  return false;
+}
 /** A password file larger than this isn't a password file. */
 const MAX_PASSWORD_FILE_BYTES = 4096;
 

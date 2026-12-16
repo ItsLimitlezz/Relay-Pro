@@ -12,9 +12,10 @@ import WebSocket from 'ws';
 import { DEFAULT_PROFILE_ID } from '../../../shared/types.js';
 import { isLanUpgradePath } from '../tls/http-listener.js';
 import { FakeObs, FakePlugin, Peer } from './obs-fake/test-helpers.js';
-import { fixedSource, LOCAL_OBS_APP_ID, LocalObs, LocalObsPasswordError, supervisorSource } from './obs-local.js';
+import { fixedSource, LOCAL_OBS_APP_ID, LOCAL_OBS_TOKEN_NAME, LocalObs, LocalObsPasswordError, mayRegisterLocalObs, supervisorSource } from './obs-local.js';
 import { bindObs, type Obs, type ObsStatus } from '../studio/obs.js';
 import { MAX_SOCKETS_PER_TOKEN, OBS_RELAY_CLOSE, OBS_SUBPROTOCOL, obsRelayFor } from './obs-relay.js';
+import { OBS_UPLINK_SUBPROTOCOL } from './obs-uplink.js';
 import { createTestApi, type TestApi } from './test-helpers.js';
 
 const LOCAL_PASSWORD = 'server-obs-password';
@@ -354,6 +355,32 @@ describe('the built-in app id', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'app_owned' });
     expect(t.services.apps.get(LOCAL_OBS_APP_ID)).toBeNull();
+  });
+
+  it('the seam for the built-in token lets nobody in yet, and its name is the seams page\'s', () => {
+    expect(LOCAL_OBS_APP_ID).toBe('ctd-obs-server');
+    expect(LOCAL_OBS_TOKEN_NAME).toBe('Relay Pro Max OBS (built in)');
+    for (const tk of t.repos.apiTokens.list()) expect(mayRegisterLocalObs(tk)).toBe(false);
+    // No token of that name exists: this lane issues none.
+    expect(t.repos.apiTokens.list().some((tk) => tk.name === LOCAL_OBS_TOKEN_NAME)).toBe(false);
+  });
+
+  it('no OBS uplink under the reserved id, also for an app that registered it before it was reserved', async () => {
+    const token = t.token(['apps:write', 'obs:write'], 'old app');
+    const tokenId = t.repos.apiTokens.list().find((x) => x.name === 'old app')!.id;
+    // As a Relay before this revision stored it.
+    t.repos.connectedApps.upsert({ id: LOCAL_OBS_APP_ID, name: 'Old app', kind: 'ctd-obs-plugin', version: null, tokenId, profileId: null, resources: [], capabilities: [] } as never);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/apps/${LOCAL_OBS_APP_ID}/obs/uplink`, [OBS_UPLINK_SUBPROTOCOL], { headers: { authorization: `Bearer ${token}` } });
+    const status = await new Promise<number>((resolve) => {
+      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+      ws.on('open', () => resolve(101));
+      ws.on('error', () => {});
+    });
+    ws.terminate();
+    expect(status).toBe(409);
+    expect(obsRelayFor(t.services).uplinks.list()).toHaveLength(0);
+    await serverMode();
+    expect((await targets()).items.map((i) => [i.appId, i.kind])).toEqual([[LOCAL_OBS_APP_ID, 'server']]); // one OBS under the id
   });
 
   it('LAN phones may open the picked socket over the plain-HTTP port', () => {

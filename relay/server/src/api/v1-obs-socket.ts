@@ -90,6 +90,10 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const { token } = ctx.authOf(req);
     const id = params(req).appId;
     if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
+    // The server's own CTD OBS is reached on loopback, never by uplink: no uplink under its id, also
+    // not for an app that registered the id before it was reserved (it would be a second OBS with
+    // the reserved id in GET /obs/targets).
+    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
     const appRecord = services.apps.get(id);
     if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}": register it first (PUT /api/v1/apps/${id}).`);
     if (appRecord.tokenId !== token.id) return sendProblem(reply, 409, 'app_owned', `"${id}" was registered by another token.`);
