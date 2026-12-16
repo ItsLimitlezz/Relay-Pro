@@ -101,7 +101,7 @@ RUN mkdir -p /out
 # The stand-in: Node only, plus the image's own FFmpeg for its test-pattern outputs. Both launcher
 # paths are one entry point (the supervisor's default is /opt/ctd-obs/bin/ctd-obs-server).
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS ctd-obs-stub
-COPY relay/tools/ctd-obs-stub/ctd-obs-stub.mjs relay/tools/ctd-obs-stub/client.mjs relay/tools/ctd-obs-stub/package.json relay/tools/ctd-obs-stub/README.md /out/opt/ctd-obs/stub/
+COPY relay/tools/ctd-obs-stub/ctd-obs-stub.mjs relay/tools/ctd-obs-stub/client.mjs relay/tools/ctd-obs-stub/package.json /out/opt/ctd-obs/stub/
 COPY relay/tools/ctd-obs-stub/lib /out/opt/ctd-obs/stub/lib
 RUN set -eu; \
     mkdir -p /out/opt/ctd-obs/bin; \
