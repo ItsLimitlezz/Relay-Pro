@@ -150,11 +150,16 @@ export function isServerPage(pathname: string): boolean {
 /**
  * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
  * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ * `hash` is the sign-in page's own fragment: the Studio's pages are fragments (/studio/#/overlays),
+ * which the server never sees, and the browser carries one over the redirect to here. It is put
+ * back when `next` has none of its own, so the person lands on the page they asked for.
  */
-export function nextFromQuery(search: string): string | null {
+export function nextFromQuery(search: string, hash = ''): string | null {
   const next = new URLSearchParams(search).get('next');
   const safe = safeReturnPath(next);
-  return safe && isServerPage(safe.split(/[?#]/)[0] ?? '') ? safe : null;
+  if (!safe || !isServerPage(safe.split(/[?#]/)[0] ?? '')) return null;
+  const page = !safe.includes('#') && hash.length <= 512 && /^#\/[^\s\\\u0000-\u001f]*$/.test(hash) ? hash : '';
+  return safe + page;
 }
 
 /**

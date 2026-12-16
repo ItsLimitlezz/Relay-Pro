@@ -9,8 +9,9 @@ user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) 
 ## What people see
 
 - `/studio/` on Relay's port needs a Relay sign-in. Opening it signed out goes to Relay's sign-in
-  page (`/login?next=/studio/…`) and back to the Studio after it. An API call signed out gets
-  Relay's `401 { "code": "unauthenticated" }`.
+  page (`/login?next=/studio/…`) and back to the Studio after it, on the page that was asked for
+  (the browser keeps `#/overlays` over the redirect; the sign-in page puts it back). An API call
+  signed out gets Relay's `401 { "code": "unauthenticated" }`.
 - Signed in, the Studio opens as that person: Relay's admins are Overlay admins, operators are
   operators, and the person who set Relay Pro up (Relay's earliest admin) is Overlay's owner.
 - Overlay prints no setup code of its own; Relay's is the only one. Overlay's setup

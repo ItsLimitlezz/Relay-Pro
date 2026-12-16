@@ -91,5 +91,12 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/studio/%5C..')).toBeNull(); // a backslash, decoded
     expect(nextFromQuery('?next=/studio\\evil')).toBeNull();
     expect(nextFromQuery('')).toBeNull();
+    // The Studio's page is the fragment the browser carried to the sign-in page: put back.
+    expect(nextFromQuery('?next=%2Fstudio%2F', '#/overlays')).toBe('/studio/#/overlays');
+    expect(nextFromQuery('?next=/studio/', '#/settings?tab=account')).toBe('/studio/#/settings?tab=account');
+    expect(nextFromQuery('?next=/studio/%23/shows', '#/overlays')).toBe('/studio/#/shows'); // next's own wins
+    expect(nextFromQuery('?next=/studio/', '#top')).toBe('/studio/'); // not a Studio page
+    expect(nextFromQuery('?next=/studio/', '#/a\\b')).toBe('/studio/');
+    expect(nextFromQuery('?next=/chat', '#/overlays')).toBeNull();
   });
 });

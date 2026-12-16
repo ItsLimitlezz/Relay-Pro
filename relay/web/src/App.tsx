@@ -73,13 +73,13 @@ function Root() {
       navigate('/setup', { replace: true });
     } else if (status === 'anonymous' && route.name === 'login') {
       // Relay Pro's Studio (/studio/) sends people here to sign in: back there afterwards.
-      const next = nextFromQuery(route.search);
+      const next = nextFromQuery(route.search, location.hash);
       if (next) rememberReturnTo(next);
     } else if (status === 'anonymous' && route.name !== 'login') {
       if (route.name !== 'setup') rememberReturnTo(route.pathname + route.search);
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && (route.name === 'login' || route.name === 'setup')) {
-      navigate((route.name === 'login' ? nextFromQuery(route.search) : null) ?? takeReturnTo(), { replace: true });
+      navigate((route.name === 'login' ? nextFromQuery(route.search, location.hash) : null) ?? takeReturnTo(), { replace: true });
     } else if (status === 'authenticated' && route.pathname !== route.path) {
       // Unknown or non-canonical path (e.g. "/Chat/"): show the canonical URL.
       navigate(route.path + route.search, { replace: true });

@@ -48,6 +48,9 @@ route). No database change.
   is one of its commits, not ctd-relay's.
 - **`npm run dev:web`** proxies `/studio` and Overlay's root paths (`/o/`, `/sdk/`, `/media/`) to
   the backend, so the menu's Studio items open the Studio in development.
+- **Signing in from a Studio page goes back to that page.** A Studio page is a fragment
+  (`/studio/#/overlays`), which the server never sees: opened signed out, the person signed in and
+  landed on Live. The sign-in page now puts the fragment the browser carried over back on `next`.
 
 **Audit fixes (#48, #49).** No API revision of its own (the OBS uplink's limits are in API.md §12.3).
 No database schema change.
