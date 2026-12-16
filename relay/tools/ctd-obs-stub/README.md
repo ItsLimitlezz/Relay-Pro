@@ -15,14 +15,20 @@ cd relay/tools/ctd-obs-stub && npm test
 
 | Part | Where | What |
 | --- | --- | --- |
-| Health | `GET /healthz` (also `<base>/healthz`) | `{ ok, obs: "running"\|"starting"\|"crashed", outputs: { landscape, vertical }, fps, cpu, skippedFrames }`, **200** when `ok`, else **503** |
-| Identity page | `GET <base>/` (`/obs/`) | HTML showing the `x-relaypro-identity` it got and whether it verifies (`#identity-status[data-verified]`, `#identity-name`, `#identity-json`) |
-| | `GET <base>/whoami` | the same as JSON: `{ method, path, identity: { present, verified, reason, claims } }` |
-| | `ANY <base>/echo` | `{ method, path, headers, body, identity }`: what the proxy forwarded |
-| | `GET <base>` | 301 to `<base>/` |
+| Health | `GET /healthz` | `{ ok, obs: "running"\|"starting"\|"crashed", outputs: { landscape, vertical }, fps, cpu, skippedFrames }`, **200** when `ok`, else **503** |
+| Identity page | `GET /` (the browser's `/obs/`) | HTML showing the `x-relaypro-identity` it got and whether it verifies (`#identity-status[data-verified]`, `#identity-name`, `#identity-json`); its links carry the base path (`#link-whoami`, `body[data-base-path]`) |
+| | `GET /whoami` | the same as JSON: `{ method, path, basePath, forwardedPrefix, identity: { present, verified, reason, claims } }` |
+| | `ANY /echo` | `{ method, path, basePath, forwardedPrefix, headers, body, identity }`: what the proxy forwarded |
 | obs-websocket 5 | `ws://127.0.0.1:<CTD_OBS_WS_PORT>` | Hello/Identify with real auth (password from the file), requests, batches, events |
 | Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC |
 | Control | `/__stub/…` on the web port | push it into states from a test (below) |
+
+**The prefix is stripped.** Relay's proxy forwards `/obs/x` as `/x` with `X-Forwarded-Prefix: /obs`
+(`docs/relay-pro/MAX-INTEGRATION.md`), so the stub serves `/`, `/whoami` and `/echo`, and the
+identity header's `p` is the path the stub receives (`/whoami?x=1`, not `/obs/whoami?x=1`).
+`CTD_OBS_WEB_BASE_PATH` is only what the page puts in front of its own links. A request whose path
+still starts with the base path gets `404 { "code": "prefix_not_stripped" }`: the proxy forwarded
+it the wrong way.
 
 The identity is checked like Overlay does (HMAC with the secret in `CTD_OBS_IDENTITY_FILE`, in time,
 method and path match the request as received, `jti` once only), but the stub **never refuses** a
@@ -39,7 +45,7 @@ fps < 20 or cpu ≥ 95.
 | `CTD_OBS_SUPERVISED` | | `1` under Relay Pro. Without it the stub warns (or exits 2 with `--require-supervised`) |
 | `CTD_OBS_DATA_DIR` | none | made if missing; the stub keeps its scenes and program scene here (`ctd-obs-stub-state.json`) |
 | `CTD_OBS_WEB_PORT` | `4860` | loopback |
-| `CTD_OBS_WEB_BASE_PATH` | `/obs` | |
+| `CTD_OBS_WEB_BASE_PATH` | `/obs` | the prefix Relay serves the page under and strips; used for the page's links only |
 | `CTD_OBS_WS_PORT` | `4455` | loopback |
 | `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new session. Not set: auth off (a warning). Set but unreadable: exit 2 |
 | `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes |

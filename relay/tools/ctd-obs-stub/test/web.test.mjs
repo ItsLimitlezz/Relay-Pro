@@ -1,4 +1,5 @@
-// The web side: /healthz, the identity page under the base path, echo.
+// The web side: /healthz, the identity page, echo. Paths are what Relay's proxy forwards: the /obs
+// prefix is stripped before the stub sees them.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -12,7 +13,7 @@ let stub, dir, secret, idFile;
 
 const claims = (over = {}) => {
   const iat = Date.now();
-  return { v: 1, uid: 'u_1', name: 'alice', role: 'admin', owner: true, sid: 'abcdefghijklmnopqrstuvwxyz012345', iat, exp: iat + 30_000, jti: crypto.randomBytes(16).toString('base64url'), m: 'GET', p: '/obs/', ...over };
+  return { v: 1, uid: 'u_1', name: 'alice', role: 'admin', owner: true, sid: 'abcdefghijklmnopqrstuvwxyz012345', iat, exp: iat + 30_000, jti: crypto.randomBytes(16).toString('base64url'), m: 'GET', p: '/', ...over };
 };
 
 before(async () => {
@@ -25,58 +26,67 @@ before(async () => {
 });
 after(() => stub.stop());
 
-test('GET /healthz and <base>/healthz report the contract shape', async () => {
-  for (const p of ['/healthz', '/obs/healthz']) {
-    const { status, body } = await getJson(stub.webPort, p);
-    assert.equal(status, 200);
-    assert.deepEqual(Object.keys(body).sort(), ['cpu', 'fps', 'obs', 'ok', 'outputs', 'skippedFrames']);
-    assert.equal(body.ok, true);
-    assert.equal(body.obs, 'running');
-    assert.deepEqual(body.outputs, { landscape: 'off', vertical: 'off' });
-  }
+test('GET /healthz reports the contract shape', async () => {
+  const { status, body } = await getJson(stub.webPort, '/healthz');
+  assert.equal(status, 200);
+  assert.deepEqual(Object.keys(body).sort(), ['cpu', 'fps', 'obs', 'ok', 'outputs', 'skippedFrames']);
+  assert.equal(body.ok, true);
+  assert.equal(body.obs, 'running');
+  assert.deepEqual(body.outputs, { landscape: 'off', vertical: 'off' });
 });
 
-test('the page under the base path shows a verified identity', async () => {
-  const res = await fetch(`http://127.0.0.1:${stub.webPort}/obs/`, { headers: { 'x-relaypro-identity': signIdentity(secret, claims()) } });
+test('the page at / (what /obs/ is after the prefix is stripped) shows a verified identity and links under the base path', async () => {
+  const res = await fetch(`http://127.0.0.1:${stub.webPort}/`, { headers: { 'x-relaypro-identity': signIdentity(secret, claims()), 'x-forwarded-prefix': '/obs' } });
   const html = await res.text();
   assert.equal(res.status, 200);
   assert.match(html, /data-verified="true"/);
   assert.match(html, /id="identity-name">alice</);
+  assert.match(html, /data-base-path="\/obs" data-forwarded-prefix="\/obs"/);
+  assert.match(html, /id="link-whoami" href="\/obs\/whoami"/);
 });
 
 test('whoami: missing, bad MAC, wrong path, replay, expired', async () => {
-  const who = (headers, p = '/obs/whoami') => getJson(stub.webPort, p, { headers });
+  const who = (headers, p = '/whoami') => getJson(stub.webPort, p, { headers });
   assert.deepEqual((await who({})).body.identity, { present: false });
-  const other = signIdentity(crypto.randomBytes(32), claims({ p: '/obs/whoami' }));
+  const other = signIdentity(crypto.randomBytes(32), claims({ p: '/whoami' }));
   assert.equal((await who({ 'x-relaypro-identity': other })).body.identity.reason, 'bad mac');
-  assert.equal((await who({ 'x-relaypro-identity': signIdentity(secret, claims({ p: '/obs/' })) })).body.identity.reason, 'names another request');
-  const once = signIdentity(secret, claims({ p: '/obs/whoami?x=1' }));
-  const first = await who({ 'x-relaypro-identity': once }, '/obs/whoami?x=1');
+  assert.equal((await who({ 'x-relaypro-identity': signIdentity(secret, claims({ p: '/' })) })).body.identity.reason, 'names another request');
+  // Bound to the path as the stub receives it: one signed for the path before the prefix was stripped is another request.
+  assert.equal((await who({ 'x-relaypro-identity': signIdentity(secret, claims({ p: '/obs/whoami' })) })).body.identity.reason, 'names another request');
+  const once = signIdentity(secret, claims({ p: '/whoami?x=1' }));
+  const first = await who({ 'x-relaypro-identity': once }, '/whoami?x=1');
   assert.equal(first.body.identity.verified, true);
   assert.equal(first.body.identity.claims.name, 'alice');
-  assert.equal((await who({ 'x-relaypro-identity': once }, '/obs/whoami?x=1')).body.identity.reason, 'replayed');
-  const old = claims({ p: '/obs/whoami', iat: Date.now() - 60_000, exp: Date.now() - 30_000 });
+  assert.equal((await who({ 'x-relaypro-identity': once }, '/whoami?x=1')).body.identity.reason, 'replayed');
+  const old = claims({ p: '/whoami', iat: Date.now() - 60_000, exp: Date.now() - 30_000 });
   assert.equal((await who({ 'x-relaypro-identity': signIdentity(secret, old) })).body.identity.reason, 'expired');
 });
 
 test('echo returns method, path and headers (for proxy tests)', async () => {
-  const { body } = await getJson(stub.webPort, '/obs/echo?q=1', { method: 'POST', headers: { 'x-test': 'yes', 'content-type': 'application/json' }, body: '{"a":1}' });
+  const { body } = await getJson(stub.webPort, '/echo?q=1', { method: 'POST', headers: { 'x-test': 'yes', 'x-forwarded-prefix': '/obs', 'content-type': 'application/json' }, body: '{"a":1}' });
   assert.equal(body.method, 'POST');
-  assert.equal(body.path, '/obs/echo?q=1');
+  assert.equal(body.path, '/echo?q=1');
+  assert.equal(body.basePath, '/obs');
+  assert.equal(body.forwardedPrefix, '/obs');
   assert.equal(body.headers['x-test'], 'yes');
   assert.deepEqual(body.body, { a: 1 });
 });
 
-test('base path redirect and 404s outside it', async () => {
-  const r = await fetch(`http://127.0.0.1:${stub.webPort}/obs?a=b`, { redirect: 'manual' });
-  assert.equal(r.status, 301);
-  assert.equal(r.headers.get('location'), '/obs/?a=b');
-  assert.equal((await fetch(`http://127.0.0.1:${stub.webPort}/elsewhere`)).status, 404);
-  assert.equal((await fetch(`http://127.0.0.1:${stub.webPort}/obs/nothing`)).status, 404);
+test('a path that still carries the prefix is refused as not stripped; unknown paths are 404', async () => {
+  for (const p of ['/obs', '/obs/', '/obs/whoami', '/obs/echo', '/obs/healthz', '/obs/ws']) {
+    const r = await getJson(stub.webPort, p, { headers: { 'x-relaypro-identity': signIdentity(secret, claims({ p })) } });
+    assert.equal(r.status, 404, p);
+    assert.equal(r.body.code, 'prefix_not_stripped', p);
+  }
+  const r = await getJson(stub.webPort, '/elsewhere');
+  assert.equal(r.status, 404);
+  assert.equal(r.body.code, undefined);
+  // /obsolete is not under /obs.
+  assert.equal((await getJson(stub.webPort, '/obsolete')).body.code, undefined);
 });
 
 test('inspectIdentity without a secret file reports why', () => {
-  const r = inspectIdentity(signIdentity(secret, claims()), { file: '', method: 'GET', path: '/obs/' });
+  const r = inspectIdentity(signIdentity(secret, claims()), { file: '', method: 'GET', path: '/' });
   assert.equal(r.verified, false);
   assert.match(r.reason, /CTD_OBS_IDENTITY_FILE/);
 });
