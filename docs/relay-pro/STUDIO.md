@@ -62,6 +62,11 @@ What the proxy does (`studio/proxy.ts`):
 - Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's. Overlay picks its
   admin headers or an overlay page's on the path as it routes it (`/o/%2e%2e/` is the admin UI, with
   its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
+- One thing is taken out of Overlay's answer: a `Set-Cookie` that names Relay's own session cookie
+  (`ctd_session`; `isRelaySetCookie`, the same check the `/obs/` proxy uses). Overlay's pages are
+  on Relay's origin, so an Overlay with a bug, or one taken over, could otherwise sign a person out
+  of Relay or put their browser in another session. Overlay's own cookies (`skp_session`,
+  `__Host-skp_session`, anything else it sets) pass exactly as sent.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
   prefix after `..` is resolved: **404**. A person's browser loading a page under `/studio/` (a
