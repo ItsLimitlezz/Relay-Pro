@@ -63,7 +63,12 @@ What the proxy does (`studio/proxy.ts`):
   its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
-  prefix after `..` is resolved: **404**.
+  prefix after `..` is resolved: **404**. A person's browser loading a page under `/studio/` (a
+  GET with `Sec-Fetch-Dest: document`, or accepting `text/html` where that header isn't sent)
+  gets the same status as a small page in Relay Pro's name instead of the JSON: what happened,
+  that streaming is not affected, a link back to `/`, and while Overlay is down a reload every 5 s
+  (`studio/unavailable-page.ts`; static, with its own strict CSP). Scripts, the API's clients and
+  overlay pages at Relay's root (`/o/…`, which OBS loads as a document) get the JSON as before.
 - `/studio/…` needs a Relay sign-in (signed out: a page load goes to `/login?next=/studio/…`, an
   API call gets Relay's 401; Overlay's own `skp_pat_` tokens on `/studio/api/` pass through for
   Overlay to check, except to its setup, sign-in, session and account routes). `/o/`, `/sdk/` and `/media/` need none. One sign-in:
@@ -94,41 +99,79 @@ page loads; `web/src/state/shell.ts` asks whether the Studio is on and remembers
 browser). The Studio gets it from Relay:
 
 `GET /api/pro/shell` (Relay's session cookie; `401` signed out; `cache-control: no-store`) →
-`{ brand, user: { username, role }, nav: [{ id, label, href }], logout: { method, path, csrf: {
-header, from, field }, next }, studio: { enabled } }`. `nav` is already filtered for the person's
-role and the Studio's state. The whole answer for an admin is in the plan, section 9.
+`{ brand, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
+logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
+everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
+apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
+`account` is more links of the account menu for this person. `live` says where the live side of
+the header is read from (below); `version` is the build, for the footer. The whole answer for an
+admin is in the plan, section 9.
+
+`GET /api/pro/status` (the same session; `no-store`; read-only) → `{ profiles: [{ id, name,
+color, status, startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }`: every
+streaming profile with its live situation, the default one first, and for an admin the pairing
+requests still waiting (nobody else gets any). Relay's web UI has these from its live socket; a
+Studio page asks this route every `live.everyMs` (5 s) while its tab shows.
 
 **The Studio's side.** In managed mode ([SIGN-IN.md](SIGN-IN.md)) the admin UI fetches
 `/api/pro/shell` at the origin's root with the session cookie and draws Relay's header from it
 instead of its own brand and menu. It uses only `href`s that start with one `/` and have no
 backslash or control character, and sets labels as text. When the fetch fails (Overlay opened on
 its own port 4848, the owner's break-glass sign-in) it keeps its own header. Its own Settings and
-Connections pages are not items of the menu: they are reached from Relay's Settings page
+Connections pages are not items of the menu: an admin reaches them from Relay's Settings page
 (**Overlays and shows**, shown while the Studio is on), and on them the menu marks Settings (the
-item with id `settings`).
+item with id `settings`). Someone who is not an admin has no Settings item and no Settings page:
+for them the two pages are in the account menu under their name (**Overlay settings**,
+**Connections**: the shell's `account`), in both halves, and the menu marks nothing on them.
 
-**The header**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; its rules
-are the block "The header, the same in both halves" in `relay/web/src/styles.css`). The Studio
-draws the same structure with the same look; a change to one half's header is a change to both.
+The live side of the header (the profile switcher, who is live, test mode, the stream's status
+with the time on air, the pairing banner) is drawn from `GET /api/pro/status`, checked like the
+shell (a profile's colour is six hex digits or none, names are text). The profile on screen is
+the one Relay's web UI remembers in this browser (`localStorage`, the shell's `live.profileKey`);
+choosing another in the Studio's switcher is remembered there too, so Relay's pages open on it.
+While Relay doesn't answer the status says "Reconnecting…", as Relay's own does. The footer is
+drawn from the shell's `version`; its build link is Relay Pro's repository with the commit.
+Under Relay Pro's header the tab's icon is Relay's (`/favicon.svg`), the page's own words say
+Relay Pro (`overlay/src/ui/names.js`), and a theme or an accent chosen in the Studio is not
+applied (the page, like its header, has Relay's colours and follows the system).
+
+**The page frame**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; the
+header's rules are the block "The header, the same in both halves" in `relay/web/src/styles.css`).
+The Studio draws the same structure with the same look, each class with `pro-` before it
+(`.pro-topbar` is `.topbar`; a state class such as `.is-live` keeps its name) and each token with
+`--pro-` before it, in the block **RELAY PRO HEADER** of `overlay/src/ui/styles.css`. A change to
+one half's frame is a change to both; `overlay/test/ui-pro-shell.test.js` compares the two part by
+part on Relay's own stylesheet.
 
 ```
 header.topbar                       sticky; two rows on wide screens (--topbar-h = --bar-h + --nav-h)
   div.topbar-inner                  the top bar (--bar-h, 56px)
     button.icon-btn.nav-toggle      the menu button, shown at 1100px and below (aria-controls="main-nav", aria-expanded)
     a.brand[href="/"]               img (/favicon.svg, 26×26) + span.brand-text "Relay Pro"
-    div.profile-switcher            Relay's pages only: the streaming profile
+    div.profile-switcher            button.profile-button (dot, name, a live dot when another profile is on air)
+                                    + div.menu.profile-menu (every profile with its status; "Manage profiles" for admins)
     div.spacer
-    a.live-pill …                   Relay's pages only: live indicators
+    a.live-pill.live-summary        "2 live: …", when a profile other than the one on screen is on air
+    a.live-pill.is-test             "TEST MODE", while the profile on screen is in test mode
+    a.live-pill                     the stream's status; .is-live with span.live-elapsed (the time on air)
     div.user-menu
       button.user-button            span.avatar (first letter) + span.user-name.truncate
       div.menu[role="menu"]         div.menu-header (name, "Administrator" / "Operator"),
                                     a.menu-item "Profile & security" (/profile),
+                                    a.menu-item … the shell's `account` links (not an admin, the Studio on),
                                     button.menu-item.is-danger "Log out"
   nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below
     div.nav-inner
       a.nav-link …                  one per item, in order; aria-current="page" on the current one
       div.nav-mobile-footer         in the drop-down only: "Signed in as <name> (<role>)" + Log out
+main.main
+  div.pairing-banner                admins, while an app asks to pair: its words + a.btn "Review"
+  …                                 the page
+footer.app-footer                   "Relay Pro v… · build … · API …"
 ```
+
+In the Studio the banner is in `div.pro-banners` between the header and the page's `<main>`, and
+the footer after it (the page's `<main>` is replaced on every route).
 
 The menu has its own row because thirteen items do not fit beside the brand, the profile switcher
 and the user menu in a 1280 px window. From 1101 to 1240 px the items are a little tighter; at

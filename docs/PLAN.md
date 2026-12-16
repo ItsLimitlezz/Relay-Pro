@@ -227,7 +227,10 @@ one app, so it looks and behaves like one.
 
   The Studio's own Settings and Connections pages are not items: Relay's Settings page has a
   section **Overlays and shows** with links to `/studio/#/settings` and `/studio/#/connections`,
-  and on those two pages the menu marks Settings.
+  and on those two pages the menu marks Settings. Relay's Settings is for admins, so someone who
+  is not an admin gets the two links in the account menu under their name instead (**Overlay
+  settings**, **Connections**), in both halves, while the Studio is on (review, 2026-12-16: they
+  had the two pages in the Studio's own menu before, and no way to them after).
 - **The header is two rows.** Thirteen items take about 1110 px (measured in Chrome with Relay's
   fonts), which does not fit beside the brand, the profile switcher, the live indicators and the
   user menu in a 1280 px window. So the top bar holds those, and the menu has its own full-width
@@ -265,9 +268,27 @@ one app, so it looks and behaves like one.
       "csrf": { "header": "x-csrf-token", "from": "/api/auth/me", "field": "csrfToken" },
       "next": "/login"
     },
-    "studio": { "enabled": true }
+    "studio": { "enabled": true },
+    "account": [],
+    "live": {
+      "path": "/api/pro/status", "everyMs": 5000, "profileKey": "ctd.profile",
+      "home": "/", "profiles": "/profiles", "pairings": "/settings?tab=api"
+    },
+    "version": { "version": "0.2.120", "commit": "d6b0c9e", "buildDate": "2026-12-10T21:00:00.000Z", "apiRevision": "1.22" }
   }
   ```
+
+  `account`, `live` and `version` were added after the review (2026-12-16), so the whole page
+  frame is the same in both halves, not only the brand and the menu. `account`: more links of the
+  account menu (for someone who is not an admin, while the Studio is on: Overlay settings and
+  Connections). `version`: the build, for the footer. `live`: where the live side of the header
+  comes from, for a page that has no live socket of Relay's:
+
+  `GET /api/pro/status` (the same session; `401` signed out; `no-store`; read-only) →
+  `{ "profiles": [{ "id", "name", "color", "status", "startedAt", "testMode" }], "pairings":
+  [{ "id", "appName", "code", "expiresAt" }] }`: every profile with its live situation, the
+  default one first; pairing requests still waiting, for admins only. For others `live.profiles`
+  and `live.pairings` are null and `pairings` is empty.
 
   `nav` is already filtered for this person's role and the Studio's state (`STUDIO=off`, or
   Overlay not found: no Studio items, `studio.enabled` false). Every `href` is an absolute path on
@@ -282,21 +303,32 @@ one app, so it looks and behaves like one.
   (only paths that start with one `/`, no backslash or control characters; labels set as text).
   When the fetch fails (Overlay opened on its own port, the owner's break-glass sign-in) it keeps
   its own header; outside managed mode nothing changes.
+  With the header it draws the rest of Relay's page frame: the profile switcher, the live
+  indicators and the pairing banner from `GET /api/pro/status` (asked every 5 s while the tab
+  shows; the profile on screen is the one Relay's web UI remembers in the browser), and Relay's
+  footer from the shell's `version`. The tab's icon is Relay's, the pages' own words say Relay
+  Pro, and a theme or an accent chosen in the Studio is not applied under this header.
 - **One look.** Overlay's admin stylesheet takes Relay's design tokens from
   `relay/web/src/styles.css` (colours, fonts, radii, spacing, buttons, inputs, cards, tables, focus
   rings; Night by default, Paper with `prefers-color-scheme: light`). Relay's fonts are at
   `/fonts/*.woff2` on the same origin when the Studio is opened through Relay. Overlay pages shown
   in OBS (`/o/`, `/sdk/`, templates) are not touched.
-- **Security is as it was.** The Studio proxy, the identity header and Overlay's sign-in are
-  unchanged, and so are overlay URLs. `/api/pro/shell` is one more read-only session route.
+- **Security is as it was.** The identity header and Overlay's sign-in are unchanged, and so are
+  overlay URLs. `/api/pro/shell` and `/api/pro/status` are two more read-only session routes. One
+  change to the Studio proxy (`studio/proxy.ts`, needed for it: the answer is made there): when
+  Overlay can't be reached or the Studio is off, a browser loading a page under `/studio/` gets
+  the same 502 or 503 as a small static page in Relay Pro's name with a link back, instead of
+  JSON with no way back. What is forwarded, to whom, and every other answer are as they were.
 - **Status: built on the branch `one-interface`, not merged.**
   - Relay: `relay/shared/shell.ts` (the menu, the name, the sign-out description),
     `relay/server/src/http/routes/shell.ts` (`GET /api/pro/shell`), the header in
     `relay/web/src/components/AppShell.tsx` with its rules in `relay/web/src/styles.css` (the
     block "The header, the same in both halves"), `relay/web/src/state/shell.ts` (whether the
-    Studio is on, remembered per browser so the menu doesn't change shape while a page loads),
-    Settings → Overlays and shows (`relay/web/src/pages/settings/StudioSection.tsx`).
-  - Overlay: `overlay/src/ui/pro-shell.js` and the admin stylesheet.
+    Studio is on, remembered per browser so the menu doesn't change shape while a page loads; on
+    a first visit the menu waits for the answer and is drawn once),
+    Settings → Overlays and shows (`relay/web/src/pages/settings/StudioSection.tsx`),
+    `relay/server/src/studio/unavailable-page.ts`.
+  - Overlay: `overlay/src/ui/pro-shell.js`, `overlay/src/ui/names.js` and the admin stylesheet.
   - Tests: Relay `server/src/http/routes/shell.test.ts` (401 signed out, an admin's and an
     operator's menu, the Studio off, no-store, the sign-out done as described),
     `web/src/components/app-shell.test.tsx`, `web/src/state/shell.test.ts`, `web/src/router.test.ts`.

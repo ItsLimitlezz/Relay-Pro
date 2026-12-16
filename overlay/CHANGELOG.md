@@ -12,6 +12,22 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **One interface with Relay Pro** (the repository's `docs/PLAN.md` §9). Opened through Relay Pro,
+  the admin UI draws Relay Pro's page frame instead of its own header: the brand, the one menu
+  (Dashboard, Live, Shows … Settings, the same items in the same order as on Relay's pages), the
+  profile switcher, who is live, test mode, the stream's status with the time on air, the account
+  menu with a Log out that signs out of Relay, the pairing banner and Relay's footer. It reads them
+  from Relay (`GET /api/pro/shell`, `GET /api/pro/status`) and takes both answers as untrusted
+  input. Its stylesheet has Relay's look (tokens, buttons, fields, cards; Night, or Paper when the
+  system is light). Under that header the tab's title and icon are Relay Pro's, the pages' own
+  words say Relay Pro, and a theme or an accent chosen here is not applied. Its own Settings and
+  Connections pages are reached from Relay's Settings page (admins) or the account menu (everyone
+  else). When Relay can't be asked (opened on its own port, the owner's break-glass sign-in) it
+  keeps its own header; outside managed mode nothing changes.
+- **Fixed: a template's live preview through Relay Pro.** The preview was asked for at the root
+  `/o/~p.…`, which Relay forwards without saying who is signed in, so it stayed empty (401). It is
+  asked for under the base path now, like the preview images.
+- The page as served is titled "Loading…" until the app sets "<page> · <product>".
 - **`SKP_BASE_PATH`** (#41): the admin UI and API work behind a trusted proxy under a path (Relay
   Pro's `/studio/`). A request the proxy (`SKP_TRUST_PROXY`, required with it) forwards with
   `X-Forwarded-Prefix` gets its redirects under the path, and the overlay URLs it gives are at the

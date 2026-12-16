@@ -18,7 +18,8 @@ them at its root too.
 | `index.html` | The shell: header, navigation, `<main data-view>`, the toast region. |
 | `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
-| `pro-shell.js` | Relay Pro's header, drawn from Relay's `GET /api/pro/shell` when the UI is opened through Relay Pro (below). |
+| `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
+| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
 | `schema-form.js` | The settings form generated from a template's schema (04 §4.3). |
@@ -35,12 +36,27 @@ them at its root too.
 
 Opened through Relay Pro (the session says `managed: true` and `via: "relay"`), the UI asks Relay
 for its shell, `GET /api/pro/shell` at the origin's root (`relay/shared/shell.ts`: `{ brand, user:
-{ username, role }, nav: [{ id, label, href }], logout: { method, path, csrf: { header, from,
-field }, next } }`), and draws Relay's header in place of its own: the same structure as Relay's
-`AppShell.tsx`, each class Relay's with `pro-` before it, styled by the **Relay Pro header** block
-at the end of `styles.css` (Relay's header rules under those names, on `--pro-*` tokens of its own).
-A change to Relay's header is made in all three; `test/ui-pro-shell.test.js` compares the two
-headers part by part, on Relay's own stylesheet.
+{ username, role }, nav: [{ id, label, href }], account: [the same], logout: { method, path, csrf:
+{ header, from, field }, next }, live: { path, everyMs, profileKey, home, profiles, pairings },
+version }`), and draws Relay's page frame in place of its own header: the same structure as
+Relay's `AppShell.tsx`, each class Relay's with `pro-` before it (a state class such as `is-live`
+keeps its name), styled by the **Relay Pro header** block at the end of `styles.css` (Relay's
+rules under those names, on `--pro-*` tokens of its own). A change to Relay's frame is made in all
+three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own stylesheet.
+
+- The frame is the header, what Relay shows over every page (`header.banners`: a pairing request
+  waiting for an admin) and Relay's footer (`header.footer`, from the shell's `version`). app.js
+  puts the banners after the header and the footer after the page's `<main>`.
+- The live side (the profile switcher, who is live, test mode, the stream's status with the time on
+  air, the banner) comes from `GET <live.path>` (`/api/pro/status`), asked by the header itself
+  every `live.everyMs` while the tab shows and when it shows again; `readStatus()` checks it. The
+  profile on screen is the one Relay's web UI remembers (`localStorage[live.profileKey]`), and
+  choosing one here is remembered there. Not answering: "Reconnecting…". A shell without `live`
+  or `version` draws the header without those parts.
+- The account menu has Relay's `account` links after "Profile & security" (the UI's own Settings
+  and Connections pages, for someone with no Settings page in Relay).
+- The tab's icon is Relay's while this header is shown (`useIcons` in app.js), and the pages' own
+  words name one product (`names.js`: `relayName()`, `overlayName()`).
 
 - The tab's title and the brand are Relay Pro's; the installation's own name and logo are not shown.
 - An item whose page is this app's (`/studio/#/live` on `/studio/`) is a link of the router's
@@ -50,8 +66,10 @@ headers part by part, on Relay's own stylesheet.
 - **Log out** signs out of Relay as its own web UI does (the session's CSRF token read from Relay,
   then the sign-out), after asking about edits not saved, and goes to Relay's sign-in page. A
   session that ends goes there too and comes back to the page (`?next=`), at most once in a row.
-- The answer is untrusted input: `readShell()` keeps only same-origin absolute paths (`safePath`:
-  starting with one `/`, no backslash, no control character), and every label and name is text.
+- The answers are untrusted input: `readShell()` and `readStatus()` keep only same-origin absolute
+  paths (`safePath`: starting with one `/`, no backslash, no control character), every label and
+  name is text, a profile's colour is six hex digits (set through the CSSOM) or none, and the
+  footer's link is this file's own `REPO_URL` with the answer's commit (hex digits) after it.
 - No shell (Relay not answering with one within 5 s, Overlay opened on its own port, the owner's
   break-glass sign-in, where it isn't asked for at all): the UI's own header, as before. Outside
   managed mode nothing is asked and nothing changes.

@@ -1143,8 +1143,11 @@ img {
   flex-direction: column;
 }
 
-/* The header, the same in both halves of Relay Pro: the Studio (overlay/src/ui) draws it with
-   this structure and these class names. Two rows: the top bar, and the menu under it. */
+/* The header, the same in both halves of Relay Pro: the Studio draws it with this structure, each
+   class with "pro-" before it (.pro-topbar, .pro-nav-link) and each token with "--pro-", in the
+   block "RELAY PRO HEADER" of overlay/src/ui/styles.css. A change here is made there too, and to
+   the profile switcher, .live-pill, .pairing-banner and .app-footer rules further down, which that
+   block mirrors as well. Two rows: the top bar, and the menu under it. */
 .topbar {
   position: sticky;
   top: 0;

@@ -23,8 +23,11 @@ import { cx, type Tone } from './utils';
  * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
  * screens, brand, profile switcher, live indicators, user menu) and under it the menu
  * (shared/shell.ts), full width. The Studio (CTD Overlay's admin UI under /studio/) draws the same
- * header from GET /api/pro/shell with the same structure and class names: keep them in step
- * (docs/relay-pro/STUDIO.md → One interface).
+ * frame (this header, the pairing banner, the footer) from GET /api/pro/shell and /api/pro/status:
+ * the same structure, each class with "pro-" before it (.pro-topbar, .pro-nav-link) and each token
+ * with "--pro-", in overlay/src/ui/pro-shell.js and the block "RELAY PRO HEADER" of
+ * overlay/src/ui/styles.css. Keep them in step (docs/relay-pro/STUDIO.md → One interface);
+ * overlay/test/ui-pro-shell.test.js compares the two part by part.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
