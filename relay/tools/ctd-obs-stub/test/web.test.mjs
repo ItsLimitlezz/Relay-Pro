@@ -269,6 +269,18 @@ test('a path that still carries the prefix is refused as not stripped; unknown p
   assert.equal((await getJson(stub.webPort, '/obsolete', { headers: signed({ p: '/obsolete' }) })).body.code, undefined);
 });
 
+test('the control API is for tests, straight to the port: a request Relay\'s proxy forwarded never finds it', async () => {
+  assert.equal((await getJson(stub.webPort, '/__stub/state')).status, 200);
+  for (const headers of [FORWARDED, { 'x-forwarded-for': '192.0.2.10' }, { 'x-forwarded-prefix': '/obs' }, { via: '1.1 relay' }, signed({ p: '/__stub/state' }), { 'x-relaypro-identity': 'anything' }]) {
+    assert.deepEqual(await getJson(stub.webPort, '/__stub/state', { headers }), { status: 404, body: { error: 'not_found' } });
+  }
+  // A signed-in person's POST through /obs/__stub/crash does nothing.
+  const crash = await getJson(stub.webPort, '/__stub/crash', { method: 'POST', headers: signed({ m: 'POST', p: '/__stub/crash' }), body: '{}' });
+  assert.equal(crash.status, 404);
+  await sleep(150);
+  assert.equal((await getJson(stub.webPort, '/healthz')).status, 200);
+});
+
 test('config: env defaults, flags, and bad values', () => {
   const c = parseConfig({}, []);
   assert.equal(c.webPort, 4860);

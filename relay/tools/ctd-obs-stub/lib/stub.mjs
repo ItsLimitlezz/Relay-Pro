@@ -11,7 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { acceptUpgrade } from './ws.mjs';
 import { ObsModel, EventSub } from './obs.mjs';
-import { IDENTITY_HEADER, IdentitySecretError, createIdentityVerifier, isLoopback, readIdentitySecret, unverifiedClaims } from './identity.mjs';
+import { IDENTITY_HEADER, IdentitySecretError, createIdentityVerifier, isForwarded, isLoopback, readIdentitySecret, unverifiedClaims } from './identity.mjs';
 import { Publisher, outputUrlProblem } from './publisher.mjs';
 
 export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
@@ -32,6 +32,10 @@ export function parseConfig(env = process.env, argv = []) {
     passwordFile: env.CTD_OBS_WS_PASSWORD_FILE || '',
     identityFile: env.CTD_OBS_IDENTITY_FILE || '',
     outputs: { landscape: env.CTD_OBS_OUTPUT_LANDSCAPE || '', vertical: env.CTD_OBS_OUTPUT_VERTICAL || '' },
+    // The three agreed on 2026-12-16 (MAX-INTEGRATION.md): Relay's API on the internal link, the
+    // built-in token's file, the profile. The stub records that it got them; it never calls Relay.
+    relay: { url: env.CTD_OBS_RELAY_URL || '', tokenFile: env.CTD_OBS_RELAY_TOKEN_FILE || '', profile: env.CTD_OBS_RELAY_PROFILE || '' },
+    envNames: Object.keys(env).sort(),
     ffmpeg: env.FFMPEG_PATH || 'ffmpeg',
     startDelayMs: num(env.CTD_OBS_STUB_START_DELAY_MS, 0),
     listenDelayMs: num(env.CTD_OBS_STUB_LISTEN_DELAY_MS, 0),
@@ -253,6 +257,20 @@ export async function startStub(cfg, opts = {}) {
     );
   }
 
+  // The built-in token's file: whether it is there to read. Its contents are never read into the stub.
+  const relayToken = () => {
+    if (!cfg.relay?.tokenFile) return 'unset';
+    try {
+      fs.accessSync(cfg.relay.tokenFile, fs.constants.R_OK);
+      return 'readable';
+    } catch {
+      return 'unreadable';
+    }
+  };
+  if (cfg.relay?.url || cfg.relay?.tokenFile || cfg.relay?.profile) {
+    log(`Relay link given: API ${cfg.relay.url ? 'set' : 'not set'}, token file ${relayToken()}, profile ${cfg.relay.profile ? 'set' : 'not set'} (the stub records them and never calls Relay)`);
+  }
+
   // However the stub ends (a simulated crash, an uncaught error), FFmpeg does not outlive it.
   // Only SIGKILL of the stub itself leaves it behind: see the README's limits.
   const killPublishers = () => publishers.forEach((p) => p.kill());
@@ -293,7 +311,9 @@ export async function startStub(cfg, opts = {}) {
     }
 
     if (p.startsWith('/__stub/')) {
-      if (!cfg.control) return json(res, 404, { error: 'not_found' });
+      // For tests, straight to the port: never through Relay's proxy, where any signed-in person
+      // could crash the child with it. A forwarded request does not find it.
+      if (!cfg.control || isForwarded(req) || req.headers[IDENTITY_HEADER] !== undefined || req.headers['x-forwarded-prefix'] !== undefined) return json(res, 404, { error: 'not_found' });
       return control(req, res, p.slice('/__stub/'.length));
     }
 
@@ -389,6 +409,10 @@ export async function startStub(cfg, opts = {}) {
         pageSockets: pageSockets.size,
         unhealthy: [...unhealthy],
         wsPort: wsPort(),
+        // What Relay gave the child, for the supervisor's tests: names and paths, never a secret's value.
+        contract: { supervised: cfg.supervised, dataDir: cfg.dataDir, basePath: cfg.basePath, passwordFile: cfg.passwordFile, identityFile: cfg.identityFile },
+        relay: { url: cfg.relay.url, tokenFile: cfg.relay.tokenFile, token: relayToken(), profile: cfg.relay.profile },
+        envNames: cfg.envNames ?? [],
         publishers: publishers.map((p) => ({ name: p.opts.name, state: p.state, pid: p.pid, restarts: p.restarts })),
         listening: { host: web.address()?.address ?? null, webPort: web.address()?.port ?? 0, wsPort: wsPort() },
       });

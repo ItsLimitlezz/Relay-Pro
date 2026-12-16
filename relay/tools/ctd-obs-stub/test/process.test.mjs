@@ -128,6 +128,35 @@ test('a port that is taken is exit 1, not a configuration error: a restart may f
   await new Promise((r) => taken.close(r));
 });
 
+test('records what Relay gave it (the contract\'s variables, the Relay link) without ever reading or showing a secret', async () => {
+  const dir = tmpdir();
+  const tokenFile = path.join(dir, 'relay-internal.token');
+  fs.writeFileSync(tokenFile, 'token-value-that-must-not-appear\n', { mode: 0o600 });
+  const s = spawnStub([], { CTD_OBS_RELAY_URL: 'http://127.0.0.1:18080/api/v1', CTD_OBS_RELAY_TOKEN_FILE: tokenFile, CTD_OBS_RELAY_PROFILE: 'main', RELAY_SECRET_FOR_TESTS: 'value-that-must-not-appear' });
+  const { webPort } = await s.ready;
+  const res = await fetch(`http://127.0.0.1:${webPort}/__stub/state`);
+  const text = await res.text();
+  const state = JSON.parse(text);
+  assert.deepEqual(state.contract, { supervised: true, dataDir: s.env.CTD_OBS_DATA_DIR, basePath: '/obs', passwordFile: s.env.CTD_OBS_WS_PASSWORD_FILE, identityFile: s.env.CTD_OBS_IDENTITY_FILE });
+  assert.deepEqual(state.relay, { url: 'http://127.0.0.1:18080/api/v1', tokenFile, token: 'readable', profile: 'main' });
+  // The names of the child's whole environment, so a supervisor test can check its allow-list.
+  assert.deepEqual(state.envNames, Object.keys(s.env).sort());
+  assert.ok(state.envNames.includes('RELAY_SECRET_FOR_TESTS'));
+  for (const secret of ['token-value-that-must-not-appear', 'value-that-must-not-appear', s.password, s.secret.toString('hex')]) {
+    assert.ok(!text.includes(secret));
+    assert.ok(!s.lines.join('\n').includes(secret));
+  }
+  s.kill();
+  await s.exited;
+
+  const none = spawnStub([], { CTD_OBS_RELAY_TOKEN_FILE: path.join(dir, 'missing.token') });
+  const ports = await none.ready;
+  const relay = (await getJson(ports.webPort, '/__stub/state')).body.relay;
+  assert.deepEqual(relay, { url: '', tokenFile: path.join(dir, 'missing.token'), token: 'unreadable', profile: '' });
+  none.kill();
+  await none.exited;
+});
+
 test('the program scene survives a restart through CTD_OBS_DATA_DIR', async () => {
   const dir = path.join(tmpdir(), 'obs');
   let s = spawnStub([], { CTD_OBS_DATA_DIR: dir });

@@ -70,6 +70,12 @@ fps < 20 or cpu ≥ 95.
 | `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new connection: a session is held to what the file said when it connected. Unreadable or empty at start: exit 78; later: new connections are dropped, never let in without a password. Not set, by hand only: auth off (a warning) |
 | `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes. Supervised: missing, unreadable or malformed is exit 78 |
 
+The three variables agreed on 2026-12-16 (`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`,
+`CTD_OBS_RELAY_PROFILE`) are **recorded, not used**: `/__stub/state` shows them under `relay`
+(`token` is `readable`, `unreadable` or `unset`; the token is never read). The stub does not call
+Relay, does not ask it for feeds and does not find its own output addresses there: a test gives it
+those in `CTD_OBS_OUTPUT_LANDSCAPE` and `CTD_OBS_OUTPUT_VERTICAL`.
+
 Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name another loopback
 address (`::1`); anything else is exit 78, so a variable set on the container can never put CTD
 OBS's ports on the network.
@@ -148,9 +154,12 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 
 ## Control API (tests only, loopback)
 
+Straight to the web port only. A request that came through a proxy (it carries a forwarding header,
+`X-Forwarded-Prefix` or an identity header) gets 404, so `/obs/__stub/…` through Relay does nothing.
+
 | Call | |
 | --- | --- |
-| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }` |
+| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }`, and what Relay gave the child: `contract: { supervised, dataDir, basePath, passwordFile, identityFile }`, `relay: { url, tokenFile, token, profile }`, `envNames` (the names of its whole environment, for the supervisor's allow-list test; never a value) |
 | `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
