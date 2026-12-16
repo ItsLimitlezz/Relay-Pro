@@ -18,6 +18,8 @@
 // hold that port while the child is stopped or between restarts never gets a request, or a header
 // Relay signed.
 //
+// Plain requests: a body of at most OBS_MAX_BODY_BYTES, streamed, never buffered; and
+// OBS_RESPONSE_TIMEOUT_MS without progress before the answer begins ends the request (408 or 502).
 // WebSockets: a GET with no body, authenticated and signed like any request before a byte goes
 // upstream; OBS_WS_HANDSHAKE_TIMEOUT_MS for the child to answer; at most OBS_MAX_TUNNELS open at
 // once; a tunnel ends when either side closes, when its sender's session or role ends, and when
@@ -42,6 +44,15 @@ export interface ObsWebStatus {
 export const OBS_MAX_URL_BYTES = 2048;
 /** The largest request body forwarded: CTD OBS Web is a control surface, not an upload service. */
 export const OBS_MAX_BODY_BYTES = 8 * 1024 * 1024;
+/**
+ * How long a request may make no progress before its answer begins: no byte of its body from the
+ * client, and no answer from CTD OBS Web. Then it ends, with 408 if the client had not sent all of
+ * its body and with 502 obs_unavailable if the child had it all and said nothing. A child that
+ * takes connections and never answers (or a client that never finishes) holds neither a client nor
+ * one of the proxy's upstream connections for good. An answer that has begun (an event stream, a
+ * download) is not timed. The Studio's proxy has no such limit.
+ */
+export const OBS_RESPONSE_TIMEOUT_MS = 30_000;
 /** How long CTD OBS Web gets to answer a WebSocket upgrade (the 101, or all of its refusal) before the client gets 502. */
 export const OBS_WS_HANDSHAKE_TIMEOUT_MS = 10_000;
 /**
@@ -221,6 +232,8 @@ export interface ObsProxyOptions {
   /** How often an open event stream or WebSocket re-checks that its sender may still use CTD OBS (ms). */
   recheckMs?: number;
   maxBodyBytes?: number;
+  /** Default OBS_RESPONSE_TIMEOUT_MS. */
+  responseTimeoutMs?: number;
   /** Default OBS_WS_HANDSHAKE_TIMEOUT_MS. */
   handshakeTimeoutMs?: number;
   /** Default OBS_MAX_TUNNELS. */
@@ -247,6 +260,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
   const maxBody = opts.maxBodyBytes ?? OBS_MAX_BODY_BYTES;
   const recheckMs = opts.recheckMs ?? 30_000;
+  const responseTimeoutMs = opts.responseTimeoutMs ?? OBS_RESPONSE_TIMEOUT_MS;
   const handshakeTimeoutMs = opts.handshakeTimeoutMs ?? OBS_WS_HANDSHAKE_TIMEOUT_MS;
   const maxTunnels = opts.maxTunnels ?? OBS_MAX_TUNNELS;
   /** What stays open: WebSockets (from the moment their upgrade goes upstream) and event streams. */
@@ -299,10 +313,22 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
       const headers = obsUpstreamHeaders(req, opts.target, identity);
       const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent });
       let answered = false;
+      // Relay answered this one itself (too large, or out of time): whatever the child does now is dropped.
       let cutOff = false;
+      const tooSlow = setTimeout(() => {
+        if (answered || cutOff) return;
+        cutOff = true;
+        const waitingFor = req.raw.complete ? 'CTD OBS Web' : 'the client';
+        opts.log.debug({ waitingFor, ms: responseTimeoutMs }, 'obs proxy: a request made no progress in time');
+        req.raw.unpipe(upstream);
+        upstream.destroy();
+        sendHttp(res, req.raw.complete ? unavailableAnswer(opts.status()) : { status: 408, code: 'request_timeout', title: 'Too slow', error: 'The request took too long to arrive.' }, fwd.asPage);
+      }, responseTimeoutMs);
+      tooSlow.unref();
       upstream.on('response', (up) => {
         if (cutOff) return void up.resume();
         answered = true;
+        clearTimeout(tooSlow);
         for (const name of res.getHeaderNames()) res.removeHeader(name);
         const out: OutgoingHttpHeaders = {};
         for (const [name, value] of Object.entries(up.headers)) if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
@@ -324,21 +350,26 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         up.pipe(res);
       });
       upstream.on('error', (err) => {
+        clearTimeout(tooSlow);
         if (cutOff) return;
         if (answered || res.headersSent) return void res.destroy();
+        cutOff = true;
         opts.log.debug({ error: err.message }, 'obs proxy: CTD OBS Web not reachable');
         req.raw.unpipe(upstream);
         sendHttp(res, unavailableAnswer(opts.status()), fwd.asPage);
       });
       res.on('close', () => {
+        clearTimeout(tooSlow);
         if (!res.writableFinished) upstream.destroy();
       });
       // The body streams through, counted: a chunked body past the limit is cut off with a 413.
       let bytes = 0;
       req.raw.on('data', (chunk: Buffer) => {
         bytes += chunk.length;
+        if (!answered && !cutOff) tooSlow.refresh(); // the client is still sending: that is progress
         if (bytes > maxBody && !answered && !cutOff) {
           cutOff = true;
+          clearTimeout(tooSlow);
           req.raw.unpipe(upstream);
           upstream.destroy();
           sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);

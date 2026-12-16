@@ -36,7 +36,7 @@ export function setObsRecheckMs(ms: number): void {
   recheckMs = ms;
 }
 
-let proxyLimits: Pick<ObsProxyOptions, 'handshakeTimeoutMs' | 'maxTunnels'> = {};
+let proxyLimits: Pick<ObsProxyOptions, 'handshakeTimeoutMs' | 'maxTunnels' | 'responseTimeoutMs'> = {};
 /** Tests: the proxy's timeouts and its limit on open WebSockets, for an app built from now on ({} for the defaults). */
 export function setObsProxyLimits(limits: typeof proxyLimits): void {
   proxyLimits = limits;

@@ -695,6 +695,107 @@ describe('/obs/ WebSocket upgrades: what reaches CTD OBS Web, what never does, a
   });
 });
 
+describe('/obs/ and a CTD OBS Web that does not answer, or a client that does not finish', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let server: http.Server;
+  let port: number;
+  const sockets = new Set<net.Socket>();
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.url === '/never') return; // takes the request and says nothing
+      if (req.url === '/stream') {
+        // An answer that has begun: silent for longer than the timeout, then goes on.
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: one\n\n');
+        setTimeout(() => res.end('data: two\n\n'), 500);
+        return;
+      }
+      let bytes = 0;
+      req.on('data', (c: Buffer) => {
+        bytes += c.length;
+      });
+      req.on('end', () => res.end(String(bytes)));
+    });
+    server.on('connection', (s) => {
+      sockets.add(s);
+      s.on('close', () => sockets.delete(s));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = (server.address() as AddressInfo).port;
+    setObsProxyLimits({ responseTimeoutMs: 200 });
+  });
+  afterAll(async () => {
+    setObsProxyLimits({});
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  });
+
+  it('no answer within the time: 502 obs_unavailable, and the request to CTD OBS Web is given up', async () => {
+    const { app, url } = await relay({ port });
+    try {
+      const t0 = Date.now();
+      const res = await raw(url, '/obs/never', { headers: { cookie: as(OWNER) } });
+      expect(res.status).toBe(502);
+      expect(JSON.parse(res.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'running' } });
+      expect(JSON.parse(res.body).error).toContain('not answering');
+      expect(Date.now() - t0).toBeLessThan(3000);
+      await waitFor(() => sockets.size === 0, 2000, 'the upstream connection to close');
+      // Relay's own routes were never waiting on it.
+      expect(JSON.parse((await raw(url, '/api/own')).body)).toEqual({ relay: true });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('an answer that has begun is not timed: a stream may be silent for longer', async () => {
+    const { app, url } = await relay({ port });
+    try {
+      const res = await raw(url, '/obs/stream', { headers: { cookie: as(OWNER) } });
+      expect(res.status).toBe(200);
+      expect(res.body).toBe('data: one\n\ndata: two\n\n');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a body that keeps coming is not cut, however long it takes; one that stops is: 408', async () => {
+    const { app, url } = await relay({ port });
+    const u = new URL(url);
+    const upload = (gapsMs: number[], finish: boolean): Promise<{ status: number; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: u.hostname, port: u.port, path: '/obs/upload', method: 'POST', headers: { cookie: as(OWNER), origin: url, 'content-length': 4 * (gapsMs.length + 1) }, agent: false }, (res) => {
+          let body = '';
+          res.on('data', (d) => {
+            body += d;
+          });
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        });
+        req.on('error', (err) => {
+          if ((err as NodeJS.ErrnoException).code !== 'ECONNRESET' && (err as NodeJS.ErrnoException).code !== 'EPIPE') reject(err);
+        });
+        void (async () => {
+          req.write('aaaa');
+          for (const gap of gapsMs) {
+            await sleep(gap);
+            if (!finish && gap === gapsMs.at(-1)) return; // the last part never comes
+            req.write('bbbb');
+          }
+          req.end();
+        })();
+      });
+    try {
+      // 480 ms in all, never 200 ms without a byte.
+      expect(await upload([120, 120, 120, 120], true)).toEqual({ status: 200, body: '20' });
+      const stalled = await upload([50, 60_000], false);
+      expect(stalled.status).toBe(408);
+      expect(JSON.parse(stalled.body)).toMatchObject({ code: 'request_timeout' });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('/obs/ streams end with the session', () => {
   it('an event stream and a WebSocket end once the Relay session does, or the role changes', async () => {
     setObsRecheckMs(50);
