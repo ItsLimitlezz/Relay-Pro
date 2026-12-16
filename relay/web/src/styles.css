@@ -2955,6 +2955,11 @@ img {
     flex-direction: column;
     align-items: stretch;
   }
+  /* This header is a column: the room the general phone rule keeps for a heading beside its
+     action (a flex-basis) would be HEIGHT here, an empty gap under the subtitle. */
+  .server-obs-card > .card-header > .card-header-text {
+    flex: 0 0 auto;
+  }
   .server-obs-card > .card-header .card-actions {
     justify-content: flex-start;
     flex-wrap: wrap;

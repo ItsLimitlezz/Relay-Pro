@@ -404,6 +404,16 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
           return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)) };
         })()`);
       expect(await fit(), `dashboard, ${scheme}`).toEqual({ sideways: false, outside: [] });
+      // The card's header is a column on a phone: the badge and "Open CTD OBS" sit right under the
+      // subtitle, with no empty band between them (a general heading rule once made one of 146 px).
+      const gap = await t.js<number>(`(() => {
+        const head = document.querySelector('.server-obs-card > .card-header');
+        const text = head.querySelector('.card-header-text').getBoundingClientRect();
+        const actions = head.querySelector('.card-actions').getBoundingClientRect();
+        const last = [...head.querySelector('.card-header-text').children].at(-1).getBoundingClientRect();
+        return Math.round(Math.max(actions.top - last.bottom, text.bottom - last.bottom));
+      })()`);
+      expect(gap, `gap under the card's subtitle, ${scheme}`).toBeLessThanOrEqual(24);
       colours.push(await t.js<string>(`(() => { const css = getComputedStyle(document.querySelector('.server-obs-card')); return css.backgroundColor + ' ' + css.color; })()`));
       // The question, on a phone: inside the screen, both answers reachable.
       await t.page.getByRole('switch', { name: 'Auto go-live' }).click();
