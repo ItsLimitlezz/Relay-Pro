@@ -129,7 +129,9 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     const index = await fetch(`${url}/studio/`, { headers: { cookie: owner } });
     expect(index.status).toBe(200);
     const html = await index.text();
-    expect(html).toContain('<title>CTD Overlay</title>');
+    // The admin UI's page: it names no product until its script has drawn Relay Pro's header.
+    expect(html).toContain('<title>Loading…</title>');
+    expect(html).not.toContain('<title>CTD Overlay</title>');
     expect(html).toContain('src="ui/app.js"');
     // Overlay's own admin headers, not Relay's.
     expect(index.headers.get('content-security-policy')).toContain("frame-src 'self'");
@@ -218,7 +220,9 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     ] as const) {
       const res = await raw(port, p, { headers });
       expect(res.status, p).toBe(200);
-      expect(res.body, p).toContain('<title>CTD Overlay</title>');
+      // The admin UI's page (its app script), not an overlay page.
+      expect(res.body, p).toContain('<script type="module" src="ui/app.js"></script>');
+      expect(res.body, p).toContain('<title>Loading…</title>');
       expect(res.headers['content-security-policy'], p).toContain("frame-ancestors 'none'");
     }
   });

@@ -20,6 +20,7 @@ import { SESSION_COOKIE } from '../../../shared/api.js';
 import { studioRequestHeaders, type StudioIdentity } from './identity.js';
 import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
+import { studioUnavailablePage, type StudioUnavailable } from './unavailable-page.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
 export const CLIENT_SKP_HEADERS: ReadonlySet<string> = new Set(['x-skp-csrf', 'x-skp-filename']);
@@ -144,6 +145,29 @@ function sendRaw(res: http.ServerResponse, status: number, body: Record<string, 
   res.end(text);
 }
 
+/**
+ * A browser loading a page of the Studio itself (under `prefix`): not a script's request, and not
+ * an overlay page at Relay's root, which OBS loads as a document and would put on air.
+ */
+function isStudioPageLoad(req: IncomingMessage, prefix: string | null): boolean {
+  if (!prefix || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
+  const dest = req.headers['sec-fetch-dest'];
+  if (typeof dest === 'string') return dest === 'document';
+  return String(req.headers.accept ?? '').includes('text/html');
+}
+
+/** The same answer for a person: a page in Relay Pro's name with a way back (unavailable-page.ts). */
+function sendUnavailablePage(res: http.ServerResponse, status: number, why: StudioUnavailable): void {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  for (const name of res.getHeaderNames()) res.removeHeader(name);
+  const { html, headers } = studioUnavailablePage(why);
+  res.writeHead(status, { ...headers, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(html), ...closeIfUnread(res) });
+  res.end(html);
+}
+
 export interface StudioProxyOptions {
   target: UpstreamTarget;
   /** The supervisor's status, for the error when Overlay can't be reached; null when the Studio is off. */
@@ -171,10 +195,17 @@ export interface StudioProxy {
 export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
 
-  const unavailable = (res: http.ServerResponse): void => {
+  // `page`: a person's browser loading a page of the Studio (isStudioPageLoad) gets the answer as
+  // a page; everything else (scripts, the API's clients, overlays in OBS) the JSON it always got.
+  const unavailable = (res: http.ServerResponse, page: boolean): void => {
     const status = opts.status();
     if (!status) {
-      sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      if (page) sendUnavailablePage(res, 503, 'off');
+      else sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      return;
+    }
+    if (page) {
+      sendUnavailablePage(res, 502, 'down');
       return;
     }
     const state = status.state === 'running' ? 'not answering' : status.state;
@@ -200,9 +231,10 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     forward(req, reply, path, prefix, fwd = {}) {
       reply.hijack();
       const res = reply.raw;
+      const page = isStudioPageLoad(req.raw, prefix);
       if (!opts.status()) {
         req.raw.resume();
-        unavailable(res);
+        unavailable(res, page);
         return;
       }
       let headers: OutgoingHttpHeaders;
@@ -257,7 +289,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         // Read and drop the rest of the body, so the answer arrives and the connection stays usable.
         req.raw.unpipe(upstream);
         req.raw.resume();
-        unavailable(res);
+        unavailable(res, page);
       });
       // The client went away (a closed tab ends its event stream): end the upstream request too.
       res.on('close', () => {
