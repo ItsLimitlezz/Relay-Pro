@@ -82,6 +82,9 @@ jobs:
       # Pinned MediaMTX + FFmpeg into ./tools (scripts/setup-tools.mjs); everything stays on loopback.
       - run: npm run setup-tools
       - run: npm run e2e:obs-local
+      # The whole path with the stand-in CTD OBS as the child under the supervisor, and the loopback
+      # RTSP listener following the switch (both skip in the Relay job above, which has no tools).
+      - run: npm run e2e:max
 
   overlay:
     name: Overlay (test)

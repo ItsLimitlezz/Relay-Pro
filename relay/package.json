@@ -26,6 +26,7 @@
     "e2e:srtla": "tsx scripts/srtla-e2e.ts",
     "e2e:srt-passphrase": "tsx scripts/srt-passphrase-e2e.ts",
     "e2e:obs-local": "tsx scripts/obs-local-e2e.ts",
+    "e2e:max": "vitest run --project server server/src/studio/obs-media.e2e.test.ts server/src/media/obs-local.integration.test.ts",
     "cli": "tsx server/src/cli.ts",
     "import": "tsx server/src/import.ts"
   },

@@ -84,6 +84,7 @@ npm run smoke                           # end-to-end media relay test with the r
 npm run e2e:preview                     # feed previews in the real web UI (Chromium), real Relay + binaries
 npm run e2e:guests                      # guest feeds with the real MediaMTX/FFmpeg + the load measurement (--quick skips it)
 npm run e2e:obs-local                   # CTD OBS on the server: camera → guest → loopback RTSP → stand-in OBS → loopback SRT → input → push, and the delay it adds (docs/SRT.md); in CI
+npm run e2e:max                         # Relay Pro Max end to end: a real Relay, the stand-in CTD OBS as the child, camera → extra feed → RTSP → composited → SRT → both inputs; and what happens when CTD OBS stops mid-show (about a minute); in CI
 npm run e2e:srtla                       # SRTLA: FFmpeg → srtla_send (2 links) → srtla_rec → MediaMTX with the real binaries (docs/SRTLA.md)
 npx tsx scripts/preview-stress.ts       # live preview resource safety (~15 min): restream with 4 players, cap, killed tab, frozen network, 100 cycles
 npx tsx scripts/transcode-cpu.ts        # transcoding CPU cost (~4 min): copy vs libx264 720p30/720p60/1080p30/1080p60 through MediaMTX, next to the CPU guard's estimate
