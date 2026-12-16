@@ -16,9 +16,10 @@ cd relay/tools/ctd-obs-stub && npm test
 | Part | Where | What |
 | --- | --- | --- |
 | Health | `GET /healthz` | `{ ok, obs: "running"\|"starting"\|"crashed", outputs: { landscape, vertical }, fps, cpu, skippedFrames }`, **200** when `ok`, else **503** |
-| Identity page | `GET /` (the browser's `/obs/`) | HTML showing the `x-relaypro-identity` it got and whether it verifies (`#identity-status[data-verified]`, `#identity-name`, `#identity-json`); its links carry the base path (`#link-whoami`, `body[data-base-path]`) |
+| CTD OBS Web | `GET /` (the browser's `/obs/`) | the page: who Relay signed in (`#identity-status[data-verified]`, `#identity-name`, `#identity-role`, `#identity-json`), links under the base path (`#link-whoami`, `body[data-base-path]`), and its script `/app.js`, which opens the page WebSocket and shows the result in `#ws-status[data-state]` (`open` when it works) |
 | | `GET /whoami` | the same as JSON: `{ method, path, basePath, forwardedPrefix, identity: { present, verified, reason, claims } }` |
-| | `ANY /echo` | `{ method, path, basePath, forwardedPrefix, headers, body, identity }`: what the proxy forwarded |
+| | `GET /ws` (WebSocket; the browser's `/obs/ws`) | the page's socket: sends `{ type: "hello", path, user, obs, program }`, answers a text message with `{ type: "echo", data }`, and sends `{ type: "scene", sceneName }` when the program scene changes |
+| | `ANY /echo` | `{ method, path, basePath, forwardedPrefix, headers, body, identity }`: what the proxy forwarded. Never refused |
 | obs-websocket 5 | `ws://127.0.0.1:<CTD_OBS_WS_PORT>` | Hello/Identify with real auth (password from the file), requests, batches, events |
 | Outputs (optional) | FFmpeg | a test pattern with a tone: landscape 1280×720, vertical 720×1280, 30 fps, H.264/AAC |
 | Control | `/__stub/…` on the web port | push it into states from a test (below) |
@@ -30,9 +31,28 @@ identity header's `p` is the path the stub receives (`/whoami?x=1`, not `/obs/wh
 still starts with the base path gets `404 { "code": "prefix_not_stripped" }`: the proxy forwarded
 it the wrong way.
 
-The identity is checked like Overlay does (HMAC with the secret in `CTD_OBS_IDENTITY_FILE`, in time,
-method and path match the request as received, `jti` once only), but the stub **never refuses** a
-request for it: it reports `reason` (`bad mac`, `expired`, `names another request`, `replayed`, …).
+**The identity is required**, as in CTD OBS's supervised mode (its own login is off; it trusts only
+Relay's signed header). Everything but `/healthz`, `/echo` and the control API answers
+`401 { "error": "unauthorized", "code": "identity_required" | "identity_invalid", "reason" }`
+without a valid `x-relaypro-identity`, the WebSocket upgrade at `/ws` included (the 401 is the
+answer to the upgrade request). The header is checked exactly as Overlay checks its own
+(`overlay/src/auth/relay-identity.js`, `docs/relay-pro/SIGN-IN.md`), with the secret in
+`CTD_OBS_IDENTITY_FILE`, and `reason` uses Overlay's names:
+
+| `reason` | |
+| --- | --- |
+| `malformed` | not `v1.<payload>.<mac>`, longer than 4096, or claims that are not well formed (`uid`, `name`, `role` `admin`\|`operator`, `owner` only with `admin`, `sid`, `iat`, `exp`, `jti`, `m`, `p`) |
+| `not-from-relay` | the peer is not loopback, or the request carries no forwarding header (`X-Forwarded-For` …): not from a proxy |
+| `signature` | the MAC is wrong. The secret is read again at most every 5 s when a MAC doesn't match |
+| `no-secret` | `CTD_OBS_IDENTITY_FILE` is not set, unreadable or not 64 hex characters |
+| `bad-time` | issued in the future (5 s of skew allowed), `exp` not after `iat`, or valid for more than 60 s |
+| `expired` | |
+| `another-request` | `m` and `p` are not this request's method and path with its query, **as the stub received them** |
+| `replayed` | its `jti` was seen before |
+
+`/echo` reports the same (`identity: { present, verified, reason, claims }`, `claims` decoded even
+when they did not verify) and answers 200 either way, so a proxy test can see what was forwarded.
+A header `/echo` has seen is spent like any other.
 
 Output states in `/healthz`: `off` (no URL), `starting`, `live` (FFmpeg is sending), `error` (FFmpeg
 exited; it restarts with backoff). `ok` is false when OBS isn't `running`, an output is in `error`,
@@ -113,7 +133,7 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 
 | Call | |
 | --- | --- |
-| `GET /__stub/state` | health, program, scenes, stream/record, identified sessions, unhealthy modes |
+| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes |
 | `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
@@ -142,7 +162,8 @@ await obs.request('SetCurrentProgramScene', { sceneName: 'BRB' });
 await obs.nextEvent('CurrentProgramSceneChanged');
 ```
 
-`lib/identity.mjs` also exports `signIdentity(secret, claims)` to make headers by hand.
+`lib/identity.mjs` exports `signIdentity(secret, claims)` to make headers by hand (send
+`X-Forwarded-For` with them, as Relay's proxy does) and `createIdentityVerifier({ file })`.
 
 ## Limits
 

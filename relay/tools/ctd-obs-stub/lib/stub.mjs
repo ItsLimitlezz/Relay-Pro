@@ -11,7 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { acceptUpgrade } from './ws.mjs';
 import { ObsModel, EventSub } from './obs.mjs';
-import { IDENTITY_HEADER, inspectIdentity } from './identity.mjs';
+import { IDENTITY_HEADER, createIdentityVerifier, unverifiedClaims } from './identity.mjs';
 import { Publisher } from './publisher.mjs';
 
 export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
@@ -94,6 +94,19 @@ function splitList(v) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// The page's own script (GET /app.js, the browser's /obs/app.js): opens the page WebSocket under
+// the base path and shows how that went in #ws-status[data-state] (connecting, open, closed, failed).
+const PAGE_SCRIPT = `(() => {
+  const el = document.getElementById('ws-status');
+  const set = (s) => { el.dataset.state = s; el.textContent = s; };
+  try {
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + (document.body.dataset.basePath || '') + '/ws');
+    ws.onmessage = (e) => { try { if (JSON.parse(e.data).type === 'hello') set('open'); } catch {} };
+    ws.onclose = () => set(el.dataset.state === 'open' ? 'closed' : 'failed');
+  } catch { set('failed'); }
+})();
+`;
+
 /**
  * Start the stub. Resolves once the web server listens (the WebSocket server follows after the start
  * delay). Returns { webPort, wsPort (0 until listening), ready: Promise, health(), obs, stop(), crash() }.
@@ -172,7 +185,10 @@ export async function startStub(cfg, opts = {}) {
       ready: () => health().obs === 'running',
       health,
       log,
-      onSceneChange: () => save(),
+      onSceneChange: (sceneName) => {
+        save();
+        toPage({ type: 'scene', sceneName });
+      },
       onStreamChange: (active) => {
         if (!cfg.publishOnStream) return;
         for (const p of publishers) active ? p.start() : p.stop();
@@ -206,7 +222,7 @@ export async function startStub(cfg, opts = {}) {
   }
 
   // ---------- web ----------
-  const seen = new Map();
+  const identity = createIdentityVerifier({ file: cfg.identityFile, log });
   const json = (res, status, body) => {
     const text = JSON.stringify(body, null, 2);
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
@@ -249,8 +265,21 @@ export async function startStub(cfg, opts = {}) {
     if (base && (p === base || p.startsWith(`${base}/`))) return json(res, 404, { error: 'not_found', code: 'prefix_not_stripped', path: p });
 
     const forwardedPrefix = typeof req.headers['x-forwarded-prefix'] === 'string' ? req.headers['x-forwarded-prefix'] : null;
+    // What the proxy forwarded, for proxy tests: never refused, the identity only reported. The one
+    // route that answers without a valid identity (with /healthz and the control API).
+    if (p === '/echo') {
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+      const id = identity.of(req);
+      const report = { present: id.present, verified: id.verified === true, reason: id.reason ?? null, claims: id.present ? unverifiedClaims(req.headers[IDENTITY_HEADER]) : null };
+      return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, headers: req.headers, body, identity: report });
+    }
+
+    // Everything else is CTD OBS Web: it trusts only Relay's signed identity (its own login is off
+    // in supervised mode), so a request without a valid one is refused, as Overlay refuses it.
+    const id = identity.of(req);
+    if (!id.verified) return json(res, 401, unauthorized(id));
+
     if (p === '/') {
-      const id = identityOf(req);
       const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CTD OBS (stub)</title>
@@ -259,27 +288,56 @@ export async function startStub(cfg, opts = {}) {
 <h1>CTD OBS <small>(stub)</small></h1>
 <p>OBS: <b id="obs">${esc(health().obs)}</b></p>
 <h2>Identity</h2>
-<p id="identity-status" data-present="${id.present}" data-verified="${id.verified === true}" class="${id.verified ? 'ok' : 'bad'}">${
-        !id.present ? 'No x-relaypro-identity header' : id.verified ? 'Signed in by Relay Pro' : `Header not valid: ${esc(id.reason)}`
-      }</p>
-${id.claims ? `<p>User: <b id="identity-name">${esc(id.claims.name ?? '')}</b> (<span id="identity-role">${esc(id.claims.role ?? '')}</span>${id.claims.owner ? ', owner' : ''})</p>` : ''}
-<pre id="identity-json">${esc(JSON.stringify(id, null, 2))}</pre>
+<p id="identity-status" data-present="true" data-verified="true" class="ok">Signed in by Relay Pro</p>
+<p>User: <b id="identity-name">${esc(id.user.name)}</b> (<span id="identity-role">${esc(id.user.role)}</span>${id.user.owner ? ', owner' : ''})</p>
+<pre id="identity-json">${esc(JSON.stringify(id.user, null, 2))}</pre>
 <p>Request: <code>${esc(req.method)} ${esc(req.url)}</code></p>
 <p>Links carry the base path: <a id="link-whoami" href="${esc(base)}/whoami">${esc(base)}/whoami</a></p>
+<p>Page WebSocket (<code>${esc(base)}/ws</code>): <b id="ws-status" data-state="connecting">connecting</b></p>
+<script src="${esc(base)}/app.js" defer></script>
 </body></html>`;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(html);
     }
-    if (p === '/whoami') return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, identity: identityOf(req) });
-    if (p === '/echo') {
-      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
-      return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, headers: req.headers, body, identity: identityOf(req, { replay: false }) });
+    if (p === '/app.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(PAGE_SCRIPT);
     }
+    if (p === '/whoami') return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, identity: { present: true, verified: true, reason: null, claims: id.claims } });
     return json(res, 404, { error: 'not_found', path: p });
   });
 
-  function identityOf(req, { replay = true } = {}) {
-    return inspectIdentity(req.headers[IDENTITY_HEADER], { file: cfg.identityFile, method: req.method, path: req.url, seen: replay ? seen : undefined });
+  // The page's WebSocket: the browser opens /obs/ws, the stub gets GET /ws. The upgrade request
+  // carries the identity header too, and it is checked the same way before the socket is taken.
+  const pageSockets = new Set();
+  const refuseUpgrade = (socket, status, body) => {
+    const text = JSON.stringify(body);
+    socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`);
+  };
+  web.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    const p = new URL(req.url, 'http://stub.invalid').pathname;
+    if (base && (p === base || p.startsWith(`${base}/`))) return refuseUpgrade(socket, 404, { error: 'not_found', code: 'prefix_not_stripped', path: p });
+    if (p !== '/ws') return refuseUpgrade(socket, 404, { error: 'not_found', path: p });
+    if (health().obs === 'crashed') return socket.destroy();
+    const id = identity.of(req);
+    if (!id.verified) return refuseUpgrade(socket, 401, unauthorized(id));
+    const conn = acceptUpgrade(req, socket, head);
+    if (!conn) return;
+    pageSockets.add(conn);
+    conn.on('close', () => pageSockets.delete(conn));
+    conn.on('message', (text, binary) => {
+      if (binary) return conn.close(1003, 'Text messages only');
+      conn.send(JSON.stringify({ type: 'echo', data: text }));
+    });
+    conn.send(JSON.stringify({ type: 'hello', path: req.url, user: id.user, obs: health().obs, program: obs.program }));
+  });
+  const toPage = (msg) => {
+    for (const c of pageSockets) c.send(JSON.stringify(msg));
+  };
+
+  function unauthorized(id) {
+    return { error: 'unauthorized', code: id.present ? 'identity_invalid' : 'identity_required', reason: id.reason ?? null };
   }
 
   async function control(req, res, what) {
@@ -291,6 +349,7 @@ ${id.claims ? `<p>User: <b id="identity-name">${esc(id.claims.name ?? '')}</b> (
         stream: obs.stream.active,
         record: obs.record.active,
         sessions: [...obs.sessions].filter((s) => s.identified).length,
+        pageSockets: pageSockets.size,
         unhealthy: [...unhealthy],
         wsPort: wsPort(),
       });
@@ -358,6 +417,7 @@ ${id.claims ? `<p>User: <b id="identity-name">${esc(id.claims.name ?? '')}</b> (
 
   function dropSessions() {
     for (const s of obs.sessions) s.conn.terminate();
+    for (const c of pageSockets) c.terminate();
   }
   const listen = (srv, port) =>
     new Promise((resolve, reject) => {
@@ -383,6 +443,7 @@ ${id.claims ? `<p>User: <b id="identity-name">${esc(id.claims.name ?? '')}</b> (
     timers.forEach(clearTimeout);
     obs.emit('ExitStarted', EventSub.General);
     obs.closeAll(1001, 'Server stopping');
+    for (const c of pageSockets) c.close(1001, 'Server stopping');
     publishers.forEach((p) => p.stop());
     await new Promise((r) => setTimeout(r, 20));
     for (const s of sockets) s.destroy();
