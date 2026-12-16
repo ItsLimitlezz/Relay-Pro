@@ -208,6 +208,101 @@ rollback steps.
   - a real TrueNAS move on a copy of the data, with a real show
     ([relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md)).
 
+### 9. One interface
+The owner, 2026-12-16: it felt like two apps installed side by side. Relay's web UI and the Studio
+had different headers, menus, product names and looks, and no link from one to the other. It is
+one app, so it looks and behaves like one.
+- **One name: Relay Pro**, wherever a person sees a product name in either half (the top bar, the
+  tab title, the sign-in and setup pages, the footer). API names, token names ("Relay Pro Studio
+  (built in)"), app ids, log lines, environment variables and file names keep theirs.
+- **One menu**, the same items in the same order in the same header on every page of both halves:
+  Dashboard, Live, Shows, Overlays, Templates, Media, Chat, Reports, Destinations, Accounts,
+  Assets, Settings, and Profile (the signed-in person's own page) last, as Relay always had it.
+
+  | Item | Page | Who |
+  | --- | --- | --- |
+  | Dashboard, Chat, Reports, Assets, Profile | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
+  | Destinations, Accounts, Settings | Relay: `/destinations`, `/accounts`, `/settings` | Relay admins |
+  | Live, Shows, Overlays, Templates, Media | the Studio: `/studio/#/live`, `/studio/#/shows`, `/studio/#/overlays`, `/studio/#/templates`, `/studio/#/media` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
+
+  The Studio's own Settings and Connections pages are not items: Relay's Settings page has a
+  section **Overlays and shows** with links to `/studio/#/settings` and `/studio/#/connections`,
+  and on those two pages the menu marks Settings.
+- **The header is two rows.** Thirteen items take about 1110 px (measured in Chrome with Relay's
+  fonts), which does not fit beside the brand, the profile switcher, the live indicators and the
+  user menu in a 1280 px window. So the top bar holds those, and the menu has its own full-width
+  row under it, identically in both halves. Below 1100 px (the breakpoint Relay already had) the
+  menu is a drop-down behind the menu button.
+- **One source of truth.** The menu is defined once, in `relay/shared/shell.ts` (items, order,
+  addresses, which are for admins, which are Studio pages). Relay's web UI renders it from there;
+  Relay's server serves it to signed-in sessions:
+
+  `GET /api/pro/shell` (session cookie; `401 { "code": "unauthenticated" }` when not signed in;
+  `cache-control: no-store`; read-only; nothing secret in it)
+
+  ```json
+  {
+    "brand": "Relay Pro",
+    "user": { "username": "alex", "role": "admin" },
+    "nav": [
+      { "id": "dashboard", "label": "Dashboard", "href": "/" },
+      { "id": "live", "label": "Live", "href": "/studio/#/live" },
+      { "id": "shows", "label": "Shows", "href": "/studio/#/shows" },
+      { "id": "overlays", "label": "Overlays", "href": "/studio/#/overlays" },
+      { "id": "templates", "label": "Templates", "href": "/studio/#/templates" },
+      { "id": "media", "label": "Media", "href": "/studio/#/media" },
+      { "id": "chat", "label": "Chat", "href": "/chat" },
+      { "id": "reports", "label": "Reports", "href": "/reports" },
+      { "id": "destinations", "label": "Destinations", "href": "/destinations" },
+      { "id": "accounts", "label": "Accounts", "href": "/accounts" },
+      { "id": "assets", "label": "Assets", "href": "/assets" },
+      { "id": "settings", "label": "Settings", "href": "/settings" },
+      { "id": "profile", "label": "Profile", "href": "/profile" }
+    ],
+    "logout": {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "csrf": { "header": "x-csrf-token", "from": "/api/auth/me", "field": "csrfToken" },
+      "next": "/login"
+    },
+    "studio": { "enabled": true }
+  }
+  ```
+
+  `nav` is already filtered for this person's role and the Studio's state (`STUDIO=off`, or
+  Overlay not found: no Studio items, `studio.enabled` false). Every `href` is an absolute path on
+  the same origin. The ids are stable: the Studio marks the current item by them. `logout` is how
+  Relay's own web UI signs out: read the session's CSRF token (`GET <csrf.from>` → `<csrf.field>`),
+  send `<method> <path>` with it in the `<csrf.header>` header and the session cookie (no body),
+  then go to `next`, Relay's sign-in page.
+- **The Studio in managed mode** (its `GET auth/session` says `managed: true`) fetches
+  `/api/pro/shell` from the origin's root and draws Relay's header: the same structure and look,
+  the brand, the items, their order, the current item, the user menu with a Log out that signs out
+  of Relay. Its own brand and menu are not shown then. It treats the answer as untrusted input
+  (only paths that start with one `/`, no backslash or control characters; labels set as text).
+  When the fetch fails (Overlay opened on its own port, the owner's break-glass sign-in) it keeps
+  its own header; outside managed mode nothing changes.
+- **One look.** Overlay's admin stylesheet takes Relay's design tokens from
+  `relay/web/src/styles.css` (colours, fonts, radii, spacing, buttons, inputs, cards, tables, focus
+  rings; Night by default, Paper with `prefers-color-scheme: light`). Relay's fonts are at
+  `/fonts/*.woff2` on the same origin when the Studio is opened through Relay. Overlay pages shown
+  in OBS (`/o/`, `/sdk/`, templates) are not touched.
+- **Security is as it was.** The Studio proxy, the identity header and Overlay's sign-in are
+  unchanged, and so are overlay URLs. `/api/pro/shell` is one more read-only session route.
+- **Status: built on the branch `one-interface`, not merged.**
+  - Relay: `relay/shared/shell.ts` (the menu, the name, the sign-out description),
+    `relay/server/src/http/routes/shell.ts` (`GET /api/pro/shell`), the header in
+    `relay/web/src/components/AppShell.tsx` with its rules in `relay/web/src/styles.css` (the
+    block "The header, the same in both halves"), `relay/web/src/state/shell.ts` (whether the
+    Studio is on, remembered per browser so the menu doesn't change shape while a page loads),
+    Settings → Overlays and shows (`relay/web/src/pages/settings/StudioSection.tsx`).
+  - Overlay: `overlay/src/ui/pro-shell.js` and the admin stylesheet.
+  - Tests: Relay `server/src/http/routes/shell.test.ts` (401 signed out, an admin's and an
+    operator's menu, the Studio off, no-store, the sign-out done as described),
+    `web/src/components/app-shell.test.tsx`, `web/src/state/shell.test.ts`, `web/src/router.test.ts`.
+  - How the header is built, for whoever changes one half: [relay-pro/STUDIO.md](relay-pro/STUDIO.md)
+    → One interface.
+
 ## Pull requests
 
 #37–#50 are ItsLimitlezz/ctd-overlay pull requests (into its `relay-pro` branch), from before

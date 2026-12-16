@@ -9,6 +9,7 @@ import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Re
 import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
+import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -240,6 +241,8 @@ export const api = {
     await post<object>('/api/auth/logout');
     setCsrfToken(null);
   },
+  /** Relay Pro §9: the menu for this person and whether the Studio is on (shared/shell.ts). */
+  shell: () => get<ShellResponse>('/api/pro/shell'),
   changePassword: (body: ChangePasswordRequest) => post<object>('/api/auth/password', body),
   totpSetup: () => post<TotpSetupResponse>('/api/auth/totp/setup'),
   totpEnable: (code: string) => post<object>('/api/auth/totp/enable', { code }),

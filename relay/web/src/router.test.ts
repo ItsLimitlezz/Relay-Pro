@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SHELL_NAV, STUDIO_SETTINGS_LINKS } from '@shared/shell';
 import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, ROUTES, safeReturnPath, withStickyParams } from './router';
 
 describe('router helpers', () => {
@@ -21,6 +22,24 @@ describe('router helpers', () => {
     expect(matchRoute('/profiles').name).toBe('profiles');
     expect(matchRoute('/profile').name).toBe('profile'); // the user's own page is unchanged
     expect(ROUTES.find((r) => r.name === 'profiles')?.nav).toBe(false);
+  });
+
+  it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
+    for (const item of SHELL_NAV) {
+      if (item.studio) {
+        // A Studio page: served by Relay's server, never a page of this app.
+        expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
+        continue;
+      }
+      const page = ROUTES.find((r) => r.path === item.href);
+      expect(page, item.href).toBeDefined();
+      expect(page?.label).toBe(item.label);
+      expect(page?.adminOnly).toBe(item.adminOnly);
+      expect(page?.nav).toBe(true);
+    }
+    // In the menu's order, and nothing in the menu the definition doesn't have.
+    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio).map((i) => i.href));
+    for (const link of STUDIO_SETTINGS_LINKS) expect(isServerPage(link.href.split('#')[0] ?? '')).toBe(true);
   });
 
   it('keeps the current profile on in-app links', () => {

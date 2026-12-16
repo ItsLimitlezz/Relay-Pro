@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SESSION_COOKIE } from '../../../shared/api.js';
 import { PROBLEM_TYPE } from '../api/http.js';
 import { silentLog } from '../api/test-helpers.js';
 import type { AppConfig } from '../config.js';
@@ -90,6 +91,21 @@ describe('buildApp + external API', () => {
     expect(dock.headers['content-security-policy']).toMatch(/script-src 'self'/);
     expect((await app.inject({ method: 'GET', url: '/api/tokens' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).statusCode).toBe(200);
+  });
+
+  it('registers Relay Pro\'s shell route with the session routes (docs/PLAN.md §9)', async () => {
+    const out = await app.inject({ method: 'GET', url: '/api/pro/shell' });
+    expect(out.statusCode).toBe(401);
+    expect(out.json()).toEqual({ error: 'Not logged in', code: 'unauthenticated' });
+
+    const user = repos.users.create({ username: 'shell-admin', passwordHash: 'x', role: 'admin' });
+    const { token } = repos.authSessions.create(user.id, { ip: null, userAgent: null });
+    const res = await app.inject({ method: 'GET', url: '/api/pro/shell', headers: { cookie: `${SESSION_COOKIE}=${token}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    // No Studio is bound to these services: Relay's own items only.
+    expect(res.json()).toMatchObject({ brand: 'Relay Pro', user: { username: 'shell-admin', role: 'admin' }, studio: { enabled: false } });
+    expect(res.json<{ nav: { id: string }[] }>().nav.map((item) => item.id)).toEqual(['dashboard', 'chat', 'reports', 'destinations', 'accounts', 'assets', 'settings', 'profile']);
   });
 
   it('registers the profile, pairing and connected-app routes (login required)', async () => {

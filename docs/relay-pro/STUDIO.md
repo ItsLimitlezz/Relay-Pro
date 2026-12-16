@@ -5,6 +5,9 @@ child process of CTD Relay, the way Relay already runs MediaMTX and FFmpeg. One 
 address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.md](../PLAN.md)
 section 1. Code: `relay/server/src/studio/`.
 
+"The Studio" is this document's name for that half. People see one product, **Relay Pro**, with
+one header and one menu on every page of both halves: [One interface](#one-interface) below.
+
 ## How it runs
 
 - Once Relay is listening, it starts `node <OVERLAY_DIR>/src/main.js` with its own Node.
@@ -76,6 +79,75 @@ alike. Overlay sees the real client address, so its LAN-only rules hold: with
 except on a request Relay signed for a signed-in person (section 2: Relay has authenticated them,
 through its tunnel too).
 
+## One interface
+
+Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page of Relay's web UI
+have the same header, the same menu and the same look, and each item of the menu leads to its
+page in whichever half it is.
+
+**The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
+Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile.
+Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
+signed-in person while the Studio is on; the rest are Relay's pages, with Destinations, Accounts
+and Settings for Relay admins. Relay's web UI renders it from that file (Studio pages are full
+page loads; `web/src/state/shell.ts` asks whether the Studio is on and remembers the answer in the
+browser). The Studio gets it from Relay:
+
+`GET /api/pro/shell` (Relay's session cookie; `401` signed out; `cache-control: no-store`) →
+`{ brand, user: { username, role }, nav: [{ id, label, href }], logout: { method, path, csrf: {
+header, from, field }, next }, studio: { enabled } }`. `nav` is already filtered for the person's
+role and the Studio's state. The whole answer for an admin is in the plan, section 9.
+
+**The Studio's side.** In managed mode ([SIGN-IN.md](SIGN-IN.md)) the admin UI fetches
+`/api/pro/shell` at the origin's root with the session cookie and draws Relay's header from it
+instead of its own brand and menu. It uses only `href`s that start with one `/` and have no
+backslash or control character, and sets labels as text. When the fetch fails (Overlay opened on
+its own port 4848, the owner's break-glass sign-in) it keeps its own header. Its own Settings and
+Connections pages are not items of the menu: they are reached from Relay's Settings page
+(**Overlays and shows**, shown while the Studio is on), and on them the menu marks Settings (the
+item with id `settings`).
+
+**The header**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; its rules
+are the block "The header, the same in both halves" in `relay/web/src/styles.css`). The Studio
+draws the same structure with the same look; a change to one half's header is a change to both.
+
+```
+header.topbar                       sticky; two rows on wide screens (--topbar-h = --bar-h + --nav-h)
+  div.topbar-inner                  the top bar (--bar-h, 56px)
+    button.icon-btn.nav-toggle      the menu button, shown at 1100px and below (aria-controls="main-nav", aria-expanded)
+    a.brand[href="/"]               img (/favicon.svg, 26×26) + span.brand-text "Relay Pro"
+    div.profile-switcher            Relay's pages only: the streaming profile
+    div.spacer
+    a.live-pill …                   Relay's pages only: live indicators
+    div.user-menu
+      button.user-button            span.avatar (first letter) + span.user-name.truncate
+      div.menu[role="menu"]         div.menu-header (name, "Administrator" / "Operator"),
+                                    a.menu-item "Profile & security" (/profile),
+                                    button.menu-item.is-danger "Log out"
+  nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below
+    div.nav-inner
+      a.nav-link …                  one per item, in order; aria-current="page" on the current one
+      div.nav-mobile-footer         in the drop-down only: "Signed in as <name> (<role>)" + Log out
+```
+
+The menu has its own row because thirteen items do not fit beside the brand, the profile switcher
+and the user menu in a 1280 px window. From 1101 to 1240 px the items are a little tighter; at
+1100 px and below the row is gone (`--nav-h: 0px`) and the menu opens under the top bar from the
+menu button; at 760 px and below the brand is its mark alone.
+
+**Log out** signs out of Relay, from either half, the way Relay's web UI does it
+(`relay/web/src/api.ts`): `GET /api/auth/me` gives the session's `csrfToken`; `POST
+/api/auth/logout` with it in the `x-csrf-token` header and the session cookie (no body) ends the
+session and clears the cookie; then the page goes to `/login`, Relay's sign-in. The shell's
+`logout` says exactly this, so the Studio does not hard-code it. A `/studio/` page loaded after
+that is sent to Relay's sign-in like any signed-out page load.
+
+**The look.** Overlay's admin stylesheet uses Relay's design tokens (`:root` in
+`relay/web/src/styles.css`: Night by default, Paper with `prefers-color-scheme: light`) and Relay's
+fonts from `/fonts/*.woff2`, which Relay serves on the same origin; with fallbacks for when the
+admin UI is opened on Overlay's own port. Overlay pages for OBS (`/o/`, `/sdk/`, templates) keep
+their own styles.
+
 ## Settings
 
 On Relay (Relay Pro's container):
@@ -138,5 +210,8 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
   proxy, the settings.
 - `relay/server/src/studio/studio.e2e.test.ts`: Relay's app with the real Overlay (a few
   seconds). `SKIP_STUDIO_E2E=1` skips it.
+- One interface: `relay/server/src/http/routes/shell.test.ts` (`GET /api/pro/shell`: signed out,
+  per role, the Studio off, the sign-out it describes), `relay/web/src/components/app-shell.test.tsx`
+  (the menu Relay's web UI draws), `relay/web/src/router.test.ts` (the menu and Relay's pages agree).
 - `overlay/test/base-path.test.js` (`node --test`): `SKP_BASE_PATH`, and the admin UI signing in
   through a proxy at `/studio/` in a real browser.

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
+import { PRODUCT_NAME, shellNav, type ShellNavItem } from '@shared/shell';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
-import { Link, ROUTES, useRoute } from '../router';
+import { isServerPage, Link, useRoute } from '../router';
 import { useAuth } from '../state/auth';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
+import { useStudioEnabled } from '../state/shell';
 import { Button } from './Button';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
@@ -17,13 +19,20 @@ import { LiveProfilesIndicator, ProfileSwitcher } from './ProfileSwitcher';
 import { StatusDot } from './StatusDot';
 import { cx, type Tone } from './utils';
 
-/** Top bar (brand, profile switcher, live indicators, nav, user menu) + main content area. */
+/**
+ * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
+ * screens, brand, profile switcher, live indicators, user menu) and under it the menu
+ * (shared/shell.ts), full width. The Studio (CTD Overlay's admin UI under /studio/) draws the same
+ * header from GET /api/pro/shell with the same structure and class names: keep them in step
+ * (docs/relay-pro/STUDIO.md → One interface).
+ */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { current } = useProfileContext();
   const route = useRoute();
+  const studioEnabled = useStudioEnabled();
   const [navOpen, setNavOpen] = useState(false);
-  // The current profile's colour underlines the top bar, so it's clear which set-up is on screen.
+  // The current profile's colour underlines the header, so it's clear which set-up is on screen.
   const accent = profileColor(current);
   const appStyle = accent ? ({ '--profile-color': accent } as CSSProperties) : undefined;
 
@@ -38,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
-  const items = ROUTES.filter((r) => r.nav && (!r.adminOnly || isAdmin));
+  const items = shellNav(user?.role ?? 'operator', studioEnabled);
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -54,34 +63,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             {navOpen ? <CloseIcon /> : <MenuIcon />}
           </button>
-          <Link to="/" className="brand" aria-label="CTD Relay home">
+          <Link to="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
             <img src="/favicon.svg" alt="" width={26} height={26} />
-            <span className="brand-text">CTD Relay</span>
+            <span className="brand-text">{PRODUCT_NAME}</span>
           </Link>
           <ProfileSwitcher />
-          <nav id="main-nav" className={cx('nav', navOpen && 'is-open')} aria-label="Main">
-            {items.map((r) => (
-              <Link key={r.name} to={r.path} className="nav-link" aria-current={route.name === r.name ? 'page' : undefined}>
-                {r.label}
-              </Link>
-            ))}
-            {user && (
-              <div className="nav-mobile-footer">
-                <span className="muted small truncate">
-                  Signed in as <strong>{user.username}</strong> ({user.role})
-                </span>
-                <Button size="sm" onClick={() => void logout()}>
-                  Log out
-                </Button>
-              </div>
-            )}
-          </nav>
           <div className="spacer" />
           <LiveProfilesIndicator />
           <TestModeIndicator />
           <LiveIndicator />
           {user && <UserMenu username={user.username} role={user.role} onLogout={() => void logout()} />}
         </div>
+        <MainNav items={items} currentPath={route.path} open={navOpen}>
+          {user && (
+            <div className="nav-mobile-footer">
+              <span className="muted small truncate">
+                Signed in as <strong>{user.username}</strong> ({user.role})
+              </span>
+              <Button size="sm" onClick={() => void logout()}>
+                Log out
+              </Button>
+            </div>
+          )}
+        </MainNav>
       </header>
       <main className="main" id="main">
         <PairingBanner />
@@ -90,6 +94,32 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       <AppFooter />
     </div>
+  );
+}
+
+/**
+ * The menu: one row under the top bar, a drop-down behind the menu button on small screens.
+ * Relay's own pages are in-app links; Studio pages (/studio/#/…) are full page loads.
+ * `children` come after the items (the small-screen footer: who is signed in, Log out).
+ */
+export function MainNav({ items, currentPath, open, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; children?: ReactNode }) {
+  return (
+    <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main">
+      <div className="nav-inner">
+        {items.map((item) =>
+          isServerPage(item.href) ? (
+            <a key={item.id} href={item.href} className="nav-link">
+              {item.label}
+            </a>
+          ) : (
+            <Link key={item.id} to={item.href} className="nav-link" aria-current={item.href === currentPath ? 'page' : undefined}>
+              {item.label}
+            </Link>
+          ),
+        )}
+        {children}
+      </div>
+    </nav>
   );
 }
 
@@ -127,7 +157,7 @@ function AppFooter() {
   const label = versionLabel(info);
   return (
     <footer className="app-footer muted small">
-      CTD Relay {label.version} ·{' '}
+      {PRODUCT_NAME} {label.version} ·{' '}
       {info.commit ? (
         <a href={`${REPO_URL}/commit/${info.commit}`} target="_blank" rel="noreferrer">
           {label.build}

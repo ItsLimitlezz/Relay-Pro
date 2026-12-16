@@ -662,7 +662,7 @@ function TokenRow({
           <div className="item-title">
             <span>{t.name}</span>
             {t.builtIn ? (
-              <Badge tone="neutral" title="Relay Pro issues this token for its built-in overlays (Studio). It can't be revoked here.">
+              <Badge tone="neutral" title="Relay Pro issues this token for its built-in overlays and shows. It can't be revoked here.">
                 built in
               </Badge>
             ) : null}

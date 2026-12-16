@@ -7,6 +7,25 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One interface (docs/PLAN.md §9).** No external API revision (`/api/pro/shell` is a web-session
+route). No database change.
+
+### Added
+- **`GET /api/pro/shell`** (any signed-in session, `no-store`): the product name, the menu for this
+  person (by role, Studio items only while the Studio is on), who is signed in and how to sign
+  out. The Studio draws Relay Pro's header from it. The menu is defined once, in `shared/shell.ts`.
+- **Settings → Overlays and shows**: links to the Studio's own settings and connections, while the
+  Studio is on.
+
+### Changed
+- **The product is named Relay Pro** in the web UI: the top bar, the tab title, the sign-in and
+  setup pages, the footer, Settings → About, browser notifications, the app manifest.
+- **One menu, on its own row under the top bar**: Dashboard, Live, Shows, Overlays, Templates,
+  Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile. Live to Media open the
+  Studio (`/studio/#/…`). At 1100 px and below it stays the drop-down behind the menu button. The
+  brand's name and the signed-in person's name now show from 1101 px up (they were hidden below
+  1360 px to make room for the menu).
+
 **Audit fixes (#48, #49).** No API revision of its own (the OBS uplink's limits are in API.md §12.3).
 No database schema change.
 

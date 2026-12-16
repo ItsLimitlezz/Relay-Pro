@@ -8,6 +8,7 @@ import { Spinner } from '../components/Spinner';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
 import { Link, setQuery, useQuery } from '../router';
 import { useApi, type ApiResource } from '../state/hooks';
+import { useStudioEnabled } from '../state/shell';
 import type { SettingsResponse } from '@shared/api';
 import { AboutTab } from './settings/AboutTab';
 import { AdvancedTab } from './settings/AdvancedTab';
@@ -21,6 +22,7 @@ import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
 import { SETTINGS_TABS, settingsTab, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
+import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
 import { UsersTab } from './settings/UsersTab';
 import './settings/admin.css';
@@ -32,6 +34,7 @@ export default function SettingsPage() {
   const tab = settingsTab(query.get('tab'));
   // General, HTTPS and About share one request.
   const settings = useApi(() => api.settings(), []);
+  const studioEnabled = useStudioEnabled();
 
   // On narrow screens the tab bar scrolls sideways: keep the selected tab visible (e.g. ?tab=apps links).
   useEffect(() => {
@@ -49,6 +52,7 @@ export default function SettingsPage() {
           <LayersIcon width={16} height={16} /> Streaming profiles
         </Link>
       </div>
+      {studioEnabled && <StudioSettingsSection />}
       <Tabs
         tabs={SETTINGS_TABS}
         value={tab}
