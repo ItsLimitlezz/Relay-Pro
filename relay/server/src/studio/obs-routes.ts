@@ -14,8 +14,8 @@
 //   Relay's own page: a foreign Origin, or Sec-Fetch-Site: cross-site, gets 403. (Relay's session
 //   cookie is SameSite=Strict as well; CTD OBS can also derive a CSRF token from the signed sid.)
 // - The path: dot segments resolved, and it must stay under /obs/ (else 404); an encoded slash,
-//   backslash or NUL, which a server could decode into a different path from the one Relay
-//   checked, gets 400; a target over OBS_MAX_URL_BYTES gets 414; a body over the limit 413.
+//   backslash or NUL, or an empty segment (//), which a server could read as a different path from
+//   the one Relay checked, gets 400; a target over OBS_MAX_URL_BYTES gets 414; a body over the limit 413.
 // - CTD OBS off or not installed: 503 obs_disabled. On, but its child not running or not answering:
 //   502 obs_unavailable (a page for a browser, JSON for a script).
 
@@ -38,10 +38,15 @@ export function setObsRecheckMs(ms: number): void {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Whether the raw target smuggles a path a server could decode differently: %2f, %5c, %00, or a backslash. */
+/**
+ * Whether the raw target smuggles a path a server could read differently: %2f, %5c, %00, a
+ * backslash, or an empty segment. With the prefix stripped, /obs//host/x would go upstream as
+ * //host/x, which a server that parses its target as a URL takes for the path /x on another host.
+ */
 export function smugglesPath(rawUrl: string): boolean {
   const pathname = rawUrl.split('?')[0]!;
-  return /%(2f|5c|00)/i.test(pathname) || pathname.includes('\\');
+  // (A target that itself begins with // is no path under /obs/ at all: that is a 404, below.)
+  return /%(2f|5c|00)/i.test(pathname) || pathname.includes('\\') || pathname.includes('//', 1);
 }
 
 /** The request's target: `path` as CTD OBS Web gets it (the prefix stripped), `public` as the client asked for it; or the refusal. */

@@ -357,6 +357,21 @@ describe('/obs/ proxy', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('refuses an empty path segment (400): //host/x is another path to a server that reads its target as a URL', async () => {
+    // As CTD OBS Web's stand-in (R5) reads it: new URL('//evil.example/whoami', base).pathname is '/whoami'.
+    expect(new URL('//evil.example/whoami', 'http://stub.invalid').pathname).toBe('/whoami');
+    for (const p of ['/obs//evil.example/whoami', '/obs//whoami', '/obs/a//b', '/obs/a/..//b', '/obs///']) {
+      const res = await raw(url, p, { headers: { cookie: as(OWNER) } });
+      expect(res.status, p).toBe(400);
+      expect(JSON.parse(res.body).code, p).toBe('bad_path');
+    }
+    expect(await rawUpgrade(url, '/obs//evil.example/ws', { cookie: as(OWNER), origin: url })).toMatch(/^HTTP\/1\.1 400 /);
+    // Nothing of it reached CTD OBS Web; a query may still hold what it likes.
+    expect(seen).toHaveLength(0);
+    expect((await raw(url, '/obs/api/x?next=//a//b', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+    expect(seen.at(-1)!.url).toBe('/api/x?next=//a//b');
+  });
+
   it('refuses oversized requests: a long address (414), a big declared body or a big chunked one (413), huge headers (431)', async () => {
     const long = await raw(url, `/obs/${'a'.repeat(2100)}`, { headers: { cookie: as(OWNER) } });
     expect(long.status).toBe(414);
@@ -627,6 +642,9 @@ describe('helpers', () => {
     expect(obsTarget('/obsx/')).toMatchObject({ status: 404 });
     expect(smugglesPath('/obs/a%2fb')).toBe(true);
     expect(smugglesPath('/obs/a%20b')).toBe(false);
+    expect(smugglesPath('/obs//a')).toBe(true);
+    expect(smugglesPath('/obs/a?b=//c')).toBe(false);
+    expect(obsTarget('/obs//evil.example/x')).toMatchObject({ status: 400, code: 'bad_path' });
   });
 
   it('the stand-in rejects a request with no identity at all (the header is what CTD OBS trusts)', async () => {
