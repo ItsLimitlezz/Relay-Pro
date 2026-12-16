@@ -21,6 +21,8 @@ Options:
   --input-feed NAME     composite this feed of Relay's (its name, its slot, or "first") into both
                         outputs, with a magenta block top left; needs the built-in connection
   --relay-poll MS       how often Relay is asked again (default 5000)
+  --no-gpu              a server without a graphics card: /healthz says renderer "software" and
+                        verticalCanvas false, and nothing is sent to the vertical input
   --start-delay MS      obs: "starting" and no WebSocket for MS after start
   --listen-delay MS     nothing listens at all for MS
   --crash-after MS      exit (code --crash-code, default 1) MS after becoming ready

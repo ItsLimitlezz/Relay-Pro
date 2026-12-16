@@ -33,6 +33,11 @@ export interface ObsHealth {
   renderer?: 'software' | 'gpu';
   /** The graphics renderer's own name ("llvmpipe (LLVM 19.1.7, 256 bits)"), only when reported. */
   rendererName?: string;
+  /**
+   * Whether CTD OBS's vertical canvas is on, only when it says so. Absent (an older build) means
+   * on. While it is off CTD OBS sends landscape only and `outputs.vertical` reads "off".
+   */
+  verticalCanvas?: boolean;
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -72,6 +77,7 @@ export function parseObsHealth(body: unknown, at: string): ObsHealth {
     ...(b.renderer === 'software' || b.renderer === 'gpu' ? { renderer: b.renderer } : {}),
     // A name to show, nothing else: printable, one line, short.
     ...(typeof b.rendererName === 'string' && /^[\x20-\x7e]{1,120}$/.test(b.rendererName) ? { rendererName: b.rendererName } : {}),
+    ...(typeof b.verticalCanvas === 'boolean' ? { verticalCanvas: b.verticalCanvas } : {}),
     at,
   };
 }

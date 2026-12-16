@@ -14,6 +14,7 @@
 // return addresses with `addChildEnv()`.
 
 import type { Logger } from 'pino';
+import type { VerticalFromLandscape } from '../../../shared/server-obs.js';
 import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
@@ -90,6 +91,11 @@ export interface ObsStatus {
    * would run. What follows from it: feedsProfile().
    */
   profileId: string;
+  /**
+   * Only while Relay makes that profile's Vertical input from its Landscape one (no graphics card,
+   * vertical canvas off: media/vertical-crop.ts): how that is going.
+   */
+  verticalFromLandscape?: VerticalFromLandscape;
 }
 
 /** The `obs` block of GET /api/v1/status (additive): what an app needs, no pid or ports. */
@@ -152,6 +158,13 @@ export interface Obs {
    * /healthz. Without it (tests, tools) a silent child is left alone.
    */
   setSendingCheck(sending: () => boolean): void;
+  /**
+   * Where the status reads `verticalFromLandscape` from (media/vertical-crop.ts status()): null
+   * while Relay is not meant to make a vertical input. Without it the status never has the field.
+   * It is handed the status it is being added to, so it never has to ask for it (asking would
+   * come straight back here).
+   */
+  setVerticalSource(source: (status: ObsStatus) => VerticalFromLandscape | null): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
 }
@@ -313,6 +326,7 @@ export function createObs(opts: CreateObsOptions): Obs {
    * Restarted once it has been silent for OBS_SILENT_RESTART_MS AND is not sending into Relay.
    */
   let sending: (() => boolean) | null = null;
+  let verticalSource: ((status: ObsStatus) => VerticalFromLandscape | null) | null = null;
   let silentSince: number | null = null;
   const watchSilence = (p: ObsHealthProbe, forRun: StudioSupervisor | null): void => {
     if (!sup || sup !== forRun || sup.status().state !== 'running' || p.status !== null) {
@@ -435,7 +449,14 @@ export function createObs(opts: CreateObsOptions): Obs {
     return applying;
   };
 
+  /** The status, with what the media side says of the vertical input while CTD OBS is switched on. */
   const status = (): ObsStatus => {
+    const own = ownStatus();
+    const made = own.enabled ? (verticalSource?.(own) ?? null) : null;
+    return made ? { ...own, verticalFromLandscape: made } : own;
+  };
+
+  const ownStatus = (): ObsStatus => {
     const setting = readSetting();
     const enabled = config.forced || setting;
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
@@ -494,6 +515,9 @@ export function createObs(opts: CreateObsOptions): Obs {
     },
     setSendingCheck(check) {
       sending = check;
+    },
+    setVerticalSource(source) {
+      verticalSource = source;
     },
     wsPassword: () => readObsWsPassword(config.passwordFile),
   };

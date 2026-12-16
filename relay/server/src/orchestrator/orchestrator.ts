@@ -44,6 +44,7 @@ import {
   type StatePatch,
 } from './destination-runner.js';
 import { guestRoutesOf } from '../media/guest-routes.js';
+import { verticalCropOf } from '../media/vertical-crop.js';
 import { serverObsFeeds } from '../studio/obs.js'; // Relay Pro Max
 import { inputSourceOf } from '../media/obs-local.js'; // Relay Pro Max: inputs linked to CTD OBS on this server
 import { requiredFeedsOf } from './feeds.js';
@@ -230,12 +231,14 @@ export class SessionOrchestrator implements Orchestrator {
   }
 
   /**
-   * A feed online that OBS sends (not a guest feed routed into this profile): a route never starts
-   * a profile's Go live (docs/GUEST-FEEDS.md → Routing).
+   * A feed online that OBS sends: not a guest feed routed into this profile (a route never starts
+   * a profile's Go live, docs/GUEST-FEEDS.md → Routing), and not a vertical input Relay makes
+   * itself from the landscape one (media/vertical-crop.ts): that one follows OBS, it is not OBS.
    */
   private anyObsFeedOnline(): boolean {
     const routes = guestRoutesOf(this.services);
-    for (const [feed, state] of this.feeds) if (state.online && !routes?.isRouted(this.profileId, feed)) return true;
+    const crop = verticalCropOf(this.services);
+    for (const [feed, state] of this.feeds) if (state.online && !routes?.isRouted(this.profileId, feed) && !crop?.makes(this.profileId, feed)) return true;
     return false;
   }
 

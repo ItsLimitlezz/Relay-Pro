@@ -92,6 +92,8 @@ export interface GuestRoutesOptions {
   log: Logger;
   /** Is this profile's session starting, live or stopping? (profile routes can't change then) */
   isLive?: (profileId: string) => boolean;
+  /** Is this profile input one Relay makes itself right now (media/vertical-crop.ts)? Only for the words of a refusal. */
+  madeByRelay?: (profileId: string, feed: Feed) => boolean;
   /** Host names this Relay is reached at (loop protection). */
   selfHosts?: () => string[];
   lookup?: HostLookup;
@@ -432,6 +434,12 @@ export class GuestRoutes {
       online = this.media?.feed(pid, feed).online ?? false;
     } catch {
       online = false;
+    }
+    if (online && holder !== run.row.id && this.opts.madeByRelay?.(pid, feed)) {
+      return {
+        code: 'input_busy',
+        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because CTD OBS on this server has no graphics card. Unlink that input from CTD OBS on its feed card first, then start the route.`,
+      };
     }
     if (online && holder !== run.row.id) {
       return {

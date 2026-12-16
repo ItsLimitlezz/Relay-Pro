@@ -36,6 +36,7 @@ import {
 } from './obs.js';
 import { DEFAULT_STOP_TIMEOUT_MS, type StudioSupervisorOptions } from './supervisor.js';
 import { waitFor } from './test-helpers.js';
+import { VerticalCrop, WAITING_FOR_LANDSCAPE } from '../media/vertical-crop.js';
 
 const isWindows = process.platform === 'win32';
 const mode = (file: string): number => fs.statSync(file).mode & 0o777;
@@ -539,6 +540,43 @@ describe('a hung child: there, but answering nothing', () => {
     const made = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => (state.answers ? GOOD() : null), healthIntervalMs: 15, silentRestartMs: 90, log: cap.log, ...o });
     return { ...made, state, lines: cap.lines };
   };
+
+  it('its status says when Relay makes the vertical input from landscape, only while it is switched on', async () => {
+    const { obs } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    expect('verticalFromLandscape' in obs.status()).toBe(false); // nobody to ask: the field is not there
+    let made: { state: 'running'; message: null } | null = null;
+    obs.setVerticalSource(() => made);
+    expect('verticalFromLandscape' in obs.status()).toBe(false);
+    made = { state: 'running', message: null };
+    expect(obs.status().verticalFromLandscape).toEqual({ state: 'running', message: null });
+    const off = setup({ env: {} }).obs;
+    off.setVerticalSource(() => made);
+    expect('verticalFromLandscape' in off.status()).toBe(false);
+  });
+
+  it('wired as main.ts wires it, the status and the vertical picture ask each other once, not without end', async () => {
+    const { obs } = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => ({ ...GOOD(), renderer: 'software' as const, verticalCanvas: false }), healthIntervalMs: 15 });
+    const crop = new VerticalCrop({
+      config: { rtmpPort: 1935, ffmpegBin: 'ffmpeg' },
+      log: silentLog,
+      obs: () => obs.status(), // the crop reads CTD OBS's status…
+      linked: () => true,
+      obsSends: () => false,
+      routed: () => false,
+      slugOf: () => null,
+      feed: () => ({ online: false, video: null, audio: null }),
+      readUrl: () => 'rtmp://127.0.0.1:1935/live/landscape',
+      noTimer: true,
+    });
+    obs.setVerticalSource((status) => crop.status(status)); // …and that status reads the crop
+    obs.start();
+    await running(obs);
+    await waitFor(() => obs.status().health?.renderer === 'software', 2000, 'the health report');
+    expect(obs.status().verticalFromLandscape).toEqual({ state: 'waiting', message: WAITING_FOR_LANDSCAPE });
+    crop.check();
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_LANDSCAPE });
+    await obs.stop();
+  });
 
   it('is restarted once it has been silent long enough and sends nothing into Relay; it counts as a restart', async () => {
     const { obs, spawned, state, lines } = hung();

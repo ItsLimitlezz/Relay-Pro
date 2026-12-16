@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AUTO_GO_LIVE_CONFIRM_MEANING, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
+import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, VERTICAL_FROM_LANDSCAPE_TEXT, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
 import { ApiRequestError } from '../api';
 import { AutoGoLiveConfirm, SERVER_OBS_UNLINK_WARNING, ServerObsLink, type ServerObsLinkProps } from '../pages/DashboardPage';
@@ -32,6 +32,9 @@ import {
   restartsValue,
   serverObsHealth,
   SOFTWARE_RENDERING_TEXT,
+  bothFormatsWarning,
+  VERTICAL_MADE_BADGE,
+  verticalOutputBadge,
   softwareRenderingTitle,
   serverObsOn,
   serverObsUiState,
@@ -892,5 +895,48 @@ describe('dashboard card: how CTD OBS draws its picture', () => {
     expect(withRenderer('gpu', 'NVIDIA')).not.toContain('Software rendering');
     expect(withRenderer()).not.toContain('Software rendering');
     expect(withRenderer()).not.toContain('>Rendering<');
+  });
+});
+
+describe('dashboard card: a server without a graphics card', () => {
+  const noGpu = (health: Partial<NonNullable<ServerObsStatus['health']>>, made?: ServerObsStatus['verticalFromLandscape']) =>
+    card(snap({ ...running, health: { ...running.health!, renderer: 'software', ...health }, ...(made ? { verticalFromLandscape: made } : {}) }));
+
+  it('vertical canvas off: says "Vertical made by Relay from landscape (no graphics card)", and the Vertical output reads how Relay’s picture is doing', () => {
+    expect(VERTICAL_FROM_LANDSCAPE_TEXT).toBe('Vertical made by Relay from landscape (no graphics card)');
+    const off = { verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } };
+    const out = noGpu(off, { state: 'running', message: null });
+    expect(out).toContain(`>${VERTICAL_FROM_LANDSCAPE_TEXT}<`);
+    expect(out).toContain('server-obs-vertical-made');
+    expect(out.match(/>Sending</g)).toHaveLength(2); // landscape by CTD OBS, vertical by Relay
+    expect(out).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
+    expect(noGpu(off, { state: 'starting', message: null })).toContain('>Starting<');
+    const waiting = noGpu({ ...off, outputs: { landscape: 'stopped', vertical: 'off' } }, { state: 'waiting', message: 'Waiting for the landscape input: Relay makes the vertical picture from it.' });
+    expect(waiting).toContain('>Waiting<');
+    expect(waiting).toContain(`${VERTICAL_FROM_LANDSCAPE_TEXT}. Waiting for the landscape input: Relay makes the vertical picture from it.`);
+    const failed = noGpu(off, { state: 'failed', message: 'Relay’s encode of the vertical picture keeps stopping. Relay keeps trying.' });
+    expect(failed).toContain('>Error<');
+    expect(failed).toContain('text-danger');
+    expect(Object.keys(VERTICAL_MADE_BADGE).sort()).toEqual(['failed', 'running', 'starting', 'waiting']);
+  });
+
+  it('vertical canvas off and Relay is not making the input (unlinked, or a graphics card): the Vertical output reads "Canvas off", with no claim', () => {
+    const out = noGpu({ verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } });
+    expect(out).toContain('>Canvas off<');
+    expect(out).not.toContain(VERTICAL_FROM_LANDSCAPE_TEXT);
+    expect(verticalOutputBadge(undefined, { verticalCanvas: false })).toEqual({ label: 'Canvas off', tone: 'neutral' });
+    expect(verticalOutputBadge(undefined, { verticalCanvas: true })).toBeNull();
+    expect(verticalOutputBadge(undefined, {})).toBeNull();
+    expect(verticalOutputBadge(undefined, null)).toBeNull();
+  });
+
+  it('vertical canvas on without a graphics card: CTD OBS’s own warning, in its words', () => {
+    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.');
+    expect(noGpu({ verticalCanvas: true })).toContain(NO_GPU_BOTH_FORMATS_WARNING);
+    expect(noGpu({})).toContain(NO_GPU_BOTH_FORMATS_WARNING); // a build that does not report the canvas has it on
+    expect(noGpu({ verticalCanvas: false })).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
+    expect(card(snap({ ...running, health: { ...running.health!, renderer: 'gpu', verticalCanvas: true } }))).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
+    expect(card(snap(running))).not.toContain(NO_GPU_BOTH_FORMATS_WARNING); // not reported: no claim
+    expect(bothFormatsWarning(null)).toBeNull();
   });
 });

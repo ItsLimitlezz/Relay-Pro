@@ -11,7 +11,16 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Feed, SessionStatus } from '@shared/types';
-import { SERVER_OBS_HELD_PREFIX, type ServerObsOutputHealth, type ServerObsStatus } from '@shared/server-obs';
+import {
+  NO_GPU_BOTH_FORMATS_WARNING,
+  SERVER_OBS_HELD_PREFIX,
+  VERTICAL_FROM_LANDSCAPE_TEXT,
+  type ServerObsHealth,
+  type ServerObsOutputHealth,
+  type ServerObsStatus,
+  type VerticalFromLandscape,
+  type VerticalFromLandscapeState,
+} from '@shared/server-obs';
 import { api } from '../api';
 import type { Tone } from '../components/utils';
 import { useAuth } from './auth';
@@ -400,6 +409,40 @@ export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: To
   if (typeof v === 'string' && Object.hasOwn(OUTPUT_WORDS, v.toLowerCase())) return OUTPUT_WORDS[v.toLowerCase()]!;
   if (typeof v === 'string' && !IDLE_WORDS.has(v.toLowerCase())) return { label: v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]/g, ' '), tone: 'warn' };
   return { label: 'Idle', tone: 'neutral' };
+}
+
+/** The Vertical output's badge while CTD OBS's vertical canvas is off and Relay is not making the picture either. */
+export const VERTICAL_CANVAS_OFF: { label: string; tone: Tone } = { label: 'Canvas off', tone: 'neutral' };
+
+/** The Vertical output's badge while Relay makes that input from landscape: how Relay's own picture is doing. */
+export const VERTICAL_MADE_BADGE: Record<VerticalFromLandscapeState, { label: string; tone: Tone }> = {
+  running: { label: 'Sending', tone: 'live' },
+  starting: { label: 'Starting', tone: 'neutral' },
+  waiting: { label: 'Waiting', tone: 'neutral' },
+  failed: { label: 'Error', tone: 'danger' },
+};
+
+/**
+ * The Vertical output's badge when it is not CTD OBS's own word that counts: Relay's picture while
+ * Relay makes the input, "Canvas off" while the vertical canvas is off. Null: use CTD OBS's word.
+ */
+export function verticalOutputBadge(made: VerticalFromLandscape | undefined, health: Pick<ServerObsHealth, 'verticalCanvas'> | null): { label: string; tone: Tone } | null {
+  if (made) return VERTICAL_MADE_BADGE[made.state];
+  return health?.verticalCanvas === false ? VERTICAL_CANVAS_OFF : null;
+}
+
+/** The card's line while Relay makes the vertical input: the CTO's words, then what it waits for or why it fails. */
+export function verticalMadeText(made: VerticalFromLandscape): string {
+  return made.message ? `${VERTICAL_FROM_LANDSCAPE_TEXT}. ${made.message}` : VERTICAL_FROM_LANDSCAPE_TEXT;
+}
+
+/**
+ * CTD OBS's own warning for both canvases on without a graphics card, in the same words: shown
+ * while it reports software rendering and does not say its vertical canvas is off (a build that
+ * does not report the canvas has it on).
+ */
+export function bothFormatsWarning(health: Pick<ServerObsHealth, 'renderer' | 'verticalCanvas'> | null): string | null {
+  return health?.renderer === 'software' && health.verticalCanvas !== false ? NO_GPU_BOTH_FORMATS_WARNING : null;
 }
 
 /** The badge for an output while CTD OBS runs but gave no report to read it from: not "Idle", which would be a claim. */

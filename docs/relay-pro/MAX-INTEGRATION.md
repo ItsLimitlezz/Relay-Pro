@@ -716,6 +716,19 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   llvmpipe on the CPU), the card shows "Rendering: Software rendering (no GPU)", with
   `rendererName` behind it. `renderer: "gpu"` or no field shows nothing. Both fields are passed on
   in `health` only when CTD OBS reports them.
+- **Without a graphics card, Relay makes the vertical input** (the CTO's decision of 2026-12-16;
+  [OBS.md → Without a graphics card](OBS.md#without-a-graphics-card)). CTD OBS's `/healthz` says
+  `verticalCanvas: true|false` (absent on an older build: on) and `outputs.vertical: "off"` while
+  it is off. With `renderer: "software"` and `verticalCanvas: false`, and the vertical input linked
+  to CTD OBS, Relay cuts the centre 9:16 column out of the landscape input, scales it to 720x1280
+  and publishes it as the profile's vertical input (`media/vertical-crop.ts`; `GET /api/system/obs`
+  → `verticalFromLandscape: { state, message }`, absent otherwise). The card says "Vertical made by
+  Relay from landscape (no graphics card)". The plugin never publishes to the vertical input while
+  its canvas is off. When the canvas is turned on, CTD OBS's publish takes the input and Relay's
+  encode stops in the same auth call and stays away; it returns when CTD OBS has stopped that
+  output and reports the canvas off. With the canvas on and no graphics card the card shows CTD
+  OBS's own warning: "Without a graphics card, both formats need a 720p camera at 24 fps and use
+  most of this server." Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with

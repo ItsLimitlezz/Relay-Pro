@@ -88,6 +88,14 @@ describe('CTD OBS /healthz: the read', () => {
     }
   });
 
+  it('verticalCanvas: taken only as true or false; absent on an older build (which means on); "off" is a word an output may report', () => {
+    const base = { ok: true, obs: 'running', outputs: { landscape: 'live', vertical: 'off' }, fps: 30, cpu: 40, skippedFrames: 0 };
+    expect(parseObsHealth({ ...base, renderer: 'software', verticalCanvas: false }, 'T')).toMatchObject({ ok: true, verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } });
+    expect(parseObsHealth({ ...base, verticalCanvas: true }, 'T')).toMatchObject({ verticalCanvas: true });
+    expect('verticalCanvas' in parseObsHealth(base, 'T')).toBe(false);
+    for (const bad of ['false', 0, 1, null, 'off', {}]) expect('verticalCanvas' in parseObsHealth({ ...base, verticalCanvas: bad }, 'T'), String(bad)).toBe(false);
+  });
+
   it('another status is no report', async () => {
     for (const status of [204, 301, 401, 404, 500]) {
       const port = await serve((_req, res) => res.writeHead(status, { location: 'http://192.0.2.1/' }).end(JSON.stringify(GOOD)));

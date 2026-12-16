@@ -51,9 +51,34 @@ export interface ServerObsHealth {
   renderer?: 'software' | 'gpu';
   /** The graphics renderer's own name, when reported. */
   rendererName?: string;
+  /** Whether its vertical canvas is on, when it reports it. Absent (an older build) means on. */
+  verticalCanvas?: boolean;
   /** When Relay read it (ISO 8601). */
   at: string;
 }
+
+/**
+ * Relay making the Vertical input itself (server/src/media/vertical-crop.ts): on a server without
+ * a graphics card CTD OBS sends landscape only, and Relay cuts the centre 9:16 column out of the
+ * Landscape input, scales it to 720x1280 and publishes that as the profile's Vertical input.
+ * - waiting: nothing to make it from yet (the landscape input is offline), or the input is taken
+ * - starting: Relay's encode is starting
+ * - running: the Vertical input is online, made by Relay
+ * - failed: the encode keeps stopping; Relay keeps trying
+ */
+export type VerticalFromLandscapeState = 'waiting' | 'starting' | 'running' | 'failed';
+
+export interface VerticalFromLandscape {
+  state: VerticalFromLandscapeState;
+  /** Why it is not running, in plain words; null while it starts or runs. No addresses or keys. */
+  message: string | null;
+}
+
+/** What the card says while Relay makes the Vertical input (the CTO's words, 2026-12-16). */
+export const VERTICAL_FROM_LANDSCAPE_TEXT = 'Vertical made by Relay from landscape (no graphics card)';
+
+/** CTD OBS's own warning for both canvases on without a graphics card; Relay's card shows the same words. */
+export const NO_GPU_BOTH_FORMATS_WARNING = 'Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.';
 
 /** GET /api/system/obs [user]; PUT /api/system/obs { enabled } and POST /api/system/obs/restart [admin]. */
 export interface ServerObsStatus {
@@ -74,4 +99,9 @@ export interface ServerObsStatus {
   health: ServerObsHealth | null;
   /** The profile whose landscape and vertical inputs CTD OBS sends to. */
   profileId: string;
+  /**
+   * Present only while Relay makes that profile's Vertical input from its Landscape one: CTD OBS
+   * reports software rendering with its vertical canvas off, and the vertical input is linked to it.
+   */
+  verticalFromLandscape?: VerticalFromLandscape;
 }

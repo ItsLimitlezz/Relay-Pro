@@ -20,7 +20,7 @@ const KEY = 'live_sk_TESTKEY0000000000abcdef';
 const OBS_KEY = 'obs-landscape-key-0000000000';
 const LAN_SELF = '192.168.1.10';
 
-function setup(opts: { live?: boolean; lookup?: Record<string, string[]> } = {}) {
+function setup(opts: { live?: boolean; lookup?: Record<string, string[]>; madeByRelay?: (profileId: string, feed: Feed) => boolean } = {}) {
   const db = openDatabase(':memory:');
   const repos = createRepos(db, createSecretBox(crypto.randomBytes(32)));
   db.prepare("INSERT INTO profiles (id, name, slug, color, created_at, updated_at) VALUES ('club', 'Club', 'club', NULL, 'x', 'x')").run();
@@ -41,6 +41,7 @@ function setup(opts: { live?: boolean; lookup?: Record<string, string[]> } = {})
     bus,
     log: cap.log,
     isLive: () => live.value,
+    madeByRelay: opts.madeByRelay,
     selfHosts: () => ['relay.example.com'],
     lookup: async (host) => opts.lookup?.[host] ?? ['203.0.113.50'],
     localAddresses: () => ['127.0.0.1', LAN_SELF],
@@ -248,6 +249,20 @@ describe('GuestRoutes: running with the guest feed', () => {
     await s.routes.stop('club', g.slot, r.id);
     expect(authorizeMediaRequest(publishReq(feedPath('landscape'), key), s.auth)).toBe(false);
     expect(s.routes.isRouted('default', 'landscape')).toBe(false);
+  });
+
+  it('an input Relay makes itself (vertical from landscape, no graphics card) is refused with what to do about it', async () => {
+    const s = setup({ madeByRelay: (profileId, feed) => profileId === 'club' && feed === 'vertical' });
+    const g = await s.guests.create('default', 'Cam 1');
+    const r = await s.routes.create('default', g.slot, { kind: 'profile', profileId: 'club', feed: 'vertical' });
+    s.send(g.slot, true);
+    s.obsOnline.add('club|vertical');
+    await expect(s.routes.start('default', g.slot, r.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'input_busy',
+      message: 'Relay makes Vertical of "Club" from its landscape input, because CTD OBS on this server has no graphics card. Unlink that input from CTD OBS on its feed card first, then start the route.',
+    });
+    expect(s.spawn.calls).toHaveLength(0);
   });
 
   it("refuses to take an input OBS is sending, or one another route holds; OBS coming back stops the route", async () => {

@@ -430,6 +430,50 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(colours[0]).not.toBe(colours[1]); // Night and Paper are not the same card
   }, 120_000);
 
+  it('a phone, no graphics card: "Vertical made by Relay from landscape (no graphics card)" is on the card in full, and CTD OBS’s warning when both canvases are on', async () => {
+    const t = await signedIn('admin', { width: 390, height: 844 });
+    // What the status says on a server without a graphics card (the stand-in here has one): the same answer, with those fields.
+    let noGpu: Record<string, unknown> = { verticalCanvas: false };
+    let made: unknown = { state: 'running', message: null };
+    await t.page.route(`**${OBS_STATUS}`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      const body = (await res.json()) as Record<string, any>;
+      if (body.health) body.health = { ...body.health, renderer: 'software', rendererName: 'llvmpipe (LLVM 19.1.7, 256 bits)', ...noGpu, outputs: { ...body.health.outputs, ...(noGpu.verticalCanvas === false ? { vertical: 'off' } : {}) } };
+      if (made) body.verticalFromLandscape = made;
+      await route.fulfill({ response: res, json: body });
+    });
+    await dashboard(t);
+    const line = card(t.page).locator('.server-obs-vertical-made');
+    await line.waitFor({ timeout: 20_000 });
+    expect(await line.textContent()).toBe('Vertical made by Relay from landscape (no graphics card)');
+    const fit = () =>
+      t.js<{ sideways: boolean; outside: string[]; cut: boolean }>(`(() => {
+        const wide = [...document.querySelectorAll('.card, .card *')].filter((el) => {
+          const b = el.getBoundingClientRect();
+          return b.width > 0 && (b.right > innerWidth + 1 || b.left < -1);
+        });
+        const notes = [...document.querySelectorAll('.server-obs-vertical-made, .server-obs-both-warning')];
+        return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)), cut: notes.some((el) => el.scrollWidth > el.clientWidth + 1) };
+      })()`);
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    // The Vertical output reads Relay's picture, not CTD OBS's "off".
+    const badges = await card(t.page).locator('.server-obs-output').allTextContents();
+    expect(badges[1]).toContain('Sending');
+    expect(await card(t.page).locator('.server-obs-both-warning').count()).toBe(0);
+
+    // Someone turned the vertical canvas on: Relay's line goes, CTD OBS's warning is there, in full.
+    noGpu = { verticalCanvas: true };
+    made = null;
+    await t.pass(5000);
+    const warning = card(t.page).locator('.server-obs-both-warning');
+    await warning.waitFor({ timeout: 20_000 });
+    expect(await warning.textContent()).toBe('Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.');
+    expect(await line.count()).toBe(0);
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
   it('a phone, test mode on, a long profile name: nothing in the top bar covers anything else', async () => {
     // Found on the dev machine: at 390 px the profile button ran over the TEST pill. Its box was
     // squeezed to nothing between the pills, and the button stuck out of it.

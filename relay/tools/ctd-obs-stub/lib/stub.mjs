@@ -51,6 +51,7 @@ export function parseConfig(env = process.env, argv = []) {
     control: env.CTD_OBS_STUB_CONTROL !== '0',
     ignoreSigterm: env.CTD_OBS_STUB_IGNORE_SIGTERM === '1',
     publishOnStream: env.CTD_OBS_STUB_PUBLISH_ON_STREAM === '1',
+    noGpu: env.CTD_OBS_STUB_NO_GPU === '1',
     requireSupervised: false,
     scenes: splitList(env.CTD_OBS_STUB_SCENES),
     quiet: false,
@@ -78,6 +79,7 @@ export function parseConfig(env = process.env, argv = []) {
       case '--no-control': cfg.control = false; break;
       case '--ignore-sigterm': cfg.ignoreSigterm = true; break;
       case '--publish-on-stream': cfg.publishOnStream = true; break;
+      case '--no-gpu': cfg.noGpu = true; break;
       case '--input-feed': cfg.inputFeed = val(); break;
       case '--relay-poll': cfg.relayPollMs = Number(val()); break;
       case '--require-supervised': cfg.requireSupervised = true; break;
@@ -227,7 +229,9 @@ export async function startStub(cfg, opts = {}) {
     if (unhealthy.has('low-fps') && running) state.skippedFrames += 7;
     const ok = running && outputs.landscape !== 'error' && outputs.vertical !== 'error' && fps >= 20 && cpu < 95;
     // With the built-in connection: what Relay said, and why an output is off (never an address).
-    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...(link ? { relay: link.report() } : {}) };
+    // A server without a graphics card, as a fresh CTD OBS is there: drawn on the CPU, landscape only.
+    const noGpu = cfg.noGpu ? { renderer: 'software', rendererName: 'llvmpipe (stub)', verticalCanvas: false } : {};
+    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, ...(link ? { relay: link.report() } : {}) };
   };
 
   const obs = new ObsModel({
@@ -265,6 +269,8 @@ export async function startStub(cfg, opts = {}) {
   for (const name of ['landscape', 'vertical']) {
     const url = cfg.outputs[name];
     if (!url && !linked) continue;
+    // --no-gpu: the vertical canvas is off. Nothing is ever sent to the vertical input (Relay makes it).
+    if (cfg.noGpu && name === 'vertical') continue;
     const p = new Publisher({
       name,
       url: url || null,
