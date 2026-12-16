@@ -109,7 +109,7 @@ export const BOARD_LABEL: Record<LeaderboardKind, string> = {
 export const BOARD_HELP: Record<LeaderboardKind, string> = {
   chatters: 'Most chat messages.',
   loyal: 'Most streams attended: chatted, joined, or in the platform’s viewer list.',
-  watch: 'Only platforms that tell CTD Relay who is watching (Twitch’s chatters list). Others have no watch time.',
+  watch: 'Only platforms that tell Relay Pro who is watching (Twitch’s chatters list). Others have no watch time.',
   newest: 'First seen in this period and back for at least two streams (for one stream: first-timers).',
 };
 

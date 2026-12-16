@@ -2,7 +2,7 @@
 // Studio"). No pairing: at startup Relay issues (or reuses) an API token for Overlay, writes it to a
 // file only the two processes read, and serves /api/v1 on a loopback-only plain-HTTP listener. The
 // section-1 supervisor starts Overlay with internalLinkEnv(), and Overlay makes its built-in
-// "CTD Relay (built in)" connection from it (overlay/src/connectors/builtin-relay.js).
+// "Relay Pro (built in)" connection from it (overlay/src/connectors/builtin-relay.js).
 //
 // The token
 // - Named "Relay Pro Studio (built in)", every profile, the scopes pairing gives CTD Overlay

@@ -1,6 +1,6 @@
 {
-  "name": "CTD Relay",
-  "short_name": "Relay",
+  "name": "Relay Pro",
+  "short_name": "Relay Pro",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

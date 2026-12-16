@@ -74,7 +74,7 @@ describe.skipIf(!hasOverlay)('one connection for CTD OBS and the phone (Relay + 
     const builtIn = () => (platform.connectors.list() as Loose[]).find((c) => c.builtIn === true);
     await until(() => ['connected', 'degraded'].includes(builtIn()?.health?.status), 15_000, 'the built-in connection');
     const c = builtIn();
-    expect(c).toMatchObject({ name: 'CTD Relay (built in)', connector: 'ctd-multistream' });
+    expect(c).toMatchObject({ name: 'Relay Pro (built in)', connector: 'ctd-multistream' });
     expect(t.pairings.list()).toEqual([]);
 
     // Its overlays reach Relay's hub, where CTD OBS reads them.

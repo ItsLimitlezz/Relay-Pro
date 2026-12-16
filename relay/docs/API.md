@@ -2753,7 +2753,7 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
   `HTTP_PORT` say. Every request still needs its token; it grants nothing a loopback peer doesn't
   already get on `HTTP_PORT`.
 - Overlay is started with `SKP_RELAY_INTERNAL_URL` (`http://127.0.0.1:<port>/api/v1`) and
-  `SKP_RELAY_INTERNAL_TOKEN_FILE`, and keeps one connection, **"CTD Relay (built in)"**, following
+  `SKP_RELAY_INTERNAL_TOKEN_FILE`, and keeps one connection, **"Relay Pro (built in)"**, following
   every profile; it registers as `ctd-overlay` (§9.2) and sends its summary (§9.5) like a paired
   Overlay, so CTD OBS needs no change. It re-reads the file when Relay answers 401.
 

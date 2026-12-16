@@ -78,14 +78,16 @@ function ratio(w, h) {
 const shapeOf = (c) => (c.width > c.height ? 'Landscape' : c.width < c.height ? 'Vertical' : 'Square');
 const canvasesOf = (m) => arr(m?.canvases).filter((c) => c && c.width > 0 && c.height > 0);
 
-// The page of a template version in mock mode (08 §8.5), at one canvas and scene.
+// The page of a template version in mock mode (08 §8.5), at one canvas and scene. It is for someone
+// signed in, so it is asked for like the API (api.url): through Relay Pro that is under /studio/,
+// where Relay says who is signed in; the root /o/ is forwarded without that, as for OBS.
 function previewUrl(id, version, { canvas, scene, dark } = {}) {
   if (!PREVIEW_ID.test(String(id)) || !PREVIEW_VERSION.test(String(version))) return undefined;
   const q = new URLSearchParams({ mock: '1' });
   if (canvas) q.set('canvas', canvas);
   if (scene) q.set('scene', scene);
   if (dark) q.set('bg', 'dark');
-  return `/o/${api.seg(`~p.${id}@${version}`)}?${q}`;
+  return api.url(`/o/${api.seg(`~p.${id}@${version}`)}?${q}`);
 }
 
 // What a template can show, from its consumes (04 §4.2).
@@ -234,7 +236,7 @@ export async function list(view, ctx) {
     const first = arr(t.previews).find((p) => typeof p === 'string');
     // The whole design, whatever its shape (a 4:1 chip is not cropped to 16:9).
     const picture = first
-      ? h('img.thumb.contain', { src: first, alt: `Preview of ${name}`, loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.replaceWith(blank()) })
+      ? h('img.thumb.contain', { src: api.url(first), alt: `Preview of ${name}`, loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.replaceWith(blank()) })
       : blank();
     return h('article.card.stack',
       picture,
@@ -789,7 +791,7 @@ export async function detail(view, ctx) {
     shown.length
       ? h('div.stack', h('div.inline-form', scenePick ? field('Scene', scenePick) : null, field('Dark backdrop behind see-through parts', darkPick)), h('div.grid.wide', shown.map((p) => p.box)))
       : arr(t.previews)[0]
-        ? h('img.thumb.contain', { src: t.previews[0], alt: `Preview of ${name}` })
+        ? h('img.thumb.contain', { src: api.url(t.previews[0]), alt: `Preview of ${name}` })
         : h('p.muted', 'This template has no preview.'));
 
   // -- what it has: cards in a grid

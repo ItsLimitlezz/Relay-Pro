@@ -6,6 +6,7 @@
 // yet. Saved with If-Match (H16).
 import * as api from './api.js';
 import { field, h, mount, notice, run, toast } from './dom.js';
+import { relayName } from './names.js';
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const CANVAS = { landscape: 'Landscape (main)', vertical: 'Vertical' };
@@ -51,7 +52,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
   const feeds = list(resource?.stream?.obs).filter((o) => o && typeof o.source === 'string');
   const card = h('section.card.stack#follow-obs', h('h2', 'Follow OBS'));
   const sceneOptions = list(scenes).filter((s) => s && typeof s.value === 'string');
-  card.append(h('p.muted', `When the scene changes in OBS, this ${what} takes the scene you pick for it, so you switch once, in OBS. It needs the CTD OBS plugin sending its scenes through CTD Relay (v1.5 or newer).`));
+  card.append(h('p.muted', `When the scene changes in OBS, this ${what} takes the scene you pick for it, so you switch once, in OBS. It needs the CTD OBS plugin sending its scenes through ${relayName()}${relayName() === 'CTD Relay' ? ' (v1.5 or newer)' : ''}.`));
   if (!sceneOptions.length) {
     card.append(h('p.muted', `This ${what}'s templates have no scenes to take.`));
     return card;
@@ -131,7 +132,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
   function drawStatus() {
     const f = followedFeed();
     let msg = null;
-    if (!feeds.length) msg = notice(`No OBS reports scenes for this ${what} yet: its connections need CTD Relay v1.5 and the CTD OBS plugin with scene publishing.`, 'warn');
+    if (!feeds.length) msg = notice(`No OBS reports scenes for this ${what} yet: its connections need ${relayName() === 'CTD Relay' ? 'CTD Relay v1.5' : 'Relay Pro'} and the CTD OBS plugin with scene publishing.`, 'warn');
     else if (!f) msg = notice(source.value ? 'The OBS picked isn\'t reporting now.' : `Several OBS feed this ${what}: pick the one it follows.`, 'warn');
     else msg = h('p', `Following ${f.name}${f[canvas.value]?.scene ? `: the ${canvas.value} canvas shows "${f[canvas.value].scene}" now` : ''}.`);
     mount(statusBox, msg);
@@ -183,7 +184,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
     statusBox,
     field('Follow OBS scenes', enabled),
     h('div.grid',
-      field('Whose OBS', source, { hint: 'The CTD Relay profile whose OBS it follows.' }),
+      field('Whose OBS', source, { hint: `The ${relayName()} profile whose OBS it follows.` }),
       field('Canvas', canvas, { hint: what === 'show' ? 'The show\'s overlays share one scene, so one OBS canvas drives it.' : 'The OBS canvas whose scene it follows.' })),
     rowsBox,
     canWrite ? h('div.form-actions', save) : h('p.muted', `Your role can see this but not change it.`));

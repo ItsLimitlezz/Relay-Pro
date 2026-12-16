@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ImportError, walkTree, type SourceDbs, type Tree } from './files.js';
+import { ImportError, readTextOrRefused, walkTree, type SourceDbs, type Tree } from './files.js';
 
 /* Overlay is plain JavaScript without type declarations: loaded by URL, used loosely. */
 type Loose = any;
@@ -139,6 +139,14 @@ function readJsonStore(file: string): DocReader {
 /** Reads regular Overlay's data and config directories (nothing in them is changed). */
 export function inspectOverlay(dataDir: string, configDir: string, mods: OverlayModules, opts: { sources: SourceDbs; env: NodeJS.ProcessEnv; now: Date }): OverlaySource {
   const notes: string[] = [];
+  // Walked first: a directory or file this user may not read is refused by name (files.ts) before
+  // anything below trips over it.
+  const dataTree = walkTree(dataDir, (rel) => {
+    const top = !rel.includes('/');
+    if (top && (rel === 'skp.lock' || rel.startsWith('skp.lock.') || rel.startsWith('.skp-link-'))) return 'Overlay\'s lock (the running app\'s own)';
+    return null;
+  });
+  const configTree = walkTree(configDir);
   const configJson = readJson(path.join(configDir, 'config.json'));
   const configChanges: OverlaySource['configChanges'] = [];
 
@@ -162,13 +170,6 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
       throw new ImportError(`CTD Overlay looks like it is running (${lock} was refreshed ${Math.max(0, Math.round(age / 1000))} s ago). Stop the old app and run this again (or add --live if nothing runs).`);
     }
   }
-
-  const dataTree = walkTree(dataDir, (rel) => {
-    const top = !rel.includes('/');
-    if (top && (rel === 'skp.lock' || rel.startsWith('skp.lock.') || rel.startsWith('.skp-link-'))) return 'Overlay\'s lock (the running app\'s own)';
-    return null;
-  });
-  const configTree = walkTree(configDir);
 
   const reader = backend === 'json' ? readJsonStore(storeFile) : readSqliteStore(storeFile, opts.sources);
   try {
@@ -202,7 +203,9 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
           `Overlay's config.json sets masterKeyFile "${keyFileSetting}", which isn't in ${configDir}. Copy that key file into the config directory you pass (--overlay-config) and run this again.`,
         );
       }
-      key = parseKeyText(fs.readFileSync(file, 'utf8'), file);
+      // Outside the config directory the file was never walked: one this user may not read is
+      // refused by name here.
+      key = parseKeyText(readTextOrRefused(file), file);
       keyFrom = 'masterKeyFile';
       keyDir = path.dirname(file);
       keyBase = path.basename(file);

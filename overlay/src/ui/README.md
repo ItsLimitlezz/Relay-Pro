@@ -16,8 +16,10 @@ them at its root too.
 | File | What it is |
 |---|---|
 | `index.html` | The shell: header, navigation, `<main data-view>`, the toast region. |
-| `styles.css` | Design tokens (`:root` custom properties) and every class the pages use. |
-| `app.js` | Session, preferences, the hash router, the error boundary. |
+| `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
+| `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
+| `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
+| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
 | `schema-form.js` | The settings form generated from a template's schema (04 §4.3). |
@@ -29,6 +31,85 @@ them at its root too.
 | `time-field.js` | A time of day typed as text (`timeInput()`), the same in every browser: reads "9pm", "9:30 PM", "21:30", "2130"; on a 12-hour clock "10:30" asks for AM or PM. Its value is "HH:MM" (or "HH:MM:SS" with `seconds`), "" when empty, or "?" and the text as typed when it can't be read: never time-shaped, so a page's own check refuses it, and setting it back keeps it as typed. What's wrong shows right under the box once it's left (`inline: false` when the page says it; `timeError(value)` gives the words), and a form sent with it says the same words naming the box (`timeProblem(value, what, { missing })`), never a "like 22:30" of its own. Use it instead of `<input type="time">`, whose AM/PM in Safari looks set before it is; the lineup, Details, cues, plans and a template's time settings do. |
 | `github.js` | GitHub for templates: which token is used (`usingText`), **Test** for a repository with its releases to pick from (`repoTest`), and `problemNotice(err)`, which links a problem whose `fix` is `"connect-github"` to Settings → Integrations. |
 | `pages/<section>.js` | One file per section; one exported function per route. `pages/live-overlay.js` is Live's overlay panel. |
+
+## Relay Pro's header
+
+Opened through Relay Pro (the session says `managed: true` and `via: "relay"`), the UI asks Relay
+for its shell, `GET /api/pro/shell` at the origin's root (`relay/shared/shell.ts`: `{ brand, user:
+{ username, role }, nav: [{ id, label, href }], account: [the same], logout: { method, path, csrf:
+{ header, from, field }, next }, live: { path, everyMs, profileKey, home, profiles, pairings },
+version }`), and draws Relay's page frame in place of its own header: the same structure as
+Relay's `AppShell.tsx`, each class Relay's with `pro-` before it (a state class such as `is-live`
+keeps its name), styled by the **Relay Pro header** block at the end of `styles.css` (Relay's
+rules under those names, on `--pro-*` tokens of its own). A change to Relay's frame is made in all
+three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own stylesheet.
+
+- The frame is the header, what Relay shows over every page (`header.banners`: a pairing request
+  waiting for an admin) and Relay's footer (`header.footer`, from the shell's `version`). app.js
+  puts the banners after the header and the footer after the page's `<main>`.
+- The live side (the profile switcher, who is live, test mode, the stream's status with the time on
+  air, the banner) comes from `GET <live.path>` (`/api/pro/status`), asked by the header itself
+  every `live.everyMs` while the tab shows and when it shows again; `readStatus()` checks it. The
+  profile on screen is the one Relay's web UI remembers (`localStorage[live.profileKey]`), and
+  choosing one here is remembered there. Not answering: "Reconnecting…". A shell without `live`
+  or `version` draws the header without those parts.
+- The account menu has Relay's `account` links after "Profile & security" (the UI's own Settings
+  and Connections pages, for someone with no Settings page in Relay).
+- The tab's icon is Relay's while this header is shown (`useIcons` in app.js), and the pages' own
+  words name one product (`names.js`: `relayName()`, `overlayName()`).
+
+- The tab's title and the brand are Relay Pro's; the installation's own name and logo are not shown.
+- An item whose page is this app's (`/studio/#/live` on `/studio/`) is a link of the router's
+  (`#/live`); the others are page loads. The item of the page shown is marked
+  (`aria-current="page"`); the UI's own Settings and Connections pages are no items and mark
+  Relay's Settings (`settings`), whose page links to them.
+- **Log out** signs out of Relay as its own web UI does (the session's CSRF token read from Relay,
+  then the sign-out), after asking about edits not saved, and goes to Relay's sign-in page. A
+  session that ends goes there too and comes back to the page (`?next=`), at most once in a row.
+- The answers are untrusted input: `readShell()` and `readStatus()` keep only same-origin absolute
+  paths (`safePath`: starting with one `/`, no backslash, no control character), every label and
+  name is text, a profile's colour is six hex digits (set through the CSSOM) or none, and the
+  footer's link is this file's own `REPO_URL` with the answer's commit (hex digits) after it.
+- No shell (Relay not answering with one within 5 s, Overlay opened on its own port, the owner's
+  break-glass sign-in, where it isn't asked for at all): the UI's own header, as before. Outside
+  managed mode nothing is asked and nothing changes.
+
+`ctx.proShell` is true while Relay Pro's header is the one shown.
+
+## The look
+
+One look with Relay's web UI: `styles.css` takes the tokens and the component look of
+`relay/web/src/styles.css` (and its `pages/settings/admin.css`), so a page here reads as a page of
+Relay's. A change to Relay's look is made here too.
+
+- **Tokens** carry Relay's names and values (`--bg`, `--bg-elev`, `--border-strong`, `--text-muted`,
+  `--accent`, `--accent-fg` for a label on an accent fill, `--accent-text` for the accent as text,
+  `--magenta` for what is on air, the tones' `--success` / `--warn` / `--danger` with their `-soft`
+  fills…), plus `--input-border` (a field's edge, 3:1 against the field and the page, which
+  `--border-strong` is not on Night; Relay's fields have the same) and a few of this UI's: `--tap`, `--tap-sm` and `--control-h`
+  (Relay's 38, 30 and 40 px; 44 px on a touch screen and below 760 px), `--gap`, `--pad`,
+  `--text-size`.
+- **Themes**: Night by default, Paper when the system is light, as Relay. A user's own choice
+  (Settings → Appearance, 08 §8.6): `data-theme` on `<html>` picks one whatever the system says,
+  but only on the UI's own header. Under Relay Pro's header the page follows the system alone, as
+  that header and Relay's pages do, and Appearance offers no theme. `data-density="compact"`
+  tightens, and an accent sets `--accent` and `--accent-fg` with `data-accent="own"`, from which
+  the sheet derives the hover, soft and text shades. An accent, too, is for the UI's own header
+  only: under Relay Pro's it is kept but not applied (`applyPreferences` in app.js), so the page,
+  its header and Relay's pages are all Relay's cyan, and Appearance offers none.
+- **Fonts**: Relay's faces (Space Mono, Space Grotesk, Chakra Petch) are Relay's files at
+  `/fonts/*.woff2`, asked for only while Relay Pro's header is shown (`data-header="pro"`). On its
+  own port the system's monospace and sans-serif faces stand in, and nothing is requested.
+- **Capitals** are the style's (`text-transform`), never typed: buttons, badges, tabs, a field's
+  label, a card's or a dialog's title, the page title. A name someone gave keeps its case (a show's
+  or an overlay's on its card, a file's, an OBS scene's: `h2.truncate`, `h2 > a`), and so does a
+  checkbox's words. A test that reads `innerText` reads the capitals.
+- **Classes** are this UI's own, each with the look of Relay's counterpart: `.btn` (`.primary` the
+  cyan fill with the magenta offset, `.danger`, `.ghost`, `.small`; `aria-pressed` the one chosen,
+  magenta in a `.pad` for the scene on air), `.card`, `.field`, `.badge` (`.ok`, `.warn`, `.danger`,
+  `.accent`, and `.live`, the solid magenta pill for what is on air), `.chip`, `.notice` (Relay's
+  alert), `.tabs`, `dialog` (Relay's modal, the cyan offset), `.toast`, `.list`, `.kv`.
+- The focus ring is Relay's (2 px of the accent, 2 px off the control), drawn as an outline.
 
 ## A page
 
@@ -48,7 +129,7 @@ export async function detail(view, ctx) {
 
 `ctx` is `{ params, query, session, system, can(scope), alive(), navigate(path, { replace }),
 setTitle(t), guardLeave(fn), confirmLeave(consequence), refreshSession(), signedOut(),
-applyPreferences(prefs), applySystem(settings) }` (`signedOut()` after a deliberate sign-out: back
+applyPreferences(prefs), applySystem(settings), proShell }` (`signedOut()` after a deliberate sign-out: back
 to sign-in without the "session ended" error). `ctx.session` is `GET /api/v1/auth/session`:
 `{ user: { id, username, role, preferences, totp… }, role, scopes, csrf, expiresAt }`.
 

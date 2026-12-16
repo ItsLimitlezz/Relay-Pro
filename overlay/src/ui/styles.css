@@ -1,322 +1,568 @@
-/* The admin UI (08), on design tokens (08 §8.6): an installation MAY replace this block with its
-   own token file. Changing the admin theme never affects overlays. No inline styles: the page's
-   CSP (default-src 'self') refuses them, so scripts set tokens through the CSSOM. */
+/* The admin UI (08), on Relay Pro's design system: the tokens and the component look of
+   relay/web/src/styles.css (Night by default, near-black with cyan and magenta; Paper when the
+   system is light; corners square or 4px; depth is hard offsets, not blur), so a page here reads as
+   a page of Relay's. A change to Relay's look is made here too. The classes are this UI's own (the
+   pages and the tests use them); the tokens carry Relay's names and values, plus a few of this
+   UI's: --tap, --tap-sm, --control-h, --gap, --pad, --text-size.
+   The UI is built on these tokens (08 §8.6): an installation MAY replace this block with its own
+   token file. Changing the admin theme never affects overlays. No inline styles: the page's CSP
+   (default-src 'self') refuses them, so scripts set tokens through the CSSOM. */
 
+/* Relay's fonts, at its origin's root. They are asked for only while Relay Pro's header is shown
+   (the --font tokens under :root[data-header="pro"] below): opened on its own port there is no
+   /fonts/, and the system's faces stand in. Chakra Petch and Space Mono are declared in the Relay
+   Pro header block at the end of this file; one copy of each face. */
+@font-face { font-family: 'Space Grotesk'; src: url('/fonts/SpaceGrotesk-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('/fonts/SpaceGrotesk-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+/* Night. */
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-
-  --accent: #0b7fa8;
-  --accent-text: #ffffff;
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef1f4;
-  --border: #d3d9df;
-  --input-border: #7d8792; /* a field's edge: 3:1 against the page and cards (WCAG 1.4.11) */
-  --text: #14191e;
-  --muted: #56616c;
-  --ok: #1d7a3a;
-  --warn: #8a5a00;
-  --danger: #b3261e;
-  --danger-text: #ffffff;
-  --focus: #0b5cad;
-  --link: #0b5cad;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.06);
-  --scrim: rgb(10 14 18 / 0.55);
-
-  --radius: 10px;
-  --radius-sm: 6px;
-  --gap: 16px;
-  --pad: 16px;
-  --tap: 44px;
-  --text-size: 16px;
-  --nav-h: 56px;
-  color-scheme: light;
-}
-
-/* Dark: chosen, or following the system when nothing is chosen. */
-:root[data-theme="dark"] {
-  --accent: #16e0ff;
-  --accent-text: #061217;
-  --bg: #0d1115;
-  --surface: #151b21;
-  --surface-2: #1d252d;
-  --border: #2c3640;
-  --input-border: #66737f;
-  --text: #e8edf2;
-  --muted: #9aa7b3;
-  --ok: #4cc777;
-  --warn: #f0b84a;
-  --danger: #ff6b5e;
-  --danger-text: #1a0503;
-  --focus: #7cc4ff;
-  --link: #7cc4ff;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
-  --scrim: rgb(0 0 0 / 0.65);
   color-scheme: dark;
+  /* void / surface / surface-raised */
+  --bg: #04070c;
+  --bg-elev: #08111a;
+  --bg-elev-2: #0b1821;
+  --bg-sunken: #04070c;
+  --bg-hover: #10222c;
+  /* line / line-strong */
+  --border: #1a2127;
+  --border-strong: #2a3540;
+  /* A field's edge: 3:1 against the field, the page and a card (WCAG 1.4.11), which line-strong
+     is not on Night. Relay's fields have the same edge. */
+  --input-border: #566c78;
+  /* ink / ink-muted */
+  --text: #f2fbff;
+  --text-muted: #8ba3af;
+  --text-faint: #6f8794;
+  /* cyan: fills (with --accent-fg labels), focus, selection; --accent-text for cyan as text */
+  --accent: #39e7ff;
+  --accent-hover: #7aeeff;
+  --accent-fg: #04070c;
+  --accent-soft: #0d2b33;
+  --accent-text: #39e7ff;
+  /* magenta: the on-air colour */
+  --magenta: #ff00b8;
+  --magenta-hover: #ff3dca;
+  --success: #23d161;
+  --success-soft: rgb(35 209 97 / 0.14);
+  --warn: #f2aa3c;
+  --warn-soft: rgb(242 170 60 / 0.14);
+  --danger: #ff5a6e;
+  --danger-hover: #ff7d8d;
+  --danger-fg: #04070c;
+  --danger-soft: rgb(255 90 110 / 0.14);
+  --info: #39e7ff;
+  --info-soft: rgb(57 231 255 / 0.1);
+  --live: #ff00b8;
+  --live-soft: rgb(255 0 184 / 0.14);
+  --neutral: #8ba3af;
+  --neutral-soft: rgb(139 163 175 / 0.13);
+  --shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  --shadow-offset-magenta: 4px 4px 0 0 var(--magenta);
+  --shadow-offset-cyan: 5px 5px 0 0 var(--accent);
+  --scrim: rgb(5 7 10 / 0.6);
+  --radius-sm: 4px;
+  --radius: 4px;
+  --radius-lg: 4px;
+  /* Relay's faces come with its header (below); these stand in without them. */
+  --font: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-heading: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Arial Narrow', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --gutter: 16px;
+  --gap: 16px;
+  --pad: 18px;
+  /* Relay's control sizes: a button 38px, a small one 30px, a field 40px. On a touch screen and
+     in a narrow window each is a finger tall (08 §8.4), below. */
+  --tap: 38px;
+  --tap-sm: 30px;
+  --control-h: 40px;
+  --text-size: 13.5px;
+  --nav-h: 56px;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --accent: #16e0ff;
-    --accent-text: #061217;
-    --bg: #0d1115;
-    --surface: #151b21;
-    --surface-2: #1d252d;
-    --border: #2c3640;
-    --input-border: #66737f;
-    --text: #e8edf2;
-    --muted: #9aa7b3;
-    --ok: #4cc777;
-    --warn: #f0b84a;
-    --danger: #ff6b5e;
-    --danger-text: #1a0503;
-    --focus: #7cc4ff;
-    --link: #7cc4ff;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
-    --scrim: rgb(0 0 0 / 0.65);
-    color-scheme: dark;
+
+/* Paper: when the system is light, as Relay. Cyan and magenta keep their fills; as text they
+   darken. On its own port a user's choice (Settings → Appearance, data-theme) goes over the
+   system's; under Relay Pro's header the page follows the system alone, as that header and every
+   page of Relay's do, so the two never disagree. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]), :root[data-header="pro"] {
+    color-scheme: light;
+    --bg: #f2fbff;
+    --bg-elev: #ffffff;
+    --bg-elev-2: #e3eef3;
+    --bg-sunken: #ffffff;
+    --bg-hover: #dbe8ee;
+    --border: #cfdbe2;
+    --border-strong: #788a95;
+    --input-border: #788a95;
+    --text: #04070c;
+    --text-muted: #4f6470;
+    --text-faint: #5d717c;
+    --accent-hover: #00d3f0;
+    --accent-soft: #d4f8ff;
+    --accent-text: #00708a;
+    --success: #12823e;
+    --success-soft: rgb(18 130 62 / 0.1);
+    --warn: #9a5b00;
+    --warn-soft: rgb(214 140 20 / 0.14);
+    --danger: #c8102e;
+    --danger-hover: #a50d26;
+    --danger-fg: #ffffff;
+    --danger-soft: rgb(200 16 46 / 0.08);
+    --info: #00708a;
+    --info-soft: rgb(0 112 138 / 0.08);
+    --live: #b8007f;
+    --live-soft: rgb(184 0 127 / 0.08);
+    --neutral: #4f6470;
+    --neutral-soft: rgb(79 100 112 / 0.1);
+    --shadow: 0 12px 32px rgb(4 7 12 / 0.14);
   }
+}
+:root[data-theme="light"]:not([data-header="pro"]) {
+  color-scheme: light;
+  --bg: #f2fbff;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #e3eef3;
+  --bg-sunken: #ffffff;
+  --bg-hover: #dbe8ee;
+  --border: #cfdbe2;
+  --border-strong: #788a95;
+  --input-border: #788a95;
+  --text: #04070c;
+  --text-muted: #4f6470;
+  --text-faint: #5d717c;
+  --accent-hover: #00d3f0;
+  --accent-soft: #d4f8ff;
+  --accent-text: #00708a;
+  --success: #12823e;
+  --success-soft: rgb(18 130 62 / 0.1);
+  --warn: #9a5b00;
+  --warn-soft: rgb(214 140 20 / 0.14);
+  --danger: #c8102e;
+  --danger-hover: #a50d26;
+  --danger-fg: #ffffff;
+  --danger-soft: rgb(200 16 46 / 0.08);
+  --info: #00708a;
+  --info-soft: rgb(0 112 138 / 0.08);
+  --live: #b8007f;
+  --live-soft: rgb(184 0 127 / 0.08);
+  --neutral: #4f6470;
+  --neutral-soft: rgb(79 100 112 / 0.1);
+  --shadow: 0 12px 32px rgb(4 7 12 / 0.14);
+}
+
+/* Through Relay Pro (app.js sets the attribute while Relay's header is shown): Relay's faces. */
+:root[data-header="pro"] {
+  --font: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-heading: 'Space Grotesk', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
+}
+
+/* An accent of the user's own (app.js sets --accent and --accent-fg, and the attribute): what
+   Relay's palette derives from cyan is derived from it. */
+:root[data-accent="own"] {
+  --accent-hover: color-mix(in srgb, var(--accent) 80%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg-elev));
+  --accent-text: color-mix(in srgb, var(--accent) 55%, var(--text));
 }
 
 :root[data-density="compact"] {
   --gap: 10px;
-  --pad: 10px;
-  --text-size: 15px;
+  --pad: 12px;
+  --text-size: 12.5px;
   --nav-h: 48px;
+  --tap: 32px;
+  --tap-sm: 28px;
 }
 /* A finger still needs 44 px, whatever the density (08 §8.4). */
-@media (pointer: fine) {
-  :root[data-density="compact"] { --tap: 36px; }
+@media (pointer: coarse), (max-width: 759.98px) {
+  :root, :root[data-density="compact"] {
+    --tap: 44px;
+    --tap-sm: 44px;
+    --control-h: 44px;
+  }
 }
 
-* { box-sizing: border-box; }
+/* ---- base -------------------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
 /* A control focused by Tab, or scrolled to, stops below the sticky header, not under it (2.4.11). */
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--nav-h) + 8px); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--nav-h) + 8px); }
 body {
   margin: 0;
+  min-height: 100vh; /* where dvh isn't known */
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  font: 400 var(--text-size)/1.45 var(--font);
-  min-height: 100vh;
+  font: var(--text-size)/1.55 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 [hidden] { display: none !important; }
-a { color: var(--link); }
-h1, h2, h3 { line-height: 1.2; margin: 0 0 0.5em; }
-h1 { font-size: 1.5rem; }
-h2 { font-size: 1.2rem; }
-h3 { font-size: 1.05rem; }
+/* Headings: uppercase; the page title in the display face. */
+h1, h2, h3, h4 {
+  margin: 0 0 0.6em;
+  line-height: 1.15;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+h1 { font-family: var(--font-display); font-size: 2rem; line-height: 0.95; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 0.98rem; }
+/* A heading that is a name someone gave (a show, an overlay's slug, a file) reads as they typed
+   it, like the names in Relay's lists. */
+h2.truncate, h3.truncate, h3.small, h2 > a, h3 > a { text-transform: none; }
 p { margin: 0 0 0.75em; }
-code, kbd, .mono { font-family: var(--mono); font-size: 0.9em; }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, kbd, .mono { font-family: var(--mono); font-size: 0.92em; }
+code { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 0.05em 0.35em; overflow-wrap: anywhere; }
+button { font: inherit; color: inherit; }
 img { max-width: 100%; }
+::selection { background: var(--accent-soft); }
+hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
 
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Relay's focus ring: 2px of cyan, 2px off the control. An outline, so it shows on a button that
+   has a shadow of its own, and in forced colours. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .skip {
   position: absolute; left: 8px; top: -60px; z-index: 100;
-  background: var(--surface); color: var(--text); padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--bg-elev); color: var(--text); padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
 .skip:focus { top: 8px; }
 
-/* ---- shell ------------------------------------------------------------------------------- */
+/* ---- shell: the UI's own header (Relay Pro's is the block at the end) -------------------- */
 .top {
   position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; gap: var(--gap);
+  display: flex; align-items: center; gap: 8px;
   min-height: var(--nav-h);
-  padding: 0 max(var(--pad), env(safe-area-inset-right)) 0 max(var(--pad), env(safe-area-inset-left));
-  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev); /* where color-mix() isn't known */
+  background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
 }
 .brand {
-  display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap);
-  color: var(--text); text-decoration: none; font-weight: 700; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 10px; flex: none; min-height: var(--tap); margin-right: 12px;
+  color: var(--text); text-decoration: none; white-space: nowrap;
+  font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; text-transform: uppercase;
 }
-.brand-mark { width: 28px; height: 28px; border-radius: 7px; background: url(icon.svg) center / cover no-repeat; flex: none; }
-.brand-logo { height: 28px; width: auto; border-radius: 4px; }
+.brand:hover { text-decoration: none; }
+.brand-mark { width: 26px; height: 26px; border-radius: var(--radius-sm); background: url(icon.svg) center / cover no-repeat; flex: none; }
+.brand-logo { height: 26px; width: auto; border-radius: var(--radius-sm); }
 .with-icon { display: flex; align-items: center; gap: 10px; }
-.app-icon { width: 28px; height: 28px; border-radius: 7px; flex: none; }
-.nav { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; }
+.app-icon { width: 28px; height: 28px; border-radius: var(--radius-sm); flex: none; }
+.nav { display: flex; align-items: center; gap: 2px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
 .nav a {
-  display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 12px;
-  border-radius: var(--radius-sm); color: var(--muted); text-decoration: none; white-space: nowrap;
+  display: inline-flex; align-items: center; flex: none; height: 30px; padding: 0 12px;
+  border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; white-space: nowrap;
+  font-family: var(--mono); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
 }
-.nav a:hover { background: var(--surface-2); color: var(--text); }
-.nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent); }
+.nav a:hover { color: var(--text); background: var(--bg-hover); text-decoration: none; }
+.nav a[aria-current="page"] { color: var(--accent-text); background: var(--accent-soft); }
+/* The focus ring is drawn outside the link: keep it inside the scrolling row. */
+.nav a:focus-visible { outline-offset: -2px; }
 .menu-toggle { display: none; }
 
 @media (max-width: 759.98px) {
-  .menu-toggle { display: inline-flex; align-items: center; margin-left: auto; min-height: var(--tap); padding: 0 14px; }
+  /* Relay's small button. */
+  .menu-toggle {
+    display: inline-flex; align-items: center; justify-content: center; margin-left: auto; min-height: var(--tap); padding: 0 14px;
+    border: 1px solid var(--border-strong); border-radius: 0; background: var(--bg-elev-2); color: var(--text); cursor: pointer;
+    font-family: var(--mono); font-weight: 700; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase;
+  }
+  .menu-toggle:hover { background: var(--bg-hover); }
   .nav {
     display: none; position: absolute; left: 0; right: 0; top: 100%;
-    flex-direction: column; gap: 0; padding: 8px; margin: 0;
-    background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+    flex-direction: column; align-items: stretch; gap: 0; padding: 8px var(--gutter) 16px; margin: 0;
+    background: var(--bg-elev); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
   }
   .nav.open { display: flex; }
-  .nav a { min-height: 48px; }
+  .nav a { height: 46px; font-size: 1rem; }
+  .brand { margin-right: 0; }
 }
 
-.main { overflow-wrap: break-word; max-width: 1200px; margin: 0 auto; padding: var(--pad) max(var(--pad), env(safe-area-inset-right)) calc(var(--pad) * 4) max(var(--pad), env(safe-area-inset-left)); outline: none; }
-.main.narrow { max-width: 440px; padding-top: 10vh; }
-.loading { color: var(--muted); }
+.main {
+  overflow-wrap: break-word; width: 100%; max-width: 1480px; margin: 0 auto; outline: none;
+  padding: 20px max(var(--gutter), env(safe-area-inset-right)) 40px max(var(--gutter), env(safe-area-inset-left));
+}
+.main.narrow { max-width: 440px; padding-top: max(6vh, 24px); }
+.loading { color: var(--text-muted); }
 
-.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); margin-bottom: var(--gap); }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+/* The title keeps its place at the top, as on Relay's pages, when the actions beside it are taller. */
+.page-head > div:first-child { min-width: 0; align-self: flex-start; }
 .page-head h1 { margin: 0; }
-.page-head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-.crumbs { font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
-.crumbs a { color: var(--muted); }
+.page-head .actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.crumbs { margin-bottom: 8px; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.crumbs a { color: inherit; }
+.crumbs a:hover { color: var(--text); }
 
 /* ---- surfaces ---------------------------------------------------------------------------- */
 .card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: var(--pad); box-shadow: var(--shadow);
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 16px var(--pad) var(--pad); min-width: 0;
 }
 .card + .card, .section + .section { margin-top: var(--gap); }
 .grid > .card { margin-top: 0; }
-.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
-.card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.card-head h2, .card-head h3 { margin: 0; }
-.card-head .actions { margin-left: auto; display: flex; gap: 8px; }
+/* A card's title. */
+.card > h2:first-child, .card > h3:first-child, .card-head h2, .card-head h3 { font-size: 0.98rem; letter-spacing: 0.02em; }
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; margin-bottom: 12px; }
+/* A heading further down a card: a gap over it. */
+.card > h3:not(:first-child) { margin-top: var(--gap); }
+.card-head { display: flex; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.card-head h2, .card-head h3 { margin: 0; min-width: 0; }
+.card-head .actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
 .grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .stack > * + * { margin-top: var(--gap); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row.end { justify-content: flex-end; }
+.row.center { justify-content: center; }
 .spread { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.muted { color: var(--muted); }
-.small { font-size: 0.875rem; }
+.muted { color: var(--text-muted); }
+.small { font-size: 0.83rem; }
 .nowrap { white-space: nowrap; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.empty { text-align: center; color: var(--muted); padding: calc(var(--pad) * 2) var(--pad); }
-.empty h2 { color: var(--text); }
-.row.center { justify-content: center; }
-hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-muted); }
+/* The title in Relay's heading face and weight (.empty-title), but as written: it can carry a name
+   someone gave ('There is no show "Doomed"'). */
+.empty h2 { margin: 0; color: var(--text); font-size: 1rem; font-weight: 650; text-transform: none; }
+.empty p { max-width: 440px; margin: 0; font-size: 0.92rem; }
+.empty .row { margin-top: 8px; }
 
 /* ---- buttons ----------------------------------------------------------------------------- */
+/* Relay's button: square, mono capitals. One line where there is room; a long label on a narrow
+   screen wraps instead of pushing the page sideways. */
 .btn {
+  --btn-bg: var(--bg-elev-2);
+  --btn-fg: var(--text);
+  --btn-border: var(--border-strong);
+  --btn-hover: var(--bg-hover);
+  position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: var(--tap); min-width: var(--tap); padding: 0 16px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface); color: var(--text); font: inherit; font-weight: 600;
+  min-height: var(--tap); min-width: var(--tap); padding: 4px 16px;
+  border: 1px solid var(--btn-border); border-radius: 0;
+  background: var(--btn-bg); color: var(--btn-fg);
+  font-family: var(--mono); font-weight: 700; font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1.25; text-align: center;
   text-decoration: none; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.08s, border-color 0.08s, color 0.08s, opacity 0.08s, transform 0.08s linear, box-shadow 0.08s linear;
 }
-.btn:hover { background: var(--surface-2); }
+.btn:hover { text-decoration: none; }
+.btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--btn-hover); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.btn.primary:hover { filter: brightness(1.08); }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-text); }
-.btn.ghost { background: transparent; border-color: transparent; }
-.btn.ghost:hover { background: var(--surface-2); }
-.btn.small { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
-@media (pointer: coarse) { .btn.small { min-height: var(--tap); } }
+/* The main action: cyan fill, dark label, hard magenta offset that snaps on press. */
+.btn.primary {
+  --btn-bg: var(--accent);
+  --btn-fg: var(--accent-fg);
+  --btn-border: var(--accent);
+  --btn-hover: var(--accent-hover);
+  box-shadow: var(--shadow-offset-magenta);
+}
+.btn.primary:hover:not(:disabled):not([aria-disabled="true"]) { transform: translate(-1px, -1px); }
+.btn.primary:active:not(:disabled):not([aria-disabled="true"]) { transform: translate(3px, 3px); box-shadow: none; }
+.btn.primary:disabled, .btn.primary[aria-disabled="true"] { box-shadow: none; }
+.btn.danger {
+  --btn-bg: var(--danger);
+  --btn-fg: var(--danger-fg);
+  --btn-border: var(--danger);
+  --btn-hover: var(--danger-hover);
+}
+.btn.ghost {
+  --btn-bg: transparent;
+  --btn-border: transparent;
+  --btn-hover: var(--bg-hover);
+  --btn-fg: var(--text-muted);
+}
+.btn.ghost:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); }
+.btn.small { min-height: var(--tap-sm); min-width: var(--tap-sm); padding: 3px 11px; font-size: 0.68rem; letter-spacing: 0.12em; gap: 6px; }
 .btn.block { display: flex; width: 100%; }
-.btn.active, .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.btn.busy { position: relative; color: transparent !important; }
+/* The one chosen of a few (a theme, an overlay): the cyan fill, without the main action's offset. */
+.btn.active, .btn[aria-pressed="true"] {
+  --btn-bg: var(--accent);
+  --btn-fg: var(--accent-fg);
+  --btn-border: var(--accent);
+  --btn-hover: var(--accent-hover);
+}
+.btn.busy { color: transparent !important; cursor: progress; }
 .btn.busy::after {
-  content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid var(--muted); border-top-color: transparent; animation: spin 0.8s linear infinite;
+  content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--btn-fg) 25%, transparent); border-top-color: var(--btn-fg);
+  animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* The big buttons of the live console. */
-.pad { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.pad .btn { min-height: 56px; white-space: normal; text-align: center; line-height: 1.2; padding: 8px 10px; }
+/* A checkbox in a button-sized box (a show's overlays, an act's flags): its words read as text (a
+   name, a sentence), not in a button's capitals. */
+label.btn, .field > label.btn {
+  justify-content: flex-start; text-align: left; color: var(--btn-fg);
+  font-family: var(--font); font-size: 0.92rem; font-weight: 400; letter-spacing: 0; text-transform: none; line-height: 1.4;
+}
+label.btn > span:first-child { display: inline-flex; }
+
+/* The big buttons of the live console. The scene on air is the on-air colour: magenta. */
+.pad { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.pad .btn { min-height: 56px; padding: 8px 10px; }
+.pad .btn[aria-pressed="true"] {
+  --btn-bg: var(--magenta);
+  --btn-fg: var(--accent-fg);
+  --btn-border: var(--magenta);
+  --btn-hover: var(--magenta-hover);
+}
 
 /* ---- menus (destructive actions live here, 08 §8.1, H20) -------------------------------- */
 .menu { position: relative; display: inline-block; }
 .menu > summary { list-style: none; }
 .menu > summary::-webkit-details-marker { display: none; }
 .menu-list {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column;
 }
 .menu-list button {
-  display: flex; align-items: center; min-height: var(--tap); padding: 0 12px; text-align: left;
-  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text); font: inherit; cursor: pointer;
+  display: flex; align-items: center; min-height: max(36px, var(--tap-sm)); padding: 6px 10px; text-align: left;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text); font: inherit; font-size: 0.92rem; line-height: 1.3; cursor: pointer;
 }
-.menu-list button:hover, .menu-list button:focus-visible { background: var(--surface-2); }
+.menu-list button:hover:not(:disabled), .menu-list button:focus-visible { background: var(--bg-hover); }
+.menu-list button:focus-visible { outline-offset: -2px; }
+.menu-list button:disabled { opacity: 0.55; cursor: not-allowed; }
 .menu-list button.danger { color: var(--danger); }
 
 /* ---- forms ------------------------------------------------------------------------------- */
-.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--gap); }
-.field > label, .field > .label { font-weight: 600; }
-.field .hint { color: var(--muted); font-size: 0.875rem; }
-.field .error { color: var(--danger); font-size: 0.875rem; }
-.field.check { flex-direction: row; align-items: center; gap: 10px; }
-.field.check > label { font-weight: 400; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-bottom: var(--gap); }
+/* A field's label: Relay's small capitals. */
+.field > label, .field > .label { color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.field .hint { color: var(--text-muted); font-size: 0.83rem; }
+.field .error { color: var(--danger); font-size: 0.83rem; font-weight: 500; }
+.field.check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 0.92rem; }
 .field.check > input { flex: none; }
-/* The words of a checkbox are its target too: the row is a finger tall. */
-.field.check > label { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; }
+/* Its hint goes under its words, in line with them. */
+.field.check > label { flex: 0 1 auto; min-width: 0; }
+.field.check > .hint { flex: 0 0 100%; padding-left: 30px; }
+/* The words of a checkbox are its target too: the row is a finger tall. They read as text, not as
+   a field's label. */
+.field.check > label {
+  display: flex; align-items: center; min-height: var(--tap); cursor: pointer;
+  color: var(--text); font-size: inherit; font-weight: 400; letter-spacing: 0; text-transform: none;
+}
 label.field.check { min-height: var(--tap); cursor: pointer; }
 input[type="text"], input[type="password"], input[type="number"], input[type="url"], input[type="search"],
 input[type="date"], input[type="time"], input[type="datetime-local"], input[type="email"], select, textarea {
-  width: 100%; min-height: var(--tap); padding: 8px 12px;
-  background: var(--surface); color: var(--text); font: inherit;
+  width: 100%; min-height: var(--control-h); padding: 8px 12px;
+  background: var(--bg-sunken); color: var(--text); font: inherit; font-size: 0.95rem;
   border: 1px solid var(--input-border); border-radius: var(--radius-sm);
+  transition: border-color 0.12s;
 }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+input[readonly] { background: var(--bg-elev-2); }
 /* Placeholders show values in effect (the settings form): as readable as other secondary text. */
-::placeholder { color: var(--muted); opacity: 1; }
+::placeholder { color: var(--text-faint); opacity: 1; }
+/* Relay's select: its own chevron (two strokes; the page's CSP has no data: images). */
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1px), var(--text-muted) calc(50% - 1px), var(--text-muted) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--text-muted) calc(50% - 1px), var(--text-muted) calc(50% + 1px), transparent calc(50% + 1px));
+  background-position: right 17px top calc(50% - 1px), right 12px top calc(50% - 1px);
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
 textarea { min-height: 96px; resize: vertical; }
 textarea.code { font-family: var(--mono); font-size: 0.9rem; }
-input[type="color"] { width: 64px; height: var(--tap); padding: 2px; border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface); }
-input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; accent-color: var(--accent); }
+input[type="color"] { width: 64px; height: var(--control-h); padding: 3px; border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--bg-sunken); cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 input[type="range"] { width: 100%; accent-color: var(--accent); min-height: var(--tap); }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
-fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--pad); margin: 0 0 var(--gap); }
-legend { font-weight: 700; padding: 0 6px; }
-details.group { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--gap); }
-details.group > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 var(--pad); font-weight: 700; cursor: pointer; }
-details.group > .group-body { padding: 0 var(--pad) var(--pad); }
+/* A group of fields: a card of its own inside the form. */
+fieldset { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px 16px; margin: 0 0 var(--gap); }
+legend { padding: 0 6px; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+details.group { border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: var(--gap); }
+details.group > summary {
+  min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer;
+  font-family: var(--font-heading); font-weight: 700; font-size: 0.9rem; letter-spacing: 0.02em; text-transform: uppercase;
+}
+details.group > .group-body { padding: 0 16px 16px; }
 /* A "more about this" section in a card (how to make a token): its summary a finger wide. */
-details.more > summary { min-height: var(--tap); box-sizing: border-box; padding: 10px 0; cursor: pointer; }
+details.more > summary { min-height: var(--tap); box-sizing: border-box; padding: 10px 0; cursor: pointer; color: var(--accent-text); }
 .form-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: var(--gap); }
 .inline-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .inline-form .field { margin-bottom: 0; flex: 1 1 180px; }
+/* A button beside a field is the field's height. */
+.inline-form > .btn, .copy-field > .btn { min-height: var(--control-h); }
 
 /* ---- lists and tables -------------------------------------------------------------------- */
 .list { list-style: none; margin: 0; padding: 0; }
-.list > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); min-height: var(--tap); }
-.list > li:last-child { border-bottom: 0; }
+.list > li { display: flex; align-items: center; gap: 10px 14px; padding: 12px 0; border-top: 1px solid var(--border); min-height: var(--tap); }
+.list > li:first-child { border-top: 0; }
 .list .grow { flex: 1; min-width: 0; }
 .table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-th { color: var(--muted); font-weight: 600; font-size: 0.875rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+th, td { text-align: left; padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+thead th { border-top: 0; white-space: nowrap; }
+th { color: var(--text-muted); font-size: 0.8rem; font-weight: 700; }
 
 /* ---- status ------------------------------------------------------------------------------ */
+/* Relay's badge: a pill in a tone's soft fill. */
 .badge {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px;
-  font-size: 0.8rem; font-weight: 600; background: var(--surface-2); color: var(--muted); white-space: nowrap;
+  --tone: var(--neutral);
+  --tone-soft: var(--neutral-soft);
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  background: var(--tone-soft); color: var(--tone); white-space: nowrap; vertical-align: middle;
+  font-family: var(--mono); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
 }
-.badge.ok { color: var(--ok); }
-.badge.warn { color: var(--warn); }
-.badge.danger { color: var(--danger); }
-.badge.accent { background: var(--accent); color: var(--accent-text); }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
-.dot.ok { background: var(--ok); }
+.badge.ok { --tone: var(--success); --tone-soft: var(--success-soft); }
+.badge.warn { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+.badge.danger { --tone: var(--danger); --tone-soft: var(--danger-soft); }
+.badge.accent { --tone: var(--accent-text); --tone-soft: var(--accent-soft); }
+/* Something on air: the solid magenta pill. */
+.badge.live { background: var(--magenta); color: var(--accent-fg); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--neutral); flex: none; }
+.dot.ok { background: var(--success); }
 .dot.warn { background: var(--warn); }
 .dot.danger { background: var(--danger); }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Relay's chip. One line is a pill; words that wrap keep the corner. */
 .chip {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 0.9rem;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px;
+  border: 1px solid var(--border-strong); border-radius: 16px; background: var(--bg-elev);
+  color: var(--text); font-size: 0.87rem; line-height: 1.3; text-decoration: none;
 }
+.chip .dot { width: 8px; height: 8px; }
+a.chip:hover { border-color: var(--accent); background: var(--accent-soft); text-decoration: none; }
 /* A chip that is a link is a target: a finger tall on a touch screen. */
-@media (pointer: coarse) { a.chip { min-height: var(--tap); } }
-.notice { border-left: 4px solid var(--accent); background: var(--surface-2); padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: var(--gap); }
-.notice.warn { border-left-color: var(--warn); }
-.notice.danger { border-left-color: var(--danger); }
-.notice.ok { border-left-color: var(--ok); }
-.countdown { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 1.6rem; font-weight: 700; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
-.kv dt { color: var(--muted); }
-.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.copy-field { display: flex; gap: 8px; }
-.copy-field input { font-family: var(--mono); font-size: 0.85rem; }
+@media (pointer: coarse) { a.chip { min-height: 44px; } }
+/* Relay's alert: a tone's soft fill and edge. */
+.notice {
+  --tone: var(--info);
+  --tone-soft: var(--info-soft);
+  padding: 10px 12px; margin-bottom: var(--gap);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent); border-left-width: 3px; border-radius: var(--radius-sm);
+  background: var(--tone-soft); color: var(--text); font-size: 0.9rem;
+}
+.notice.warn { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+.notice.danger { --tone: var(--danger); --tone-soft: var(--danger-soft); }
+.notice.ok { --tone: var(--success); --tone-soft: var(--success-soft); }
+/* A time counting, inline in a sentence; on its own line (the next cue), Relay's big status. */
+.countdown { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); }
+div.countdown { font-family: var(--font-display); font-size: 2.1rem; line-height: 1; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 0.9rem; }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.copy-field { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.copy-field input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 0.9rem; }
 
 /* ---- previews (H13: lite, and on tap on phones) ----------------------------------------- */
 .preview {
   position: relative; width: 100%; overflow: hidden; border-radius: var(--radius-sm);
-  background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 20px 20px;
+  background: repeating-conic-gradient(var(--bg-elev-2) 0 25%, var(--bg-elev) 0 50%) 0 0 / 20px 20px;
   border: 1px solid var(--border);
 }
 .preview.h { aspect-ratio: 16 / 9; }
@@ -327,62 +573,91 @@ th { color: var(--muted); font-weight: 600; font-size: 0.875rem; }
 .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; color-scheme: light; }
 .preview .tap {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px;
-  width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+  width: 100%; border: 0; background: transparent; color: var(--text); cursor: pointer;
+  font-family: var(--mono); font-weight: 700; font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase;
 }
-.preview .tap span { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; }
-.preview .label { position: absolute; left: 8px; top: 8px; z-index: 2; }
-.thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-2); display: block; }
+.preview .tap span { background: var(--bg-elev-2); border: 1px solid var(--border-strong); padding: 10px 16px; }
+.preview .tap:hover span { background: var(--bg-hover); }
+.preview .tap:focus-visible { outline-offset: -4px; }
+/* Over the picture: on a solid fill, not a tone's see-through one. */
+.preview .label { position: absolute; left: 8px; top: 8px; z-index: 2; background: var(--bg-elev-2); color: var(--text-muted); }
+.thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-elev-2); display: block; }
 .thumb.contain { object-fit: contain; }
 .thumb.icon { display: flex; align-items: center; justify-content: center; }
-.main.dropping { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.main.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 
 /* ---- tabs -------------------------------------------------------------------------------- */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: var(--gap); overflow-x: auto; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--gap); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
 .tabs button {
-  min-height: var(--tap); padding: 0 14px; background: none; border: 0; border-bottom: 3px solid transparent;
-  color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; flex: none; min-height: var(--tap); padding: 11px 14px;
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  color: var(--text-muted); cursor: pointer; white-space: nowrap;
+  font-family: var(--mono); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
 }
+.tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 
 /* ---- dialogs and toasts ------------------------------------------------------------------ */
+/* Relay's modal: a title bar, the body, the actions under a line; the hard cyan offset. */
 dialog {
-  border: 1px solid var(--border); border-radius: var(--radius); padding: 0; max-width: min(520px, calc(100vw - 32px));
-  width: 100%; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0; max-width: min(520px, calc(100vw - 32px));
+  width: 100%; background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-offset-cyan);
 }
-dialog::backdrop { background: var(--scrim); }
-dialog .dialog-body { padding: calc(var(--pad) * 1.25); }
+dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
+dialog .dialog-body { padding: 18px; }
+dialog .dialog-body > h2:first-child { margin: -18px -18px 18px; padding: 16px 18px 14px; border-bottom: 1px solid var(--border); font-size: 1.05rem; }
 dialog .dialog-body > :last-child, dialog .dialog-body > :last-child > :last-child { margin-bottom: 0; }
-dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25); margin: 0; }
+dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid var(--border); }
+/* Relay's toasts: at the bottom right, in the tone of what they say. */
 .toasts {
-  position: fixed; z-index: 50; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  display: flex; flex-direction: column; gap: 8px; width: min(480px, calc(100vw - 32px)); pointer-events: none;
+  position: fixed; z-index: 1000; right: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none;
 }
 .toast {
-  pointer-events: auto; background: var(--text); color: var(--bg); padding: 12px 16px; border-radius: var(--radius-sm);
-  box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center;
+  --tone: var(--success);
+  pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 10px 6px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border)); border-radius: var(--radius);
+  background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow);
+  font-size: 0.92rem; overflow-wrap: anywhere; animation: toast-in 0.18s ease-out;
 }
-.toast.error { background: var(--danger); color: var(--danger-text); }
-/* Dismiss: a 44 px target, reaching into the toast's padding so the toast stays slim. */
+.toast > span { flex: 1; min-width: 0; }
+.toast.error { --tone: var(--danger); }
+/* Dismiss: Relay's icon button; a finger wide on a touch screen, reaching into the toast's padding
+   so the toast stays slim. */
 .toast button {
-  margin: -10px -12px -10px auto; flex: none; min-width: var(--tap); min-height: var(--tap);
-  background: none; border: 0; border-radius: var(--radius-sm); color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+  flex: none; min-width: var(--tap-sm); min-height: var(--tap-sm);
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer;
 }
+.toast button:hover { background: var(--bg-hover); color: var(--text); }
+@media (pointer: coarse), (max-width: 759.98px) { .toast button { margin: -8px -4px -8px 0; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---- the sign-in pages ------------------------------------------------------------------- */
-.auth-card h1 { font-size: 1.4rem; }
-.auth-card .brand { margin-bottom: var(--gap); }
+/* As Relay's: the brand over the card, the card's title a card title. */
+.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.auth-brand .brand-mark { width: 40px; height: 40px; }
+.auth-brand-name { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; text-transform: uppercase; line-height: 1; }
+.auth-card h1 { margin: 0 0 14px; font-family: var(--font-heading); font-size: 0.98rem; letter-spacing: 0.02em; line-height: 1.15; }
+.auth-card .btn.block { margin-top: 4px; }
 
 /* Connections: a device sign-in's code, big enough to read off a phone across the room; a quota. */
-.device-code { font-family: var(--mono); font-size: 2rem; font-weight: 700; letter-spacing: 0.12em; margin: 8px 0; overflow-wrap: anywhere; }
-.meter { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.device-code {
+  margin: 8px 0; padding: 14px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--bg-sunken);
+  font-family: var(--mono); font-size: clamp(1.5rem, 7vw, 2.3rem); font-weight: 700; letter-spacing: 0.14em; text-align: center;
+  user-select: all; overflow-wrap: anywhere;
+}
+.meter { height: 8px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg-elev-2); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--accent); }
-.steps { margin: 0 0 var(--gap); padding-left: 1.4em; }
+.steps { margin: 0 0 var(--gap); padding-left: 22px; font-size: 0.92rem; overflow-wrap: anywhere; }
 .steps > li + li { margin-top: 6px; }
+.steps > li::marker { color: var(--text-muted); font-weight: 700; }
 
 /* Streams (Live): a stream's status packed tight; "Fed by"'s connections under "Only these". */
 .stream-status.stack > * + * { margin-top: 8px; }
 .stream-status p { margin: 0; }
-.fed-by-list { padding-left: 32px; }
+.fed-by-list { padding-left: 30px; }
 .fed-by-list .field { margin-bottom: 0; }
 .fed-by-group { margin: 4px 0 8px; }
 .fed-by-group .fed-by-list { padding-left: 24px; }
@@ -391,7 +666,9 @@ dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25
 .obs-strip.stack > * + * { margin-top: 2px; }
 .obs-strip p, .obs-note { margin: 0; overflow-wrap: anywhere; }
 .obs-map { display: grid; gap: 0 var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+/* Its labels are OBS's scene names: as OBS has them. */
 .obs-map label { overflow-wrap: anywhere; }
+.obs-map .field > label { font-size: 0.83rem; letter-spacing: 0; text-transform: none; }
 .stream-card { display: flex; flex-direction: column; }
 .stream-card > .open { margin-top: auto; padding-top: var(--gap); }
 .overlay-preview { max-width: 720px; }
@@ -427,6 +704,14 @@ dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25
 .upgrade-note { margin: 0; overflow-wrap: anywhere; }
 .upgrade-note + .upgrade-note { margin-top: 4px; }
 
+/* Phones, as Relay's: tighter cards, and fields at 16px so iOS doesn't zoom in on focus. */
+@media (max-width: 480px) {
+  .main { padding-top: 14px; }
+  .card { padding: 14px; }
+  input[type="text"], input[type="password"], input[type="number"], input[type="url"], input[type="search"],
+  input[type="date"], input[type="time"], input[type="datetime-local"], input[type="email"], select, textarea { font-size: 16px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -434,3 +719,671 @@ dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25
   .btn.primary, .btn.active, .btn[aria-pressed="true"] { border: 2px solid ButtonText; }
   .dot { forced-color-adjust: none; }
 }
+
+/* Under Relay Pro's header the page is Relay's column: the header, the page taking the room there
+   is, Relay's bottom line (.pro-app-footer) at the foot of a short page. */
+:root[data-header="pro"] body { display: flex; flex-direction: column; }
+:root[data-header="pro"] .main { flex: 1 0 auto; }
+
+/* ==== RELAY PRO HEADER: BEGIN ==================================================================
+   The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of
+   its own (.top above). It is Relay's header: these are the header rules of
+   relay/web/src/styles.css (.topbar, .topbar-inner, .brand, .nav, .nav-inner, .nav-link,
+   .nav-toggle, .icon-btn, .user-menu, .menu, .profile-switcher, .live-pill …), each class with
+   "pro-" before it and each token with "--pro-" before it, values unchanged. A change to Relay's
+   header is made here too.
+   The block stands alone: it uses no token and no class from outside it, and nothing outside it
+   may style a .pro-* class or set a --pro-* token. Night by default, Paper when the system is
+   light, as Relay; the theme, accent and density a user chose here don't reach it. */
+
+/* Relay's fonts, at its origin's root (the header is only drawn through Relay). */
+@font-face { font-family: 'Chakra Petch'; src: url('/fonts/ChakraPetch-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/fonts/SpaceMono-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/fonts/SpaceMono-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --pro-bg: #04070c;
+  --pro-bg-elev: #08111a;
+  --pro-bg-elev-2: #0b1821;
+  --pro-bg-hover: #10222c;
+  --pro-border: #1a2127;
+  --pro-border-strong: #2a3540;
+  --pro-text: #f2fbff;
+  --pro-text-muted: #8ba3af;
+  --pro-text-faint: #6f8794;
+  --pro-accent: #39e7ff;
+  --pro-accent-hover: #7aeeff;
+  --pro-accent-fg: #04070c;
+  --pro-accent-soft: #0d2b33;
+  --pro-accent-text: #39e7ff;
+  --pro-magenta: #ff00b8;
+  --pro-warn: #f2aa3c;
+  --pro-danger: #ff5a6e;
+  --pro-live: #ff00b8;
+  --pro-test: #ff8a1f;
+  --pro-test-soft: rgb(255 138 31 / 0.14);
+  --pro-neutral: #8ba3af;
+  --pro-shadow-offset-magenta: 4px 4px 0 0 var(--pro-magenta);
+  --pro-focus-ring: 0 0 0 2px var(--pro-bg), 0 0 0 4px var(--pro-accent);
+  --pro-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  --pro-radius: 4px;
+  --pro-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --pro-font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
+  /* The top bar and, on wide screens, the menu row under it; --pro-topbar-h is the whole header. */
+  --pro-bar-h: 56px;
+  --pro-nav-h: 40px;
+  --pro-topbar-h: calc(var(--pro-bar-h) + var(--pro-nav-h));
+  --pro-gutter: 16px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --pro-bg: #f2fbff;
+    --pro-bg-elev: #ffffff;
+    --pro-bg-elev-2: #e3eef3;
+    --pro-bg-hover: #dbe8ee;
+    --pro-border: #cfdbe2;
+    --pro-border-strong: #788a95;
+    --pro-text: #04070c;
+    --pro-text-muted: #4f6470;
+    --pro-text-faint: #5d717c;
+    --pro-accent-hover: #00d3f0;
+    --pro-accent-soft: #d4f8ff;
+    --pro-accent-text: #00708a;
+    --pro-warn: #9a5b00;
+    --pro-danger: #c8102e;
+    --pro-live: #b8007f;
+    --pro-test: #b35000;
+    --pro-test-soft: rgb(235 120 20 / 0.12);
+    --pro-neutral: #4f6470;
+    --pro-shadow: 0 12px 32px rgb(4 7 12 / 0.14);
+  }
+}
+
+/* A control focused by Tab, or scrolled to, stops below this header (app.js sets the attribute
+   while it is the one shown). */
+:root[data-header="pro"] { scroll-padding-top: calc(var(--pro-topbar-h) + 8px); }
+
+.pro-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  height: var(--pro-topbar-h);
+  border-bottom: 1px solid var(--pro-border);
+  background: var(--pro-bg-elev); /* where color-mix() isn't known */
+  background: color-mix(in srgb, var(--pro-bg-elev) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
+  /* Relay's body text. */
+  color: var(--pro-text);
+  font: 13.5px/1.55 var(--pro-mono);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.pro-topbar[hidden], .pro-topbar [hidden] { display: none; }
+.pro-topbar a, .pro-topbar a:hover { text-decoration: none; }
+/* As Relay's "button { font: inherit; color: inherit }": no more specific than an element rule,
+   so each class below sets its own type and colour over it. */
+:where(.pro-topbar) button { font: inherit; color: inherit; }
+.pro-topbar :focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+.pro-spacer { flex: 1; }
+.pro-muted { color: var(--pro-text-muted); }
+.pro-small { font-size: 0.85rem; }
+.pro-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pro-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: var(--pro-radius);
+  background: transparent;
+  color: var(--pro-text-muted);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.pro-icon-btn:hover {
+  background: var(--pro-bg-hover);
+  color: var(--pro-text);
+}
+.pro-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+/* Relay's small button (.btn.btn-secondary.btn-sm): Log out in the small-screen menu. */
+.pro-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--pro-border-strong);
+  border-radius: 0;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text);
+  font-family: var(--pro-mono);
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.08s, border-color 0.08s, color 0.08s, opacity 0.08s;
+}
+.pro-btn:hover:not(:disabled) { background: var(--pro-bg-hover); }
+.pro-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pro-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 var(--pro-gutter);
+}
+.pro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-right: 12px;
+  color: var(--pro-text);
+  font-family: var(--pro-font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pro-brand img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.pro-nav {
+  flex: none;
+  height: var(--pro-nav-h);
+  border-top: 1px solid var(--pro-border);
+}
+.pro-nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 var(--pro-gutter);
+  /* More items than fit (a narrow window, a larger text size): the row scrolls, nothing wraps. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pro-nav-inner::-webkit-scrollbar { display: none; }
+.pro-nav-link {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--pro-radius);
+  color: var(--pro-text-muted);
+  font-family: var(--pro-mono);
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pro-nav-link:hover {
+  color: var(--pro-text);
+  background: var(--pro-bg-hover);
+}
+.pro-nav-link[aria-current='page'] {
+  color: var(--pro-accent-text);
+  background: var(--pro-accent-soft);
+}
+/* The focus ring is drawn outside the link: keep it inside the scrolling row. */
+.pro-topbar .pro-nav-link:focus-visible { box-shadow: inset 0 0 0 2px var(--pro-accent); }
+.pro-nav-toggle { display: none; }
+.pro-nav-mobile-footer { display: none; }
+
+.pro-user-menu {
+  position: relative;
+  flex: none;
+}
+.pro-user-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+.pro-user-button:hover,
+.pro-user-button[aria-expanded='true'] {
+  background: var(--pro-bg-hover);
+}
+.pro-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--pro-accent-soft);
+  color: var(--pro-accent-text);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+.pro-user-name {
+  max-width: 140px;
+  font-size: 0.9rem;
+  font-weight: 560;
+}
+.pro-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--pro-border);
+  border-radius: var(--pro-radius);
+  background: var(--pro-bg-elev);
+  box-shadow: var(--pro-shadow);
+}
+.pro-menu-header {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--pro-border);
+  margin-bottom: 6px;
+}
+.pro-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pro-radius);
+  background: none;
+  color: var(--pro-text);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pro-menu-item:hover { background: var(--pro-bg-hover); }
+.pro-menu-item.is-danger { color: var(--pro-danger); }
+
+/* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */
+/* ---- the live side of the header (pro-shell.js draws it from GET /api/pro/status): Relay's
+   .profile-switcher, .profile-button, .profile-dot, .profile-menu…, .dot, .tone-*, .live-pill,
+   .live-summary…, .pairing-banner, .btn-primary and .app-footer. The banner and the footer are
+   outside the header, so they carry Relay's body text themselves. */
+.pro-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pro-tone-neutral { --pro-tone: var(--pro-neutral); }
+.pro-tone-warn { --pro-tone: var(--pro-warn); }
+.pro-tone-live { --pro-tone: var(--pro-live); }
+.pro-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pro-tone, var(--pro-neutral));
+}
+.pro-dot-pulse { animation: pro-dot-pulse 1.6s ease-out infinite; }
+@keyframes pro-dot-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pro-tone, var(--pro-neutral)) 60%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pro-dot-pulse { animation: none; }
+}
+
+.pro-profile-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pro-neutral);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.pro-profile-dot.is-empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--pro-text-faint);
+}
+/* The current profile's colour underlines the header. */
+.pro-topbar.has-profile-color { box-shadow: inset 0 -2px 0 var(--pro-profile-color); }
+.pro-profile-switcher {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pro-profile-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--pro-border);
+  border-radius: 999px;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text);
+  font-size: 0.88rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+.pro-profile-button:hover,
+.pro-profile-button[aria-expanded='true'] {
+  border-color: var(--pro-border-strong);
+  background: var(--pro-bg-hover);
+}
+.pro-profile-button-name { min-width: 0; }
+.pro-profile-button .pro-dot.pro-profile-button-live {
+  width: 7px;
+  height: 7px;
+}
+.pro-profile-button-chevron {
+  flex: none;
+  color: var(--pro-text-muted);
+}
+.pro-profile-menu {
+  left: 0;
+  right: auto;
+  min-width: 260px;
+  max-width: min(340px, calc(100vw - 2 * var(--pro-gutter)));
+  max-height: calc(100dvh - var(--pro-topbar-h) - 16px);
+  overflow-y: auto;
+}
+.pro-profile-menu-live {
+  margin-top: 4px;
+  color: var(--pro-live);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.pro-profile-menu-item {
+  gap: 10px;
+  min-height: 42px;
+}
+.pro-profile-menu-item.is-current { background: var(--pro-accent-soft); }
+.pro-profile-menu-name {
+  flex: 1;
+  font-weight: 560;
+}
+.pro-profile-menu-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--pro-tone);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.pro-profile-menu-status .pro-dot {
+  width: 7px;
+  height: 7px;
+}
+.pro-profile-menu-test {
+  display: inline-flex;
+  flex: none;
+  color: var(--pro-test);
+}
+.pro-profile-menu-check {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  color: var(--pro-accent-text);
+}
+.pro-profile-menu-manage {
+  gap: 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--pro-border);
+  border-radius: 0 0 var(--pro-radius) var(--pro-radius);
+  color: var(--pro-text-muted);
+}
+.pro-menu-note { padding: 8px 10px; }
+
+.pro-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--pro-border);
+  border-radius: 999px;
+  background: var(--pro-bg-elev-2);
+  color: var(--pro-text-muted);
+  font-family: var(--pro-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+.pro-live-pill:hover { border-color: var(--pro-border-strong); }
+.pro-live-pill .pro-dot {
+  width: 8px;
+  height: 8px;
+}
+/* On air: the solid magenta LIVE pill (dark label and dot on magenta). */
+.pro-live-pill.is-live {
+  border-color: var(--pro-magenta);
+  background: var(--pro-magenta);
+  color: var(--pro-accent-fg);
+}
+.pro-live-pill.is-live .pro-dot { background: var(--pro-accent-fg); }
+.pro-live-pill.is-live .pro-live-elapsed { color: var(--pro-accent-fg); }
+.pro-live-pill.is-warn { color: var(--pro-warn); }
+.pro-live-pill.is-test {
+  gap: 6px;
+  padding: 0 10px;
+  border-color: color-mix(in srgb, var(--pro-test) 60%, transparent);
+  background: var(--pro-test-soft);
+  color: var(--pro-test);
+  letter-spacing: 0.03em;
+}
+.pro-live-pill.is-test svg { flex: none; }
+.pro-live-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--pro-text);
+}
+.pro-live-summary {
+  max-width: 360px;
+  min-width: 0;
+}
+.pro-live-summary-long { display: none; }
+@media (min-width: 1440px) {
+  .pro-live-summary-short { display: none; }
+  .pro-live-summary-long { display: inline; }
+}
+/* Phones: a compact "● 2" pill (the full list is in its title / aria-label). */
+@media (max-width: 560px) {
+  .pro-live-pill.pro-live-summary {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .pro-live-summary-word { display: none; }
+}
+
+/* The main action (Relay's .btn-primary on its small button): the banner's Review. */
+.pro-btn.pro-btn-primary {
+  border-color: var(--pro-accent);
+  background: var(--pro-accent);
+  color: var(--pro-accent-fg);
+  box-shadow: var(--pro-shadow-offset-magenta);
+  text-decoration: none;
+  transition: background-color 0.08s, border-color 0.08s, color 0.08s, opacity 0.08s, transform 0.08s linear, box-shadow 0.08s linear;
+}
+.pro-btn.pro-btn-primary:hover {
+  background: var(--pro-accent-hover);
+  text-decoration: none;
+  transform: translate(-1px, -1px);
+}
+.pro-btn.pro-btn-primary:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.pro-btn.pro-btn-primary:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+
+/* What Relay shows over every page: in the page's column, above the page. Relay's is the first
+   thing in its <main>, 20 px under the header and 16 px over the page: here the column's own 20 px
+   are taken back from under it, so the page's are the only ones. */
+.pro-banners {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto -20px;
+  padding: 20px max(var(--pro-gutter), env(safe-area-inset-right)) 0 max(var(--pro-gutter), env(safe-area-inset-left));
+  color: var(--pro-text);
+  font: 13.5px/1.55 var(--pro-mono);
+}
+.pro-pairing-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--pro-accent) 50%, var(--pro-border));
+  border-radius: var(--pro-radius);
+  background: var(--pro-accent-soft);
+  color: var(--pro-text);
+  font-size: 0.92rem;
+}
+.pro-pairing-banner > svg {
+  flex: none;
+  color: var(--pro-accent-text);
+}
+.pro-pairing-banner-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Relay's bottom line, under the page. */
+.pro-app-footer {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 12px var(--pro-gutter) 20px;
+  border-top: 1px solid var(--pro-border);
+  color: var(--pro-text-muted);
+  font: 0.85rem/1.55 var(--pro-mono);
+  text-align: center;
+}
+.pro-app-footer a {
+  color: inherit;
+  text-decoration: underline dotted;
+}
+.pro-app-footer a:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
+/* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
+[data-pro-held] { display: none !important; }
+
+@media (min-width: 1101px) and (max-width: 1240px) {
+  .pro-nav-link {
+    padding: 0 8px;
+    letter-spacing: 0.1em;
+  }
+}
+
+/* Small screens: the menu is a drop-down behind the menu button, and the header is the top bar alone. */
+@media (max-width: 1100px) {
+  :root { --pro-nav-h: 0px; }
+  .pro-nav-toggle {
+    display: inline-flex;
+    margin-left: -6px;
+  }
+  .pro-nav {
+    display: none;
+    position: fixed;
+    top: var(--pro-topbar-h);
+    left: 0;
+    right: 0;
+    height: auto;
+    max-height: calc(100vh - var(--pro-topbar-h)); /* where dvh isn't known */
+    max-height: calc(100dvh - var(--pro-topbar-h));
+    overflow-y: auto;
+    border-top: 0;
+    border-bottom: 1px solid var(--pro-border);
+    background: var(--pro-bg-elev);
+    box-shadow: var(--pro-shadow);
+  }
+  .pro-nav.is-open { display: block; }
+  .pro-nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    max-width: none;
+    padding: 8px var(--pro-gutter) 16px;
+    overflow-x: visible;
+  }
+  .pro-nav-link {
+    height: 46px;
+    font-size: 1rem;
+  }
+  .pro-nav-mobile-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pro-border);
+  }
+  .pro-brand { margin-right: 0; }
+  .pro-user-name { display: none; }
+}
+
+/* Narrower still: the brand is its mark alone; phones hide it. */
+@media (max-width: 760px) {
+  .pro-brand-text { display: none; }
+}
+@media (max-width: 480px) {
+  .pro-brand { display: none; }
+  .pro-profile-button {
+    max-width: 100%;
+    padding: 0 6px 0 9px;
+  }
+  .pro-test-pill-long { display: none; }
+  /* The page starts 14 px under the header there, in Relay and here. */
+  .pro-banners {
+    margin-bottom: -14px;
+    padding-top: 14px;
+  }
+}
+/* ==== RELAY PRO HEADER: END ==================================================================== */
