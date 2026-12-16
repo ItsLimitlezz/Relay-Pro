@@ -67,6 +67,19 @@ function denied(err: unknown): boolean {
   return code === 'EACCES' || code === 'EPERM';
 }
 
+/**
+ * The text of `file`, for one the walk of an old directory never opened (a key file outside it):
+ * "permission denied" becomes the refusal that names it (unreadable()).
+ */
+export function readTextOrRefused(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (denied(err)) throw unreadable('file', file);
+    throw err;
+  }
+}
+
 /** Runs `read` on the directory `dir`; "permission denied" becomes the refusal that names it (unreadable()). */
 function readingDir<T>(dir: string, read: () => T): T {
   try {

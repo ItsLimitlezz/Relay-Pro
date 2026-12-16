@@ -734,6 +734,57 @@ describe('relay-pro import: what it may not read', () => {
     expect(() => walkTree(relay.dir)).toThrow(/^EIO: /);
   });
 
+  it('Overlay\'s master key outside its config directory (masterKeyFile): one it may not read is refused by name, a readable one is imported', { timeout: 30_000 }, async () => {
+    const overlay = await makeOldOverlay(path.join(root, 'old-overlay'), `ctd_pat_${'z'.repeat(43)}`);
+    // As with a key mounted as a secret: config.json names it by its full path, outside /config.
+    const keyFile = path.join(root, 'secrets', 'skp.key');
+    fs.mkdirSync(path.dirname(keyFile));
+    fs.renameSync(path.join(overlay.config, 'master.key'), keyFile);
+    fs.writeFileSync(path.join(overlay.config, 'config.json'), JSON.stringify({ masterKeyFile: keyFile }));
+    const before = hashTree(path.join(root, 'old-overlay'));
+    const target = path.join(root, 'new');
+
+    const read = fs.readFileSync.bind(fs) as (...args: unknown[]) => unknown;
+    for (const code of ['EACCES', 'EPERM']) {
+      for (const dryRun of [true, false]) {
+        let tried = 0;
+        vi.spyOn(fs, 'readFileSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+          if (String(p) === keyFile) {
+            tried++;
+            throw fsError(code, 'open', keyFile);
+          }
+          return read(p, ...rest);
+        }) as Loose);
+        const err: unknown = await runImport({ dataDir: target, overlay: overlay.data, overlayConfig: overlay.config, dryRun, env: {}, overlayDir: OVERLAY, ...quiet }).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        vi.restoreAllMocks();
+        expect(tried, code).toBeGreaterThan(0);
+        expect(err, code).toBeInstanceOf(ImportError);
+        const message = (err as Error).message;
+        expect(message).toContain(`The import can't read the file ${keyFile} (permission denied): it runs as ${who}`);
+        expect(message).toMatch(/Give user \S+ .*read access to it .*or run the import as root \(Docker: -u 0:0\)/);
+        expect(message).not.toContain(code);
+        expect(fs.existsSync(target)).toBe(false);
+      }
+    }
+
+    // Another failure of the read is not called a permission problem.
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p) === keyFile) throw fsError('EIO', 'read', keyFile);
+      return read(p, ...rest);
+    }) as Loose);
+    await expect(runImport({ dataDir: target, overlay: overlay.data, overlayConfig: overlay.config, dryRun: true, env: {}, overlayDir: OVERLAY, ...quiet })).rejects.toThrow(/^EIO: /);
+    vi.restoreAllMocks();
+
+    // Readable: imported, its key where Overlay looks by default.
+    const r = await runImport({ dataDir: target, overlay: overlay.data, overlayConfig: overlay.config, env: {}, overlayDir: OVERLAY, ...quiet });
+    expect(r.overlay!.keyFrom).toBe('masterKeyFile');
+    expect(fs.readFileSync(path.join(target, 'overlay-config', 'master.key'), 'utf8').trim()).toBe(fs.readFileSync(keyFile, 'utf8').trim());
+    expect(hashTree(path.join(root, 'old-overlay'))).toEqual(before);
+  });
+
   // root reads everything whatever the mode says, so real modes prove nothing then; the test above covers the refusal by injection.
   it.skipIf(asRoot || process.platform === 'win32')('a directory or file with a mode this user may not read is refused by name (real modes)', { timeout: 30_000 }, async () => {
     const relay = await makeOldRelay(path.join(root, 'old-relay'));

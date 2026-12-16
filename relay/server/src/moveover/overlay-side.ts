@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ImportError, walkTree, type SourceDbs, type Tree } from './files.js';
+import { ImportError, readTextOrRefused, walkTree, type SourceDbs, type Tree } from './files.js';
 
 /* Overlay is plain JavaScript without type declarations: loaded by URL, used loosely. */
 type Loose = any;
@@ -203,7 +203,9 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
           `Overlay's config.json sets masterKeyFile "${keyFileSetting}", which isn't in ${configDir}. Copy that key file into the config directory you pass (--overlay-config) and run this again.`,
         );
       }
-      key = parseKeyText(fs.readFileSync(file, 'utf8'), file);
+      // Outside the config directory the file was never walked: one this user may not read is
+      // refused by name here.
+      key = parseKeyText(readTextOrRefused(file), file);
       keyFrom = 'masterKeyFile';
       keyDir = path.dirname(file);
       keyBase = path.basename(file);
