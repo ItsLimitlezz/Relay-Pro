@@ -613,9 +613,40 @@ describe('what a phone may ask of the CTD OBS on this server', () => {
 });
 
 describe('vendor requests to the CTD OBS on this server', () => {
-  it('only an exact, listed vendorName and requestType pair is allowed; the list ships empty', () => {
-    expect(LOCAL_ALLOWED_VENDOR_REQUESTS.size).toBe(0);
-    expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes' })).toBe(false);
+  it('the list is the documented vertical-preview contract, read-only plus the multiview lease, and nothing else', () => {
+    expect(Object.fromEntries([...LOCAL_ALLOWED_VENDOR_REQUESTS].map(([vendor, types]) => [vendor, [...types].sort()]))).toEqual({
+      ctd: ['GetKeepScenesLive', 'GetProgramScenes', 'KeepScenesLive', 'ReleaseScenesLive'],
+      'aitum-vertical-canvas': ['current_scene', 'get_scenes', 'status', 'version'],
+    });
+    for (const requestType of ['switch_scene', 'start_streaming', 'stop_streaming', 'toggle_streaming', 'start_recording', 'stop_recording', 'start_backtrack', 'save_backtrack', 'start_virtual_camera', 'update_stream_key', 'update_stream_server', 'add_chapter', 'pause', 'unpause']) {
+      expect(vendorRequestAllowed({ vendorName: 'aitum-vertical-canvas', requestType }), requestType).toBe(false);
+    }
+    expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'SetAnything' })).toBe(false);
+    expect(vendorRequestAllowed({ vendorName: 'obs-browser', requestType: 'emit_event' })).toBe(false);
+  });
+
+  it('through the relay: a listed vendor request reaches the child as Relay read it, an unlisted one is answered 703', async () => {
+    await serverMode();
+    const ph = phone();
+    await ph.identify();
+    const call = async (requestData: Record<string, unknown>) => {
+      const requestId = crypto.randomUUID();
+      ph.send({ op: 6, d: { requestType: 'CallVendorRequest', requestId, requestData } });
+      for (;;) {
+        const m = await ph.next();
+        if (m.op === 7 && m.d.requestId === requestId) return m.d.requestStatus as { result: boolean; code: number };
+      }
+    };
+    expect(await call({ vendorName: 'ctd', requestType: 'GetProgramScenes' })).toMatchObject({ result: true });
+    expect(await call({ vendorName: 'aitum-vertical-canvas', requestType: 'current_scene' })).toMatchObject({ result: true });
+    expect(local.requests).toEqual(['CallVendorRequest', 'CallVendorRequest']);
+    expect(await call({ vendorName: 'aitum-vertical-canvas', requestType: 'update_stream_key', requestData: { stream_key: 'placeholder' } })).toMatchObject({ result: false, code: 703 });
+    expect(await call({ vendorName: 'aitum-vertical-canvas', requestType: 'switch_scene', requestData: { scene: 'x' } })).toMatchObject({ result: false, code: 703 });
+    expect(await call({ vendorName: 'ctd' })).toMatchObject({ result: false, code: 703 });
+    expect(local.requests).toHaveLength(2); // none of the three arrived
+  });
+
+  it('only an exact, listed vendorName and requestType pair is allowed', () => {
     const allowed = new Map([['ctd', new Set(['GetProgramScenes'])]]);
     expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes' }, allowed)).toBe(true);
     expect(vendorRequestAllowed({ vendorName: 'ctd', requestType: 'GetProgramScenes', requestData: { any: 1 } }, allowed)).toBe(true);

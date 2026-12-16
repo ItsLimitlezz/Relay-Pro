@@ -115,10 +115,25 @@ export const LOCAL_ALLOWED_REQUESTS: ReadonlySet<string> = new Set([
 /**
  * Vendor requests (`CallVendorRequest`) a phone may send: exact `vendorName` → `requestType` pairs,
  * READ-ONLY ones only (CTD Live shows the vertical canvas through such requests). Every other
- * vendor request is refused like any request that is not on the list. Empty until the CTD OBS side
- * names the pairs; adding one is the same security decision as above.
+ * vendor request is refused like any request that is not on the list. Adding one is the same
+ * security decision as above.
+ *
+ * The pairs are the documented contract of the CTD OBS side (ctd-obs-plugin docs/api.md "vertical
+ * preview", and the vertical canvas), 2026-12-16. None takes a file path, none writes to disk or
+ * to a configuration:
+ * - `ctd`: GetProgramScenes and GetKeepScenesLive read. KeepScenesLive and ReleaseScenesLive hold
+ *   and end a lease that keeps multiview scenes rendering (at most 30 s, 16 scenes per client, 12
+ *   in all): it costs CPU on the server for as long as it is held and saves nothing. The apps'
+ *   multiview needs it.
+ * - `aitum-vertical-canvas`: the four that read. NOT switch_scene, starting or stopping its
+ *   stream, recording, backtrack or virtual camera, update_stream_key, update_stream_server,
+ *   add_chapter, pause, unpause, save_backtrack.
+ * The pictures themselves are obs-websocket's own GetSourceScreenshot (above), not a vendor request.
  */
-export const LOCAL_ALLOWED_VENDOR_REQUESTS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([]);
+export const LOCAL_ALLOWED_VENDOR_REQUESTS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([
+  ['ctd', new Set(['GetProgramScenes', 'GetKeepScenesLive', 'KeepScenesLive', 'ReleaseScenesLive'])],
+  ['aitum-vertical-canvas', new Set(['get_scenes', 'current_scene', 'status', 'version'])],
+]);
 
 /** Whether `requestData` of a CallVendorRequest names an allowed pair (exact strings, own data only). */
 export function vendorRequestAllowed(requestData: unknown, allowed: ReadonlyMap<string, ReadonlySet<string>> = LOCAL_ALLOWED_VENDOR_REQUESTS): boolean {

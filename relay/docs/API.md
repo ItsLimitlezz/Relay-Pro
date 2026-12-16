@@ -1576,7 +1576,7 @@ running a show takes.
 | Scenes: lists, program and preview scene (get and set) | Creating, removing or renaming scenes, inputs, items and filters |
 | Scene items: lists, enabled, locked, index, transform | Outputs: `StartStream`, `StopStream`, `StartRecord`, `StartOutput`, `SetOutputSettings` and the like (Relay starts and ends the show; a recording would fill the server's disk) |
 | Audio: mute, volume, balance, sync offset; monitor type and tracks (read) | `TriggerHotkeyByName`, `TriggerHotkeyByKeySequence` |
-| Transitions: lists, current transition and its duration, T-bar, `TriggerStudioModeTransition` | `CallVendorRequest`, `BroadcastCustomEvent` |
+| Transitions: lists, current transition and its duration, T-bar, `TriggerStudioModeTransition` | `CallVendorRequest` other than the listed pairs (below), `BroadcastCustomEvent` |
 | Filters: `GetSourceFilterList`, `SetSourceFilterEnabled` | Projectors and dialogs |
 | `GetSourceActive`, `GetSourceScreenshot` | |
 | Status: `GetStreamStatus`, `GetRecordStatus`, `GetVirtualCamStatus`, `GetReplayBufferStatus` | |
@@ -1590,10 +1590,18 @@ not passed, every result of the batch is that refusal. `Reidentify` passes. Any 
 JSON, binary, not a client op) closes the socket with 4002. Events from CTD OBS are not filtered.
 Scenes and sources are set up by an admin in Relay Pro, under CTD OBS.
 
-`CallVendorRequest` passes only for an exact `vendorName` and `requestType` pair on Relay's list of
-read-only vendor requests (`LOCAL_ALLOWED_VENDOR_REQUESTS` in the same file). The list is empty
-today, so every vendor request is answered 703; the pairs CTD Live needs for the vertical canvas
-are added when the CTD OBS side names them.
+`CallVendorRequest` passes only for an exact `vendorName` and `requestType` pair on Relay's list
+(`LOCAL_ALLOWED_VENDOR_REQUESTS` in the same file); every other vendor request is answered 703.
+The list is what CTD Live needs to show the vertical canvas and its multiview:
+
+| `vendorName` | `requestType` |
+| --- | --- |
+| `ctd` | `GetProgramScenes`, `GetKeepScenesLive` (read); `KeepScenesLive`, `ReleaseScenesLive` (a lease that keeps multiview scenes rendering: at most 30 s, 16 scenes per client, 12 in all; it costs CPU on the server while held and saves nothing) |
+| `aitum-vertical-canvas` | `get_scenes`, `current_scene`, `status`, `version` (read) |
+
+Not on it, among others: `switch_scene`, starting or stopping the canvas's stream, recording,
+backtrack or virtual camera, `update_stream_key`, `update_stream_server`. The pictures are
+`GetSourceScreenshot` (by `sourceUuid`, returned in the response), which is on the main list.
 
 **Whose phones reach it.** The CTD OBS on the server runs one profile's show. A token limited to
 another profile does not see it in `GET /obs/targets`, is never routed to it by `GET /obs/socket`
