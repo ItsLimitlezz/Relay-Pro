@@ -15,6 +15,7 @@ import { needsWords } from '../action-needs.js';
 import { ago, badge, confirm, copy, copyField, dialog, empty, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
 import { actsCard } from '../acts-tonight.js';
+import { relayName } from '../names.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
@@ -911,7 +912,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
         toast(next ? `"${overlay.slug}" plays the role "${next}" in OBS now.` : `"${overlay.slug}" plays its template's role in OBS now.`);
       });
     } },
-    field('Role', input, { hint: `The same role for this overlay in every stream (like "chat-main"), so the CTD OBS plugin can switch its sources between CTD Relay profiles. Lowercase letters, digits and dashes. Empty: "${fallback}".` }),
+    field('Role', input, { hint: `The same role for this overlay in every stream (like "chat-main"), so the CTD OBS plugin can switch its sources between ${relayName()} profiles. Lowercase letters, digits and dashes. Empty: "${fallback}".` }),
     h('div.form-actions', saveRole)));
     if (!canWrite) rolePanel.append(h('p.muted', 'Your role can see this but not change it.'));
   }

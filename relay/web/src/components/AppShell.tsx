@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { PRODUCT_NAME, shellNav, type ShellNavItem } from '@shared/shell';
+import { PRODUCT_NAME, REPO_URL, shellNav, type ShellNavItem } from '@shared/shell';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { isServerPage, Link, useRoute } from '../router';
@@ -9,7 +9,7 @@ import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
-import { useStudioEnabled } from '../state/shell';
+import { useStudioState } from '../state/shell';
 import { Button } from './Button';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { current } = useProfileContext();
   const route = useRoute();
-  const studioEnabled = useStudioEnabled();
+  const studio = useStudioState();
   const [navOpen, setNavOpen] = useState(false);
   // The current profile's colour underlines the header, so it's clear which set-up is on screen.
   const accent = profileColor(current);
@@ -47,7 +47,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
-  const items = shellNav(user?.role ?? 'operator', studioEnabled);
+  // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
+  // there with nothing in it, so the menu is drawn once, complete.
+  const items = studio.known ? shellNav(user?.role ?? 'operator', studio.enabled) : [];
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -74,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <LiveIndicator />
           {user && <UserMenu username={user.username} role={user.role} onLogout={() => void logout()} />}
         </div>
-        <MainNav items={items} currentPath={route.path} open={navOpen}>
+        <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
           {user && (
             <div className="nav-mobile-footer">
               <span className="muted small truncate">
@@ -102,9 +104,9 @@ export function AppShell({ children }: { children: ReactNode }) {
  * Relay's own pages are in-app links; Studio pages (/studio/#/…) are full page loads.
  * `children` come after the items (the small-screen footer: who is signed in, Log out).
  */
-export function MainNav({ items, currentPath, open, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; children?: ReactNode }) {
+export function MainNav({ items, currentPath, open, busy = false, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; busy?: boolean; children?: ReactNode }) {
   return (
-    <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main">
+    <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main" aria-busy={busy || undefined}>
       <div className="nav-inner">
         {items.map((item) =>
           isServerPage(item.href) ? (
@@ -122,8 +124,6 @@ export function MainNav({ items, currentPath, open, children }: { items: readonl
     </nav>
   );
 }
-
-const REPO_URL = 'https://github.com/ItsLimitlezz/ctd-relay';
 
 /** "v0.1.0 · build d6b0c9e (Oct 17, 01:30)" — which server build is running, so tests name it. */
 export function versionLabel(v: VersionResponse): { version: string; build: string } {

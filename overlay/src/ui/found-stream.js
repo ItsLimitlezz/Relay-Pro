@@ -11,6 +11,7 @@
 //                                  "Neither"
 import * as api from './api.js';
 import { clock, h, notice, run, toast } from './dom.js';
+import { relayName } from './names.js';
 import { formatTime, twelveHour } from './time-field.js';
 
 const instant = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : undefined; };
@@ -28,7 +29,7 @@ export function foundWords(show) {
   const f = show.foundStream;
   const at = clock(f.at, show.timezone);
   const planned = f.plannedGoLive && f.plannedGoLive !== f.goLive ? ` (planned ${hm(f.plannedGoLive)})` : '';
-  const by = f.matchedBy === 'chosen' ? `picked for ${f.name || 'CTD Relay'}` : `matched to ${f.name || 'CTD Relay'}`;
+  const by = f.matchedBy === 'chosen' ? `picked for ${f.name || relayName()}` : `matched to ${f.name || relayName()}`;
   const kept = f.goLiveKept && show.goLive ? ` Its go-live stays at ${hm(show.goLive)}: moved, a set time would fall on another day.` : '';
   return `Went live at ${at}${planned} — ${by}.${kept}`;
 }

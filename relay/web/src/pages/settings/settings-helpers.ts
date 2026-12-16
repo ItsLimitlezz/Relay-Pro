@@ -295,7 +295,7 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'apps:write': {
     label: 'Register and message apps',
-    help: 'Register this app and what it offers so other apps can find it, and send messages to other apps through CTD Relay.',
+    help: 'Register this app and what it offers so other apps can find it, and send messages to other apps through Relay Pro.',
   },
   'obs:write': {
     label: 'Send OBS events',
@@ -303,7 +303,7 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'obs:control': {
     label: 'Control OBS',
-    help: 'Full control of OBS through CTD Relay, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.',
+    help: 'Full control of OBS through Relay Pro, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.',
   },
   'show:read': {
     label: 'Load show profiles',

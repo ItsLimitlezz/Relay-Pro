@@ -8,7 +8,7 @@ import { Spinner } from '../components/Spinner';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
 import { Link, setQuery, useQuery } from '../router';
 import { useApi, type ApiResource } from '../state/hooks';
-import { useStudioEnabled } from '../state/shell';
+import { useStudioState } from '../state/shell';
 import type { SettingsResponse } from '@shared/api';
 import { AboutTab } from './settings/AboutTab';
 import { AdvancedTab } from './settings/AdvancedTab';
@@ -34,12 +34,12 @@ export default function SettingsPage() {
   const tab = settingsTab(query.get('tab'));
   // General, HTTPS and About share one request.
   const settings = useApi(() => api.settings(), []);
-  const studioEnabled = useStudioEnabled();
+  const studio = useStudioState();
 
   // On narrow screens the tab bar scrolls sideways: keep the selected tab visible (e.g. ?tab=apps links).
   useEffect(() => {
     document.getElementById(tabId(ID_PREFIX, tab))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [tab]);
+  }, [tab, studio.known]);
 
   return (
     <div className="page">
@@ -52,17 +52,27 @@ export default function SettingsPage() {
           <LayersIcon width={16} height={16} /> Streaming profiles
         </Link>
       </div>
-      {studioEnabled && <StudioSettingsSection />}
-      <Tabs
-        tabs={SETTINGS_TABS}
-        value={tab}
-        onChange={(id) => setQuery({ tab: id })}
-        idPrefix={ID_PREFIX}
-        aria-label="Settings sections"
-      />
-      <TabPanel idPrefix={ID_PREFIX} id={tab} className="settings-panel">
-        <TabContent tab={tab} settings={settings} />
-      </TabPanel>
+      {!studio.known ? (
+        // A first visit: whether "Overlays and shows" belongs above the tabs isn't known for a
+        // moment (state/shell.ts). The page waits for it, so nothing moves down afterwards.
+        <div className="row muted" role="status">
+          <Spinner size="sm" /> Loading settings…
+        </div>
+      ) : (
+        <>
+          {studio.enabled && <StudioSettingsSection />}
+          <Tabs
+            tabs={SETTINGS_TABS}
+            value={tab}
+            onChange={(id) => setQuery({ tab: id })}
+            idPrefix={ID_PREFIX}
+            aria-label="Settings sections"
+          />
+          <TabPanel idPrefix={ID_PREFIX} id={tab} className="settings-panel">
+            <TabContent tab={tab} settings={settings} />
+          </TabPanel>
+        </>
+      )}
     </div>
   );
 }

@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PRODUCT_NAME, shellNav, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { PRODUCT_NAME, REPO_URL, shellNav, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { API_DOCS_URL } from '../pages/settings/ApiTab';
+import { API_SCOPE_INFO } from '../pages/settings/settings-helpers';
 import { StudioSettingsSection } from '../pages/settings/StudioSection';
 import { MainNav } from './AppShell';
 import { AuthLayout } from './AuthLayout';
@@ -63,12 +65,30 @@ describe('the header menu (MainNav)', () => {
   });
 });
 
+describe('the menu before it is known whether the Studio is on', () => {
+  it('is the row with nothing in it, marked busy: no item is drawn before all of them are', () => {
+    const out = html(<MainNav items={[]} currentPath="/" open={false} busy />);
+    expect(out).toBe('<nav id="main-nav" class="nav" aria-label="Main" aria-busy="true"><div class="nav-inner"></div></nav>');
+    expect(html(<MainNav items={shellNav('operator', false)} currentPath="/" open={false} />)).not.toContain('aria-busy');
+  });
+});
+
 describe('the product name', () => {
   it('is Relay Pro on the sign-in and setup pages', () => {
     expect(PRODUCT_NAME).toBe('Relay Pro');
     const out = html(<AuthLayout title="Sign in">form</AuthLayout>);
     expect(out).toContain('<div class="auth-brand-name">Relay Pro</div>');
     expect(out).not.toContain('CTD Relay');
+  });
+
+  it('is the name in what Relay tells a person about itself, and its links go to its own repository', () => {
+    for (const scope of ['apps:write', 'obs:control'] as const) {
+      expect(API_SCOPE_INFO[scope].help).toContain('through Relay Pro');
+      expect(API_SCOPE_INFO[scope].help).not.toContain('CTD Relay');
+    }
+    // A build's commit is one of this repository's (the footer's link), and the API guide is in it.
+    expect(REPO_URL).toBe('https://github.com/ItsLimitlezz/Relay-Pro');
+    expect(API_DOCS_URL).toBe(`${REPO_URL}/blob/main/relay/docs/API.md`);
   });
 });
 

@@ -9,6 +9,9 @@ import type { Role } from './types.js';
 /** The product's name, wherever a person sees one: the top bar, the tab title, sign-in, the footer. */
 export const PRODUCT_NAME = 'Relay Pro';
 
+/** Relay Pro's repository: a build's commit (the footer) and the API guide (Settings → API) are there. */
+export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
+
 /** One item of the menu, as it is defined. */
 export interface ShellNavDef {
   /** Stable: the Studio marks the current item by it (`settings` for its own Settings and Connections pages). */

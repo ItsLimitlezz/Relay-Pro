@@ -3,6 +3,7 @@
 import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtLatencyParam } from '@shared/srt';
 import { codecLabel } from '@shared/feed-codec';
 import { formatKbps, guestOrientation, type GuestFeed, type GuestFeedList, type GuestIngestInfo } from '@shared/guest-feeds';
+import { PRODUCT_NAME } from '@shared/shell';
 import type { FeedState } from '@shared/types';
 import { guestLiveUrl, guestPreviewUrl } from '../api';
 import type { StreamSource } from './feed-preview';
@@ -55,7 +56,7 @@ export function bitrateWarning(g: GuestFeed, list: Pick<GuestFeedList, 'warnAbov
 /** What "Copy ingest details" puts on the clipboard (the key is in it: share it only with the guest). */
 export function ingestText(name: string, info: GuestIngestInfo): string | null {
   if (!info.streamKey || !info.fullUrl) return null;
-  const lines = [`CTD Relay guest feed: ${name}`, `Server: ${info.serverUrl}`, `Stream key: ${info.streamKey}`, `Full URL (Larix and other one-field apps): ${info.fullUrl}`];
+  const lines = [`${PRODUCT_NAME} guest feed: ${name}`, `Server: ${info.serverUrl}`, `Stream key: ${info.streamKey}`, `Full URL (Larix and other one-field apps): ${info.fullUrl}`];
   if (info.srtUrl) {
     lines.push(
       `Lower delay, SRT (OBS: Settings → Stream → Service "Custom…" → Server = this, Stream Key empty${info.srt?.encrypted ? '; it carries the SRT passphrase' : ''}): ${info.srtUrl}`,

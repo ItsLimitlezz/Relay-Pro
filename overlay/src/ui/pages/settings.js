@@ -9,6 +9,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
+import { overlayName, relayName } from '../names.js';
 
 // ---- words -----------------------------------------------------------------------------------
 const ROLES = {
@@ -67,7 +68,8 @@ const OPTIONS = [
   ['More names', '--hosts nas.home.arpa', 'SKP_HOSTS'],
 ];
 
-// Audit actions (src/**: audit.record), in plain words; others show as they are.
+// Audit actions (src/**: audit.record), in plain words; others show as they are. One that names
+// the app the streams are in is a function: it is read when the row is drawn (names.js).
 const ACTIONS = {
   setup: 'Owner account created', 'setup.failure': 'Wrong setup code',
   login: 'Signed in', 'login.failure': 'Failed sign-in', 'session.end': 'Signed out', 'session.revoke': 'Ended a session',
@@ -88,7 +90,7 @@ const ACTIONS = {
   'import.v0.overlay.create': 'Imported an overlay from v0', 'import.v0.overlay.update': 'Updated an overlay from v0',
   'import.v0.media.add': 'Imported v0\'s Line clip', 'import.v0.cues.build': 'Built a v0 show\'s cues', 'import.v0.cue.add': 'Imported a v0 cue',
   'import.v0.plan.add': 'Imported a v0 planned date', 'import.v0.connection.keep': 'Kept v0 credentials for a connection',
-  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': 'Started REC: CTD Relay went live', 'show.found-stream': 'A show found its stream: CTD Relay went live near its go-live', 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
+  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': () => `Started REC: ${relayName()} went live`, 'show.found-stream': () => `A show found its stream: ${relayName()} went live near its go-live`, 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
   'cue.rearm-all': 'Re-armed a show\'s cues', 'cue.skip-passed': 'Skipped cues for acts already played',
 };
 const REASONS = { password: 'wrong password', code: 'wrong code' };
@@ -363,7 +365,7 @@ async function templatesTab(panel, ctx, life) {
     return h('li', h('label.field.check', box, h('span', h('strong', name), ' ', h('span.small.muted', `version ${t.latest}`), h('br'), 'Show in the new-overlay list', h('br'), state)));
   };
   mount(panel, h('div.stack', card('The new-overlay list',
-    h('p.muted', 'The templates that come with CTD Overlay, and whether Overlays → New overlay offers them. Untick one you don\'t use so it can\'t be picked by mistake. Hiding one deletes nothing: it stays installed and in ', h('a', { href: '#/templates' }, 'Templates'), ' (tagged Hidden), the overlays already on it keep working, and its own page still makes new ones.'),
+    h('p.muted', `The templates that come with ${overlayName()}, and whether Overlays → New overlay offers them. Untick one you don\'t use so it can\'t be picked by mistake. Hiding one deletes nothing: it stays installed and in `, h('a', { href: '#/templates' }, 'Templates'), ' (tagged Hidden), the overlays already on it keep working, and its own page still makes new ones.'),
     builtIn.length ? h('ul.list', builtIn.map(row)) : h('p.muted', 'No built-in templates are installed.'),
     h('p.small.muted', 'Templates you installed are always offered: uninstall one to take it out.'))));
 }
@@ -1043,7 +1045,7 @@ async function integrationsTab(panel, ctx, life) {
         h('summary', 'How to make a token'),
         h('ol',
           h('li', 'On GitHub, open ', h('a', { href: TOKEN_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Fine-grained personal access tokens → Generate new token'), '.'),
-          h('li', 'Give it a name ("CTD Overlay templates") and an expiry.'),
+          h('li', `Give it a name ("${overlayName()} templates") and an expiry.`),
           h('li', 'Repository access: Only select repositories, and choose the template\'s repository (for a repository of an organisation, choose the organisation as Resource owner first).'),
           h('li', 'Repository permissions: Contents: Read-only. Metadata: Read-only is added by itself.'),
           h('li', 'Generate it, copy it, and paste it above.')),
@@ -1231,7 +1233,8 @@ async function auditTab(panel, ctx, life) {
   const box = h('div');
 
   const row = (e) => {
-    const plain = ACTIONS[e.action];
+    const words = ACTIONS[e.action];
+    const plain = typeof words === 'function' ? words() : words;
     const target = typeof e.target === 'string' && !INTERNAL_ID.test(e.target) ? e.target : undefined;
     const what = e.details?.username || e.details?.name || target;
     const reason = e.details?.reason ? REASONS[e.details.reason] || e.details.reason : null;

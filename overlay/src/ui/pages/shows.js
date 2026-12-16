@@ -21,6 +21,7 @@ import { badge, clock, confirm, empty, every, field, formDialog, h, menu, mount,
 import { nightBoundary } from '../night.js';
 import { followObsCard } from '../obs.js';
 import { addDays, browserZone, dateField, dateLabel, newNight, onWeekday, partsIn, showDayNow, weekdayName, zoneInput } from '../show-day.js';
+import { relayName } from '../names.js';
 import { addToShow, makeShow, suggestedShow } from '../show-from-overlay.js';
 import { timeInput, timeProblem } from '../time-field.js';
 import { bindingName, fedByForm, fedByWords } from '../streams.js';
@@ -717,9 +718,9 @@ export async function detail(view, ctx) {
     const zone = zoneInput(v.timezone ?? formShow.timezone, { disabled });
     const goLive = timeInput({ value: v.goLive ?? (formShow.goLive || ''), disabled });
     // REC follows CTD Relay (09 §9.1): from 0:00 when the show's profile goes live.
-    const recRelay = toggle('REC starts when CTD Relay goes live', v.recFollowsRelay ?? Boolean(formShow.recFollowsRelay), { disabled, onChange: () => { /* saved with the details */ } });
+    const recRelay = toggle(`REC starts when ${relayName()} goes live`, v.recFollowsRelay ?? Boolean(formShow.recFollowsRelay), { disabled, onChange: () => { /* saved with the details */ } });
     // Finds its stream (09 §9.1): CTD Relay going live near the go-live starts the show.
-    const finds = toggle('Find its stream: when CTD Relay goes live near the go-live, start this show', v.findsStream ?? Boolean(formShow.findsStream), { disabled, onChange: () => { /* saved with the details */ } });
+    const finds = toggle(`Find its stream: when ${relayName()} goes live near the go-live, start this show`, v.findsStream ?? Boolean(formShow.findsStream), { disabled, onChange: () => { /* saved with the details */ } });
     // The overlays: those that failed to load are the show's own, by name.
     const known = overlays.length ? overlays : (formShow.members || []).map((slug) => ({ slug, show: formShow.name }));
     const serverMembers = [...(formShow.overlays || []), ...(formShow.members || [])];
@@ -824,8 +825,8 @@ export async function detail(view, ctx) {
         dateEl,
         field('Time zone', zone, { hint: 'Where the show happens. Every time of the show is in this zone, wherever your phone is.' }),
         goLiveField),
-      h('div.field', finds, h('span.hint', 'When a CTD Relay profile goes live within 90 minutes of the go-live (or the one profile this show is fed by goes live tonight), the go-live moves to when the stream started, REC starts from 0:00 and the countdown ends. The set times stay as typed. Live says so, with Undo for 10 minutes.')),
-      h('div.field', recRelay, h('span.hint', 'REC goes back to 0:00 and starts the moment the show\'s CTD Relay profile goes live, with nobody pressing Start. A reset by hand still works. Set Fed by to this show\'s profile, so another stream going live doesn\'t restart it.')),
+      h('div.field', finds, h('span.hint', `When a ${relayName()} profile goes live within 90 minutes of the go-live (or the one profile this show is fed by goes live tonight), the go-live moves to when the stream started, REC starts from 0:00 and the countdown ends. The set times stay as typed. Live says so, with Undo for 10 minutes.`)),
+      h('div.field', recRelay, h('span.hint', `REC goes back to 0:00 and starts the moment the show's ${relayName()} profile goes live, with nobody pressing Start. A reset by hand still works. Set Fed by to this show's profile, so another stream going live doesn't restart it.`)),
       early,
       picker.el,
       canWrite ? h('div.form-actions', save) : null), fedBox, followBox));

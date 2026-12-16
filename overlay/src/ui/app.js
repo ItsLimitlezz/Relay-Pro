@@ -4,6 +4,7 @@
 // edits not saved yet says so (ctx.guardLeave), and leaving it asks first.
 import * as api from './api.js';
 import { confirm, h, holdsFocus, mount, q, toast } from './dom.js';
+import { setRelayPro } from './names.js';
 import * as pro from './pro-shell.js';
 
 const ROUTES = [
@@ -276,6 +277,7 @@ async function loadShell() {
   if (shell) document.documentElement.dataset.header = 'pro';
   else delete document.documentElement.dataset.header;
   useIcons(Boolean(shell));
+  setRelayPro(Boolean(shell)); // names.js: the pages' own words name one product
   applyPreferences(lookPrefs); // the accent goes with the header
 }
 

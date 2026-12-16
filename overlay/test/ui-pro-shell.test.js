@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
+import { overlayName, relayName, setRelayPro } from '../src/ui/names.js';
 import { currentItem, readShell, routeOf, safePath, signInAddress } from '../src/ui/pro-shell.js';
+import { profileWords } from '../src/ui/streams.js';
 import { browserSkip, launchBrowser } from './cdp.js';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir, TESTBED } from './helpers.js';
 
@@ -190,6 +192,19 @@ const click = (page, selector, text) => page.eval(`(() => {
 })()`);
 const scheme = (page, value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
 
+test('the names in the pages\' own words: CTD Overlay fed by CTD Relay on its own, Relay Pro for both under its header', () => {
+  assert.deepEqual([relayName(), overlayName()], ['CTD Relay', 'CTD Overlay']);
+  setRelayPro(true);
+  try {
+    assert.deepEqual([relayName(), overlayName()], ['Relay Pro', 'Relay Pro']);
+    assert.equal(profileWords('missing'), 'Not in Relay Pro any more');
+  } finally {
+    setRelayPro(false);
+  }
+  assert.equal(profileWords('missing'), 'Not in CTD Relay any more');
+  assert.equal(profileWords('live'), 'Live');
+});
+
 test('safePath: only a path of this origin', () => {
   for (const ok of ['/', '/chat', '/studio/#/live', '/settings?tab=api#x', '/a%2F%2Fb']) assert.equal(safePath(ok), ok, ok);
   for (const bad of ['', 'chat', '//evil.example', '//evil.example/x', 'https://evil.example/', 'http:/x', 'javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'data:text/html,x', '/\\evil.example', '/x\\y', '\\\\evil.example', '/a\nb', '/\t/evil.example', '/a\u0000', '/a\u007f', `/${'a'.repeat(2048)}`, undefined, null, 5, {}, ['/chat']]) {
@@ -296,6 +311,18 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
     assert.match(now.title, / · Relay Pro$/, route);
     assert.deepEqual([now.pro, now.own], [true, false], route);
   }
+  // The pages' own words name one product too (names.js): not "CTD Overlay" or "CTD Relay" here.
+  await go(page, '/settings/templates');
+  await page.waitFor('/The templates that come with/.test(document.querySelector("[data-view]").innerText)', 10000);
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /The templates that come with Relay Pro, and whether/);
+  const show = await page.eval(`fetch('/studio/api/v1/auth/session').then((r) => r.json()).then((s) => fetch('/studio/api/v1/shows', { method: 'POST', headers: { 'content-type': 'application/json', 'x-skp-csrf': s.csrf }, body: JSON.stringify({ name: 'Friday', overlays: [], date: '2026-12-05', timezone: 'UTC', goLive: '21:30' }) })).then((r) => r.json())`);
+  assert.ok(show.id, JSON.stringify(show));
+  await go(page, `/shows/${show.id}?tab=details`);
+  await page.waitFor('/REC starts when/.test(document.querySelector("[data-view]").innerText)', 10000);
+  const details = await page.eval('document.querySelector("[data-view]").innerText');
+  assert.match(details, /REC starts when Relay Pro goes live/i);
+  assert.match(details, /Find its stream: when Relay Pro goes live near the go-live/i);
+  assert.doesNotMatch(details, /CTD Relay|CTD Overlay/);
   // A template's preview image is the API's: asked for under /studio/ like the rest of it.
   await go(page, '/templates');
   await page.waitFor('[...document.querySelectorAll("[data-view] img.thumb")].some((i) => i.complete && i.naturalWidth > 0)', 15000);
@@ -559,6 +586,11 @@ test('with no shell to be had the admin UI keeps its own header', opts, async (t
     assert.deepEqual(header.ownCurrent, ['Live'], what);
     assert.equal(await page.eval('document.querySelector("[data-brand-name]").textContent'), 'CTD Overlay', what);
   }
+  // And its own words, as on its own port.
+  await go(page, '/settings/templates');
+  await page.waitFor('/The templates that come with/.test(document.querySelector("[data-view]").innerText)', 10000);
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /The templates that come with CTD Overlay, and whether/);
+  await go(page, '/live');
   // Its own menu works as it always did.
   await click(page, '[data-nav] a', 'Settings');
   await drawn(page, '/settings');
