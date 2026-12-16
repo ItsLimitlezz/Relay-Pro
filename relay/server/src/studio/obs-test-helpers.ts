@@ -1,6 +1,7 @@
-// R1's own CTD OBS service (createObs, obs.ts) for the /obs/ proxy's tests, with no program run: its
-// supervisor "spawns" a child that does nothing, and the web port is wherever the test's stand-in
-// CTD OBS Web listens. Everything the proxy reads is R1's, as in production: the web port
+// R1's own CTD OBS service (createObs, obs.ts) for the /obs/ proxy's tests and the local OBS link's
+// (api/obs-local.test.ts), with no program run: its supervisor "spawns" a child that does nothing,
+// and the web port (and for the local link the obs-websocket port) is wherever the test's stand-in
+// listens. Everything the proxy reads is R1's, as in production: the web port
 // (obs.config.webPort), the state (obs.status()) and the identity key the supervisor writes to
 // DATA_DIR/obs-config/relay-identity.key before the child's start (obs.identity). There is no
 // second implementation of any of it here.
@@ -10,6 +11,7 @@ import fs from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import type { User } from '../../../shared/types.js';
+import type { SettingsRepo } from '../services.js';
 import { silentLog } from '../api/test-helpers.js';
 import { parseObsHealth } from './obs-health.js';
 import { createObs, type Obs } from './obs.js';
@@ -40,6 +42,13 @@ export interface TestObsOptions {
   dataDir: string;
   /** Where the test's CTD OBS Web listens (RELAY_PRO_OBS_WEB_PORT). */
   webPort: number;
+  /** Where the test's obs-websocket listens (RELAY_PRO_OBS_WS_PORT). Default: R1's own default. */
+  wsPort?: number;
+  /**
+   * Where the Settings toggle is saved. Given: RELAY_PRO_OBS is not set, so the toggle decides and
+   * `obs.setEnabled(false)` switches it off (with `on` it is switched on through the toggle).
+   */
+  settings?: Pick<SettingsRepo, 'get' | 'set'>;
   users: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   /** false: switched off (no RELAY_PRO_OBS, no Settings toggle). Default: on, and running when this resolves. */
   on?: boolean;
@@ -64,7 +73,13 @@ export async function startTestObs(opts: TestObsOptions): Promise<TestObs> {
   const obs = createObs({
     config: { dataDir: opts.dataDir, logLevel: 'info' },
     log: silentLog,
-    env: { PATH: process.env.PATH, RELAY_PRO_OBS_WEB_PORT: String(opts.webPort), ...(opts.on === false ? {} : { RELAY_PRO_OBS: '1' }) },
+    env: {
+      PATH: process.env.PATH,
+      RELAY_PRO_OBS_WEB_PORT: String(opts.webPort),
+      ...(opts.wsPort !== undefined ? { RELAY_PRO_OBS_WS_PORT: String(opts.wsPort) } : {}),
+      ...(opts.on === false || opts.settings ? {} : { RELAY_PRO_OBS: '1' }),
+    },
+    ...(opts.settings ? { settings: opts.settings } : {}),
     users: opts.users,
     healthIntervalMs: 50,
     fetchHealth: async () => parseObsHealth({ ok: true, obs: 'running', outputs: { landscape: 'live', vertical: 'live' }, fps: 30, cpu: 3, skippedFrames: 0 }, new Date().toISOString()),
@@ -81,6 +96,7 @@ export async function startTestObs(opts: TestObsOptions): Promise<TestObs> {
     },
   });
   obs.start();
+  if (opts.settings && opts.on !== false) await obs.setEnabled(true);
   if (opts.on !== false) await waitFor(() => obs.status().state === 'running', 5000, 'CTD OBS to run');
   const identityFile = obs.config.identityFile;
   return {
