@@ -52,6 +52,8 @@ export interface MediaMtxApi {
    * server alone; RTMP, SRT, HLS and every path stay as they are.
    */
   patchGlobal?(patch: Record<string, unknown>): Promise<void>;
+  /** GET /v3/config/global/get: the global settings MediaMTX runs with now (read back after a patch whose answer was lost). */
+  getGlobal?(): Promise<Record<string, unknown>>;
 }
 
 /** "10.20.30.40:61234" / "[::ffff:10.20.30.40]:61234" / "[fe80::1]:5" -> the IP alone. */
@@ -128,6 +130,11 @@ export function createMediaMtxApi(port: number, fetchImpl: FetchFn = fetch): Med
     async patchGlobal(patch) {
       const res = await call('PATCH', 'config/global/patch', undefined, patch);
       await res.body?.cancel().catch(() => {});
+    },
+    async getGlobal() {
+      const res = await call('GET', 'config/global/get');
+      const body = (await res.json()) as unknown;
+      return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     },
     async publisherAddress(pathName) {
       const item = (await listPaths()).find((p) => p.name === pathName);

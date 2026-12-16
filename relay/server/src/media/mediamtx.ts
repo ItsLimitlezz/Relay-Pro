@@ -767,6 +767,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
    * so it starts or closes its RTSP server alone: no feed, push or reader is touched. It is never
    * restarted for this. If it can't be told, RTSP stays as it was, with the reason on the status.
    */
+  const RTSP_RETRY_MS = 250;
   let rtspSyncing: Promise<void> = Promise.resolve();
   function syncRtsp(): Promise<void> {
     // One at a time: the child's start and the route that switched it both ask, close together,
@@ -785,7 +786,26 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
     if (!proc) return; // MediaMTX reads the file when it starts
     try {
       if (!api.patchGlobal) throw new Error('no runtime config API');
-      await api.patchGlobal({ rtsp: want });
+      // The answer to the patch can be lost while MediaMTX applies it (seen in CI: the request
+      // failed, and MediaMTX was serving RTSP a moment later). So a failed request is not taken
+      // for "not switched": MediaMTX is asked what it runs with, and told once more if it is not that.
+      let lastError: unknown = null;
+      let told = false;
+      for (let attempt = 0; attempt < 2 && !told; attempt++) {
+        try {
+          await api.patchGlobal({ rtsp: want });
+          told = true;
+        } catch (err) {
+          lastError = err;
+          try {
+            told = (await api.getGlobal?.())?.rtsp === want;
+          } catch {
+            /* not answering: told again below, or given up */
+          }
+          if (!told && attempt === 0) await new Promise((r) => setTimeout(r, RTSP_RETRY_MS));
+        }
+      }
+      if (!told) throw lastError ?? new Error('MediaMTX did not take the change');
       log.info({ rtsp: want, rtspPort: rtspWanted }, `Loopback RTSP listener for CTD OBS (server) switched ${want ? 'on' : 'off'}`);
     } catch (err) {
       rtspOn = was;

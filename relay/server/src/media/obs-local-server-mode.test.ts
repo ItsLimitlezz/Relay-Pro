@@ -52,7 +52,7 @@ interface Rig {
   allowed: (o: Partial<MediaMtxAuthRequest>) => boolean;
 }
 
-async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean | (() => boolean); patchFails?: boolean; forced?: boolean }): Promise<Rig> {
+async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean | (() => boolean); patchFails?: boolean; /** The patch is applied but its answer is lost (the request throws). */ patchAnswerLost?: boolean; forced?: boolean }): Promise<Rig> {
   const bin = path.join(tmp, 'bin', 'mediamtx');
   await fs.mkdir(path.dirname(bin), { recursive: true });
   await fs.writeFile(bin, '');
@@ -74,11 +74,18 @@ async function rig(opts: { on: boolean; rtspPort?: number; portFree?: boolean | 
   });
   const patches: Rig['patches'] = [];
   const kicks: string[] = [];
+  /** What the fake MediaMTX runs with, as GET /v3/config/global/get says it. */
+  const applied: Record<string, unknown> = {};
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') {
       patches.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      if (opts.patchAnswerLost) {
+        Object.assign(applied, JSON.parse(String(init.body)));
+        throw new TypeError('fetch failed');
+      }
       return new Response('', { status: opts.patchFails ? 500 : 200 });
     }
+    if (String(url).endsWith('/config/global/get')) return new Response(JSON.stringify(applied));
     if (init?.method === 'POST') {
       kicks.push(String(url));
       return new Response('', { status: 200 });
@@ -206,14 +213,25 @@ describe('CTD OBS on: the RTSP listener is loopback only and follows the switch'
     expect((await r.yml()).split('\n')).toContain('rtsp: false');
   });
 
-  it('MediaMTX cannot be told: it is not restarted for it, and the status says why RTSP is off', async () => {
+  it('MediaMTX cannot be told: asked what it runs with and told once more, then not restarted for it, and the status says why RTSP is off', async () => {
     const r = await rig({ on: false, patchFails: true });
     await r.test.obs.setEnabled(true);
     await r.obsLocal.sync();
     expect(r.spawns()).toBe(1);
+    expect(r.patches.map((p) => p.body)).toEqual([{ rtsp: true }, { rtsp: true }]); // twice, no more
     expect(r.obsLocal.rtsp().enabled).toBe(false);
     expect(r.obsLocal.rtsp().reason).toMatch(/Restart Relay/);
     expect((await r.yml()).split('\n')).toContain('rtsp: false');
+  });
+
+  it('the answer to the request is lost but MediaMTX took it: RTSP is on, not "restart Relay" (seen in CI with a real MediaMTX)', async () => {
+    const r = await rig({ on: false, patchAnswerLost: true });
+    await r.test.obs.setEnabled(true);
+    await r.obsLocal.sync();
+    expect(r.patches.map((p) => p.body)).toEqual([{ rtsp: true }]); // it had taken it: not told again
+    expect(r.obsLocal.rtsp()).toEqual({ enabled: true, port: 8554, reason: null });
+    expect((await r.yml()).split('\n')).toContain('rtsp: true');
+    expect(r.spawns()).toBe(1);
   });
 
   it('no credential reaches the log: not the secret, not a read password, not a publish key', async () => {
