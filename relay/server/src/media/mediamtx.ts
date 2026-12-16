@@ -848,6 +848,9 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       if (!entry || !proc) return null;
       for (const feed of FEEDS) {
         if (!entry.feeds.get(feed)?.tracker.current().online) continue;
+        // The CTD OBS on this server publishing into its own input is not "where OBS streams from":
+        // its loopback address must never become the OBS host Relay dials (api/obs-relay.ts).
+        if (obsLocal?.isPublishing(profileId, feed)) continue;
         try {
           const address = await api.publisherAddress(feedPath(feed, entry.slug));
           if (address) return address;

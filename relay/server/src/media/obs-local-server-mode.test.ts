@@ -220,3 +220,52 @@ describe('CTD OBS on: the RTSP listener is loopback only and follows the switch'
     for (const s of [key, pass, secret]) expect(text).not.toContain(s);
   });
 });
+
+describe('"where OBS streams from": the child\'s own loopback publish does not count', () => {
+  // Relay records a publisher's address as the OBS host it dials as a fallback (api/obs-relay.ts:
+  // detectHost, lastSeenHost, from media.publisherAddress). The CTD OBS on this server publishes
+  // into its own inputs from 127.0.0.1: that address must never become "the OBS".
+  async function publishing(by: 'the local OBS' | 'a desktop OBS on this machine') {
+    const bin = path.join(tmp, 'bin', 'mediamtx');
+    await fs.mkdir(path.dirname(bin), { recursive: true });
+    await fs.writeFile(bin, '');
+    await fs.chmod(bin, 0o755);
+    const config = { dataDir: tmp, rtmpPort: 1935, srtPort: 8890, mediamtxApiPort: 9997, mediamtxBin: bin, srtlaPort: 0, obsLocalRtspPort: 8554 } as AppConfig;
+    const repos = createRepos(openDatabase(':memory:'), createSecretBox(crypto.randomBytes(32)));
+    const obsLocal = new ObsLocal({ secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE), settings: repos.settings, log: captureLogger().log, server: () => ({ enabled: true, profileId: 'default' }) });
+    const fetchImpl = (async (url: string) => {
+      const u = String(url);
+      if (u.includes('/v3/paths/list')) {
+        return new Response(JSON.stringify({ items: [{ name: 'live/landscape', online: true, ready: true, tracks2: [], inboundBytes: 1000, source: { type: 'srtConn', id: 'c1' } }] }));
+      }
+      if (u.includes('/v3/srt/conns/get/c1')) return new Response(JSON.stringify({ id: 'c1', remoteAddr: '127.0.0.1:40123', state: 'publish', path: 'live/landscape' }));
+      return new Response(JSON.stringify({ items: [] }));
+    }) as unknown as typeof fetch;
+    const media = createMediaServer(
+      { config, bus: new EventBus(), log: captureLogger().log, repos, obsLocal },
+      { spawn: fakeSpawn().spawn, fetch: fetchImpl, readyTimeoutMs: 0, pollIntervalMs: 10, udpPortFree: async () => true, tcpPortFree: async () => true, probe: null },
+    );
+    cleanup.push(() => media.stop());
+    await media.start();
+    obsLocal.mark('default', ['landscape']);
+    if (by === 'the local OBS') {
+      // As the auth hook does when it lets the local OBS in with its own key.
+      expect(media.authorize({ user: '', password: '', ip: '127.0.0.1', action: 'publish', path: 'live/landscape', protocol: 'srt', id: null, query: `key=${obsLocal.publishKey('default', 'landscape')}` })).toBe(true);
+    }
+    for (let i = 0; i < 100 && !media.feed('default', 'landscape').online; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(media.feed('default', 'landscape').online).toBe(true);
+    return { media, obsLocal };
+  }
+
+  it('the CTD OBS on this server publishing into its input: no address to remember', async () => {
+    const { media, obsLocal } = await publishing('the local OBS');
+    expect(obsLocal.isPublishing('default', 'landscape')).toBe(true);
+    expect(await media.publisherAddress!('default')).toBeNull();
+  });
+
+  it('(control) a desktop OBS on the same machine, with the profile\'s own key, is found as before', async () => {
+    const { media, obsLocal } = await publishing('a desktop OBS on this machine');
+    expect(obsLocal.isPublishing('default', 'landscape')).toBe(false);
+    expect(await media.publisherAddress!('default')).toBe('127.0.0.1');
+  });
+});
