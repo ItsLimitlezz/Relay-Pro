@@ -176,7 +176,7 @@ Who gets what:
 | admin | `admin` (`owner: true` for the earliest admin, as for Overlay) |
 | operator | `operator` |
 | any other role (a viewer, if Relay ever adds one) | **no access**: 403, and no header is signed |
-| signed out | page load: 302 to `/login?next=/obs/…`; anything else: 401 |
+| signed out | page load: 302 to `/login?next=/obs/…` (and back to that page after signing in); anything else: 401 |
 
 Default chosen: a viewer gets no access. CTD OBS drives what goes on air, and it has no read-only
 role in the contract. Relay has only admin and operator today. The mapping is `obsRoleOf` in
@@ -194,7 +194,8 @@ reference implementation; the stand-in in `obs-routes.test.ts` and the stub
   CTD OBS got it, **after** Relay stripped `/obs` (`/obs/scenes?x=1` is signed as `/scenes?x=1`);
 - its `jti` has not been seen before (keep each one until `exp` + 5 s);
 - it trusts **no other** source of identity. Relay never forwards `Authorization`, Relay's session
-  cookie, or a client's `x-relaypro-*` or `x-ctd-*` headers.
+  cookie, or a client's `x-relaypro-*` or `x-ctd-*` headers. Relay forwards nothing without the
+  header, and nothing at all while its supervisor says CTD OBS is not running.
 
 On a WebSocket the header is checked once, at the upgrade (`m` is `GET`). Relay closes the socket,
 like an event stream, within 30 s of the person signing out, being removed, or getting another role.
@@ -210,11 +211,14 @@ else 403. CTD OBS can add a CSRF token derived from `sid`, as Overlay does.
   real Overlay: no setup code, the owner with no second sign-in, roles, CSRF, a forged header; through
   the tunnel listener: a change saves, a token meets the LAN-only rule, no sign-in route for a
   made-up token), `tunnel/trust.test.ts` (what Relay passes on is never LAN to Overlay),
-  `web/src/router.test.ts` (back to the Studio after sign-in), `http/routes/shell.test.ts` (the
-  sign-out `GET /api/pro/shell` describes, done as a Studio page does it: refused without the CSRF
-  token, the session gone with it), `studio/obs-routes.test.ts` (CTD OBS: roles, header stripping,
-  replay, audience mix-up both ways and against Overlay's verifier, path traversal, oversized and
-  cross-site requests, SSE and WebSockets, the 503s).
+  `web/src/router.test.ts` (back to the Studio or to CTD OBS Web after sign-in),
+  `http/routes/shell.test.ts` (the sign-out `GET /api/pro/shell` describes, done as a Studio page
+  does it: refused without the CSRF token, the session gone with it),
+  `studio/obs-routes.test.ts` (CTD OBS: roles, header stripping, replay, audience mix-up both ways
+  and against Overlay's verifier, path traversal, oversized and cross-site requests, SSE and
+  WebSockets, the 503 and 502), `studio/obs-proxy.e2e.test.ts` (the real stand-in CTD OBS under
+  its supervisor: the right person and role, a forged and a replayed header, the audience against
+  Overlay's verifier and the child's, signed out with no connection made).
 - Overlay (`node --test`): `test/relay-identity.test.js` (forged, expired, replayed, misdirected and
   non-loopback headers; role mapping and the owner; break-glass, refused from reserved addresses;
   tokens; CSRF; the LAN-only rule), `test/net-exposure.test.js` (which client addresses are LAN).

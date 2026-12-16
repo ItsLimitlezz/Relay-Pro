@@ -1,6 +1,7 @@
 // RELAY PRO MAX, lane R2: the /obs/ proxy on a Fastify app with Relay's helmet and
 // @fastify/websocket, against a stand-in CTD OBS Web that checks Relay's identity header the way CTD
-// OBS must (verifyIdentity, audience 'ctd-obs', its own secret). Covered: routing (prefix kept),
+// OBS must (verifyIdentity, audience 'ctd-obs', its own secret). What the proxy knows of CTD OBS is
+// R1's own service (createObs through startTestObs: its web port, state and key). Covered: routing (prefix kept),
 // who gets in (admin/operator/viewer/signed out), header stripping, replay, audience mix-up (both
 // ways, and against Overlay's own verifier), path traversal and smuggled paths, oversized requests,
 // cross-site requests, Server-Sent Events and WebSockets (both ended with the session), and the 503
@@ -11,6 +12,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import net from 'node:net';
+import type { Duplex } from 'node:stream';
 import os from 'node:os';
 import path from 'node:path';
 import helmet from '@fastify/helmet';
@@ -23,10 +25,9 @@ import type { User } from '../../../shared/types.js';
 import type { AppServices, AuthSessionRecord } from '../services.js';
 import { createObsIdentity, createStudioIdentity, IDENTITY_HEADER, OBS_AUDIENCE, OVERLAY_AUDIENCE, signIdentity, verifyIdentity, type IdentityClaims } from './identity.js';
 import { OBS_MAX_BODY_BYTES } from './obs-proxy.js';
-import obsRoutes, { obsTarget, setObsRecheckMs, smugglesPath } from './obs-routes.js';
+import obsRoutes, { obsTarget, setObsProxyLimits, setObsRecheckMs, smugglesPath } from './obs-routes.js';
 import { bindObs, createObs, type Obs } from './obs.js';
-import type { ObsWebStatus } from './obs-proxy.js';
-import { fakeObs } from './obs-test-helpers.js';
+import { startTestObs, type TestObs } from './obs-test-helpers.js';
 import { freePort, waitFor } from './test-helpers.js';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-'));
@@ -49,21 +50,34 @@ interface Seen {
   identity: ReturnType<typeof verifyIdentity>;
 }
 
-const OBS_SECRET_FILE = path.join(tmpDir, 'ctd-obs-config', 'relay-identity.key');
+// Where R1's supervisor writes CTD OBS's key under this DATA_DIR, and nowhere else.
+const OBS_SECRET_FILE = path.join(tmpDir, 'obs-config', 'relay-identity.key');
 const OVERLAY_SECRET_FILE = path.join(tmpDir, 'overlay-config', 'relay-identity.key');
 const seen: Seen[] = [];
 const obsSeenJti = new Map<string, number>();
 let upstream: http.Server;
 let upstreamPort: number;
+/** TCP connections the stand-in CTD OBS Web has accepted: "nothing reached the child" is this not moving. */
+let upstreamConnections = 0;
+/** The headers of each upgrade request the stand-in got. */
+const upgradesSeen: http.IncomingHttpHeaders[] = [];
 let wss: WebSocketServer;
 let releaseSse: (() => void) | null = null;
 let sseClosed = false;
+
+// What a CTD OBS Web with a bug (or one taken over) might set: Relay's own session cookie, spelled
+// every way a browser would still store under that name, beside cookies that are its own business.
+const CHILD_COOKIES = ['ctd_session=evil; Path=/', ' ctd_session = evil2; Path=/obs; HttpOnly', 'ctd_session=; Max-Age=0; Path=/', '=ctd_session=nameless', 'obs_pref=dark; Path=/obs', 'CTD_SESSION=another-name', 'xctd_session=also-another'];
+const OWN_COOKIES = ['obs_pref=dark; Path=/obs', 'CTD_SESSION=another-name', 'xctd_session=also-another'];
 
 const obsSecret = (): Buffer => Buffer.from(fs.readFileSync(OBS_SECRET_FILE, 'utf8').trim(), 'hex');
 const check = (req: http.IncomingMessage) => verifyIdentity(req.headers[IDENTITY_HEADER], { secret: obsSecret(), audience: OBS_AUDIENCE, method: req.method ?? '', path: req.url ?? '', seen: obsSeenJti });
 
 beforeAll(async () => {
   wss = new WebSocketServer({ noServer: true });
+  wss.on('headers', (headers: string[]) => {
+    for (const c of CHILD_COOKIES) headers.push(`Set-Cookie: ${c}`);
+  });
   upstream = http.createServer((req, res) => {
     const identity = check(req);
     if (req.url === '/events') {
@@ -78,6 +92,11 @@ beforeAll(async () => {
       };
       return;
     }
+    if (req.url === '/cookies') {
+      res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': CHILD_COOKIES });
+      res.end('cookies');
+      return;
+    }
     let bytes = 0;
     req.on('data', (c: Buffer) => {
       bytes += c.length;
@@ -89,15 +108,19 @@ beforeAll(async () => {
     });
   });
   upstream.on('upgrade', (req, socket, head) => {
+    upgradesSeen.push(req.headers);
     const identity = check(req);
     if (!('claims' in identity) || req.url !== '/ws') {
-      socket.end('HTTP/1.1 401 Unauthorized\r\ncontent-type: text/plain\r\ncontent-length: 6\r\n\r\nrefuse');
+      socket.end(`HTTP/1.1 401 Unauthorized\r\ncontent-type: text/plain\r\n${CHILD_COOKIES.map((c) => `Set-Cookie: ${c}\r\n`).join('')}content-length: 6\r\n\r\nrefuse`);
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.send(JSON.stringify({ hello: identity.claims.name, role: identity.claims.role, aud: identity.claims.aud }));
       ws.on('message', (m) => ws.send(`echo:${String(m)}`));
     });
+  });
+  upstream.on('connection', () => {
+    upstreamConnections++;
   });
   await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
   upstreamPort = (upstream.address() as AddressInfo).port;
@@ -112,6 +135,7 @@ afterAll(async () => {
 
 afterEach(() => {
   seen.length = 0;
+  upgradesSeen.length = 0;
 });
 
 // --- Relay, with a stand-in for its auth plugin --------------------------------------------------
@@ -119,14 +143,17 @@ afterEach(() => {
 interface RelayOptions {
   /** false: no CTD OBS bound (not installed). */
   bind?: boolean;
-  status?: () => ObsWebStatus | null;
+  /** false: CTD OBS is switched off. */
+  on?: boolean;
+  /** How long the supervisor waits before it restarts a child that exited (default: a minute). */
+  restartMs?: number;
   port?: number;
   alive?: () => boolean;
   role?: () => string;
 }
 
 /** The session cookie value names the user (the stand-in's "session token"). */
-async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: Obs | null }> {
+async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: Obs | null; child: TestObs | null }> {
   const alive = opts.alive ?? (() => true);
   const userById = (id: string): User | null => {
     const u = USERS.find((x) => x.id === id) ?? null;
@@ -137,18 +164,15 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
     users: { get: userById, list: () => USERS },
   };
   const services = { log: silentLog, repos } as unknown as AppServices;
-  let obs: Obs | null = null;
+  let child: TestObs | null = null;
   if (opts.bind !== false) {
-    obs = fakeObs({
-      webPort: opts.port ?? upstreamPort,
-      identityFile: OBS_SECRET_FILE,
-      users: () => USERS,
-      status: opts.status,
-      overlayIdentityFile: OVERLAY_SECRET_FILE,
-    });
-    bindObs(services, obs);
+    child = await startTestObs({ dataDir: tmpDir, webPort: opts.port ?? upstreamPort, users: () => USERS, on: opts.on, restartMs: opts.restartMs });
+    expect(child.identityFile).toBe(OBS_SECRET_FILE);
+    bindObs(services, child.obs);
   }
+  const obs = child?.obs ?? null;
   const app = Fastify({ bodyLimit: 1024 * 1024 });
+  app.addHook('onClose', async () => obs?.stop());
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
   app.decorateRequest('user', null);
@@ -165,7 +189,7 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
   app.get('/api/own', async () => ({ relay: true }));
   await app.register(obsRoutes, { services } as never);
   await app.listen({ host: '127.0.0.1', port: 0 });
-  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, obs };
+  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, obs, child };
 }
 
 const as = (u: User): string => `ctd_session=${u.id}`;
@@ -208,8 +232,26 @@ function wsOpen(url: string, headers: Record<string, string>): Promise<{ ws: Web
   });
 }
 
-/** A WebSocket upgrade sent as written (no client-side path clean-up); resolves with the whole answer. */
-function rawUpgrade(base: string, target: string, headers: Record<string, string>): Promise<string> {
+/** A WebSocket upgrade sent as written (no client-side path clean-up, any method, a body if asked); resolves with the whole answer. */
+function rawUpgrade(base: string, target: string, headers: Record<string, string>, opts: { method?: string; body?: string } = {}): Promise<string> {
+  const u = new URL(base);
+  return new Promise((resolve, reject) => {
+    const s = net.connect(Number(u.port), u.hostname, () => {
+      const lines = [`${opts.method ?? 'GET'} ${target} HTTP/1.1`, `host: ${u.host}`, 'connection: Upgrade', 'upgrade: websocket', 'sec-websocket-version: 13', `sec-websocket-key: ${crypto.randomBytes(16).toString('base64')}`];
+      for (const [k, v] of Object.entries(headers)) lines.push(`${k}: ${v}`);
+      s.write(`${lines.join('\r\n')}\r\n\r\n${opts.body ?? ''}`);
+    });
+    let buf = '';
+    s.on('data', (d) => {
+      buf += d;
+    });
+    s.on('end', () => resolve(buf));
+    s.on('error', reject);
+  });
+}
+
+/** A WebSocket upgrade sent as written that is expected to open: resolves with the answer's head (the socket is then closed). */
+function rawUpgradeOpen(base: string, target: string, headers: Record<string, string>): Promise<string> {
   const u = new URL(base);
   return new Promise((resolve, reject) => {
     const s = net.connect(Number(u.port), u.hostname, () => {
@@ -218,10 +260,15 @@ function rawUpgrade(base: string, target: string, headers: Record<string, string
       s.write(`${lines.join('\r\n')}\r\n\r\n`);
     });
     let buf = '';
+    const done = (): void => {
+      s.destroy();
+      resolve(buf);
+    };
     s.on('data', (d) => {
       buf += d;
+      if (buf.includes('\r\n\r\n')) done();
     });
-    s.on('end', () => resolve(buf));
+    s.on('end', done);
     s.on('error', reject);
   });
 }
@@ -320,6 +367,31 @@ describe('/obs/ proxy', () => {
     expect(h['x-custom']).toBeUndefined();
   });
 
+  it('the child cannot set Relay\'s session cookie: not on an answer, not on a WebSocket\'s 101, not on its refusal of one', async () => {
+    const res = await raw(url, '/obs/cookies', { headers: { cookie: as(OWNER) } });
+    expect(res.status).toBe(200);
+    expect(res.headers['set-cookie']).toEqual(OWN_COOKIES);
+    const setCookies = (answer: string): string[] => answer.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^set-cookie:/i.test(l)).map((l) => l.slice(l.indexOf(':') + 1).trim());
+    const opened = await rawUpgradeOpen(url, '/obs/ws', { cookie: as(OWNER), origin: url });
+    expect(opened).toMatch(/^HTTP\/1\.1 101 /);
+    expect(setCookies(opened)).toEqual(OWN_COOKIES);
+    const refusedByChild = await rawUpgrade(url, '/obs/not-a-socket', { cookie: as(OWNER), origin: url });
+    expect(refusedByChild).toMatch(/^HTTP\/1\.1 401 /);
+    expect(setCookies(refusedByChild)).toEqual(OWN_COOKIES);
+  });
+
+  it('who the client is reaches CTD OBS Web in X-Forwarded-For only: not in the headers Cloudflare names a visitor in', async () => {
+    const claims = { 'cf-connecting-ip': '198.51.100.66', 'CF-Connecting-IPv6': '::1', 'cf-pseudo-ipv4': '198.51.100.66', 'true-client-ip': '198.51.100.66' };
+    await raw(url, '/obs/api/h', { headers: { cookie: as(OWNER), ...claims } });
+    const open = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url, ...claims });
+    if (!('ws' in open)) throw new Error(`no websocket: ${open.status} ${open.body}`);
+    open.ws.terminate();
+    for (const h of [seen.at(-1)!.headers, upgradesSeen.at(-1)!]) {
+      expect(h['x-forwarded-for']).toBe('127.0.0.1');
+      for (const name of Object.keys(claims)) expect(h[name.toLowerCase()], name).toBeUndefined();
+    }
+  });
+
   it('a header CTD OBS has seen is refused when replayed, and for any other request', async () => {
     await raw(url, '/obs/api/once', { headers: { cookie: as(OWNER) } });
     const header = seen.at(-1)!.headers[IDENTITY_HEADER];
@@ -349,6 +421,21 @@ describe('/obs/ proxy', () => {
       expect(JSON.parse(res.body).code, p).toBe('bad_path');
     }
     expect(seen).toHaveLength(1);
+  });
+
+  it('refuses an empty path segment (400): //host/x is another path to a server that reads its target as a URL', async () => {
+    // As CTD OBS Web's stand-in (R5) reads it: new URL('//evil.example/whoami', base).pathname is '/whoami'.
+    expect(new URL('//evil.example/whoami', 'http://stub.invalid').pathname).toBe('/whoami');
+    for (const p of ['/obs//evil.example/whoami', '/obs//whoami', '/obs/a//b', '/obs/a/..//b', '/obs///']) {
+      const res = await raw(url, p, { headers: { cookie: as(OWNER) } });
+      expect(res.status, p).toBe(400);
+      expect(JSON.parse(res.body).code, p).toBe('bad_path');
+    }
+    expect(await rawUpgrade(url, '/obs//evil.example/ws', { cookie: as(OWNER), origin: url })).toMatch(/^HTTP\/1\.1 400 /);
+    // Nothing of it reached CTD OBS Web; a query may still hold what it likes.
+    expect(seen).toHaveLength(0);
+    expect((await raw(url, '/obs/api/x?next=//a//b', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+    expect(seen.at(-1)!.url).toBe('/api/x?next=//a//b');
   });
 
   it('refuses oversized requests: a long address (414), a big declared body or a big chunked one (413), huge headers (431)', async () => {
@@ -420,6 +507,333 @@ describe('/obs/ proxy', () => {
   });
 });
 
+describe('/obs/ WebSocket upgrades: what reaches CTD OBS Web, what never does, and what ends a tunnel', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  /** A CTD OBS Web that answers upgrades as the test says, and counts its connections. */
+  async function oddUpstream(onUpgrade: (req: http.IncomingMessage, socket: Duplex) => void): Promise<{ port: number; open: () => number; connections: () => number; close: () => Promise<void> }> {
+    const sockets = new Set<net.Socket>();
+    let connections = 0;
+    const server = http.createServer((_req, res) => res.end('ok'));
+    server.on('connection', (s) => {
+      connections++;
+      sockets.add(s);
+      s.on('close', () => sockets.delete(s));
+    });
+    server.on('upgrade', (req, socket) => {
+      // Read (and drop) what comes, so that the other end closing is seen here.
+      socket.on('error', () => socket.destroy());
+      socket.on('end', () => socket.destroy());
+      socket.resume();
+      onUpgrade(req, socket);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return {
+      port: (server.address() as AddressInfo).port,
+      open: () => sockets.size,
+      connections: () => connections,
+      close: async () => {
+        for (const s of sockets) s.destroy();
+        await new Promise((r) => server.close(r));
+      },
+    };
+  }
+
+  it('the upgrade request is cleaned like any other: no session cookie, no client identity, no forwarding headers; signed for GET', async () => {
+    const { app, url } = await relay();
+    try {
+      const forged = signIdentity(obsSecret(), { v: 1, uid: 'u-owner', name: 'Juan', role: 'admin', owner: true, sid: 'x'.repeat(32), iat: Date.now(), exp: Date.now() + 30_000, jti: 'g'.repeat(22), m: 'GET', p: '/ws' }, OBS_AUDIENCE);
+      const open = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, {
+        cookie: `${as(OPERATOR)}; obs_pref=dark`,
+        origin: url,
+        'x-relaypro-identity': forged,
+        'X-RelayPro-Other': 'x',
+        'x-ctd-obs-role': 'admin',
+        authorization: 'Bearer obs-token',
+        'x-forwarded-for': '198.51.100.66',
+        'x-forwarded-host': 'evil.example',
+        'x-forwarded-proto': 'gopher',
+        'x-forwarded-prefix': '/elsewhere',
+        forwarded: 'for=198.51.100.66',
+        'x-real-ip': '198.51.100.66',
+        via: '1.1 evil',
+      });
+      if (!('ws' in open)) throw new Error(`no websocket: ${open.status} ${open.body}`);
+      // The forged admin header was not what CTD OBS Web verified: it is the operator who asked.
+      expect(JSON.parse(open.first)).toEqual({ hello: 'alex', role: 'operator', aud: 'ctd-obs' });
+      open.ws.terminate();
+      const h = upgradesSeen.at(-1)!;
+      expect(h[IDENTITY_HEADER]).not.toBe(forged);
+      expect(JSON.parse(Buffer.from(String(h[IDENTITY_HEADER]).split('.')[1]!, 'base64url').toString())).toMatchObject({ aud: 'ctd-obs', uid: OPERATOR.id, role: 'operator', m: 'GET', p: '/ws' });
+      expect(h.cookie).toBe('obs_pref=dark');
+      expect(h['x-relaypro-other']).toBeUndefined();
+      expect(h['x-ctd-obs-role']).toBeUndefined();
+      expect(h.authorization).toBeUndefined();
+      expect(h['x-forwarded-for']).toBe('127.0.0.1');
+      expect(h['x-forwarded-host']).toBe(new URL(url).host);
+      expect(h['x-forwarded-proto']).toBe('http');
+      expect(h['x-forwarded-prefix']).toBe('/obs');
+      expect(h.forwarded).toBeUndefined();
+      expect(h['x-real-ip']).toBeUndefined();
+      expect(h.via).toBeUndefined();
+      expect(h.host).toBe(`127.0.0.1:${upstreamPort}`);
+      expect(h.origin).toBe(`http://127.0.0.1:${upstreamPort}`);
+      expect(String(h.connection).toLowerCase()).toBe('upgrade');
+      expect(h.upgrade).toBe('websocket');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('an upgrade that is not a GET (405) or says it carries a body (400) is refused before CTD OBS Web hears of it', async () => {
+    const { app, url } = await relay();
+    try {
+      const before = upstreamConnections;
+      const who = { cookie: as(OWNER), origin: url };
+      expect(await rawUpgrade(url, '/obs/ws', who, { method: 'POST' })).toMatch(/^HTTP\/1\.1 405 /);
+      expect(await rawUpgrade(url, '/obs/ws', who, { method: 'DELETE' })).toMatch(/^HTTP\/1\.1 405 /);
+      const withBody = await rawUpgrade(url, '/obs/ws', { ...who, 'content-length': '5' }, { body: 'hello' });
+      expect(withBody).toMatch(/^HTTP\/1\.1 400 /);
+      expect(withBody).toContain('"code":"bad_request"');
+      expect(await rawUpgrade(url, '/obs/ws', { ...who, 'transfer-encoding': 'chunked' }, { body: '5\r\nhello\r\n0\r\n\r\n' })).toMatch(/^HTTP\/1\.1 400 /);
+      expect(upgradesSeen).toHaveLength(0);
+      expect(upstreamConnections).toBe(before);
+      // A plain one still opens (Content-Length: 0 says there is no body).
+      const ok = await rawUpgradeOpen(url, '/obs/ws', { ...who, 'content-length': '0' });
+      expect(ok).toMatch(/^HTTP\/1\.1 101 /);
+      expect(upgradesSeen.at(-1)!['content-length']).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a CTD OBS Web that takes the connection and never answers the upgrade: 502 after the handshake timeout, and its connection is closed', async () => {
+    const silent = await oddUpstream(() => {});
+    setObsProxyLimits({ handshakeTimeoutMs: 150 });
+    const { app, url } = await relay({ port: silent.port });
+    try {
+      const t0 = Date.now();
+      const got = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url });
+      expect(got).toMatchObject({ status: 502 });
+      expect(JSON.parse((got as { body: string }).body)).toMatchObject({ code: 'obs_unavailable' });
+      expect(Date.now() - t0).toBeLessThan(3000);
+      expect(silent.connections()).toBe(1);
+      await waitFor(() => silent.open() === 0, 2000, 'the upstream connection to close');
+    } finally {
+      setObsProxyLimits({});
+      await app.close();
+      await silent.close();
+    }
+  });
+
+  it('a refusal from CTD OBS Web is passed back within limits: 64 KiB of it, and the upstream connection is not kept', async () => {
+    // It answers without upgrading, says more than anyone needs, and leaves its connection open.
+    const big = 'x'.repeat(1024 * 1024);
+    const chatty = await oddUpstream((_req, socket) => {
+      socket.write(`HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\nset-cookie: obs_pref=dark\r\ncontent-length: ${big.length}\r\n\r\n${big}`);
+    });
+    const { app, url } = await relay({ port: chatty.port });
+    try {
+      const got = await rawUpgrade(url, '/obs/ws', { cookie: as(OWNER), origin: url });
+      expect(got).toMatch(/^HTTP\/1\.1 403 /);
+      expect(got).toContain('content-length: 65536');
+      expect(got.length).toBeLessThan(66_000);
+      await waitFor(() => chatty.open() === 0, 2000, 'the upstream connection to close');
+    } finally {
+      await app.close();
+      await chatty.close();
+    }
+  });
+
+  it('at most the limit of WebSockets are open through the proxy at once: one more gets 503 obs_busy until one closes', async () => {
+    setObsProxyLimits({ maxTunnels: 2 });
+    const { app, url } = await relay();
+    const wsUrl = `${url.replace('http', 'ws')}/obs/ws`;
+    const who = { cookie: as(OWNER), origin: url };
+    const opened: WebSocket[] = [];
+    try {
+      for (let i = 0; i < 2; i++) {
+        const open = await wsOpen(wsUrl, who);
+        if (!('ws' in open)) throw new Error(`no websocket: ${open.status} ${open.body}`);
+        opened.push(open.ws);
+      }
+      const before = upstreamConnections;
+      const third = await wsOpen(wsUrl, who);
+      expect(third).toMatchObject({ status: 503 });
+      expect(JSON.parse((third as { body: string }).body)).toMatchObject({ code: 'obs_busy' });
+      expect(upstreamConnections).toBe(before);
+      // Plain requests are not counted with them.
+      expect((await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+      opened.pop()!.terminate();
+      // Once the proxy has seen that one close, there is room again.
+      let again: Awaited<ReturnType<typeof wsOpen>> = third;
+      for (let i = 0; i < 100 && !('ws' in again); i++) {
+        await sleep(20);
+        again = await wsOpen(wsUrl, who);
+      }
+      if (!('ws' in again)) throw new Error('no room for another WebSocket after one closed');
+      opened.push(again.ws);
+    } finally {
+      setObsProxyLimits({});
+      for (const ws of opened) ws.terminate();
+      await app.close();
+    }
+  });
+
+  it('a tunnel ends when either side closes it', async () => {
+    const { app, url } = await relay();
+    const wsUrl = `${url.replace('http', 'ws')}/obs/ws`;
+    try {
+      // The client goes away: CTD OBS Web's socket closes.
+      const a = await wsOpen(wsUrl, { cookie: as(OWNER), origin: url });
+      if (!('ws' in a)) throw new Error('no websocket');
+      expect(wss.clients.size).toBe(1);
+      a.ws.terminate();
+      await waitFor(() => wss.clients.size === 0, 2000, 'the upstream socket to close');
+      // CTD OBS Web goes away: the client's socket closes.
+      const b = await wsOpen(wsUrl, { cookie: as(OWNER), origin: url });
+      if (!('ws' in b)) throw new Error('no websocket');
+      let closed = false;
+      b.ws.on('close', () => {
+        closed = true;
+      });
+      b.ws.on('error', () => {});
+      for (const c of wss.clients) c.terminate();
+      await waitFor(() => closed, 2000, 'the client socket to close');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('Relay closing ends open tunnels and event streams: app.close() does not wait for them', async () => {
+    const { app, url } = await relay();
+    sseClosed = false;
+    const res = await fetch(`${url}/obs/events`, { headers: { cookie: as(OWNER) } });
+    const reader = res.body!.getReader();
+    await reader.read();
+    const open = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url });
+    if (!('ws' in open)) throw new Error('no websocket');
+    let wsClosed = false;
+    open.ws.on('close', () => {
+      wsClosed = true;
+    });
+    open.ws.on('error', () => {});
+    const closing = app.close();
+    try {
+      const done = await Promise.race([closing.then(() => 'closed'), sleep(3000).then(() => 'still waiting')]);
+      expect(done).toBe('closed');
+      await waitFor(() => wsClosed && sseClosed, 2000, 'the tunnel and the stream to end');
+    } finally {
+      open.ws.terminate();
+      releaseSse?.();
+      releaseSse = null;
+      await reader.cancel().catch(() => undefined);
+      await closing;
+    }
+  });
+});
+
+describe('/obs/ and a CTD OBS Web that does not answer, or a client that does not finish', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let server: http.Server;
+  let port: number;
+  const sockets = new Set<net.Socket>();
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.url === '/never') return; // takes the request and says nothing
+      if (req.url === '/stream') {
+        // An answer that has begun: silent for longer than the timeout, then goes on.
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: one\n\n');
+        setTimeout(() => res.end('data: two\n\n'), 500);
+        return;
+      }
+      let bytes = 0;
+      req.on('data', (c: Buffer) => {
+        bytes += c.length;
+      });
+      req.on('end', () => res.end(String(bytes)));
+    });
+    server.on('connection', (s) => {
+      sockets.add(s);
+      s.on('close', () => sockets.delete(s));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = (server.address() as AddressInfo).port;
+    setObsProxyLimits({ responseTimeoutMs: 200 });
+  });
+  afterAll(async () => {
+    setObsProxyLimits({});
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  });
+
+  it('no answer within the time: 502 obs_unavailable, and the request to CTD OBS Web is given up', async () => {
+    const { app, url } = await relay({ port });
+    try {
+      const t0 = Date.now();
+      const res = await raw(url, '/obs/never', { headers: { cookie: as(OWNER) } });
+      expect(res.status).toBe(502);
+      expect(JSON.parse(res.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'running' } });
+      expect(JSON.parse(res.body).error).toContain('not answering');
+      expect(Date.now() - t0).toBeLessThan(3000);
+      await waitFor(() => sockets.size === 0, 2000, 'the upstream connection to close');
+      // Relay's own routes were never waiting on it.
+      expect(JSON.parse((await raw(url, '/api/own')).body)).toEqual({ relay: true });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('an answer that has begun is not timed: a stream may be silent for longer', async () => {
+    const { app, url } = await relay({ port });
+    try {
+      const res = await raw(url, '/obs/stream', { headers: { cookie: as(OWNER) } });
+      expect(res.status).toBe(200);
+      expect(res.body).toBe('data: one\n\ndata: two\n\n');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a body that keeps coming is not cut, however long it takes; one that stops is: 408', async () => {
+    const { app, url } = await relay({ port });
+    const u = new URL(url);
+    const upload = (gapsMs: number[], finish: boolean): Promise<{ status: number; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: u.hostname, port: u.port, path: '/obs/upload', method: 'POST', headers: { cookie: as(OWNER), origin: url, 'content-length': 4 * (gapsMs.length + 1) }, agent: false }, (res) => {
+          let body = '';
+          res.on('data', (d) => {
+            body += d;
+          });
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        });
+        req.on('error', (err) => {
+          if ((err as NodeJS.ErrnoException).code !== 'ECONNRESET' && (err as NodeJS.ErrnoException).code !== 'EPIPE') reject(err);
+        });
+        void (async () => {
+          req.write('aaaa');
+          for (const gap of gapsMs) {
+            await sleep(gap);
+            if (!finish && gap === gapsMs.at(-1)) return; // the last part never comes
+            req.write('bbbb');
+          }
+          req.end();
+        })();
+      });
+    try {
+      // 480 ms in all, never 200 ms without a byte.
+      expect(await upload([120, 120, 120, 120], true)).toEqual({ status: 200, body: '20' });
+      const stalled = await upload([50, 60_000], false);
+      expect(stalled.status).toBe(408);
+      expect(JSON.parse(stalled.body)).toMatchObject({ code: 'request_timeout' });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('/obs/ streams end with the session', () => {
   it('an event stream and a WebSocket end once the Relay session does, or the role changes', async () => {
     setObsRecheckMs(50);
@@ -453,9 +867,9 @@ describe('/obs/ streams end with the session', () => {
   });
 });
 
-describe('/obs/ when CTD OBS is off or down: 503', () => {
+describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
   it('not installed (nothing bound) or turned off: 503 obs_disabled, as a page for a browser', async () => {
-    for (const opts of [{ bind: false }, { status: () => null }] as RelayOptions[]) {
+    for (const opts of [{ bind: false }, { on: false }] as RelayOptions[]) {
       const { app, url } = await relay(opts);
       try {
         const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
@@ -478,16 +892,68 @@ describe('/obs/ when CTD OBS is off or down: 503', () => {
     }
   });
 
-  it('down (its port closed): 503 obs_unavailable with its state and Retry-After, for requests and WebSockets', async () => {
-    const { app, url } = await relay({ port: await freePort(), status: () => ({ state: 'restarting', restarts: 3 }) });
+  it('down (its port closed): 502 obs_unavailable with its state and Retry-After, for requests and WebSockets', async () => {
+    const { app, url, child } = await relay({ port: await freePort() });
     try {
+      // Running as far as the supervisor knows, but nothing answers on its port.
+      const dead = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
+      expect(dead.status).toBe(502);
+      expect(JSON.parse(dead.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'running' } });
+      expect(JSON.parse(dead.body).error).toContain('not answering');
+      await child!.crash();
       const api = await raw(url, '/obs/api/x', { method: 'POST', headers: { cookie: as(OWNER), origin: url }, body: 'x'.repeat(10) });
-      expect(api.status).toBe(503);
+      expect(api.status).toBe(502);
       expect(api.headers['retry-after']).toBe('5');
-      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'restarting', restarts: 3 } });
+      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable', obs: { state: 'restarting', restarts: 0 } });
       const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect(page.status).toBe(502);
       expect(page.body).toContain('restarting');
-      expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 503 });
+      expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 502 });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('while the supervisor says its child is not there, whatever holds the web port gets no connection and no signed header', async () => {
+    // The stand-in CTD OBS Web keeps listening: it plays some other process on the child's port.
+    const { app, url, child } = await relay();
+    try {
+      expect((await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+      const wsUrl = `${url.replace('http', 'ws')}/obs/ws`;
+      // Between restarts, then stopped by an admin: in neither state is the port CTD OBS's.
+      for (const [state, down] of [['restarting', () => child!.crash()], ['stopped', () => child!.obs.stopNow()]] as const) {
+        await down();
+        expect(child!.obs.status()).toMatchObject({ enabled: true, state, pid: null });
+        seen.length = 0;
+        const before = upstreamConnections;
+        const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER), connection: 'close' } });
+        expect(api.status, state).toBe(502);
+        expect(JSON.parse(api.body), state).toMatchObject({ code: 'obs_unavailable', obs: { state } });
+        expect(await wsOpen(wsUrl, { cookie: as(OWNER), origin: url }), state).toMatchObject({ status: 502 });
+        expect(seen, state).toHaveLength(0);
+        expect(upstreamConnections, state).toBe(before);
+      }
+      // Started again, it is CTD OBS's port again.
+      await child!.obs.startNow();
+      await waitFor(() => child!.obs.status().state === 'running', 5000, 'CTD OBS to run again');
+      expect((await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER) } })).status).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('nothing is forwarded without an identity header: a signer with nothing to give is a 500, never an unsigned request', async () => {
+    const { app, url, child } = await relay();
+    try {
+      (child!.obs.identity as { headersFor: unknown }).headersFor = () => ({});
+      const before = upstreamConnections;
+      const api = await raw(url, '/obs/api/x', { headers: { cookie: as(OWNER), connection: 'close' } });
+      expect(api.status).toBe(500);
+      expect(JSON.parse(api.body)).toEqual({ error: 'Internal error', code: 'obs_proxy' });
+      const socket = await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url });
+      expect(socket).toMatchObject({ status: 500 });
+      expect(seen).toHaveLength(0);
+      expect(upstreamConnections).toBe(before);
     } finally {
       await app.close();
     }
@@ -569,6 +1035,9 @@ describe('helpers', () => {
     expect(obsTarget('/obsx/')).toMatchObject({ status: 404 });
     expect(smugglesPath('/obs/a%2fb')).toBe(true);
     expect(smugglesPath('/obs/a%20b')).toBe(false);
+    expect(smugglesPath('/obs//a')).toBe(true);
+    expect(smugglesPath('/obs/a?b=//c')).toBe(false);
+    expect(obsTarget('/obs//evil.example/x')).toMatchObject({ status: 400, code: 'bad_path' });
   });
 
   it('the stand-in rejects a request with no identity at all (the header is what CTD OBS trusts)', async () => {

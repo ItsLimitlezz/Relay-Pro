@@ -14,9 +14,10 @@
 //   Relay's own page: a foreign Origin, or Sec-Fetch-Site: cross-site, gets 403. (Relay's session
 //   cookie is SameSite=Strict as well; CTD OBS can also derive a CSRF token from the signed sid.)
 // - The path: dot segments resolved, and it must stay under /obs/ (else 404); an encoded slash,
-//   backslash or NUL, which a server could decode into a different path from the one Relay
-//   checked, gets 400; a target over OBS_MAX_URL_BYTES gets 414; a body over the limit 413.
-// - CTD OBS off, not installed or not answering: 503 (a page for a browser, JSON for a script).
+//   backslash or NUL, or an empty segment (//), which a server could read as a different path from
+//   the one Relay checked, gets 400; a target over OBS_MAX_URL_BYTES gets 414; a body over the limit 413.
+// - CTD OBS off or not installed: 503 obs_disabled. On, but its child not running or not answering:
+//   502 obs_unavailable (a page for a browser, JSON for a script).
 
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -24,7 +25,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { SESSION_RECHECK_MS, sessionRevalidator } from '../http/auth-plugin.js';
 import type { RouteOptions } from '../http/guards.js';
 import { obsRoleOf } from './identity.js';
-import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy } from './obs-proxy.js';
+import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy, type ObsProxyOptions } from './obs-proxy.js';
 import { OBS_PREFIX, obsOf } from './obs.js';
 import { clientScheme, isRelayOrigin } from './proxy.js';
 import { normalizedTarget } from './routes.js';
@@ -35,12 +36,23 @@ export function setObsRecheckMs(ms: number): void {
   recheckMs = ms;
 }
 
+let proxyLimits: Pick<ObsProxyOptions, 'handshakeTimeoutMs' | 'maxTunnels' | 'responseTimeoutMs'> = {};
+/** Tests: the proxy's timeouts and its limit on open WebSockets, for an app built from now on ({} for the defaults). */
+export function setObsProxyLimits(limits: typeof proxyLimits): void {
+  proxyLimits = limits;
+}
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Whether the raw target smuggles a path a server could decode differently: %2f, %5c, %00, or a backslash. */
+/**
+ * Whether the raw target smuggles a path a server could read differently: %2f, %5c, %00, a
+ * backslash, or an empty segment. With the prefix stripped, /obs//host/x would go upstream as
+ * //host/x, which a server that parses its target as a URL takes for the path /x on another host.
+ */
 export function smugglesPath(rawUrl: string): boolean {
   const pathname = rawUrl.split('?')[0]!;
-  return /%(2f|5c|00)/i.test(pathname) || pathname.includes('\\');
+  // (A target that itself begins with // is no path under /obs/ at all: that is a 404, below.)
+  return /%(2f|5c|00)/i.test(pathname) || pathname.includes('\\') || pathname.includes('//', 1);
 }
 
 /** The request's target: `path` as CTD OBS Web gets it (the prefix stripped), `public` as the client asked for it; or the refusal. */
@@ -84,6 +96,7 @@ export function fromRelayPage(req: FastifyRequest, strict: boolean): boolean {
 
 const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   let proxy: ObsProxy | null = null;
+  const limits = proxyLimits;
   const proxyFor = (): ObsProxy | null => {
     const obs = obsOf(services);
     if (!obs) return null;
@@ -97,9 +110,13 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
       identity: obs.identity,
       log: services.log.child({ mod: 'obs-proxy' }),
       recheckMs,
+      ...limits,
     });
     return proxy;
   };
+  // Before Relay's server closes: it waits for every open connection, and a WebSocket or an event
+  // stream stays open for as long as its tab does.
+  app.addHook('preClose', async () => proxy?.endStreams());
   app.addHook('onClose', async () => proxy?.close());
 
   app.all(OBS_PREFIX, {

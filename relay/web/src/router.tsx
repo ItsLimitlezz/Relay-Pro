@@ -143,16 +143,17 @@ export interface NavigateOptions {
 }
 
 /**
- * Pages Relay's server serves itself, outside this app (Relay Pro's Studio; Relay Pro Max's CTD OBS
- * Web at /obs/): reached with a full page load.
+ * Pages Relay's server serves itself, outside this app: Relay Pro's Studio (/studio/) and Relay Pro
+ * Max's CTD OBS Web (/obs/). Reached with a full page load.
  */
+const SERVER_PAGES = ['/studio', '/obs'];
 export function isServerPage(pathname: string): boolean {
-  return pathname === '/studio' || pathname.startsWith('/studio/') || pathname === '/obs' || pathname.startsWith('/obs/');
+  return SERVER_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 /**
  * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
- * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ * origin (the Studio and CTD OBS Web send people here when they aren't signed in), else null.
  * `hash` is the sign-in page's own fragment: the Studio's pages are fragments (/studio/#/overlays),
  * which the server never sees, and the browser carries one over the redirect to here. It is put
  * back when `next` has none of its own, so the person lands on the page they asked for.
