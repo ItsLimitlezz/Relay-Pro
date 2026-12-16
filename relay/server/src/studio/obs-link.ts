@@ -246,9 +246,16 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
     return env.CTD_OBS_RELAY_PROFILE?.trim() || DEFAULT_PROFILE_ID;
   };
 
+  /**
+   * Is a show running on this profile? The engines are told first that what CTD OBS feeds may have
+   * changed: an engine asked for its state looks at that by itself and says nothing, so asking
+   * here, right after a switch, would otherwise leave its dashboards untold (serverObsFeedChanged).
+   */
   const isLive = (profileId: string): boolean => {
     try {
-      return services.orchestrators ? services.orchestrators.get(profileId).state().status !== 'offline' : false;
+      if (!services.orchestrators) return false;
+      serverObsFeedChanged({ orchestrators: services.orchestrators });
+      return services.orchestrators.get(profileId).state().status !== 'offline';
     } catch {
       return false; // no such profile: nothing is on air there
     }

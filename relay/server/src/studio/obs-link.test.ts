@@ -448,6 +448,21 @@ describe('marking the inputs CTD OBS feeds', () => {
     expect(marks(r)).toEqual({ default: ['landscape', 'vertical'] });
   });
 
+  it('the dashboards are told at once when the child starts: the engines are told before they are asked whether a show runs', async () => {
+    // An engine asked for its state looks by itself at what CTD OBS feeds, and says nothing. The
+    // link asks every engine whether a show runs before it marks: without telling them first, the
+    // session event that says "auto go-live is off now" would never be sent.
+    const r = await linkRelay();
+    await r.services.orchestrators.init();
+    const events: { profileId?: string; autoGoLive: boolean }[] = [];
+    r.services.bus.on('session', (s) => events.push({ profileId: s.profileId, autoGoLive: s.autoGoLive }));
+    await r.obs.setEnabled(true); // the switch, as R1 applies it; then the child starts
+    r.childStarts();
+    expect(events).toEqual([{ profileId: 'default', autoGoLive: false }]);
+    await r.link.sync();
+    expect(events).toHaveLength(1); // told once
+  });
+
   it('a profile name that is no profile of this server marks nothing', async () => {
     const r = await linkRelay({ RELAY_PRO_OBS: '1', CTD_OBS_RELAY_PROFILE: 'no-such-profile' });
     expect(r.childStarts().CTD_OBS_RELAY_PROFILE).toBe('no-such-profile'); // passed on as R1 reads it
