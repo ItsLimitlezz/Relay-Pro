@@ -22,7 +22,7 @@ import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsC
 import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
 import { createStudioSupervisor, type ChildOutputLimits, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
-export { OBS_PREFIX, OBS_SETTINGS_KEY, type ObsChildEnv, type ObsConfig } from './obs-config.js';
+export { DEFAULT_OBS_COMMAND, OBS_FIXED_ENV, OBS_PREFIX, OBS_SETTINGS_KEY, OBS_WS_PASSWORD_FILE, type ObsChildEnv, type ObsChildEnvVars, type ObsConfig, type ObsEnvName, type ObsRelayLinkEnv } from './obs-config.js';
 export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
 
 export const OBS_NAME = 'CTD OBS';
@@ -83,7 +83,11 @@ export interface Obs {
   setEnabled(enabled: boolean): Promise<ObsStatus>;
   status(): ObsStatus;
   apiStatus(): ApiObsStatus;
-  /** More environment for the child from its next start on. */
+  /**
+   * More environment for the child from its next start on: CTD_OBS_* variables only (ObsChildEnv).
+   * How the built-in link's CTD_OBS_RELAY_URL, CTD_OBS_RELAY_TOKEN_FILE and CTD_OBS_RELAY_PROFILE
+   * (ObsRelayLinkEnv) and the media loopback's addresses reach it.
+   */
   addChildEnv(more: ObsChildEnv): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
