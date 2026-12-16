@@ -12,9 +12,11 @@
 import { h } from './dom.js';
 
 export const SHELL_PATH = '/api/pro/shell';
-// What isn't in the shell's answer: Relay's home page and its icon, at the origin's root.
+// What isn't in the shell's answer: Relay's home page and its icons, at the origin's root.
 const HOME = '/';
 const ICON = '/favicon.svg';
+// The tab's icons under Relay Pro's header, by the rel of their <link> (app.js: useIcons).
+export const ICONS = { icon: ICON, 'apple-touch-icon': '/apple-touch-icon.png' };
 const MAX_ITEMS = 40;
 
 // A same-origin absolute path ("/chat", "/studio/#/live"), or undefined: nothing with a scheme or

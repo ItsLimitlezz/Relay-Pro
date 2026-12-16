@@ -46,8 +46,13 @@ test('the tokens are Relay\'s: every colour, shadow and radius of its Night and 
   const chosen = tokensOf(page, ':root[data-theme="light"]:not([data-header="pro"])');
   same(paper, system, 'Paper, following the system');
   assert.deepEqual(chosen, system, 'Paper, chosen: the same as following the system');
-  // A field's edge is this UI's own token: Relay's strong line on Paper.
+  // A field's edge is one token in both: 3:1 on Night, the strong line on Paper.
+  assert.equal(night['--input-border'], tokensOf(relay, ':root')['--input-border']);
+  assert.equal(system['--input-border'], paper['--input-border']);
   assert.equal(system['--input-border'], paper['--border-strong']);
+  // And Relay's fields are drawn with it, as the fields here are.
+  assert.match(relay, /\.input,\s*\.select \{[^}]*border: 1px solid var\(--input-border\)/);
+  assert.match(page, /select, textarea \{[^}]*border: 1px solid var\(--input-border\)/);
   // Relay's faces are named under its header only, with the same fallbacks after them.
   const faces = tokensOf(page, '\n:root[data-header="pro"]');
   const theirs = tokensOf(relay, ':root');

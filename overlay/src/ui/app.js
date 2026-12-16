@@ -201,8 +201,12 @@ function dropGuards() {
   syncUnload();
 }
 
-// The look a user chose (08 §8.6): theme, accent and density, as tokens on <html>.
+// The look a user chose (08 §8.6): theme, accent and density, as tokens on <html>. Under Relay
+// Pro's header the colours are Relay Pro's, as in that header and on every page of Relay's: the
+// theme follows the system (styles.css) and an accent chosen here is not applied.
+let lookPrefs = {};
 export function applyPreferences(prefs = {}) {
+  lookPrefs = prefs || {};
   const root = document.documentElement;
   if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
   else delete root.dataset.theme;
@@ -210,7 +214,7 @@ export function applyPreferences(prefs = {}) {
   else delete root.dataset.density;
   // styles.css: --accent-fg is the label on an accent fill; data-accent has the theme derive the
   // accent's hover, soft fill and text colour from the user's own.
-  if (prefs.accent && /^#[0-9a-f]{6}$/i.test(prefs.accent)) {
+  if (!state.shell && prefs.accent && /^#[0-9a-f]{6}$/i.test(prefs.accent)) {
     root.style.setProperty('--accent', prefs.accent);
     root.style.setProperty('--accent-fg', readableOn(prefs.accent));
     root.dataset.accent = 'own';
@@ -271,6 +275,25 @@ async function loadShell() {
   // styles.css: a control focused under the header stops below it, whichever header it is.
   if (shell) document.documentElement.dataset.header = 'pro';
   else delete document.documentElement.dataset.header;
+  useIcons(Boolean(shell));
+  applyPreferences(lookPrefs); // the accent goes with the header
+}
+
+// The tab's icon goes with the header: Relay Pro's (at its origin's root, like the mark in its
+// header) under Relay Pro's, the admin UI's own (index.html) otherwise. The <link> is replaced,
+// not changed: not every browser reads a changed href again.
+const ownIcons = new Map();
+function useIcons(relayPro) {
+  for (const [rel, address] of Object.entries(pro.ICONS)) {
+    const link = q(`link[rel="${rel}"]`);
+    if (!link) continue;
+    if (!ownIcons.has(rel)) ownIcons.set(rel, link.getAttribute('href'));
+    const href = relayPro ? address : ownIcons.get(rel);
+    if (link.getAttribute('href') === href) continue;
+    const next = link.cloneNode(false);
+    next.setAttribute('href', href);
+    link.replaceWith(next);
+  }
 }
 
 // "Log out" in Relay Pro's header: out of Relay (which signs the Studio out too), then Relay's

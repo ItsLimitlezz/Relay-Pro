@@ -51,6 +51,9 @@
   /* line / line-strong (a step brighter than the brand's 1.4:1 so controls stay visible) */
   --border: #1a2127;
   --border-strong: #2a3540;
+  /* A field's edge: 3:1 against the field, the page and a card (WCAG 1.4.11), which line-strong
+     is not on Night. The same value in the Studio's stylesheet (overlay/src/ui/styles.css). */
+  --input-border: #566c78;
   /* ink / ink-muted */
   --text: #f2fbff;
   --text-muted: #8ba3af;
@@ -113,6 +116,7 @@
     --bg-hover: #dbe8ee;
     --border: #cfdbe2;
     --border-strong: #788a95;
+    --input-border: #788a95;
     --text: #04070c;
     --text-muted: #4f6470;
     --text-faint: #5d717c;
@@ -540,7 +544,7 @@ img {
   width: 100%;
   min-height: 40px;
   padding: 8px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
   color: var(--text);

@@ -3,7 +3,7 @@
    system is light; corners square or 4px; depth is hard offsets, not blur), so a page here reads as
    a page of Relay's. A change to Relay's look is made here too. The classes are this UI's own (the
    pages and the tests use them); the tokens carry Relay's names and values, plus a few of this
-   UI's: --input-border, --tap, --tap-sm, --control-h, --gap, --pad, --text-size.
+   UI's: --tap, --tap-sm, --control-h, --gap, --pad, --text-size.
    The UI is built on these tokens (08 §8.6): an installation MAY replace this block with its own
    token file. Changing the admin theme never affects overlays. No inline styles: the page's CSP
    (default-src 'self') refuses them, so scripts set tokens through the CSSOM. */
@@ -27,8 +27,8 @@
   /* line / line-strong */
   --border: #1a2127;
   --border-strong: #2a3540;
-  /* A field's edge: 3:1 against the field, the page and a card (WCAG 1.4.11), which Relay's
-     line-strong is not on Night. */
+  /* A field's edge: 3:1 against the field, the page and a card (WCAG 1.4.11), which line-strong
+     is not on Night. Relay's fields have the same edge. */
   --input-border: #566c78;
   /* ink / ink-muted */
   --text: #f2fbff;

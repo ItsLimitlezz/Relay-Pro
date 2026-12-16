@@ -174,6 +174,7 @@ const headerOf = (page) => page.eval(`(() => {
     own: !own.hidden,
     flagged: document.documentElement.dataset.header === 'pro',
     title: document.title,
+    icons: ['icon', 'apple-touch-icon'].map((rel) => document.querySelector('link[rel="' + rel + '"]')?.getAttribute('href')),
     brand: pro?.querySelector('.pro-brand')?.textContent,
     brandHref: pro?.querySelector('.pro-brand')?.getAttribute('href'),
     labels: links.map((a) => a.textContent),
@@ -272,6 +273,12 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.equal(first.brand, 'Relay Pro');
   assert.equal(first.brandHref, '/');
   assert.equal(first.title, 'Live · Relay Pro');
+  // The tab's icon is Relay Pro's too, the one every page of Relay's has; exactly one of each.
+  assert.deepEqual(first.icons, ['/favicon.svg', '/apple-touch-icon.png']);
+  assert.deepEqual(await page.eval('["icon", "apple-touch-icon"].map((rel) => document.querySelectorAll(\'link[rel="\' + rel + \'"]\').length)'), [1, 1]);
+  // Until the app has drawn, the page as served names no product: not "CTD Overlay" in a Relay Pro tab.
+  const served = await (await fetch(`${relay.url}/studio/`)).text();
+  assert.match(served, /<title>Loading…<\/title>/);
   assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
   // Relay's pages by their paths (a page load), this app's own by their routes (the router's links).
   assert.deepEqual(first.hrefs, ['/', '#/live', '#/shows', '#/overlays', '#/templates', '#/media', '/chat', '/reports', '/destinations', '/accounts', '/assets', '/settings', '/profile']);
@@ -394,6 +401,34 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.deepEqual(page.problems, [], 'no console error or CSP violation');
   const outside = relay.requests.map((r) => r.path).filter((p) => !p.startsWith('/studio/') && !/^\/(o|sdk|media|fonts)\//.test(p) && !['/api/pro/shell', '/favicon.svg', '/favicon.ico'].includes(p));
   assert.deepEqual(outside, [], 'of Relay, the UI asks only for the shell, the mark and the fonts');
+});
+
+test('a template\'s live preview through Relay Pro is asked for under /studio/, where Relay says who is signed in', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/#/templates/${TESTBED.id}`, { width: 1280, height: 900 });
+  await drawn(page, `/templates/${TESTBED.id}`);
+  await page.waitFor('document.querySelector("[data-view] .preview iframe")', 15000);
+  const srcs = await page.eval('[...document.querySelectorAll("[data-view] .preview iframe")].map((f) => f.getAttribute("src"))');
+  const slug = encodeURIComponent(`~p.${TESTBED.id}@${TESTBED.version}`);
+  for (const src of srcs) assert.ok(src.startsWith(`/studio/o/${slug}?mock=1`), src);
+  // The page answers there, and not at the root /o/, which Relay forwards as for OBS: nobody signed in.
+  const status = (address) => page.eval(`fetch(${JSON.stringify(address)}, { credentials: 'same-origin' }).then((r) => r.status)`);
+  assert.equal(await status(srcs[0]), 200);
+  assert.equal(await status(srcs[0].slice(PREFIX.length)), 401);
+  // The preview ran: its page asked for the runtime and the template's files, at the root as in OBS.
+  const until = Date.now() + 15000;
+  const asked = () => relay.requests.some((r) => r.path === '/sdk/v1/sk.js') && relay.requests.some((r) => r.path.startsWith(`/o/${slug}/t/`) || r.path.startsWith(`/o/~p.${TESTBED.id}@${TESTBED.version}/t/`));
+  while (!asked() && Date.now() < until) await sleep(50);
+  assert.ok(asked(), 'the preview page loaded its runtime and files');
+  // Another scene: the address stays under /studio/.
+  const scenes = await page.eval('document.querySelector("[data-view] select[name=scene]")?.options.length ?? 0');
+  if (scenes > 1) {
+    await page.eval('(() => { const s = document.querySelector("[data-view] select[name=scene]"); s.selectedIndex = (s.selectedIndex + 1) % s.options.length; s.dispatchEvent(new Event("change")); })()');
+    assert.equal(await page.eval(`[...document.querySelectorAll("[data-view] .preview iframe")].every((f) => f.getAttribute("src").startsWith(${JSON.stringify(`/studio/o/${slug}?`)}))`), true);
+  }
+  // Nothing failed but the root address this test asked for itself.
+  assert.deepEqual(page.problems.filter((p) => !(p.includes('401') && p.includes(`${relay.url}/o/`))), []);
 });
 
 test('an operator\'s menu is Relay\'s for them: the Studio\'s Settings pages mark nothing when Relay shows them no Settings', opts, async (t) => {
@@ -520,6 +555,7 @@ test('with no shell to be had the admin UI keeps its own header', opts, async (t
     assert.deepEqual([header.pro, header.own, header.flagged], [false, true, false], what);
     assert.equal(await page.eval('document.querySelector("[data-pro-shell]")'), null, what);
     assert.equal(header.title, 'Live · CTD Overlay', what);
+    assert.deepEqual(header.icons, ['ui/icon.svg', 'ui/icon-1024.png'], what);
     assert.deepEqual(header.ownCurrent, ['Live'], what);
     assert.equal(await page.eval('document.querySelector("[data-brand-name]").textContent'), 'CTD Overlay', what);
   }
@@ -532,7 +568,7 @@ test('with no shell to be had the admin UI keeps its own header', opts, async (t
   relay.shell = SHELL;
   await page.goto(`${relay.url}/studio/?again`);
   await drawn(page);
-  assert.deepEqual((({ pro, own, title }) => [pro, own, title])(await headerOf(page)), [true, false, 'Live · Relay Pro']);
+  assert.deepEqual((({ pro, own, title, icons }) => [pro, own, title, icons[0]])(await headerOf(page)), [true, false, 'Live · Relay Pro', '/favicon.svg']);
 });
 
 test('a Relay that never answers doesn\'t hold the page: its own header after a few seconds', opts, async (t) => {
@@ -843,10 +879,41 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   const chosenLight = await look();
   assert.deepEqual([chosenLight.page, chosenLight.ink, chosenLight.bar], [night.page, night.ink, night.bar], 'Light chosen, the system dark: Night');
   await page.eval('delete document.documentElement.dataset.theme');
-  // So Settings → Appearance offers none here; the accent and the density stay.
+  // So Settings → Appearance offers neither a theme nor an accent here; the density stays.
   const offered = await page.eval('({ buttons: [...document.querySelectorAll("[data-view] .card button")].map((b) => b.textContent), text: document.querySelector("[data-view] .card").innerText, accent: !!document.querySelector("[data-view] input[type=color]") })');
-  assert.deepEqual(offered.buttons.filter((b) => ['System', 'Light', 'Dark'].includes(b)), [], 'no theme to choose');
+  assert.deepEqual(offered.buttons.filter((b) => ['System', 'Light', 'Dark', 'Default'].includes(b)), [], 'no theme and no accent to choose');
   assert.match(offered.text, /Light or dark follows this device's setting, as everywhere in Relay Pro\./);
-  assert.ok(offered.buttons.includes('Comfortable') && offered.buttons.includes('Compact') && offered.accent, offered.buttons.join(', '));
+  assert.match(offered.text, /Accent colour\s+Relay Pro's own, as everywhere in Relay Pro\./i);
+  assert.equal(offered.accent, false);
+  assert.ok(offered.buttons.includes('Comfortable') && offered.buttons.includes('Compact'), offered.buttons.join(', '));
+
+  // An accent chosen on Overlay's own port is kept, and not applied here: a button, a tab and the
+  // header are Relay Pro's cyan, as on Relay's pages.
+  const accents = () => page.eval(`(() => {
+    const css = (el) => getComputedStyle(el);
+    const root = document.documentElement;
+    return {
+      own: root.dataset.accent ?? null, inline: root.style.getPropertyValue('--accent'),
+      token: css(root).getPropertyValue('--accent').trim(),
+      chosen: css(document.querySelector('[data-view] button.btn[aria-pressed="true"]')).backgroundColor,
+      current: css(document.querySelector('.pro-nav-link[aria-current="page"]')).color,
+    };
+  })()`);
+  const cyan = await accents();
+  assert.deepEqual(cyan, { own: null, inline: '', token: '#39e7ff', chosen: 'rgb(57, 231, 255)', current: 'rgb(57, 231, 255)' });
+  assert.equal(await page.eval(`fetch('/studio/api/v1/auth/session').then((r) => r.json()).then((s) => fetch('/studio/api/v1/auth/preferences', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-skp-csrf': s.csrf }, body: JSON.stringify({ accent: '#ff8800' }) })).then((r) => r.status)`), 200);
+  await page.goto(`${relay.url}/studio/?accent#/settings/appearance`);
+  await drawn(page, '/settings/appearance');
+  await page.waitFor('document.querySelector("[data-view] button.btn[aria-pressed]")', 10000);
+  assert.equal(await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json()).then((s) => s.user.preferences.accent)'), '#ff8800', 'kept');
+  assert.deepEqual(await accents(), cyan, 'not applied under Relay Pro\'s header');
   assert.deepEqual(page.problems, []);
+  // With no shell to be had (its own header), the same person's accent is theirs again.
+  relay.shell = undefined;
+  await page.goto(`${relay.url}/studio/?own#/settings/appearance`);
+  await drawn(page, '/settings/appearance');
+  await page.waitFor('document.querySelector("[data-view] input[type=color]")', 10000);
+  assert.deepEqual(await page.eval('[document.documentElement.dataset.accent, document.documentElement.style.getPropertyValue("--accent"), document.querySelector("[data-view] input[type=color]").value]'), ['own', '#ff8800', '#ff8800']);
+  // Nothing failed but the shell this test took away.
+  assert.deepEqual(page.problems.filter((p) => !p.includes('/api/pro/shell')), []);
 });

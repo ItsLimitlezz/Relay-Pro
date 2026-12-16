@@ -67,8 +67,8 @@ Relay's. A change to Relay's look is made here too.
 - **Tokens** carry Relay's names and values (`--bg`, `--bg-elev`, `--border-strong`, `--text-muted`,
   `--accent`, `--accent-fg` for a label on an accent fill, `--accent-text` for the accent as text,
   `--magenta` for what is on air, the tones' `--success` / `--warn` / `--danger` with their `-soft`
-  fills…), plus a few of this UI's: `--input-border` (a field's edge, 3:1 against the field and the
-  page, which Relay's `--border-strong` is not on Night), `--tap`, `--tap-sm` and `--control-h`
+  fills…), plus `--input-border` (a field's edge, 3:1 against the field and the page, which
+  `--border-strong` is not on Night; Relay's fields have the same) and a few of this UI's: `--tap`, `--tap-sm` and `--control-h`
   (Relay's 38, 30 and 40 px; 44 px on a touch screen and below 760 px), `--gap`, `--pad`,
   `--text-size`.
 - **Themes**: Night by default, Paper when the system is light, as Relay. A user's own choice
@@ -76,7 +76,9 @@ Relay's. A change to Relay's look is made here too.
   but only on the UI's own header. Under Relay Pro's header the page follows the system alone, as
   that header and Relay's pages do, and Appearance offers no theme. `data-density="compact"`
   tightens, and an accent sets `--accent` and `--accent-fg` with `data-accent="own"`, from which
-  the sheet derives the hover, soft and text shades (the header keeps Relay's cyan).
+  the sheet derives the hover, soft and text shades. An accent, too, is for the UI's own header
+  only: under Relay Pro's it is kept but not applied (`applyPreferences` in app.js), so the page,
+  its header and Relay's pages are all Relay's cyan, and Appearance offers none.
 - **Fonts**: Relay's faces (Space Mono, Space Grotesk, Chakra Petch) are Relay's files at
   `/fonts/*.woff2`, asked for only while Relay Pro's header is shown (`data-header="pro"`). On its
   own port the system's monospace and sans-serif faces stand in, and nothing is requested.

@@ -324,10 +324,13 @@ async function appearanceTab(panel, ctx, life) {
   mount(panel, h('div.stack',
     card('How the admin looks',
       h('p.muted', 'Just for you, on every device you sign in on. Overlays never change.'),
-      // Through Relay Pro the page is light or dark as the device is, like Relay's own pages and
-      // its header (styles.css): there is no theme to choose.
+      // Through Relay Pro the page is light or dark as the device is and its accent is Relay
+      // Pro's, like Relay's own pages and its header (styles.css, app.js): there is neither to
+      // choose. What was chosen on Overlay's own port is kept for there.
       ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', 'Light or dark follows this device\'s setting, as everywhere in Relay Pro.')) : theme,
-      h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
+      ctx.proShell
+        ? h('div.field', h('span.label', 'Accent colour'), h('span.hint', 'Relay Pro\'s own, as everywhere in Relay Pro.'))
+        : h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
     ctx.can('system:admin') ? installationCard(ctx, life) : null));
 }
