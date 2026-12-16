@@ -219,6 +219,38 @@ describe('every other client gets byte for byte what it got before', () => {
     }
   });
 
+  it('unlinking and linking an input tells CTD OBS to ask again: guest.feeds.changed, and /ingest has the address back', async () => {
+    // Found with the real CTD OBS: unlink, link again, and both outputs stayed "unset" for more than
+    // 90 s, because nothing told the plugin that /ingest had an address again.
+    const r = await on();
+    const srt = async () => ((await r.internal('GET', '/profiles/default/ingest', r.secret())).json() as ObsBuiltinIngest).feeds.find((f) => f.feed === 'landscape')!.srtUrl;
+    /** What the plugin's event stream got since `cursor` (GET /events/poll), and where it stands now. */
+    const poll = async (cursor: string | null) => {
+      const res = await r.internal('GET', `/events/poll?types=guest.feeds.changed${cursor ? `&after=${cursor}` : ''}`, r.secret());
+      expect(res.status, res.text).toBe(200);
+      const body = res.json() as { items: { type: string }[]; next: string };
+      return { types: body.items.map((e) => e.type), next: body.next };
+    };
+    expect(await srt()).toMatch(/^srt:\/\/127\.0\.0\.1:/);
+    let at = (await poll(null)).next;
+
+    await r.obsLocal.setMarked('default', { landscape: false });
+    const unlinked = await poll(at);
+    expect(unlinked.types).toEqual(['guest.feeds.changed']);
+    expect(await srt()).toBeNull(); // asked again now, the plugin shows "unset" with the reason
+    at = unlinked.next;
+
+    await r.obsLocal.setMarked('default', { landscape: true });
+    const linked = await poll(at);
+    expect(linked.types).toEqual(['guest.feeds.changed']);
+    expect(await srt()).toMatch(/^srt:\/\/127\.0\.0\.1:/); // and asked again now, it has its address back
+    at = linked.next;
+
+    // Nothing changed: nothing said.
+    await r.obsLocal.setMarked('default', { landscape: true });
+    expect((await poll(at)).types).toEqual([]);
+  });
+
   it('the events the built-in token reads carry no address: only the two GET answers do', async () => {
     const r = await on();
     r.services.bus.emit('guest-feeds-changed', { profileId: 'default', removed: [] } as never);

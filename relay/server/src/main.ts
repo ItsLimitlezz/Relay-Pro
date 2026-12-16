@@ -488,6 +488,11 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
+  // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses
+  // when it starts and on `guest.feeds.changed`, and nothing else said that /ingest now has (or no
+  // longer has) an address for that input. What it may read changes with the links too (it never
+  // reads an input it feeds), so that event is the true one to send.
+  obsLocal.onLinksChange((profileId) => bus.emit('guest-feeds-changed', { profileId, removed: [], rekeyed: [] }));
   appDatabases.set(services, db);
   return services;
 }
