@@ -208,12 +208,16 @@ export function applyPreferences(prefs = {}) {
   else delete root.dataset.theme;
   if (prefs.density === 'compact') root.dataset.density = 'compact';
   else delete root.dataset.density;
+  // styles.css: --accent-fg is the label on an accent fill; data-accent has the theme derive the
+  // accent's hover, soft fill and text colour from the user's own.
   if (prefs.accent && /^#[0-9a-f]{6}$/i.test(prefs.accent)) {
     root.style.setProperty('--accent', prefs.accent);
-    root.style.setProperty('--accent-text', readableOn(prefs.accent));
+    root.style.setProperty('--accent-fg', readableOn(prefs.accent));
+    root.dataset.accent = 'own';
   } else {
     root.style.removeProperty('--accent');
-    root.style.removeProperty('--accent-text');
+    root.style.removeProperty('--accent-fg');
+    delete root.dataset.accent;
   }
 }
 

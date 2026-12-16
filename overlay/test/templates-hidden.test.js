@@ -182,7 +182,7 @@ test('admin UI: Settings → Templates hides a built-in template from New overla
   // Templates: still in the gallery, tagged Hidden, with a way back.
   const card = '[...document.querySelectorAll("[data-view] article.card")].find((c) => c.querySelector("h2").textContent.trim() === "D/PRTMNT TAKEOVER")';
   await go('/templates', card);
-  assert.match(await page.eval(`${card}.innerText`), /Hidden[\s\S]*Not offered under Overlays → New overlay/);
+  assert.match(await page.eval(`${card}.innerText`), /HIDDEN[\s\S]*Not offered under Overlays → New overlay/);
   await page.eval(`[...${card}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Show in the new-overlay list").click()`);
   await page.waitFor(`![...${card}.querySelectorAll(".badge")].some((b) => b.textContent.trim() === "Hidden")`, 10000);
   assert.equal((await listed(platform))['com.dprtmnt.takeover'].hidden, false);

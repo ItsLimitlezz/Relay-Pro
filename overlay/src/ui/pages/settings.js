@@ -189,7 +189,7 @@ const passwordField = { name: 'password', label: 'Your password', type: 'passwor
 // The accent colour the theme uses now (with no colour of the user's own).
 function themeAccent() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#0b7fa8';
+  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#39e7ff';
 }
 
 // "Chrome on Windows" from a user agent.
@@ -324,7 +324,9 @@ async function appearanceTab(panel, ctx, life) {
   mount(panel, h('div.stack',
     card('How the admin looks',
       h('p.muted', 'Just for you, on every device you sign in on. Overlays never change.'),
-      theme,
+      // Through Relay Pro the page is light or dark as the device is, like Relay's own pages and
+      // its header (styles.css): there is no theme to choose.
+      ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', 'Light or dark follows this device\'s setting, as everywhere in Relay Pro.')) : theme,
       h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
     ctx.can('system:admin') ? installationCard(ctx, life) : null));

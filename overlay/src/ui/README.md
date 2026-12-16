@@ -16,7 +16,7 @@ them at its root too.
 | File | What it is |
 |---|---|
 | `index.html` | The shell: header, navigation, `<main data-view>`, the toast region. |
-| `styles.css` | Design tokens (`:root` custom properties) and every class the pages use. |
+| `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
 | `pro-shell.js` | Relay Pro's header, drawn from Relay's `GET /api/pro/shell` when the UI is opened through Relay Pro (below). |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
@@ -57,6 +57,39 @@ headers part by part, on Relay's own stylesheet.
   managed mode nothing is asked and nothing changes.
 
 `ctx.proShell` is true while Relay Pro's header is the one shown.
+
+## The look
+
+One look with Relay's web UI: `styles.css` takes the tokens and the component look of
+`relay/web/src/styles.css` (and its `pages/settings/admin.css`), so a page here reads as a page of
+Relay's. A change to Relay's look is made here too.
+
+- **Tokens** carry Relay's names and values (`--bg`, `--bg-elev`, `--border-strong`, `--text-muted`,
+  `--accent`, `--accent-fg` for a label on an accent fill, `--accent-text` for the accent as text,
+  `--magenta` for what is on air, the tones' `--success` / `--warn` / `--danger` with their `-soft`
+  fills…), plus a few of this UI's: `--input-border` (a field's edge, 3:1 against the field and the
+  page, which Relay's `--border-strong` is not on Night), `--tap`, `--tap-sm` and `--control-h`
+  (Relay's 38, 30 and 40 px; 44 px on a touch screen and below 760 px), `--gap`, `--pad`,
+  `--text-size`.
+- **Themes**: Night by default, Paper when the system is light, as Relay. A user's own choice
+  (Settings → Appearance, 08 §8.6): `data-theme` on `<html>` picks one whatever the system says,
+  but only on the UI's own header. Under Relay Pro's header the page follows the system alone, as
+  that header and Relay's pages do, and Appearance offers no theme. `data-density="compact"`
+  tightens, and an accent sets `--accent` and `--accent-fg` with `data-accent="own"`, from which
+  the sheet derives the hover, soft and text shades (the header keeps Relay's cyan).
+- **Fonts**: Relay's faces (Space Mono, Space Grotesk, Chakra Petch) are Relay's files at
+  `/fonts/*.woff2`, asked for only while Relay Pro's header is shown (`data-header="pro"`). On its
+  own port the system's monospace and sans-serif faces stand in, and nothing is requested.
+- **Capitals** are the style's (`text-transform`), never typed: buttons, badges, tabs, a field's
+  label, a card's or a dialog's title, the page title. A name someone gave keeps its case (a show's
+  or an overlay's on its card, a file's, an OBS scene's: `h2.truncate`, `h2 > a`), and so does a
+  checkbox's words. A test that reads `innerText` reads the capitals.
+- **Classes** are this UI's own, each with the look of Relay's counterpart: `.btn` (`.primary` the
+  cyan fill with the magenta offset, `.danger`, `.ghost`, `.small`; `aria-pressed` the one chosen,
+  magenta in a `.pad` for the scene on air), `.card`, `.field`, `.badge` (`.ok`, `.warn`, `.danger`,
+  `.accent`, and `.live`, the solid magenta pill for what is on air), `.chip`, `.notice` (Relay's
+  alert), `.tabs`, `dialog` (Relay's modal, the cyan offset), `.toast`, `.list`, `.kv`.
+- The focus ring is Relay's (2 px of the accent, 2 px off the control), drawn as an outline.
 
 ## A page
 

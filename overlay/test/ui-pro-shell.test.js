@@ -640,11 +640,11 @@ test('Log out in Relay Pro\'s header signs out of Relay and lands on its sign-in
     i.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await click(page, '[data-pro-shell] .pro-nav-link', 'Shows');
-  assert.match(await question(), /^Leave without saving\?\s+Your changes to its settings are lost/);
+  assert.match(await question(), /^LEAVE WITHOUT SAVING\?\s+Your changes to its settings are lost/);
   await answer('Cancel');
   assert.equal(await page.eval('location.hash'), '#/overlays/tk-h?tab=settings');
   await logOut();
-  assert.match(await question(), /^Leave without saving\?\s+Your changes to its settings are lost/);
+  assert.match(await question(), /^LEAVE WITHOUT SAVING\?\s+Your changes to its settings are lost/);
   await answer('Cancel');
   assert.deepEqual([relay.asked('/api/auth/logout', 'POST').length, relay.signedIn, await page.eval('location.pathname')], [0, true, '/studio/'], 'still here, still signed in');
 
@@ -804,4 +804,49 @@ test('the header has Relay\'s look: every part the same box and the same compute
     }
   }
   assert.deepEqual(ours.problems, []);
+});
+
+test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night or Paper as the system is, whatever theme was chosen here', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/#/settings/appearance`, { width: 1280, height: 900 });
+  await drawn(page, '/settings/appearance');
+  await page.waitFor('document.querySelector("[data-view] .card h2")', 10000);
+  const look = () => page.eval(`(async () => {
+    await document.fonts.ready;
+    const css = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
+    return {
+      page: css('body', 'backgroundColor'), ink: css('body', 'color'), bar: css('.pro-topbar', 'color'),
+      faces: [css('body', 'fontFamily'), css('[data-view] h1', 'fontFamily'), css('[data-view] .card h2', 'fontFamily')].map((f) => f.split(',')[0].replace(/["']/g, '')),
+    };
+  })()`);
+  await scheme(page, 'dark');
+  const night = await look();
+  assert.deepEqual([night.page, night.ink, night.bar], ['rgb(4, 7, 12)', 'rgb(242, 251, 255)', 'rgb(242, 251, 255)'], 'Night, the page as its header');
+  assert.deepEqual(night.faces, ['Space Mono', 'Chakra Petch', 'Space Grotesk'], 'text, the page title, a card\'s title');
+  // Relay's fonts, from its origin's root: the text's and the headings', beside the header's.
+  const until = Date.now() + 10000;
+  const fonts = ['/fonts/SpaceMono-Regular.woff2', '/fonts/SpaceGrotesk-Bold.woff2', '/fonts/ChakraPetch-Bold.woff2'];
+  while (!fonts.every((f) => relay.asked(f).length) && Date.now() < until) await sleep(50);
+  assert.deepEqual(fonts.filter((f) => !relay.asked(f).length), [], 'asked of Relay');
+  await scheme(page, 'light');
+  const paper = await look();
+  assert.deepEqual([paper.page, paper.ink, paper.bar], ['rgb(242, 251, 255)', 'rgb(4, 7, 12)', 'rgb(4, 7, 12)'], 'Paper, the page as its header');
+
+  // A theme chosen in the Studio (kept from its own port): the page stays with the system, as its
+  // header and Relay's pages do, so the two never disagree.
+  await page.eval('document.documentElement.dataset.theme = "dark"');
+  const chosenDark = await look();
+  assert.deepEqual([chosenDark.page, chosenDark.ink, chosenDark.bar], [paper.page, paper.ink, paper.bar], 'Dark chosen, the system light: Paper');
+  await scheme(page, 'dark');
+  await page.eval('document.documentElement.dataset.theme = "light"');
+  const chosenLight = await look();
+  assert.deepEqual([chosenLight.page, chosenLight.ink, chosenLight.bar], [night.page, night.ink, night.bar], 'Light chosen, the system dark: Night');
+  await page.eval('delete document.documentElement.dataset.theme');
+  // So Settings → Appearance offers none here; the accent and the density stay.
+  const offered = await page.eval('({ buttons: [...document.querySelectorAll("[data-view] .card button")].map((b) => b.textContent), text: document.querySelector("[data-view] .card").innerText, accent: !!document.querySelector("[data-view] input[type=color]") })');
+  assert.deepEqual(offered.buttons.filter((b) => ['System', 'Light', 'Dark'].includes(b)), [], 'no theme to choose');
+  assert.match(offered.text, /Light or dark follows this device's setting, as everywhere in Relay Pro\./);
+  assert.ok(offered.buttons.includes('Comfortable') && offered.buttons.includes('Compact') && offered.accent, offered.buttons.join(', '));
+  assert.deepEqual(page.problems, []);
 });

@@ -2,7 +2,8 @@
 import * as api from '../api.js';
 import { field, h, mount, notice } from '../dom.js';
 
-const brand = () => h('div.brand', h('span.brand-mark', { 'aria-hidden': 'true' }), h('span', 'CTD Overlay'));
+// The brand over the card, as on Relay's sign-in page.
+const brand = () => h('div.auth-brand', h('span.brand-mark', { 'aria-hidden': 'true' }), h('span.auth-brand-name', 'CTD Overlay'));
 
 // Where to go after signing in: the page asked for, if it is one of ours.
 const nextOf = (ctx) => {
@@ -66,7 +67,7 @@ export async function login(view, ctx) {
     }
   });
 
-  mount(view, h('div.card.auth-card', brand(), h('h1', 'Sign in'), form));
+  mount(view, brand(), h('div.card.auth-card', h('h1', 'Sign in'), form));
   username.focus();
 }
 
@@ -116,6 +117,6 @@ export async function setup(view, ctx) {
     }
   });
 
-  mount(view, h('div.card.auth-card', brand(), h('h1', 'Welcome'), h('p.muted', 'Create the owner account. The owner can add everyone else later, in Settings.'), form));
+  mount(view, brand(), h('div.card.auth-card', h('h1', 'Welcome'), h('p.muted', 'Create the owner account. The owner can add everyone else later, in Settings.'), form));
   code.focus();
 }

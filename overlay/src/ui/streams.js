@@ -24,7 +24,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 
 // On air, Offline or Unknown, as text and a badge kind.
 export function airOf(stream) {
-  if (stream?.onAir === true) return { text: 'On air', kind: 'ok' };
+  if (stream?.onAir === true) return { text: 'On air', kind: 'live' };
   if (stream?.onAir === false) return { text: 'Offline' };
   return { text: 'Unknown', kind: 'warn' };
 }

@@ -67,7 +67,7 @@ test('Acts tonight on a TAKEOVER overlay\'s page: in no show, saving makes one w
   await page.goto(`${platform.url}/?signed=1#/overlays/tk-h`);
   await page.waitFor(`document.querySelector("${ACTS}")`, 15000);
   const intro = await page.eval(`document.querySelector("${ACTS}").innerText`);
-  assert.match(intro, /Acts tonight/);
+  assert.match(intro, /ACTS TONIGHT/);
   assert.match(intro, /Saving makes a show for "tk-h" and "tk-v", so they show who's on\./);
   assert.match(intro, /No acts yet/);
   // Its night: tonight, in this browser's zone, as Make a show has it; no go-live yet.
