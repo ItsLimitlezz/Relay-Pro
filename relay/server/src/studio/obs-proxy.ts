@@ -18,7 +18,13 @@ import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { clientScheme, connectionMayDrop, isRelayOrigin, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
 import type { StudioIdentity } from './identity.js';
-import { OBS_PREFIX, type ObsWebStatus } from './obs-web.js';
+import { OBS_PREFIX } from './obs-config.js';
+
+/** What the proxy needs to know of CTD OBS (R1's supervisor, obs.ts): null when it is off. */
+export interface ObsWebStatus {
+  state: string;
+  restarts?: number;
+}
 
 /** The longest request target forwarded (it is signed into the identity header, which CTD OBS caps at 4 KiB). */
 export const OBS_MAX_URL_BYTES = 2048;

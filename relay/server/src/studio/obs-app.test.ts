@@ -25,7 +25,8 @@ import { createPlatformRegistry } from '../platforms/registry.js';
 import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
 import { IDENTITY_HEADER, OBS_AUDIENCE, verifyIdentity } from './identity.js';
-import { bindObsWeb, createObsWeb } from './obs-web.js';
+import { bindObs } from './obs.js';
+import { fakeObs } from './obs-test-helpers.js';
 
 let app: FastifyInstance;
 let services: AppServices;
@@ -99,9 +100,7 @@ describe('/obs/ on Relay\'s app', () => {
     });
     await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
     try {
-      const obs = createObsWeb({ env: { CTD_OBS_WEB_PORT: String((upstream.address() as AddressInfo).port) }, dataDir: dir, users: () => repos.users.list(), status: () => ({ state: 'running' }) });
-      obs.identity.ensure();
-      bindObsWeb(services, obs);
+      bindObs(services, fakeObs({ webPort: (upstream.address() as AddressInfo).port, identityFile: secretFile, users: () => repos.users.list() }));
       const res = await app.inject({ method: 'GET', url: '/obs/scenes?x=1', headers: { cookie, [IDENTITY_HEADER]: 'v1.forged.x' } });
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('obs');

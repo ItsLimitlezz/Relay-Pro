@@ -3,7 +3,8 @@
 In Relay Pro, CTD Overlay (the **Studio**: overlays, templates, shows, the Live console) runs as a
 child process of CTD Relay, the way Relay already runs MediaMTX and FFmpeg. One container, one
 address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.md](../PLAN.md)
-section 1. Code: `relay/server/src/studio/`.
+section 1. Code: `relay/server/src/studio/`. Relay Pro Max runs CTD OBS the same way, beside it:
+[OBS.md](OBS.md).
 
 ## How it runs
 
@@ -80,18 +81,21 @@ through its tunnel too).
 
 RELAY PRO MAX runs CTD OBS headless in the same image, as a second child Relay supervises (lane
 R1). Its web UI, **CTD OBS Web**, is served on Relay's port under `/obs/` only. The proxy is
-`studio/obs-routes.ts` and `studio/obs-proxy.ts`. The joint with the supervisor is
-`studio/obs-web.ts`: `createObsWeb()` and `bindObsWeb(services, …)`.
+`studio/obs-routes.ts` and `studio/obs-proxy.ts`. It finds CTD OBS through R1's supervisor
+(`obsOf(services)`, `studio/obs.ts`, [OBS.md](OBS.md)): its web port, its status, and its
+signer (`obs.identity`, audience `ctd-obs`).
 
 The contract with CTD OBS Web:
 
-- It listens on loopback (`127.0.0.1`) on `CTD_OBS_WEB_PORT` (default **4860**), with base path
+- It listens on loopback (`127.0.0.1`) on `CTD_OBS_WEB_PORT` (default **4860**, Relay's
+  `RELAY_PRO_OBS_WEB_PORT`), with base path
   `CTD_OBS_WEB_BASE_PATH=/obs`. Relay forwards `/obs/…` **with the prefix kept**, because its base
   path is `/obs` too, and adds `X-Forwarded-Prefix: /obs`. `/obs` redirects to `/obs/`.
 - It answers `GET /healthz` on that port. That is the supervisor's readiness check, and Relay never
   proxies it.
 - It trusts only Relay's signed `x-relaypro-identity` header for audience `ctd-obs`, with the secret
-  in the file `CTD_OBS_IDENTITY_FILE` names ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
+  in the file `CTD_OBS_IDENTITY_FILE` names: `$DATA_DIR/obs-config/relay-identity.key`
+  ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
 
 What the proxy does:
 
@@ -115,22 +119,15 @@ What the proxy does:
 | A path that leaves `/obs/` after `..` (`%2e%2e` too) | 404 `not_found` |
 | An encoded `/`, `\` or NUL (`%2f`, `%5c`, `%00`) or a `\` in the path | 400 `bad_path` |
 | A request target over 2 KiB / a body over 8 MiB / headers over Node's 16 KiB | 414 / 413 `too_large` / 431 |
-| CTD OBS not installed (nothing bound), or `CTD_OBS=off` | **503** `obs_disabled` |
+| CTD OBS off (neither `RELAY_PRO_OBS=1` nor the Settings toggle), or not bound | **503** `obs_disabled` |
 | CTD OBS not answering (starting, restarting, stopped, crashed) | **503** `obs_unavailable`, `Retry-After: 5`, `{ obs: { state, restarts } }` |
 
 Every refusal and error is JSON (`{ error, code }`), except for a browser loading a page, which
 gets a short HTML page saying the same thing. A WebSocket's refusal is written on its socket
 before the upgrade.
 
-Settings (Relay's environment, read in `studio/obs-web.ts`; a bad value turns the proxy's target
-off with a reason and never stops Relay):
-
-| Variable | Default | What |
-| --- | --- | --- |
-| `CTD_OBS` | on | `off` (or `false`, `0`, `no`): `/obs/` answers 503 `obs_disabled` |
-| `CTD_OBS_WEB_PORT` | `4860` | CTD OBS Web's loopback port. Never published |
-| `CTD_OBS_WEB_BASE_PATH` | `/obs` | Must be `/obs`; anything else turns it off with a reason |
-| `CTD_OBS_IDENTITY_FILE` | `$DATA_DIR/ctd-obs-config/relay-identity.key` | The identity secret for audience `ctd-obs` (0600, written by the supervisor). Never Overlay's file |
+Settings: CTD OBS's own (`RELAY_PRO_OBS`, `RELAY_PRO_OBS_WEB_PORT`, the Settings toggle) are the
+supervisor's: [OBS.md](OBS.md). The proxy adds none.
 
 ## Settings
 
@@ -176,7 +173,7 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 | --- | --- |
 | 8443 | Relay's web UI and API; the Studio under `/studio/`; `/o/`, `/sdk/`, `/media/`; CTD OBS Web under `/obs/` |
 | 4848 | Overlay's own port, published for OBS on the LAN (`OVERLAY_PORT`). Never forwarded on the router |
-| 4860 | CTD OBS Web (`CTD_OBS_WEB_PORT`): loopback inside the container only, reached through `/obs/` on 8443. Never published |
+| 4860 | CTD OBS Web (`RELAY_PRO_OBS_WEB_PORT`): loopback inside the container only, reached through `/obs/` on 8443. Never published |
 | `RELAY_INTERNAL_PORT` | Loopback inside the container only (the internal link); never published |
 
 ## Running it
@@ -194,7 +191,7 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 - `relay/server/src/studio/*.test.ts` (Vitest): the supervisor with a stand-in child, the
   proxy, the settings.
 - `relay/server/src/studio/obs-routes.test.ts` (Vitest): the `/obs/` proxy against a stand-in CTD OBS
-  Web that checks the identity header as CTD OBS must. It covers roles, header stripping, replay,
+  Web that checks the identity header as CTD OBS must, and against the real stub (R5). It covers roles, header stripping, replay,
   audience mix-up (against Overlay's own verifier too), path traversal, oversized requests,
   cross-site requests, SSE and WebSockets (both ended with the session), and the 503s.
 - `relay/server/src/studio/studio.e2e.test.ts`: Relay's app with the real Overlay (a few

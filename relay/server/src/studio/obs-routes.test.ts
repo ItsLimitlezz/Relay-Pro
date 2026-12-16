@@ -24,7 +24,9 @@ import type { AppServices, AuthSessionRecord } from '../services.js';
 import { createObsIdentity, createStudioIdentity, IDENTITY_HEADER, OBS_AUDIENCE, OVERLAY_AUDIENCE, signIdentity, verifyIdentity, type IdentityClaims } from './identity.js';
 import { OBS_MAX_BODY_BYTES } from './obs-proxy.js';
 import obsRoutes, { obsTarget, setObsRecheckMs, smugglesPath } from './obs-routes.js';
-import { bindObsWeb, createObsWeb, loadObsWebConfig, type ObsWeb, type ObsWebStatus } from './obs-web.js';
+import { bindObs, createObs, type Obs } from './obs.js';
+import type { ObsWebStatus } from './obs-proxy.js';
+import { fakeObs } from './obs-test-helpers.js';
 import { freePort, waitFor } from './test-helpers.js';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-'));
@@ -124,7 +126,7 @@ interface RelayOptions {
 }
 
 /** The session cookie value names the user (the stand-in's "session token"). */
-async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: ObsWeb | null }> {
+async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; obs: Obs | null }> {
   const alive = opts.alive ?? (() => true);
   const userById = (id: string): User | null => {
     const u = USERS.find((x) => x.id === id) ?? null;
@@ -135,17 +137,16 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
     users: { get: userById, list: () => USERS },
   };
   const services = { log: silentLog, repos } as unknown as AppServices;
-  let obs: ObsWeb | null = null;
+  let obs: Obs | null = null;
   if (opts.bind !== false) {
-    obs = createObsWeb({
-      env: { CTD_OBS_WEB_PORT: String(opts.port ?? upstreamPort), CTD_OBS_IDENTITY_FILE: OBS_SECRET_FILE },
-      dataDir: tmpDir,
+    obs = fakeObs({
+      webPort: opts.port ?? upstreamPort,
+      identityFile: OBS_SECRET_FILE,
       users: () => USERS,
-      status: opts.status ?? (() => ({ state: 'running', restarts: 0 })),
+      status: opts.status,
       overlayIdentityFile: OVERLAY_SECRET_FILE,
     });
-    obs.identity.ensure();
-    bindObsWeb(services, obs);
+    bindObs(services, obs);
   }
   const app = Fastify({ bodyLimit: 1024 * 1024 });
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], frameAncestors: ["'none'"] } } });
@@ -542,18 +543,16 @@ describe('the audience binding', () => {
   });
 });
 
-describe('obs-web config and helpers', () => {
-  it('reads CTD_OBS, CTD_OBS_WEB_PORT, CTD_OBS_WEB_BASE_PATH and CTD_OBS_IDENTITY_FILE', () => {
-    expect(loadObsWebConfig({}, '/data')).toEqual({ enabled: true, problem: null, port: 4860, basePath: '/obs', identityFile: path.join('/data', 'ctd-obs-config', 'relay-identity.key') });
-    expect(loadObsWebConfig({ CTD_OBS_WEB_PORT: '5000', CTD_OBS_IDENTITY_FILE: '/run/obs.key', CTD_OBS_WEB_BASE_PATH: '/obs/' }, '/data')).toMatchObject({ enabled: true, port: 5000, identityFile: path.resolve('/run/obs.key') });
-    expect(loadObsWebConfig({ CTD_OBS: 'off' }, '/data')).toMatchObject({ enabled: false, problem: null });
-    expect(loadObsWebConfig({ CTD_OBS: 'maybe' }, '/data').problem).toMatch(/CTD_OBS must be on or off/);
-    expect(loadObsWebConfig({ CTD_OBS_WEB_PORT: '70000' }, '/data').problem).toMatch(/CTD_OBS_WEB_PORT/);
-    expect(loadObsWebConfig({ CTD_OBS_WEB_PORT: '12ab' }, '/data').enabled).toBe(false);
-    expect(loadObsWebConfig({ CTD_OBS_WEB_BASE_PATH: '/other' }, '/data').problem).toMatch(/CTD_OBS_WEB_BASE_PATH must be \/obs/);
-    // Turned off: status is null (503 obs_disabled); on without a supervisor: stopped.
-    expect(createObsWeb({ env: { CTD_OBS: 'off' }, dataDir: tmpDir, users: () => [] }).status()).toBeNull();
-    expect(createObsWeb({ env: {}, dataDir: tmpDir, users: () => [] }).status()).toEqual({ state: 'stopped' });
+describe('helpers', () => {
+  it('R1\'s supervisor (createObs) signs for audience ctd-obs with its own key in obs-config', () => {
+    const obs = createObs({ config: { dataDir: tmpDir, logLevel: 'info' }, log: silentLog, env: {}, users: () => USERS });
+    expect(obs.identity.audience).toBe(OBS_AUDIENCE);
+    expect(obs.config.identityFile).toBe(path.join(tmpDir, 'obs-config', 'relay-identity.key'));
+    obs.identity.ensure();
+    const header = obs.identity.headersFor({ user: OWNER, authSession: sessionOf(OWNER), method: 'GET' }, '/obs/');
+    const secret = Buffer.from(fs.readFileSync(obs.config.identityFile, 'utf8').trim(), 'hex');
+    expect(verifyIdentity(header[IDENTITY_HEADER], { secret, audience: OBS_AUDIENCE, method: 'GET', path: '/obs/' })).toMatchObject({ claims: { aud: 'ctd-obs', role: 'admin' } });
+    expect(verifyIdentity(header[IDENTITY_HEADER], { secret, audience: OVERLAY_AUDIENCE, method: 'GET', path: '/obs/' })).toEqual({ refused: 'signature' });
   });
 
   it('obsTarget and smugglesPath', () => {
@@ -576,5 +575,29 @@ describe('obs-web config and helpers', () => {
       s.on('error', reject);
     });
     expect(direct).toBe(401);
+  });
+});
+
+describe('/obs/ against the real CTD OBS stub (R5, relay/tools/ctd-obs-stub)', () => {
+  it('the stub, under its base path /obs, verifies the identity Relay forwards (audience ctd-obs), and its own refusal of a forged one', async () => {
+    const stubPath = path.resolve(__dirname, '../../../tools/ctd-obs-stub/lib/stub.mjs');
+    type Stub = { webPort: number; ready: Promise<void>; stop: () => Promise<void> | void };
+    const { startStub, parseConfig } = (await import(stubPath)) as { startStub: (cfg: unknown, o: unknown) => Promise<Stub>; parseConfig: (env: unknown, argv: string[]) => unknown };
+    const stub = await startStub(parseConfig({ CTD_OBS_SUPERVISED: '1', CTD_OBS_IDENTITY_FILE: OBS_SECRET_FILE, CTD_OBS_WEB_BASE_PATH: '/obs' }, ['--web-port', '0', '--ws-port', '0']), { log: () => {} });
+    await stub.ready;
+    const { app, url } = await relay({ port: stub.webPort });
+    try {
+      const who = await raw(url, '/obs/whoami?x=1', { headers: { cookie: as(OPERATOR), [IDENTITY_HEADER]: 'v1.forged.x' } });
+      expect(who.status).toBe(200);
+      const body = JSON.parse(who.body) as { path: string; identity: { verified: boolean; reason: string | null; claims: IdentityClaims } };
+      expect(body.path).toBe('/obs/whoami?x=1');
+      expect(body.identity).toMatchObject({ verified: true, reason: null, claims: { aud: 'ctd-obs', name: 'alex', role: 'operator', m: 'GET', p: '/obs/whoami?x=1' } });
+      const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect(page.status).toBe(200);
+      expect(page.body).toMatch(/data-verified="true"/);
+    } finally {
+      await app.close();
+      await stub.stop();
+    }
   });
 });

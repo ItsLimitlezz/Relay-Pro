@@ -148,7 +148,7 @@ CTD OBS, and the other way round.
 | | Overlay (`ctd-overlay`) | CTD OBS (`ctd-obs`) |
 | --- | --- | --- |
 | Where | `/studio/` | `/obs/` (the path is forwarded with its prefix) |
-| Secret file | `SKP_RELAY_IDENTITY_FILE` = `$DATA_DIR/overlay-config/relay-identity.key` | `CTD_OBS_IDENTITY_FILE` = `$DATA_DIR/ctd-obs-config/relay-identity.key`. Relay refuses to use Overlay's |
+| Secret file | `SKP_RELAY_IDENTITY_FILE` = `$DATA_DIR/overlay-config/relay-identity.key` | `CTD_OBS_IDENTITY_FILE` = `$DATA_DIR/obs-config/relay-identity.key` (written by the supervisor, R1). `createObsIdentity` refuses Overlay's |
 | `aud` in the payload | none (Overlay's contract is unchanged) | `"ctd-obs"` |
 | MAC input | `"v1." + payload` | `"v1.ctd-obs." + payload` |
 | `sid` | sha256 of `relay-pro-studio:<session>` | sha256 of `relay-pro-ctd-obs:<session>` |
@@ -171,7 +171,8 @@ role in the contract. Relay has only admin and operator today. The mapping is `o
 `identity.ts`, and the proxy checks it again at every request.
 
 **What CTD OBS must check** before it takes a header. `verifyIdentity()` in `identity.ts` is the
-reference implementation, and the stand-in in `obs-routes.test.ts` uses it.
+reference implementation; the stand-in in `obs-routes.test.ts` and the stub
+(`relay/tools/ctd-obs-stub/lib/identity.mjs`) check the same.
 
 - the peer is loopback, and the header is at most 4 KiB (Relay caps `/obs/` targets at 2 KiB);
 - the MAC is HMAC-SHA256(secret, `"v1.ctd-obs." + payload`), compared in constant time;

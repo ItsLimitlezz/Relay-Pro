@@ -24,7 +24,7 @@ import { SESSION_RECHECK_MS, sessionRevalidator } from '../http/auth-plugin.js';
 import type { RouteOptions } from '../http/guards.js';
 import { obsRoleOf } from './identity.js';
 import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy } from './obs-proxy.js';
-import { OBS_PREFIX, obsWebOf } from './obs-web.js';
+import { OBS_PREFIX, obsOf } from './obs.js';
 import { clientScheme, isRelayOrigin } from './proxy.js';
 import { normalizedTarget } from './routes.js';
 
@@ -84,11 +84,15 @@ export function fromRelayPage(req: FastifyRequest, strict: boolean): boolean {
 const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   let proxy: ObsProxy | null = null;
   const proxyFor = (): ObsProxy | null => {
-    const obs = obsWebOf(services);
+    const obs = obsOf(services);
     if (!obs) return null;
     proxy ??= createObsProxy({
-      target: { host: '127.0.0.1', port: obs.config.port },
-      status: () => obs.status(),
+      target: { host: '127.0.0.1', port: obs.config.webPort },
+      // Off (RELAY_PRO_OBS and the Settings toggle) is null: 503 obs_disabled.
+      status: () => {
+        const s = obs.status();
+        return s.enabled ? { state: s.state, restarts: s.restarts } : null;
+      },
       identity: obs.identity,
       log: services.log.child({ mod: 'obs-proxy' }),
       recheckMs,

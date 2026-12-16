@@ -1,7 +1,8 @@
 // What this machine can do (docs/TRANSCODING.md §4): the cached transcoding capability probe, for
 // every signed-in user (Settings → About / Transcoding), the admin's "check again", and the
 // server-wide transcoding switch (settings key 'transcode'). The probe itself starts in main.ts.
-// Also the Studio's state (CTD Overlay, run by Relay: studio/).
+// Also the Studio's state (CTD Overlay, run by Relay: studio/), and CTD OBS's (studio/obs.ts):
+// its state and health for everyone signed in, its Settings toggle for admins.
 
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -11,8 +12,11 @@ import { transcodeCapabilitiesFor } from '../../media/transcode-capabilities.js'
 import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/transcode-settings.js';
 import type { AppServices } from '../../services.js';
 import { studioOf } from '../../studio/index.js';
-import { audit, requireAdmin, requireUser, type RouteOptions } from '../guards.js';
+import { obsOf } from '../../studio/obs.js';
+import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
+
+const obsBody = z.strictObject({ enabled: z.boolean() });
 
 const settingsBody = z.strictObject({
   enabled: z.boolean().optional(),
@@ -43,6 +47,27 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   app.get('/api/system/studio', { preHandler: requireUser }, async (_req, reply) => {
     const studio = studioOf(services);
     const status = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
+    return reply.header('cache-control', 'no-store').send(status);
+  });
+
+  // Relay Pro Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
+  app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {
+    const obs = obsOf(services);
+    if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    return reply.header('cache-control', 'no-store').send(obs.status());
+  });
+
+  // The Settings toggle: saved and applied at once (started, or stopped with SIGTERM). Streams never
+  // wait on it. RELAY_PRO_OBS=1 keeps it on whatever is saved (the answer's `forced`).
+  app.put('/api/system/obs', { preHandler: requireAdmin }, async (req, reply) => {
+    const obs = obsOf(services);
+    if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    const parsed = obsBody.safeParse(req.body ?? {});
+    if (!parsed.success) return sendError(reply, 400, 'Body must be { "enabled": true | false }', 'invalid');
+    const body = parsed.data;
+    const before = obs.status().setting;
+    const status = await obs.setEnabled(body.enabled);
+    if (before !== body.enabled) audit(services, req, 'obs.settings', `enabled=${String(body.enabled)}`);
     return reply.header('cache-control', 'no-store').send(status);
   });
 
