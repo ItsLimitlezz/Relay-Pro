@@ -963,10 +963,10 @@ export function openApiDocument(version: string): Record<string, unknown> {
             problem: { ...nullable(str), description: 'Why it is not running when it should' },
             health: nullable({
               type: 'object',
-              description: "CTD OBS's own GET /healthz, read every 5 s while it runs; null when it is not running or did not answer",
+              description: "CTD OBS's own GET /healthz report (its 200 or its 503 answer), read every 5 s while it runs; null when it is not running or did not answer",
               properties: {
                 ok: { type: 'boolean' },
-                obs: nullable({ enum: ['running', 'starting', 'crashed'] }),
+                obs: { enum: ['running', 'starting', 'crashed', 'unknown'], description: "OBS itself inside CTD OBS; 'unknown' when the answer did not say (a malformed answer)" },
                 outputs: {
                   type: 'object',
                   properties: { landscape: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] }, vertical: { oneOf: [str, { type: 'boolean' }, { type: 'null' }] } },

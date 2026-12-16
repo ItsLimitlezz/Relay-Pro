@@ -33,7 +33,7 @@ the dashboard are their own parts and link here.
     header (`studio/identity.ts`, [SIGN-IN.md](SIGN-IN.md)).
   - To rotate either one, delete the file and switch CTD OBS off and on.
 - CTD OBS is **starting** until `GET http://127.0.0.1:<web port>/healthz` answers 200, then
-  **running**. If it exits, Relay starts it again after 1 s, then 2, 4, 8 and 16 s, and 30 s at most
+  **running** (a 503 is a report on the status, not "up" yet). If it exits, Relay starts it again after 1 s, then 2, 4, 8 and 16 s, and 30 s at most
   (**restarting**). A run that lasted a minute resets the count. Exit code 78 (a configuration
   error) **stops** it; switching CTD OBS off and on tries again.
 - Its log lines go into Relay's log under `mod: "obs"`. JSON lines (`{ level, msg, component,
@@ -89,8 +89,8 @@ says what to fix. Relay itself always starts.
   "restarts": 0, "lastExit": null, "problem": null, "since": "2026-12-16T12:00:00.000Z",
   "health": {
     "ok": true, "obs": "running",
-    "outputs": { "landscape": "active", "vertical": "active" },
-    "fps": 60, "cpu": 12.5, "skippedFrames": 0,
+    "outputs": { "landscape": "live", "vertical": "live" },
+    "fps": 30, "cpu": 12.5, "skippedFrames": 0,
     "at": "2026-12-16T12:00:05.000Z"
   }
 }
@@ -98,11 +98,18 @@ says what to fix. Relay itself always starts.
 
 - `state` is one of `starting`, `running`, `restarting`, `stopped` (on, but it can't run: see
   `problem`) or `disabled` (off).
-- `health` comes from CTD OBS's `/healthz`, read every 5 s while it runs. It is `null` while it
+- `health` comes from CTD OBS's `/healthz`, read every 5 s while it runs. CTD OBS answers 200 when
+  it is `ok` and 503 when it is not; both are reports and both are shown, so `ok: false` with an
+  output in `error` is on the status while the process keeps `running`. It is `null` while CTD OBS
   isn't running or didn't answer. Only the contract's fields are kept, and each one is type-checked:
-  - `obs` is `running`, `starting` or `crashed`; OBS itself can crash while CTD OBS's web server
-    still answers;
-  - each output is a state word or `true`/`false`, as CTD OBS reports it.
+  - `obs` is `running`, `starting` or `crashed` (OBS itself can crash while CTD OBS's web server
+    still answers), or `unknown` when the answer didn't say;
+  - each output is a state word (`off`, `starting`, `live`, `error`) or `true`/`false`, as CTD OBS
+    reports it; `null` when it didn't say.
+  - A malformed answer (not JSON, not the contract's object, longer than 64 KiB) is a report that
+    says so: `ok: false`, `obs: "unknown"`, everything else `null`.
+- A read never holds Relay up: it takes 2 s at most from start to finish, whatever CTD OBS does
+  (no answer, an answer without end), one read runs at a time, and its connection is always closed.
 
 `PUT /api/system/obs` `{ "enabled": true | false }` (admins, with CSRF) is the Settings toggle. It
 saves the setting, applies it, and answers with the status above. A change is audited

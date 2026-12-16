@@ -18,11 +18,11 @@ import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
 import { createStudioIdentity, type StudioIdentity } from './identity.js';
 import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsCommandProblem, prepareObsDirs, readObsWsPassword, type ObsChildEnv, type ObsConfig } from './obs-config.js';
-import { fetchObsHealth, type ObsHealth } from './obs-health.js';
+import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
 import { createStudioSupervisor, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
 export { OBS_PREFIX, OBS_SETTINGS_KEY, type ObsChildEnv, type ObsConfig } from './obs-config.js';
-export type { ObsHealth } from './obs-health.js';
+export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
 
 export const OBS_NAME = 'CTD OBS';
 /** How often a running CTD OBS's /healthz is read. */
@@ -45,7 +45,7 @@ export interface ObsStatus {
   /** Why it isn't running when it should (bad setting, program missing, configuration error); null otherwise. */
   problem: string | null;
   since: string;
-  /** The last /healthz read while it runs; null when it isn't running or didn't answer. */
+  /** The last /healthz report while it runs (a 200 or a 503 answer); null when it isn't running or didn't answer. */
   health: ObsHealth | null;
 }
 
@@ -87,7 +87,7 @@ export interface CreateObsOptions {
   users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   childEnv?: ObsChildEnv[];
   healthIntervalMs?: number;
-  /** Tests: the health read (default fetchObsHealth on the web port). */
+  /** Tests: the health read (default: probeObsHealth on the web port). A report counts as a 200 answer, null as none. */
   fetchHealth?: () => Promise<ObsHealth | null>;
   now?: () => number;
   /** Tests: supervisor options (timings, the command, a stand-in spawn). */
@@ -107,7 +107,13 @@ export function createObs(opts: CreateObsOptions): Obs {
   const identity = createStudioIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
-  const fetchHealth = opts.fetchHealth ?? (() => fetchObsHealth(config.webPort, { now }));
+  const testHealth = opts.fetchHealth;
+  const probe: () => Promise<ObsHealthProbe> = testHealth
+    ? async () => {
+        const h = await testHealth();
+        return { status: h ? 200 : null, health: h };
+      }
+    : () => probeObsHealth(config.webPort, { now });
 
   const readSetting = (): boolean => {
     try {
@@ -137,16 +143,30 @@ export function createObs(opts: CreateObsOptions): Obs {
     health = null;
   };
 
-  const readHealth = async (): Promise<ObsHealth | null> => {
-    let h: ObsHealth | null = null;
-    try {
-      h = await fetchHealth();
-    } catch {
-      h = null;
-    }
-    // Only kept while a run is current: a read that comes back after a stop is dropped.
-    if (sup && ['starting', 'running'].includes(sup.status().state)) health = h;
-    return h;
+  /**
+   * One read of the child's /healthz, kept on the status. One at a time: while a read is under way
+   * the next asker gets the same one, so a child that answers slowly never has requests pile up.
+   */
+  let reading: Promise<ObsHealthProbe> | null = null;
+  const readHealth = (): Promise<ObsHealthProbe> => {
+    if (reading) return reading;
+    const forRun = sup;
+    const read = (async (): Promise<ObsHealthProbe> => {
+      let p: ObsHealthProbe;
+      try {
+        p = await probe();
+      } catch {
+        p = { status: null, health: null };
+      }
+      // Only kept while that run is current: a read that comes back after a stop is dropped.
+      if (sup && sup === forRun && ['starting', 'running'].includes(sup.status().state)) health = p.health;
+      return p;
+    })();
+    reading = read;
+    void read.finally(() => {
+      if (reading === read) reading = null;
+    });
+    return read;
   };
 
   const startHealth = (): void => {
@@ -180,8 +200,8 @@ export function createObs(opts: CreateObsOptions): Obs {
         ensureObsWsPassword(config.passwordFile);
         identity.ensure();
       },
-      // Up once /healthz answers 200 (OBS itself may still be starting: its health says so).
-      ready: async () => (await readHealth()) !== null,
+      // Up once /healthz answers 200. A 503 is a report too (kept on the status), not "up" yet.
+      ready: async () => (await readHealth()).status === 200,
       now,
       ...opts.supervisor,
     });
