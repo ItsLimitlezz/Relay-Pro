@@ -263,7 +263,7 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
-- `obs` (Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
+- `obs` (v1.23, Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
   otherwise): CTD OBS run headless by Relay, the same for every profile:
   `{ enabled, state, since, restarts, problem, health }`, with `state` one of `starting`, `running`,
   `restarting`, `stopped`, and `health` CTD OBS's own report
@@ -1277,7 +1277,8 @@ so the same token works on both.
 
 CTD Live mobile drives OBS with obs-websocket 5. On mobile data it can't reach OBS on your LAN (and
 OBS's WebSocket port should never be forwarded to the internet), so it connects to Relay instead and
-Relay relays the session to OBS. Relay reaches OBS one of two ways:
+Relay relays the session to OBS. Relay reaches OBS one of two ways (three in Relay Pro's server
+mode, §12.4):
 
 ```
 uplink (v1.21, preferred):
@@ -1354,9 +1355,9 @@ Relay's own close codes (the reason is a sentence to show people):
 | Code | Meaning |
 |---|---|
 | 4100 | No uplink is connected and OBS's address isn't known yet (no address set, OBS never streamed to Relay), or the CTD OBS plugin says OBS isn't shared |
-| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep), the plugin can't reach OBS on its computer, or OBS didn't answer in time; retry with backoff |
-| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved); over the uplink: OBS rejected the plugin's sign-in |
-| 4103 | OBS went away mid-session, or the plugin's uplink dropped; reconnect with backoff |
+| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep), the plugin can't reach OBS on its computer, or OBS didn't answer in time; in server mode (§12.4), the CTD OBS on the server isn't running; retry with backoff |
+| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved); over the uplink: OBS rejected the plugin's sign-in; in server mode (§12.4): the CTD OBS on the server rejected its password, or its password file is no use |
+| 4103 | OBS went away mid-session, the plugin's uplink dropped, or (server mode) the CTD OBS on the server restarted; reconnect with backoff |
 | 4011 | The token was revoked: connect again with a new QR code |
 | 4007 | Something other than `Identify` was sent after `Hello` |
 | 1001 | Relay is restarting |
@@ -1538,36 +1539,58 @@ phone ──/api/v1/apps/{desktop app id}/obs/socket──▶ Relay Pro ◀─�
 
 **How Relay reaches it.** CTD OBS's obs-websocket listens on loopback only: `127.0.0.1`, port
 `CTD_OBS_WS_PORT` (default 4455), never published from the container. Its password is in the file
-`CTD_OBS_WS_PASSWORD_FILE` (mode 0600), written by Relay Pro's supervisor. Relay reads the file on
-every new session and answers CTD OBS's challenge with it, as it does for a dialled OBS (§12.2); the
-password never reaches a phone, the API, the logs or the database, and a rotated password applies to
-the next session. A file that is missing, empty or readable by others (anything looser than 0600) is
-not used: the phone gets 4102 with a reason. **Server mode** is on while Relay runs CTD OBS:
-`RELAY_PRO_OBS=1` or the Settings toggle ([relay-pro/OBS.md](../../docs/relay-pro/OBS.md)); Relay
-follows the supervisor's state as it changes.
+`CTD_OBS_WS_PASSWORD_FILE` (mode 0600), written by Relay Pro's supervisor. Relay reads it through
+the supervisor for every new session and answers CTD OBS's challenge with it, as it does for a
+dialled OBS (§12.2); the password never reaches a phone, the API, the logs or the database, and a
+new password applies to the next session. Three rules hold for this link and no other:
+
+- **Only while it runs.** Relay connects to it only while the supervisor's state is `running`
+  (checked when the OBS is chosen and again when the connection is made). `starting`, `restarting`
+  and `stopped` are not `running`.
+- **Loopback only.** The connection goes to `127.0.0.1` and nowhere else; any other address is
+  refused in code before a socket is made.
+- **Never without the password.** If the supervisor has no usable password (the file is missing, or
+  is not one Relay wrote), nothing is connected and the phone gets 4102 with a reason.
+
+**Server mode** is on while Relay runs CTD OBS: `RELAY_PRO_OBS=1` or the Settings toggle
+([relay-pro/OBS.md](../../docs/relay-pro/OBS.md)); Relay follows the supervisor's state as it
+changes.
 
 **A built-in target.** The CTD OBS on the server has the reserved app id **`ctd-obs-server`**, like
 the built-in "Relay Pro Studio" token (§20.2): no token can register that id (`PUT
-/apps/ctd-obs-server` answers `409 app_owned`), so no app can pose as it or take it over, and
-nothing revokes it. It is not in `GET /apps` (it is not a registered app); `GET /obs/targets` lists it.
+/apps/ctd-obs-server` answers `409 app_owned`) or open an OBS uplink under it (`409 app_owned`), so
+no app can pose as it or take it over, and nothing revokes it. It is not in `GET /apps` (it is not a
+registered app); `GET /obs/targets` lists it.
 
-**Which OBS a phone reaches** when both exist:
+**Which OBS a phone reaches** when more than one can be reached:
 
 1. The phone picked one: `GET /api/v1/apps/{appId}/obs/socket` reaches that OBS and **only** that
    one. `ctd-obs-server` is the CTD OBS on the server; any other id is a desktop CTD OBS plugin
-   connected by uplink (§12.3). If it isn't connected, the socket closes with **4100** and a reason;
-   Relay never puts another OBS in its place (controlling the wrong OBS live is worse than none).
+   connected by uplink (§12.3). If a picked desktop OBS isn't connected, the socket closes with
+   **4100** and a reason; if the picked CTD OBS on the server isn't running, with **4101**. Relay
+   never puts another OBS in its place (controlling the wrong OBS live is worse than none).
 2. No pick (`GET /api/v1/obs/socket`), server mode on and CTD OBS **running**: the **CTD OBS on the
    server**.
-3. No pick otherwise (server mode off, or CTD OBS still starting, restarting or stopped): as before
-   (§12.2): the uplink, else dialling. Picking `ctd-obs-server` while it isn't running gets 4101.
+3. No pick otherwise (server mode off, or CTD OBS starting, restarting or stopped): as before
+   (§12.2): the uplink, else dialling. A desktop CTD OBS keeps its uplink in server mode (it is not
+   disconnected, it is just not the one chosen while the server's runs).
+4. Server mode on, CTD OBS not running and no other OBS to reach: **4101** "CTD OBS on the server
+   isn't answering (starting or restarting): try again in a moment." Nothing is connected and Relay
+   does not wait: try again with backoff, as for every 4101. Dialling never stands in for the
+   server's own CTD OBS: its obs-websocket port on loopback is reached as (2) or not at all.
+
+With server mode off, rules 2 and 4 never apply and every answer is what it was before v1.23.
+
+**When CTD OBS on the server restarts** (a crash, an admin's restart or stop, server mode switched
+off), every session through it closes with **4103**, like any OBS that went away. A phone that
+connects before it runs again gets rule 3 or 4.
 
 The profile rules of §12.2 (#49) still decide which **desktop** OBS a phone may use, picked or not:
 a phone limited to a profile, that profile's plugins and every-profile ones; an every-profile phone,
 every-profile plugins and the default profile's; never a plugin limited to another profile. The CTD
 OBS on the server serves every profile, like a dialled OBS (one per server). Relay's own **Test
-connection** follows rule 2/3. A server and a desktop OBS on one show is allowed; Relay doesn't
-fail over between them (later).
+connection** follows rules 2 to 4. A server and a desktop OBS on one show is allowed; Relay doesn't
+fail over between them inside a session.
 
 #### `GET /api/v1/apps/{appId}/obs/socket` — `obs:control` (WebSocket)
 
@@ -1579,8 +1602,9 @@ or `ctd-obs-server` while server mode is off) or `429 rate_limited`. On the LAN,
 `ws://<NAS-IP>:30080/api/v1/apps/{appId}/obs/socket` works too (§1).
 
 Close reasons specific to the CTD OBS on the server: 4101 "CTD OBS on the server isn't answering
-(starting or restarting)…" (retry with backoff); 4102 "CTD OBS on the server rejected its WebSocket
-password…" or a password-file problem; 4100 when it is picked while server mode is off.
+(starting or restarting): try again in a moment." (retry with backoff); 4102 "CTD OBS on the server
+rejected its WebSocket password: restart CTD OBS in Settings." or "CTD OBS on the server has no
+usable WebSocket password file: restart CTD OBS in Settings."; 4103 when it went away mid-session.
 
 #### `GET /api/v1/obs/targets` — `obs:control`
 
@@ -1599,12 +1623,18 @@ The OBSes this token can control, for a picker:
   runs.
 - Poll it when the picker opens, or on `apps.changed`; it holds no secrets.
 
-Settings → API (`GET /api/obs-relay`, admin) gains `via: "local"` and `local: { appId, name, enabled,
-running, port, sessions }`; Test connection answers `via: "local"` with `host: "127.0.0.1"`.
+Settings → API (`GET /api/obs-relay`, admin), only while server mode is on: `via` may be `"local"`
+(null while the CTD OBS on the server is down and nothing else can be reached), and the answer has
+`local: { appId, name, enabled, running, port, sessions }`. With server mode off there is no `local`
+and the answer is what it was. Test connection (`POST /api/obs-relay/test`) answers `via: "local"`
+with `host: "127.0.0.1"` and the port, also when it fails because the CTD OBS on the server is down.
 
-Relay's tests: `server/src/api/obs-local.test.ts` (a fake obs-websocket for the server's CTD OBS and
-one behind a fake CTD OBS plugin's uplink: default, picking, profile rules, rotation, refusals).
-Fakes: `server/src/api/obs-fake/test-helpers.ts`.
+Relay's tests: `server/src/api/obs-local.test.ts` (the supervisor's own service with a fake
+obs-websocket on its port, and another behind a fake CTD OBS plugin's uplink: every combination of
+what can be reached, loopback only, only while running, picking, profile rules, a new password,
+refusals, server mode off) and `server/src/api/obs-local.e2e.test.ts` (a phone through
+`GET /obs/socket` to the real stand-in CTD OBS under the real supervisor). Fakes:
+`server/src/api/obs-fake/test-helpers.ts`.
 
 ## 13. Spotify: now playing and song requests (v1.8)
 
@@ -2850,13 +2880,22 @@ the revision in `info.version`.
 
 ### v1.23
 
+One revision for Relay Pro Max so far. With CTD OBS switched off (the default), and in a Relay that
+is not Relay Pro, every answer is what it was in v1.22, but for the app id `ctd-obs-server`, which
+is reserved everywhere.
+
+- **`GET /status` → `obs` (§4, additive; Relay Pro Max):** CTD OBS run headless by Relay,
+  `{ enabled, state, since, restarts, problem, health }`, only while it is switched on.
 - **The CTD OBS on the server, and picking an OBS (§12.4, additive; Relay Pro server mode):** while
-  server mode is on and CTD OBS runs, `GET /obs/socket` reaches the CTD OBS inside Relay Pro (reserved app id
-  `ctd-obs-server`, loopback obs-websocket, password from a 0600 file), unless the phone picks
-  another OBS with the new `GET /apps/{appId}/obs/socket` (`obs:control`, WebSocket; a desktop CTD
-  OBS plugin's uplink under the §12.2 profile rules). New `GET /obs/targets` (`obs:control`) lists
-  what a phone may pick and the default. `PUT /apps/ctd-obs-server` is `409 app_owned`. With server
-  mode off nothing changes. Admin `GET /api/obs-relay`: `via` may be `"local"`, plus `local`.
+  server mode is on and CTD OBS runs, `GET /obs/socket` reaches the CTD OBS inside Relay Pro
+  (reserved app id `ctd-obs-server`; its obs-websocket on loopback, with the supervisor's password),
+  unless the phone picks another OBS with the new `GET /apps/{appId}/obs/socket` (`obs:control`,
+  WebSocket; a desktop CTD OBS plugin's uplink under the §12.2 profile rules). The order is: the
+  server's while it runs, then the uplink, then dialling. While server mode is on, the server's is
+  not running and nothing else can be reached, the socket closes with 4101 (not 4100). New
+  `GET /obs/targets` (`obs:control`) lists what a phone may pick and the default.
+  `PUT /apps/ctd-obs-server` and an uplink under that id are `409 app_owned`, in every Relay. Admin
+  `GET /api/obs-relay`: `via` may be `"local"`, plus `local`, only while server mode is on.
 
 ### v1.22
 

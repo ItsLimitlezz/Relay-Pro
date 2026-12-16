@@ -8,15 +8,20 @@ Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
 **RELAY PRO MAX R3: OBS control to the CTD OBS on the server (API 1.23).** No database schema change.
+API 1.23 is the one revision for Relay Pro Max so far (it also covers `obs` in `GET /api/v1/status`).
 
 ### Added
-- **Server mode:** while Relay runs CTD OBS (`RELAY_PRO_OBS=1` or the Settings toggle) and it is up,
-  phones on `/api/v1/obs/socket` reach it (obs-websocket on `127.0.0.1:CTD_OBS_WS_PORT`, password
-  from the 0600 file `CTD_OBS_WS_PASSWORD_FILE`, read per session), a built-in target with the
-  reserved app id `ctd-obs-server` (`api/obs-local.ts`, through R1's `obsOf(services)`).
+- **Server mode:** while Relay runs CTD OBS (`RELAY_PRO_OBS=1` or the Settings toggle) and it is
+  running, phones on `/api/v1/obs/socket` reach it (obs-websocket on `127.0.0.1:CTD_OBS_WS_PORT`,
+  with the password from the supervisor's 0600 file, read per session), a built-in target with the
+  reserved app id `ctd-obs-server` (`api/obs-local.ts`, through R1's `obsOf(services)`). The order
+  is: the server's CTD OBS while it runs, then the OBS uplink, then dialling; one function decides
+  (`chooseObs`). A desktop CTD OBS keeps its uplink. While the server's is not running and nothing
+  else can be reached, phones get 4101 and try again. With CTD OBS off nothing changes.
 - **Picking an OBS:** `GET /api/v1/apps/{appId}/obs/socket` reaches exactly the OBS picked (the
   server's, or a desktop CTD OBS's uplink under the #49 profile rules); `GET /api/v1/obs/targets`
-  lists them and the default. A picked OBS that isn't connected is 4100, never a stand-in.
+  lists them and the default. A picked OBS that isn't connected is 4100 (4101 for the server's
+  while it isn't running), never a stand-in.
 
 **One interface (docs/PLAN.md §9).** No external API revision (`/api/pro/shell` is a web-session
 route). No database change.
