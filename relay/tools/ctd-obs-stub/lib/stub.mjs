@@ -161,19 +161,27 @@ export async function startStub(cfg, opts = {}) {
     }
   };
 
-  // The WebSocket password: read once to check it is there, then again for each new session.
+  // The obs-websocket password: read once to check it is there, then again for each new session
+  // (Relay may write a new one while CTD OBS runs). → the password; null when no file is configured
+  // (by hand only: authentication off); undefined when the file can't be read or is empty. An
+  // unusable file never means "no authentication": the session is refused.
   const readPassword = () => {
     if (!cfg.passwordFile) return null;
+    let p;
     try {
-      const p = fs.readFileSync(cfg.passwordFile, 'utf8').replace(/\r?\n$/, '');
-      return p || null;
+      p = fs.readFileSync(cfg.passwordFile, 'utf8').replace(/\r?\n$/, '');
     } catch (err) {
       log(`websocket password file unreadable (${err.code || err.message}); refusing sessions`);
       return undefined;
     }
+    if (p === '') {
+      log('websocket password file is empty; refusing sessions');
+      return undefined;
+    }
+    return p;
   };
   if (cfg.passwordFile) {
-    if (readPassword() === undefined) throw new ConfigError('CTD_OBS_WS_PASSWORD_FILE is set but cannot be read');
+    if (readPassword() === undefined) throw new ConfigError('CTD_OBS_WS_PASSWORD_FILE is set but cannot be read, or is empty');
   } else log('warning: CTD_OBS_WS_PASSWORD_FILE is not set; obs-websocket authentication is off');
 
   const unhealthy = new Set(cfg.unhealthy);
@@ -202,7 +210,6 @@ export async function startStub(cfg, opts = {}) {
     scenes: cfg.scenes.length ? cfg.scenes : saved.scenes,
     currentScene: saved.program,
     hooks: {
-      password: () => readPassword() ?? null,
       ready: () => health().obs === 'running',
       health,
       log,
@@ -425,9 +432,12 @@ export async function startStub(cfg, opts = {}) {
   });
   ws.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
-    if (health().obs === 'crashed' || readPassword() === undefined) return socket.destroy();
+    if (health().obs === 'crashed') return socket.destroy();
+    // One read per connection: the password this session is held to is the one checked here.
+    const password = readPassword();
+    if (password === undefined) return socket.destroy();
     const conn = acceptUpgrade(req, socket, head, { protocols: ['obswebsocket.json'] });
-    if (conn) obs.attach(conn);
+    if (conn) obs.attach(conn, password);
   });
   const sockets = new Set();
   for (const srv of [web, ws]) {

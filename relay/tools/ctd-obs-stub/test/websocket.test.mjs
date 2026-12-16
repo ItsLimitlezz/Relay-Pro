@@ -52,6 +52,36 @@ test('a wrong or missing password closes with 4009', async () => {
   }), (e) => e.code === 4009);
 });
 
+test('the password file is read again for each connection; an empty or missing file refuses, never turns authentication off', async () => {
+  const file = path.join(dir, 'obs-config', 'ws-password');
+  const first = await connectObs(url, { password: PASSWORD });
+  try {
+    // Relay wrote a new password: the next connection is held to it, the open session stays.
+    fs.writeFileSync(file, 'a-new-password\n');
+    await assert.rejects(connectObs(url, { password: PASSWORD }), (e) => e.code === 4009);
+    const second = await connectObs(url, { password: 'a-new-password' });
+    assert.equal((await first.request('GetVersion')).requestStatus.code, 100);
+    await second.close();
+
+    // Empty (a write caught half way, say): no session at all, with or without a password.
+    fs.writeFileSync(file, '');
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: '', timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: 'a-new-password', timeoutMs: 1000 }));
+    fs.writeFileSync(file, '\n');
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+
+    // Gone: the same.
+    fs.rmSync(file);
+    await assert.rejects(connectObs(url, { timeoutMs: 1000 }));
+    await assert.rejects(connectObs(url, { password: 'a-new-password', timeoutMs: 1000 }));
+  } finally {
+    fs.writeFileSync(file, `${PASSWORD}\n`, { mode: 0o600 });
+  }
+  (await connectObs(url, { password: PASSWORD })).close();
+  await first.close();
+});
+
 test('a request before Identify closes with 4007; a bad rpcVersion with 4010; garbage with 4002', async () => {
   const closeAfter = (send) => new Promise((resolve) => {
     const ws = new WebSocket(url);

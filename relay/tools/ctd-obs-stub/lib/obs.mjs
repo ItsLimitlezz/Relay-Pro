@@ -90,7 +90,7 @@ const need = (data, field, type) => {
 
 /**
  * The OBS side: scenes, outputs, stats, and the sessions connected to it.
- * hooks: { password(): string|null, ready(): boolean, onStreamChange(active), log(msg) }
+ * hooks: { ready(): boolean, health(), onSceneChange(name), onStreamChange(active), log(msg) }
  */
 export class ObsModel {
   constructor({ scenes, currentScene, hooks = {}, vendors } = {}) {
@@ -107,8 +107,9 @@ export class ObsModel {
 
   // ---------- sessions ----------
 
-  attach(conn) {
-    const session = new Session(this, conn);
+  /** A new session on `conn`, held to `password` (null: no authentication). */
+  attach(conn, password = null) {
+    const session = new Session(this, conn, password);
     this.sessions.add(session);
     conn.on('close', () => this.sessions.delete(session));
     session.hello();
@@ -364,14 +365,14 @@ const REQUESTS = {
 };
 
 class Session {
-  constructor(obs, conn) {
+  constructor(obs, conn, password) {
     this.obs = obs;
     this.conn = conn;
     this.identified = false;
     this.subs = EventSub.All;
     this.incoming = 0;
     this.outgoing = 0;
-    this.password = obs.hooks.password?.() ?? null;
+    this.password = password || null;
     this.salt = crypto.randomBytes(32).toString('base64');
     this.challenge = crypto.randomBytes(32).toString('base64');
     conn.on('message', (text, binary) => this.onMessage(text, binary));

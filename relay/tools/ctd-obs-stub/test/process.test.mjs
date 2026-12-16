@@ -65,6 +65,7 @@ test('--ignore-sigterm keeps running until SIGKILL', async () => {
 
 test('a configuration error exits 78 (the supervisor does not restart on it)', async () => {
   const code = async (args, env) => (await spawnStub(args, env).exited).code;
+  const tmp = tmpdir();
   // A bad flag or value.
   assert.equal(await code(['--unhealthy', 'grumpy']), 78);
   assert.equal(await code(['--bogus']), 78);
@@ -74,6 +75,8 @@ test('a configuration error exits 78 (the supervisor does not restart on it)', a
   // Supervised: the contract's files and directory must be there and usable.
   assert.equal(await code([], { CTD_OBS_WS_PASSWORD_FILE: '/nonexistent/pw' }), 78);
   assert.equal(await code([], { CTD_OBS_WS_PASSWORD_FILE: undefined }), 78);
+  fs.writeFileSync(path.join(tmp, 'empty-pw'), '\n');
+  assert.equal(await code([], { CTD_OBS_WS_PASSWORD_FILE: path.join(tmp, 'empty-pw') }), 78);
   assert.equal(await code([], { CTD_OBS_IDENTITY_FILE: undefined }), 78);
   assert.equal(await code([], { CTD_OBS_IDENTITY_FILE: '/nonexistent/key' }), 78);
   assert.equal(await code([], { CTD_OBS_DATA_DIR: undefined }), 78);

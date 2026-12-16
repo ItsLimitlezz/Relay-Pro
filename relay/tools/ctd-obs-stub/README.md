@@ -67,7 +67,7 @@ fps < 20 or cpu ≥ 95.
 | `CTD_OBS_WEB_PORT` | `4860` | loopback |
 | `CTD_OBS_WEB_BASE_PATH` | `/obs` | the prefix Relay serves the page under and strips; used for the page's links only |
 | `CTD_OBS_WS_PORT` | `4455` | loopback |
-| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new session. Not set, by hand only: auth off (a warning). Set but unreadable: exit 78 |
+| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new connection: a session is held to what the file said when it connected. Unreadable or empty at start: exit 78; later: new connections are dropped, never let in without a password. Not set, by hand only: auth off (a warning) |
 | `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes. Supervised: missing, unreadable or malformed is exit 78 |
 
 Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name another loopback
