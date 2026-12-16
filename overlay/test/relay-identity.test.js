@@ -167,6 +167,9 @@ test('forged, expired, replayed and misdirected headers are refused, never signe
   // Malformed claims, even signed: an owner who isn't an admin, an unknown role.
   await refused(await relay(OPERATOR, 'GET', p, { claims: { owner: true } }), 'an operator owner');
   await refused(await relay(OWNER, 'GET', p, { claims: { role: 'owner' } }), 'an unknown role');
+  // For another audience: a header Relay signed for CTD OBS (aud: 'ctd-obs'), even with this very secret.
+  await refused(await relay(OWNER, 'GET', p, { claims: { aud: 'ctd-obs' } }), 'CTD OBS\'s audience');
+  assert.ok(entries.some((e) => /Relay Pro identity header/.test(e.msg) && e.context.reason === 'audience'));
   // Replayed: the same header twice.
   const once = sign(secret, claimsFor(OWNER, 'GET', p));
   assert.equal((await relay(OWNER, 'GET', p, { header: once })).status, 200);

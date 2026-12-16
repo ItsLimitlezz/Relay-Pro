@@ -4,7 +4,8 @@ In Relay Pro people sign in once, to Relay. Relay passes who they are to Overlay
 signed header on every request its proxy forwards to `/studio/`, and Overlay takes them as that
 user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) section 2. Code:
 `relay/server/src/studio/identity.ts`, `routes.ts`, `proxy.ts`; `overlay/src/auth/relay-identity.js`,
-`overlay/src/auth/index.js` (managed mode).
+`overlay/src/auth/index.js` (managed mode). CTD OBS Web (`/obs/`) takes the same sign-in with its
+own audience: [below](#ctd-obs-the-second-audience-relay-pro-max).
 
 ## What people see
 
@@ -137,6 +138,60 @@ because:
   app on the same host name) still can't make changes;
 - the identity header alone can't serve as one: Relay adds it to whatever the browser sends.
 
+## CTD OBS: the second audience (RELAY PRO MAX)
+
+CTD OBS Web, under `/obs/` ([STUDIO.md](STUDIO.md) → CTD OBS Web), takes Relay's sign-in the same
+way. It gets the same `x-relaypro-identity` header from the same code (`createObsIdentity` in
+`identity.ts`), with the **audience bound**, so a header made for Overlay can never be replayed to
+CTD OBS, and the other way round.
+
+| | Overlay (`ctd-overlay`) | CTD OBS (`ctd-obs`) |
+| --- | --- | --- |
+| Where | `/studio/` (prefix stripped) | `/obs/` (prefix stripped: `/obs/x` arrives as `/x`) |
+| Secret file | `SKP_RELAY_IDENTITY_FILE` = `$DATA_DIR/overlay-config/relay-identity.key` | `CTD_OBS_IDENTITY_FILE` = `$DATA_DIR/obs-config/relay-identity.key` (written by the supervisor, R1). `createObsIdentity` refuses Overlay's |
+| `aud` in the payload | none (Overlay's contract is unchanged) | `"ctd-obs"` |
+| MAC | HMAC-SHA256(secret, `"v1." + payload`) | the same (the v1 format, [MAX-INTEGRATION.md](MAX-INTEGRATION.md)) |
+| `sid` | sha256 of `relay-pro-studio:<session>` | sha256 of `relay-pro-ctd-obs:<session>` |
+
+The audience is bound twice. Each side has its own key, so a header signed for one fails the
+other's MAC check. And the signed `aud` claim is checked on both sides: CTD OBS requires
+`aud: "ctd-obs"`, and Overlay refuses any header that carries an `aud` (`relay-identity.js`, reason
+`audience`). So even if both were given the same secret, a header can't cross over, and an `aud`
+can't be added or removed without breaking the MAC. The tests check this against Overlay's own
+verifier and the stub's.
+
+Who gets what:
+
+| Relay role | CTD OBS role |
+| --- | --- |
+| admin | `admin` (`owner: true` for the earliest admin, as for Overlay) |
+| operator | `operator` |
+| any other role (a viewer, if Relay ever adds one) | **no access**: 403, and no header is signed |
+| signed out | page load: 302 to `/login?next=/obs/…`; anything else: 401 |
+
+Default chosen: a viewer gets no access. CTD OBS drives what goes on air, and it has no read-only
+role in the contract. Relay has only admin and operator today. The mapping is `obsRoleOf` in
+`identity.ts`, and the proxy checks it again at every request.
+
+**What CTD OBS must check** before it takes a header. `verifyIdentity()` in `identity.ts` is the
+reference implementation; the stand-in in `obs-routes.test.ts` and the stub
+(`relay/tools/ctd-obs-stub/lib/identity.mjs`) check the same.
+
+- the peer is loopback, and the header is at most 4 KiB (Relay caps `/obs/` targets at 2 KiB);
+- the MAC is HMAC-SHA256(secret, `"v1." + payload`) with its own key, compared in constant time;
+- `aud === "ctd-obs"`;
+- it is in time: `iat` no later than now + 5 s, `exp - iat` at most 60 s, not expired;
+- it names this request: `m` and `p` are the method and the request target with its query as
+  CTD OBS got it, **after** Relay stripped `/obs` (`/obs/scenes?x=1` is signed as `/scenes?x=1`);
+- its `jti` has not been seen before (keep each one until `exp` + 5 s);
+- it trusts **no other** source of identity. Relay never forwards `Authorization`, Relay's session
+  cookie, or a client's `x-relaypro-*` or `x-ctd-*` headers.
+
+On a WebSocket the header is checked once, at the upgrade (`m` is `GET`). Relay closes the socket,
+like an event stream, within 30 s of the person signing out, being removed, or getting another role.
+A change (not GET/HEAD/OPTIONS) and every WebSocket must come from Relay's own page (`Origin`),
+else 403. CTD OBS can add a CSRF token derived from `sid`, as Overlay does.
+
 ## Tests
 
 - Relay (Vitest): `studio/identity.test.ts` (secret file, owner, claims), `studio/routes.test.ts`
@@ -146,7 +201,9 @@ because:
   real Overlay: no setup code, the owner with no second sign-in, roles, CSRF, a forged header; through
   the tunnel listener: a change saves, a token meets the LAN-only rule, no sign-in route for a
   made-up token), `tunnel/trust.test.ts` (what Relay passes on is never LAN to Overlay),
-  `web/src/router.test.ts` (back to the Studio after sign-in).
+  `web/src/router.test.ts` (back to the Studio after sign-in), `studio/obs-routes.test.ts` (CTD OBS:
+  roles, header stripping, replay, audience mix-up both ways and against Overlay's verifier, path
+  traversal, oversized and cross-site requests, SSE and WebSockets, the 503s).
 - Overlay (`node --test`): `test/relay-identity.test.js` (forged, expired, replayed, misdirected and
   non-loopback headers; role mapping and the owner; break-glass, refused from reserved addresses;
   tokens; CSRF; the LAN-only rule), `test/net-exposure.test.js` (which client addresses are LAN).

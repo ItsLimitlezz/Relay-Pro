@@ -17,7 +17,7 @@ import type { Logger } from 'pino';
 import type { User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
-import { createStudioIdentity, type StudioIdentity } from './identity.js';
+import { createObsIdentity, type StudioIdentity } from './identity.js';
 import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsCommandProblem, prepareObsDirs, readObsWsPassword, type ObsChildEnv, type ObsConfig } from './obs-config.js';
 import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
 import { createStudioSupervisor, type ChildOutputLimits, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
@@ -77,7 +77,7 @@ export interface ApiObsStatus {
 
 export interface Obs {
   readonly config: ObsConfig;
-  /** The signed identity header R2's /obs/ proxy adds (the same scheme as the Studio's: identity.ts). */
+  /** The signed identity header R2's /obs/ proxy adds (the Studio's scheme, audience 'ctd-obs': identity.ts). */
   readonly identity: StudioIdentity;
   /** Once Relay listens: runs CTD OBS if it is on. */
   start(): void;
@@ -136,7 +136,8 @@ export function createObs(opts: CreateObsOptions): Obs {
   const log = opts.log;
   const config = loadObsConfig(env, opts.config);
   const childEnv: ObsChildEnv[] = [...(opts.childEnv ?? [])];
-  const identity = createStudioIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
+  // Audience 'ctd-obs' (identity.ts): its own key, aud claim and MAC input, so an Overlay header is no good here.
+  const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
   const testHealth = opts.fetchHealth;

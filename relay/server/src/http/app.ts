@@ -14,6 +14,7 @@ import overlayModeration from '../chat/overlay-moderation.js';
 import { DriverError } from '../platforms/types.js';
 import type { AppServices, TlsMaterial } from '../services.js';
 import studioRoutes from '../studio/routes.js';
+import obsRoutes from '../studio/obs-routes.js';
 import authPlugin from './auth-plugin.js';
 import { sendError, type RouteOptions } from './guards.js';
 import accountRoutes from './routes/accounts.js';
@@ -156,6 +157,8 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(dockRoutes, opts);
   // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
   await app.register(studioRoutes, opts);
+  // RELAY PRO MAX: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
+  await app.register(obsRoutes, opts);
 
   const dir = webDir();
   if (dir) {

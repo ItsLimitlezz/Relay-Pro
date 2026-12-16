@@ -34,8 +34,8 @@ the dashboard are their own parts and link here.
   - writes the obs-websocket password (32 random bytes, base64url) to
     `$DATA_DIR/obs-config/ws-password` (0600) if it isn't there, and keeps it;
   - writes the identity secret (32 random bytes, hex) to `$DATA_DIR/obs-config/relay-identity.key`
-    (0600) if it isn't there, and keeps it. This is the same scheme as the Studio's signed identity
-    header (`studio/identity.ts`, [SIGN-IN.md](SIGN-IN.md)).
+    (0600) if it isn't there, and keeps it. This is the Studio's signed identity header scheme
+    (`studio/identity.ts`) for its own audience, `ctd-obs` ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
   - To rotate either one, delete the file and switch CTD OBS off and on.
 - CTD OBS is **starting** until `GET http://127.0.0.1:<web port>/healthz` answers 200, then
   **running** (a 503 is a report on the status, not "up" yet). If it exits, Relay starts it again after 1 s, then 2, 4, 8 and 16 s, and 30 s at most

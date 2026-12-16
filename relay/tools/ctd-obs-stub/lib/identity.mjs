@@ -8,7 +8,8 @@
 // the header by the same scheme. A header is good only when all of these hold:
 // - it came over loopback from a proxy (a forwarding header is there): Relay's, never a client;
 // - its MAC is right (constant time), with the secret read again at most every 5 s on a mismatch;
-// - its claims are well formed (owner only with role admin);
+// - its claims are well formed (owner only with role admin), with aud 'ctd-obs' (a header Relay signed
+//   for Overlay has none: refused, even with this very secret);
 // - it is in time: issued no later than now (5 s of skew), not expired, valid for at most 60 s;
 // - it names this request: the method and the path with its query AS THE STUB RECEIVED THEM, which
 //   is after Relay stripped the /obs prefix;
@@ -26,6 +27,8 @@ const UID = /^[A-Za-z0-9_-]{1,128}$/;
 const JTI = /^[A-Za-z0-9_-]{16,64}$/;
 const SID = /^[A-Za-z0-9_-]{16,128}$/;
 const ROLES = new Set(['admin', 'operator']);
+/** Relay signs CTD OBS's headers for this audience (aud claim); Overlay's carry none and are refused here. */
+export const AUDIENCE = 'ctd-obs';
 // What a proxy adds (Overlay's net.js FORWARDING): a request with none of them came straight from a client.
 const FORWARDING = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'forwarded', 'x-real-ip', 'via'];
 
@@ -57,7 +60,7 @@ export const isForwarded = (req) => FORWARDING.some((h) => req.headers[h] !== un
  *   { present: false }                                     no header: nobody is signed in
  *   { present: true, verified: false, reason }             a header that must be refused
  *   { present: true, verified: true, reason: null, claims, user: { uid, name, role, owner } }
- * reason: 'malformed' | 'not-from-relay' | 'no-secret' | 'signature' | 'bad-time' | 'expired' |
+ * reason: 'malformed' | 'not-from-relay' | 'no-secret' | 'signature' | 'audience' | 'bad-time' | 'expired' |
  * 'another-request' | 'replayed'. The result is kept per request, as Overlay keeps it.
  */
 export function createIdentityVerifier({ file, now = Date.now, read = readIdentitySecret, log } = {}) {
@@ -112,6 +115,7 @@ export function createIdentityVerifier({ file, now = Date.now, read = readIdenti
       || !Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || typeof c.jti !== 'string' || !JTI.test(c.jti) || typeof c.m !== 'string' || typeof c.p !== 'string') {
       return fail('malformed');
     }
+    if (c.aud !== AUDIENCE) return fail('audience');
     const t = now();
     if (c.iat > t + SKEW_MS || c.exp <= c.iat || c.exp - c.iat > MAX_TTL_MS) return fail('bad-time');
     if (c.exp < t) return fail('expired');
@@ -146,8 +150,8 @@ export function unverifiedClaims(header) {
   }
 }
 
-/** Sign claims the way Relay does (for tests and for poking the stub by hand). */
+/** Sign claims the way Relay does for CTD OBS, with aud 'ctd-obs' unless the claims set one (for tests and for poking the stub by hand). */
 export function signIdentity(secret, claims) {
-  const body = `v1.${Buffer.from(JSON.stringify(claims)).toString('base64url')}`;
+  const body = `v1.${Buffer.from(JSON.stringify({ aud: AUDIENCE, ...claims })).toString('base64url')}`;
   return `${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
 }
