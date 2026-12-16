@@ -1,6 +1,6 @@
 // CTD OBS on the server (Relay Pro MAX, docs/SRT.md → CTD OBS on the server, API 1.23): CTD OBS runs
 // headless inside the same image as Relay, as a child Relay Pro supervises. It reads the feeds
-// (cameras, phones, guests coming into MediaMTX) over loopback RTSP, and publishes its landscape and
+// (cameras, phones, guests coming into MediaMTX) over loopback RTSP (never SRT), and publishes its landscape and
 // vertical outputs back into a profile's own inputs over loopback SRT, so Relay's restreams, alerts,
 // reports, transcoding and test mode work unchanged. OBS never streams to a platform itself.
 //
@@ -65,12 +65,6 @@ export interface ObsLocalFeed {
    * (a secret). Null when the RTSP listener is off.
    */
   url: string | null;
-  /**
-   * The same feed over loopback SRT (docs/relay-pro/MAX-INTEGRATION.md → Media: the optional
-   * `srtReadUrl`): `srt://127.0.0.1:<port>?streamid=read:<path>:key=<password>&latency=20000[&passphrase=<p>]`,
-   * this path's password as the key (a secret). Null when SRT is off.
-   */
-  srtReadUrl: string | null;
 }
 
 /** One output the local OBS publishes (its landscape or vertical canvas) into the profile's own input. */
@@ -100,7 +94,10 @@ export interface ObsLocalMedia {
   revision: string;
   rtsp: { enabled: boolean; port: number | null; reason: string | null };
   srt: { enabled: boolean; port: number | null; encrypted: boolean; latencyMs: number; reason: string | null };
-  /** What it reads: guest feeds of the profile, and the profile inputs NOT fed by CTD OBS (no loops). */
+  /**
+   * What it reads: guest feeds of the profile, and, for a profile it does not run, the inputs NOT
+   * marked as fed by it. Never an input of the profile it runs (no loops).
+   */
   feeds: ObsLocalFeed[];
   outputs: Record<Feed, ObsLocalOutput>;
 }

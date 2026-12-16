@@ -5,7 +5,7 @@
 //        ──loopback SRT, its own key──▶ the profile's landscape input ──push (copy)──▶ RTMP "platform"
 //
 //   - the URLs come from the real API builder (buildObsLocalMedia), as GET /api/v1/obs/local/media gives them
-//   - the auth matrix on the real binaries: wrong path's password, an input it feeds, an unmarked input,
+//   - the auth matrix on the real binaries: no read over SRT, wrong path's password, an input it feeds, an unmarked input,
 //     the RTSP listener not reachable off loopback, the profile's own key still works
 //   - the input shows as fed by CTD OBS (server) and publishing, and takes no SRTLA group
 //   - the delay CTD OBS adds: camera → platform through the OBS hop vs the camera straight into the
@@ -241,7 +241,8 @@ async function run(): Promise<void> {
   const repos = createRepos(db, createSecretBox(crypto.randomBytes(32)));
   const guests = new GuestFeeds({ repo: createGuestFeedsRepo(db), secrets: repos.secrets, bus, log, limits: { ...DEFAULT_GUEST_LIMITS } });
   const srtEncryption = new SrtEncryption({ secrets: repos.secrets.scoped(SRT_SECRET_SCOPE), settings: repos.settings, log, existingInstall: async () => false });
-  const obsLocal = new ObsLocal({ secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE), settings: repos.settings, log });
+  // Server mode on (in Relay that is R1's word: obsOf(services).status()), CTD OBS running the default profile.
+  const obsLocal = new ObsLocal({ secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE), settings: repos.settings, log, server: () => ({ enabled: true, profileId: DEFAULT_PROFILE_ID }) });
   const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, srtEncryption, obsLocal });
   const pushes = createPushSupervisor({ config, bus, log: log.child({ mod: 'ffmpeg' }), media, repos });
   // What the API route builds from: the same pieces main.ts binds to the services.
@@ -287,14 +288,14 @@ async function run(): Promise<void> {
     });
 
     const feedUrl = m.feeds[0]!.url!;
-    await step('reads: RTSP and srtReadUrl work; refused with a wrong path, an input it feeds, no password, off loopback', async () => {
+    await step('reads: RTSP works; refused over SRT with the same password, with a wrong path, an input it feeds, no password, off loopback', async () => {
       const rtspRead = async (url: string) => (await exitCode(ffmpeg(ff, ['-loglevel', 'error', '-rtsp_transport', 'tcp', '-i', url, '-t', '1', '-f', 'null', '-']), 20_000)) === 0;
       if (!(await rtspRead(feedUrl))) throw new Error('the right password was refused');
-      // The seams' optional srtReadUrl: the same feed over loopback SRT, the path's password as the key.
-      const srtRead = ffmpeg(ff, ['-loglevel', 'error', '-i', m.feeds[0]!.srtReadUrl!, '-t', '1', '-f', 'null', '-']);
-      if ((await exitCode(srtRead, 20_000)) !== 0) throw new Error(`srtReadUrl refused: ${srtRead.tail.slice(-3).join(' | ')}`);
-      const wrongSrt = ffmpeg(ff, ['-loglevel', 'error', '-i', m.feeds[0]!.srtReadUrl!.replace(/:key=[^&]+/, ':key=wrongwrongwrongwrongwrong'), '-t', '1', '-f', 'null', '-']);
-      if ((await exitCode(wrongSrt, 20_000)) === 0) throw new Error('an SRT read with a wrong key was accepted');
+      // There is no read over SRT for it: over SRT a loopback address proves nothing (srtla_rec), so
+      // the path's password as the streamid key is refused, passphrase and all.
+      const readPassword = obsLocal.readPassword(`guest/${cam.slot}`)!;
+      const overSrt = ffmpeg(ff, ['-loglevel', 'error', '-i', srtUrl('127.0.0.1', srtPort, 'read', `guest/${cam.slot}`, readPassword, 20, passphrase), '-t', '1', '-f', 'null', '-']);
+      if ((await exitCode(overSrt, 20_000)) === 0) throw new Error('an SRT read with the RTSP read password was accepted');
       const password = /ctdobs:([^@]+)@/.exec(feedUrl)![1]!;
       const own = `rtsp://ctdobs:${encodeURIComponent(obsLocal.readPassword('live/landscape')!)}@127.0.0.1:${rtspPort}/live/landscape`;
       for (const [what, url] of [

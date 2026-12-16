@@ -50,7 +50,7 @@ import { APP_NAME, feedPath, guestPath, INTERNAL_READER_USER, parseFeedPath, str
 import { defaultSpawn, onLines, terminate, type SpawnFn } from './process-utils.js';
 import { redactSecretsInText } from './redact.js';
 import { createSrtlaReceiver, type SrtlaReceiver } from './srtla.js';
-import type { ObsLocal } from './obs-local.js';
+import { RTSP_OFF_WITH_SERVER_MODE, type ObsLocal } from './obs-local.js';
 import { SrtFeedsLiveError, type SrtEncryption } from './srt-encryption.js';
 
 export interface MediaServerDeps {
@@ -198,10 +198,15 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       { log, bin: config.srtlaBin ?? path.resolve('tools', 'srtla_rec'), port: config.srtlaPort, maxGroups: srtlaMaxGroups },
       { spawn, now, udpPortFree: isUdpPortFree },
     );
-  // CTD OBS on the server: RTSP on 127.0.0.1 only, checked at start so a taken port turns it off, never RTMP.
+  // CTD OBS on the server: RTSP on 127.0.0.1 only, and only while server mode is on (obsLocal.on,
+  // which is R1's word). The port is checked before it is used, so a taken port turns RTSP off, never RTMP.
   const rtspWanted = obsLocal && (config.obsLocalRtspPort ?? 0) > 0 ? config.obsLocalRtspPort! : null;
   const isTcpPortFree = deps.tcpPortFree ?? loopbackTcpPortFree;
-  let rtspPort: number | null = null;
+  /** The RTSP listener is on (MediaMTX was started, or told at runtime, with `rtsp: true`). */
+  let rtspOn = false;
+  const RTSP_TURNED_OFF = 'The loopback RTSP listener is turned off on this server (OBS_LOCAL_RTSP_PORT=0).';
+  const rtspTaken = (port: number): string =>
+    `TCP port ${port} on 127.0.0.1 is already in use, so CTD OBS (server) can't read feeds. Free it or set OBS_LOCAL_RTSP_PORT to another port, then restart.`;
   /** Feed/guest paths published through srtla_rec right now (or just admitted) → last seen. */
   const srtlaSlots = new Map<string, number>();
   const notFound = `MediaMTX not found at ${bin}; run \`npm run setup-tools\` (or set MEDIAMTX_BIN). Feeds stay offline.`;
@@ -373,8 +378,9 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       const route = parseFeedPath(p);
       if (route) {
         const id = profileIdOf(route);
-        // Never an input the local OBS feeds itself: reading its own output back would be a loop.
-        if (!id || obsLocal.isMarked(id, route.feed)) return null;
+        // Never an input the local OBS feeds itself (marked), nor either input of the profile it
+        // runs (marked or not): reading its own output back would be a loop.
+        if (!id || obsLocal.isMarked(id, route.feed) || obsLocal.ownOutput(id)) return null;
       }
       return obsLocal.readPassword(p);
     },
@@ -683,7 +689,8 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
         hlsPort,
         srtPort: srt.enabled ? srt.port : null,
         srtPassphrase: srtEncryption?.passphrase() ?? null,
-        obsLocalRtspPort: rtspPort,
+        obsLocalRtspPort: rtspWanted,
+        obsLocalRtspOn: rtspOn,
       }),
       { mode: 0o600 },
     );
@@ -727,6 +734,60 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
 
   // ---- MediaServer ------------------------------------------------------
 
+  /**
+   * Should the loopback RTSP listener be on now? Only with server mode on, a port set and that
+   * port free. Tells obsLocal the answer and why.
+   */
+  async function decideRtsp(): Promise<boolean> {
+    if (!obsLocal) return false;
+    if (rtspWanted === null) {
+      obsLocal.setRtsp({ enabled: false, port: null, reason: RTSP_TURNED_OFF });
+      return false;
+    }
+    if (!obsLocal.on) {
+      obsLocal.setRtsp({ enabled: false, port: null, reason: RTSP_OFF_WITH_SERVER_MODE });
+      return false;
+    }
+    if (rtspOn && proc) {
+      obsLocal.setRtsp({ enabled: true, port: rtspWanted, reason: null }); // already listening: the port is ours
+      return true;
+    }
+    if (await isTcpPortFree(rtspWanted).catch(() => false)) {
+      obsLocal.setRtsp({ enabled: true, port: rtspWanted, reason: null });
+      return true;
+    }
+    obsLocal.setRtsp({ enabled: false, port: null, reason: rtspTaken(rtspWanted) });
+    log.warn({ rtspPort: rtspWanted }, 'Loopback RTSP port for CTD OBS (server) is in use; it stays off');
+    return false;
+  }
+
+  /**
+   * Server mode was switched while Relay runs: the RTSP listener follows it. MediaMTX is told
+   * `rtsp: true | false` and nothing else (the listener's address is in its config from the start),
+   * so it starts or closes its RTSP server alone: no feed, push or reader is touched. It is never
+   * restarted for this. If it can't be told, RTSP stays as it was, with the reason on the status.
+   */
+  async function syncRtsp(): Promise<void> {
+    if (!obsLocal || !running) return; // start() decides
+    const was = rtspOn;
+    const want = await decideRtsp();
+    if (want === was) return;
+    rtspOn = want;
+    await writeConfig();
+    if (!proc) return; // MediaMTX reads the file when it starts
+    try {
+      if (!api.patchGlobal) throw new Error('no runtime config API');
+      await api.patchGlobal({ rtsp: want });
+      log.info({ rtsp: want, rtspPort: rtspWanted }, `Loopback RTSP listener for CTD OBS (server) switched ${want ? 'on' : 'off'}`);
+    } catch (err) {
+      rtspOn = was;
+      await writeConfig().catch(() => {});
+      log.warn({ err: err instanceof Error ? err.message : String(err), rtsp: want }, 'Could not switch the loopback RTSP listener for CTD OBS (server) at runtime; it stays as it was until Relay restarts');
+      // With server mode off no read password exists, so a listener left on lets nobody in.
+      if (want) obsLocal.setRtsp({ enabled: false, port: null, reason: 'The media server could not turn its loopback RTSP listener on while running. Restart Relay.' });
+    }
+  }
+
   obsLocal?.attachMedia({
     async kick(pathName) {
       if (!proc) return false;
@@ -736,6 +797,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       const entry = findProfile(profileId);
       return entry ? feedPath(feed, entry.slug) : null;
     },
+    syncRtsp,
   });
   if (obsLocal) bus.on('feed', (f) => obsLocal.feedChanged(f));
 
@@ -813,19 +875,10 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
             : srtStatusOff(`UDP port ${srtWanted} is already in use on this machine, so SRT is off (RTMP works as usual). Free the port or set SRT_PORT to another one, then restart.`);
           if (!srt.enabled) log.warn({ srtPort: srtWanted }, 'SRT port is in use; SRT stays off');
         }
+        // CTD OBS on the server: its secret and its RTSP listener, only while server mode is on.
         if (obsLocal) {
           await obsLocal.load();
-          if (rtspWanted === null) {
-            rtspPort = null;
-            obsLocal.setRtsp({ enabled: false, port: null, reason: 'The loopback RTSP listener is turned off on this server (OBS_LOCAL_RTSP_PORT=0).' });
-          } else if (await isTcpPortFree(rtspWanted).catch(() => false)) {
-            rtspPort = rtspWanted;
-            obsLocal.setRtsp({ enabled: true, port: rtspWanted, reason: null });
-          } else {
-            rtspPort = null;
-            obsLocal.setRtsp({ enabled: false, port: null, reason: `TCP port ${rtspWanted} on 127.0.0.1 is already in use, so CTD OBS (server) can't read feeds. Free it or set OBS_LOCAL_RTSP_PORT to another port, then restart.` });
-            log.warn({ rtspPort: rtspWanted }, 'Loopback RTSP port for CTD OBS (server) is in use; it stays off');
-          }
+          rtspOn = await decideRtsp();
         }
         // SRT encryption first: the passphrase goes into the config MediaMTX starts with.
         await srtEncryption?.load();
@@ -855,6 +908,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
 
     async stop() {
       running = false;
+      rtspOn = false;
       await srtla.stop();
       srtlaSlots.clear();
       pollAbort.abort();

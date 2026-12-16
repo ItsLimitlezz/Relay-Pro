@@ -22,8 +22,11 @@ function memorySettings(): SettingsRepo & { data: Map<string, unknown> } {
   };
 }
 
+/** Server mode on (R1's word), CTD OBS running a profile these tests don't use. */
+const ON = () => ({ enabled: true, profileId: 'the-profile-ctd-obs-runs' });
+
 async function make(secrets = memorySecrets(), settings = memorySettings()) {
-  const o = new ObsLocal({ secrets, settings, log });
+  const o = new ObsLocal({ secrets, settings, log, server: ON });
   await o.load();
   return { o, secrets, settings };
 }
@@ -33,7 +36,7 @@ describe('ObsLocal', () => {
     const { o, secrets, settings } = await make();
     const stored = secrets.data.get(OBS_LOCAL_SECRET)!;
     expect(stored).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const again = new ObsLocal({ secrets, settings, log });
+    const again = new ObsLocal({ secrets, settings, log, server: ON });
     await again.load();
     expect(again.readPassword('live/landscape')).toBe(o.readPassword('live/landscape'));
   });
@@ -56,7 +59,7 @@ describe('ObsLocal', () => {
   });
 
   it('has no credentials before load()', () => {
-    const o = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log });
+    const o = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log, server: ON });
     expect(o.readPassword('live/landscape')).toBeNull();
     expect(o.loaded).toBe(false);
   });
@@ -82,7 +85,7 @@ describe('ObsLocal', () => {
   it('tracks publishing, clears it when the feed goes offline or OBS with the profile key takes over', async () => {
     let t = Date.parse('2026-12-16T10:00:00Z');
     const settings = memorySettings();
-    const o = new ObsLocal({ secrets: memorySecrets(), settings, log, now: () => t });
+    const o = new ObsLocal({ secrets: memorySecrets(), settings, log, now: () => t, server: ON });
     await o.load();
     await o.setMarked('default', { landscape: true });
     let changes = 0;
@@ -135,6 +138,88 @@ describe('ObsLocal', () => {
   });
 });
 
+describe('ObsLocal: off means inert', () => {
+  it('with server mode off: no secret is made, no credential exists, a mark counts for nothing', async () => {
+    let on = false;
+    const secrets = memorySecrets();
+    const settings = memorySettings();
+    const o = new ObsLocal({ secrets, settings, log, server: () => ({ enabled: on, profileId: 'default' }) });
+    await o.load();
+    expect(secrets.data.size).toBe(0); // nothing written while off
+    expect(o.loaded).toBe(false);
+    expect(o.on).toBe(false);
+    expect(o.runProfile()).toBeNull();
+    settings.data.set(OBS_LOCAL_INPUTS_SETTING, { default: ['landscape'] }); // left from when it was on
+    expect(o.publishKey('default', 'landscape')).toBeNull();
+    expect(o.readPassword('guest/q7m2x9k4tb')).toBeNull();
+    expect(o.fedBy('default', 'landscape')).toBeNull();
+    expect(o.inputs('default').inputs.landscape).toEqual({ feed: 'landscape', fedBy: null, publishing: false, since: null });
+
+    on = true;
+    await o.sync();
+    expect(secrets.data.get(OBS_LOCAL_SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(o.publishKey('default', 'landscape')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(o.fedBy('default', 'landscape')).toBe(CTD_OBS_SERVER);
+
+    on = false;
+    expect(o.publishKey('default', 'landscape')).toBeNull(); // at once, before anything is told
+    expect(o.readPassword('guest/q7m2x9k4tb')).toBeNull();
+  });
+
+  it('no server given, a null answer or a throwing one are all "off"', async () => {
+    for (const server of [undefined, () => null, () => { throw new Error('no service'); }] as const) {
+      const secrets = memorySecrets();
+      const o = new ObsLocal({ secrets, settings: memorySettings(), log, ...(server ? { server } : {}) });
+      await o.load();
+      expect(o.on).toBe(false);
+      expect(secrets.data.size).toBe(0);
+    }
+  });
+
+  it('switched off while it publishes: the publisher is disconnected and RTSP is told to follow', async () => {
+    let on = true;
+    const kicked: string[] = [];
+    let rtspSyncs = 0;
+    const o = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log, server: () => ({ enabled: on, profileId: 'default' }) });
+    o.attachMedia({ kick: async (p) => (kicked.push(p), true), inputPath: (_id, feed) => `live/${feed}`, syncRtsp: async () => void rtspSyncs++ });
+    await o.load();
+    o.mark('default', ['landscape', 'vertical']);
+    o.published('default', 'vertical');
+    on = false;
+    await o.sync();
+    expect(kicked).toEqual(['live/vertical']);
+    expect(o.isPublishing('default', 'vertical')).toBe(false);
+    expect(rtspSyncs).toBe(1);
+  });
+
+  it('never marks an input while its profile is live; unmarking is always allowed', async () => {
+    const liveNow = new Set<string>(['default']);
+    const settings = memorySettings();
+    const o = new ObsLocal({ secrets: memorySecrets(), settings, log, server: ON, isLive: (id) => liveNow.has(id) });
+    await o.load();
+    await expect(o.setMarked('default', { landscape: true })).rejects.toMatchObject({ statusCode: 409, code: 'session_live' });
+    expect(() => o.mark('default', ['landscape', 'vertical'])).toThrow(/live/);
+    expect(settings.data.has(OBS_LOCAL_INPUTS_SETTING)).toBe(false);
+    liveNow.clear();
+    expect(o.mark('default', ['landscape', 'vertical'])).toEqual(['landscape', 'vertical']);
+    expect(o.mark('default', ['landscape'])).toEqual([]); // already marked: nothing to do, even while live
+    liveNow.add('default');
+    expect(o.mark('default', ['vertical'])).toEqual([]);
+    expect(await o.setMarked('default', { vertical: false })).toEqual(['vertical']);
+    // A liveness check that fails is not "offline".
+    const broken = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log, server: ON, isLive: () => { throw new Error('no engine'); } });
+    await expect(broken.setMarked('default', { landscape: true })).rejects.toMatchObject({ code: 'session_live' });
+  });
+
+  it('the profile it runs: both inputs are its outputs, whatever is marked', async () => {
+    const o = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log, server: () => ({ enabled: true, profileId: 'p-run' }) });
+    expect(o.ownOutput('p-run')).toBe(true);
+    expect(o.ownOutput('default')).toBe(false);
+    const off = new ObsLocal({ secrets: memorySecrets(), settings: memorySettings(), log, server: () => ({ enabled: false, profileId: 'p-run' }) });
+    expect(off.ownOutput('p-run')).toBe(false);
+  });
+});
+
 // ---- the auth hook ---------------------------------------------------------
 
 const PROFILE_KEY = 'LandscapeKey_0123456789ab';
@@ -169,7 +254,7 @@ describe('authorizeMediaRequest: CTD OBS on the server', () => {
     expect(ok({})).toBe(true);
     expect(ok({ ip: '::1' })).toBe(true);
     expect(ok({ path: 'guest/q7m2x9k4tb' })).toBe(true);
-    expect(ok({ ip: '192.168.1.20' })).toBe(false); // never off this machine
+    expect(ok({ ip: '192.0.2.20' })).toBe(false); // never off this machine
     expect(ok({ protocol: 'srt' })).toBe(false); // SRT loopback proves nothing (srtla_rec)
     expect(ok({ protocol: 'rtmp' })).toBe(false);
     expect(ok({ user: 'internal' })).toBe(false);
@@ -180,15 +265,22 @@ describe('authorizeMediaRequest: CTD OBS on the server', () => {
     expect(authorizeMediaRequest(req({}), auth)).toBe(false); // RTSP's first, credential-less ask
   });
 
-  it('reads over loopback SRT with that path’s password as the streamid key (srtReadUrl)', () => {
+  it('NEVER reads over SRT: not with the password as the streamid key, not as Basic auth, not from loopback', () => {
+    // Over SRT a loopback address proves nothing (srtla_rec forwards bonded senders from 127.0.0.1),
+    // and the SRT port is the one that may be forwarded: a loopback-only grant never applies to it.
     const { auth } = state();
-    const srt = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ protocol: 'srt', query: `key=${READ_PASS}:guest/q7m2x9k4tb`, path: 'guest/q7m2x9k4tb', ...o }), auth);
-    expect(srt({})).toBe(true);
-    expect(srt({ ip: '203.0.113.9' })).toBe(false);
-    expect(srt({ query: `key=${READ_PASS}:live/landscape` })).toBe(false); // another path's password
-    expect(srt({ query: '' })).toBe(false);
-    expect(srt({ action: 'publish' })).toBe(false); // a read password never publishes
-    expect(srt({ path: 'live/vertical', query: `key=${READ_PASS}:live/vertical` })).toBe(false); // an input it feeds
+    const pass = `${READ_PASS}:guest/q7m2x9k4tb`;
+    const srt = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ protocol: 'srt', path: 'guest/q7m2x9k4tb', ...o }), auth);
+    expect(srt({ query: `key=${pass}` })).toBe(false);
+    expect(srt({ query: `key=${pass}`, ip: '::1' })).toBe(false);
+    expect(srt({ user: 'ctdobs', password: pass })).toBe(false);
+    expect(srt({ user: 'ctdobs', password: pass, query: `key=${pass}` })).toBe(false);
+    expect(srt({ path: 'live/landscape', query: `key=${READ_PASS}:live/landscape` })).toBe(false);
+    for (const protocol of ['rtmp', 'hls', 'webrtc'] as const) {
+      expect(authorizeMediaRequest(req({ protocol, path: 'guest/q7m2x9k4tb', user: 'ctdobs', password: pass, query: `key=${pass}` }), auth), protocol).toBe(false);
+    }
+    // The same request over RTSP is the one that works.
+    expect(authorizeMediaRequest(req({ path: 'guest/q7m2x9k4tb', user: 'ctdobs', password: pass }), auth)).toBe(true);
   });
 
   it('reads nothing when the media server has no credentials for it', () => {
@@ -220,7 +312,7 @@ describe('authorizeMediaRequest: CTD OBS on the server', () => {
 
   it("leaves the profile's own key and the internal reader as they were", () => {
     const { auth, published } = state({ srtlaAdmit: () => true });
-    expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', ip: '10.0.0.5', query: `key=${PROFILE_KEY}` }), auth)).toBe(true);
+    expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', ip: '198.51.100.5', query: `key=${PROFILE_KEY}` }), auth)).toBe(true);
     expect(authorizeMediaRequest(req({ protocol: 'rtmp', user: 'internal', password: 'ReaderPass_0123456789abcd' }), auth)).toBe(true);
     expect(published).toEqual([]);
   });
@@ -236,6 +328,20 @@ describe('MediaMTX config: the loopback RTSP listener', () => {
     for (const l of ['rtsp: true', 'rtspTransports: [tcp]', 'rtspEncryption: "no"', 'rtspAddress: "127.0.0.1:8554"', 'rtspAuthMethods: [basic]']) expect(lines).toContain(l);
     expect(lines.some((l) => /^(rtpAddress|rtcpAddress|multicast|rtspsAddress)/.test(l))).toBe(false);
     expect(() => buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234, obsLocalRtspPort: 70000 })).toThrow();
+  });
+
+  it('server mode off: `rtsp: false` (MediaMTX listens on nothing), the listener\'s settings in place for a later switch', () => {
+    const lines = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234, obsLocalRtspPort: 8554, obsLocalRtspOn: false }).split('\n');
+    expect(lines).toContain('rtsp: false');
+    expect(lines).not.toContain('rtsp: true');
+    expect(lines).toContain('rtspAddress: "127.0.0.1:8554"');
+    expect(lines.filter((l) => l.startsWith('rtspAddress'))).toEqual(['rtspAddress: "127.0.0.1:8554"']); // never ":8554", never 0.0.0.0
+  });
+
+  it('a Relay with no CTD OBS (no port given) has the config it always had, whatever the switch says', () => {
+    const before = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234 });
+    expect(buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 41234, obsLocalRtspPort: null, obsLocalRtspOn: true })).toBe(before);
+    expect(before).not.toContain('rtspAddress');
   });
 });
 

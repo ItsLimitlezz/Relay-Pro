@@ -335,8 +335,19 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     existingInstall: async () => isValidKey(await repos.secrets.scoped(profileSecretScope(DEFAULT_PROFILE_ID, 'ingest')).get(INTERNAL_READER_KEY)),
   });
   // CTD OBS on the server (docs/SRT.md → CTD OBS on the server): loopback read credentials and the
-  // publish keys of the inputs it feeds. Inert until an input is marked; the RTSP listener is 127.0.0.1.
-  const obsLocal = new ObsLocal({ secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE), settings: repos.settings, log: log.child({ mod: 'obs-local' }) });
+  // publish keys of the inputs it feeds. Whether server mode is on, and which profile CTD OBS runs,
+  // it asks R1's service at every call (obsOf(services), bound below): with it off there is no
+  // secret, no credential and no RTSP listener.
+  const obsLocal = new ObsLocal({
+    secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE),
+    settings: repos.settings,
+    log: log.child({ mod: 'obs-local' }),
+    server: () => {
+      const status = obsOf(services)?.status();
+      return status ? { enabled: status.enabled, profileId: status.profileId } : null;
+    },
+    isLive: (profileId) => liveCheck(profileId),
+  });
   const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption, obsLocal });
   guestRoutes.attachMedia(media);
   void guestRoutes.load();

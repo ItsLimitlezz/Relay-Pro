@@ -23,8 +23,7 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
         parameters: [{ name: 'profile', in: 'query', required: false, description: "A profile id (default: the token's profile, else the default profile).", schema: str }],
         responses: {
           '200': { description: 'The media URLs', content: json(ref('ObsLocalMedia')) },
-          '404': problem('Not a loopback peer (`not_found`), or no such profile (`unknown_profile`)'),
-          '503': problem('CTD OBS (server) is not available on this server (`unavailable`)'),
+          '404': problem('Not a loopback peer, or CTD OBS on this server is switched off (`not_found`); or no such profile (`unknown_profile`)'),
           ...errors,
         },
       },
@@ -38,7 +37,7 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
         parameters: [id],
         responses: {
           '200': { description: 'The inputs', content: json(ref('ObsLocalInputs')) },
-          '404': problem('No such profile (`unknown_profile`)'),
+          '404': problem('CTD OBS on this server is switched off (`not_found`), or no such profile (`unknown_profile`)'),
           ...errors,
         },
       },
@@ -52,7 +51,8 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
         responses: {
           '200': { description: 'The inputs now', content: json(ref('ObsLocalInputs')) },
           '400': problem('Bad body (`invalid`)'),
-          '404': problem('No such profile (`unknown_profile`)'),
+          '409': problem('An input was to be marked while the profile is live (`session_live`)'),
+          '404': problem('CTD OBS on this server is switched off (`not_found`), or no such profile (`unknown_profile`)'),
           ...errors,
         },
       },
@@ -84,8 +84,8 @@ export function obsLocalSchemas(): Record<string, unknown> {
           type: 'array',
           items: {
             type: 'object',
-            required: ['kind', 'feed', 'slot', 'name', 'path', 'online', 'url', 'srtReadUrl'],
-            properties: { kind: { type: 'string', enum: ['feed', 'guest'] }, feed: nullable(feedEnum), slot: nullable(str), name: str, path: str, online: bool, url: { ...nullable(str), description: 'rtsp://… (secret)' }, srtReadUrl: { ...nullable(str), description: 'srt://127.0.0.1:…?streamid=read:… (secret)' } },
+            required: ['kind', 'feed', 'slot', 'name', 'path', 'online', 'url'],
+            properties: { kind: { type: 'string', enum: ['feed', 'guest'] }, feed: nullable(feedEnum), slot: nullable(str), name: str, path: str, online: bool, url: { ...nullable(str), description: 'rtsp://… (secret)' } },
           },
         },
         outputs: {

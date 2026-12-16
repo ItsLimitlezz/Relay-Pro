@@ -1,20 +1,29 @@
 // CTD OBS on the server (docs/SRT.md → CTD OBS on the server, API 1.23): the credentials the local OBS
 // uses on Relay's MediaMTX, which inputs it feeds, and whether it is publishing into them now.
 //
+// OFF MEANS INERT. Whether CTD OBS runs on this server ("server mode") and which profile it runs are
+// R1's to say (studio/obs.ts: obsOf(services).status()), read here through `server()` at every call
+// and kept nowhere. While server mode is off there is no install secret made, no read password, no
+// publish key and no RTSP listener, and a mark an admin left behind counts for nothing.
+//
 // Reading feeds: RTSP on a listener bound to 127.0.0.1 (OBS_LOCAL_RTSP_PORT), TCP only, user
 // `ctdobs` with a password per path (HMAC of one install secret and the path), `read` only. Over RTSP
 // the loopback address is real (nothing forwards into that listener), unlike SRT where srtla_rec
 // makes remote senders look like 127.0.0.1 (AGENTS.md), so the auth hook can and does require it.
+// There is no read over SRT for it. It never reads what it sends: not an input marked as fed by it,
+// and not either input of the profile it runs (ownOutput), marked or not.
 //
 // Publishing outputs: SRT to 127.0.0.1 with the local OBS's own publish key per input (HMAC of the
 // install secret, the profile id and the feed; never the profile's OBS key), accepted only on an
-// input an admin marked as fed by CTD OBS (server), only over SRT and only from a loopback address.
-// Over SRT loopback proves nothing, so the key is the lock: it is only ever handed out by the
-// loopback-only API (GET /api/v1/obs/local/media). SRT encryption applies as for every SRT sender:
-// MediaMTX's passphrase is per path, not per connection, so the loopback addresses carry it too.
+// input MARKED as fed by CTD OBS (server), only over SRT and only from a loopback address.
+// Over SRT loopback proves nothing, so the key is the lock: it is only ever handed out on loopback
+// (GET /api/v1/obs/local/media, and GET /api/v1/profiles/{id}/ingest to the built-in token on the
+// internal link). SRT encryption applies as for every SRT sender: MediaMTX's passphrase is per path,
+// not per connection, so the loopback addresses carry it too.
 //
-// Storage: the install secret in the encrypted secrets (scope 'obs-local', key 'secret'); the marked
-// inputs in settings ('obsLocal.inputs': { [profileId]: Feed[] }). Publishing state is in memory.
+// Storage: the install secret in the encrypted secrets (scope 'obs-local', key 'secret'), made the
+// first time server mode is on; the marked inputs in settings ('obsLocal.inputs':
+// { [profileId]: Feed[] }). Publishing state is in memory.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Logger } from 'pino';
@@ -33,6 +42,16 @@ export interface ObsLocalMedia {
   kick(path: string): Promise<boolean>;
   /** The MediaMTX path of a profile input, or null for an unknown profile. */
   inputPath(profileId: string, feed: Feed): string | null;
+  /** Bring the loopback RTSP listener in line with server mode (on with it, off with it). Never restarts MediaMTX. */
+  syncRtsp?(): Promise<void>;
+}
+
+/** What R1's supervisor says of the CTD OBS on this server (studio/obs.ts → ObsStatus). */
+export interface ObsLocalServer {
+  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle). */
+  enabled: boolean;
+  /** The profile it runs: both of that profile's inputs are its outputs. */
+  profileId: string;
 }
 
 export interface ObsLocalOptions {
@@ -40,7 +59,32 @@ export interface ObsLocalOptions {
   settings: SettingsRepo;
   log: Logger;
   now?: () => number;
+  /**
+   * Server mode and the profile CTD OBS runs, from R1's service (main.ts:
+   * `obsOf(services)?.status()`), asked at every call. Not given, null or throwing: server mode is
+   * off, and everything here is inert.
+   */
+  server?: () => ObsLocalServer | null;
+  /**
+   * Is this profile going live, live or ending (main.ts: its go-live engine's status is not
+   * `offline`)? An input is never MARKED while it is: the mark changes who may publish into a show
+   * that is on air. Unmarking is always allowed. Not given: never live.
+   */
+  isLive?: (profileId: string) => boolean;
 }
+
+/** An input was to be marked as fed by CTD OBS (server) while its profile is live: 409 `session_live`. */
+export class ObsLocalLiveError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'session_live';
+  constructor() {
+    super('This profile is live: an input can be marked as fed by CTD OBS (server) only while the profile is offline. End the stream first.');
+    this.name = 'ObsLocalLiveError';
+  }
+}
+
+/** RTSP is off because server mode is. */
+export const RTSP_OFF_WITH_SERVER_MODE = 'CTD OBS on this server is switched off.';
 
 export interface ObsLocalRtsp {
   enabled: boolean;
@@ -87,9 +131,39 @@ export class ObsLocal {
     this.changed();
   }
 
-  /** Read (or on first use make) the install secret. Idempotent; MediaServer.start() awaits it. */
+  private server(): ObsLocalServer | null {
+    try {
+      const s = this.opts.server?.() ?? null;
+      return s && s.enabled === true ? s : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Server mode is on (R1's word, asked now). While it is off everything here is inert. */
+  get on(): boolean {
+    return this.server() !== null;
+  }
+
+  /** The profile the CTD OBS on this server runs, or null while server mode is off. */
+  runProfile(): string | null {
+    return this.server()?.profileId ?? null;
+  }
+
+  /**
+   * The inputs of the profile CTD OBS runs are where it sends: it never gets them back as a feed
+   * to read, marked or not (no feedback loop).
+   */
+  ownOutput(profileId: string): boolean {
+    return this.runProfile() === profileId;
+  }
+
+  /**
+   * Read (or, the first time server mode is on, make) the install secret. Idempotent;
+   * MediaServer.start() awaits it. While server mode is off it does nothing: no secret is made.
+   */
   load(): Promise<void> {
-    if (this.secret) return Promise.resolve();
+    if (this.secret || !this.on) return Promise.resolve();
     this.loading ??= this.doLoad().finally(() => {
       this.loading = null;
     });
@@ -115,18 +189,39 @@ export class ObsLocal {
     return this.secret !== null;
   }
 
+  /**
+   * Server mode was switched (or may have been): with it on, the secret is loaded and the RTSP
+   * listener comes up; with it off, the listener goes, and whatever the local OBS was publishing
+   * is disconnected (its key no longer counts). Called by the built-in link (studio/obs-link.ts).
+   */
+  async sync(): Promise<void> {
+    if (this.on) {
+      await this.load();
+    } else if (this.publishing.size > 0) {
+      const held = [...this.publishing.keys()];
+      this.publishing.clear();
+      for (const k of held) {
+        const [profileId, feed] = k.split('|') as [string, Feed];
+        const path = this.media?.inputPath(profileId, feed);
+        if (path) await this.media?.kick(path).catch(() => false);
+      }
+    }
+    await this.media?.syncRtsp?.().catch((err: unknown) => this.opts.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'CTD OBS (server): could not switch the loopback RTSP listener'));
+    this.changed();
+  }
+
   private mac(...parts: string[]): string | null {
-    if (!this.secret) return null;
+    if (!this.secret || !this.on) return null;
     return createHmac('sha256', this.secret).update(parts.join('\0')).digest('base64url');
   }
 
-  /** The RTSP read password of one MediaMTX path (a profile input or a guest slot); null before load(). */
+  /** The RTSP read password of one MediaMTX path (a profile input or a guest slot); null before load() and while server mode is off. */
   readPassword(path: string): string | null {
     const p = path.startsWith('/') ? path.slice(1) : path;
     return this.mac('read', p);
   }
 
-  /** The local OBS's publish key for a profile input, or null while the input isn't marked (or before load()). */
+  /** The local OBS's publish key for a profile input, or null while the input isn't marked, before load(), and while server mode is off. */
   publishKey(profileId: string, feed: Feed): string | null {
     return this.isMarked(profileId, feed) ? this.mac('publish', profileId, feed) : null;
   }
@@ -151,9 +246,19 @@ export class ObsLocal {
     return this.inputMap()[profileId] ?? [];
   }
 
+  private live(profileId: string): boolean {
+    try {
+      return this.opts.isLive?.(profileId) === true;
+    } catch {
+      return true; // not knowing is not "offline"
+    }
+  }
+
   /**
    * Mark or unmark a profile's inputs as fed by CTD OBS (server). Unmarking one the local OBS is
-   * publishing into disconnects it (its key stops working at once). Returns the inputs changed.
+   * publishing into disconnects it (its key stops working at once). Marking is refused while the
+   * profile is live (ObsLocalLiveError), and then nothing of the call is applied. Returns the
+   * inputs changed.
    */
   async setMarked(profileId: string, changes: Partial<Record<Feed, boolean>>): Promise<Feed[]> {
     const map = this.inputMap();
@@ -166,6 +271,7 @@ export class ObsLocal {
     }
     const changed = FEEDS.filter((f) => before.has(f) !== after.has(f));
     if (changed.length === 0) return [];
+    if (changed.some((f) => after.has(f)) && this.live(profileId)) throw new ObsLocalLiveError();
     const list = FEEDS.filter((f) => after.has(f));
     if (list.length > 0) map[profileId] = list;
     else delete map[profileId];
@@ -196,6 +302,25 @@ export class ObsLocal {
 
   // ---- publishing state ---------------------------------------------------
 
+  /**
+   * Mark inputs now, without waiting (marking disconnects nobody, so there is nothing to wait
+   * for): how the built-in link marks both inputs of the profile CTD OBS runs when server mode is
+   * switched on for it. Refused while the profile is live (ObsLocalLiveError). Returns the inputs
+   * newly marked.
+   */
+  mark(profileId: string, feeds: readonly Feed[]): Feed[] {
+    const map = this.inputMap();
+    const before = new Set(map[profileId] ?? []);
+    const added = FEEDS.filter((f) => feeds.includes(f) && !before.has(f));
+    if (added.length === 0) return [];
+    if (this.live(profileId)) throw new ObsLocalLiveError();
+    map[profileId] = FEEDS.filter((f) => before.has(f) || added.includes(f));
+    this.opts.settings.set(OBS_LOCAL_INPUTS_SETTING, map);
+    this.opts.log.info({ profileId, marked: map[profileId] }, 'CTD OBS (server): inputs it feeds changed');
+    this.changed();
+    return added;
+  }
+
   /** The auth hook let the local OBS publish into this input (with its own key). */
   published(profileId: string, feed: Feed): void {
     const k = `${profileId}|${feed}`;
@@ -220,9 +345,9 @@ export class ObsLocal {
     return this.publishing.has(`${profileId}|${feed}`);
   }
 
-  /** Who feeds this input (for the dashboard and reports): `ctd-obs-server` when marked, else null. */
+  /** Who feeds this input (for the dashboard and reports): `ctd-obs-server` when marked while server mode is on, else null. */
   fedBy(profileId: string, feed: Feed): InputSource | null {
-    return this.isMarked(profileId, feed) ? CTD_OBS_SERVER : null;
+    return this.on && this.isMarked(profileId, feed) ? CTD_OBS_SERVER : null;
   }
 
   inputState(profileId: string, feed: Feed): ObsLocalInputState {

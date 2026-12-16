@@ -46,6 +46,12 @@ export interface MediaMtxApi {
    * passphrase: never logged, loopback only.
    */
   patchPathDefaults?(patch: Record<string, unknown>): Promise<void>;
+  /**
+   * PATCH /v3/config/global/patch. Used for one thing: `{ rtsp: true | false }`, the loopback RTSP
+   * listener of CTD OBS on the server (docs/SRT.md). MediaMTX v1.21.2 then starts or closes its RTSP
+   * server alone; RTMP, SRT, HLS and every path stay as they are.
+   */
+  patchGlobal?(patch: Record<string, unknown>): Promise<void>;
 }
 
 /** "10.20.30.40:61234" / "[::ffff:10.20.30.40]:61234" / "[fe80::1]:5" -> the IP alone. */
@@ -117,6 +123,10 @@ export function createMediaMtxApi(port: number, fetchImpl: FetchFn = fetch): Med
     },
     async patchPathDefaults(patch) {
       const res = await call('PATCH', 'config/pathdefaults/patch', undefined, patch);
+      await res.body?.cancel().catch(() => {});
+    },
+    async patchGlobal(patch) {
+      const res = await call('PATCH', 'config/global/patch', undefined, patch);
       await res.body?.cancel().catch(() => {});
     },
     async publisherAddress(pathName) {
