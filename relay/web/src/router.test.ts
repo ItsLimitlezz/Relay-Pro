@@ -73,4 +73,19 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/studio\\evil')).toBeNull();
     expect(nextFromQuery('')).toBeNull();
   });
+
+  it('after sign-in, goes back to CTD OBS Web too (Relay Pro Max: /login?next=/obs/…), and nowhere off this origin', () => {
+    expect(isServerPage('/obs')).toBe(true);
+    expect(isServerPage('/obs/scenes')).toBe(true);
+    expect(isServerPage('/obsx')).toBe(false);
+    expect(isServerPage('/observe')).toBe(false);
+    // As Relay's /obs/ proxy sends a signed-out page load: /login?next=<the path asked for>.
+    expect(nextFromQuery(`?next=${encodeURIComponent('/obs/scenes?tab=1')}`)).toBe('/obs/scenes?tab=1');
+    expect(nextFromQuery('?next=/obs/')).toBe('/obs/');
+    expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
+    expect(nextFromQuery('?next=https://evil.example/obs/')).toBeNull();
+    expect(nextFromQuery('?next=/obs/%5C..')).toBeNull(); // a backslash, decoded
+    expect(nextFromQuery('?next=/obs\\evil')).toBeNull();
+    expect(nextFromQuery('?next=/obsolete')).toBeNull();
+  });
 });

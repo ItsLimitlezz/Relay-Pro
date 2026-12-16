@@ -137,14 +137,18 @@ export interface NavigateOptions {
   sticky?: boolean;
 }
 
-/** Pages Relay's server serves itself, outside this app (Relay Pro's Studio): reached with a full page load. */
+/**
+ * Pages Relay's server serves itself, outside this app: Relay Pro's Studio (/studio/) and Relay Pro
+ * Max's CTD OBS Web (/obs/). Reached with a full page load.
+ */
+const SERVER_PAGES = ['/studio', '/obs'];
 export function isServerPage(pathname: string): boolean {
-  return pathname === '/studio' || pathname.startsWith('/studio/');
+  return SERVER_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 /**
  * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
- * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ * origin (the Studio and CTD OBS Web send people here when they aren't signed in), else null.
  */
 export function nextFromQuery(search: string): string | null {
   const next = new URLSearchParams(search).get('next');
