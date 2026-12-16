@@ -155,15 +155,21 @@ export function authorizeMediaRequest(req: MediaMtxAuthRequest, auth: IngestAuth
       if (!expected) return false;
       const key = queryParam(req.query ?? '', 'key');
       if (key === null || key.length === 0) return false;
+      // CTD OBS on the server: non-null only while server mode is on and this input is marked as fed
+      // by it. Such an input has ONE publisher: the profile's own key (a desktop OBS) is refused on
+      // it, because MediaMTX lets the last publisher win and the two would kick each other off the
+      // input for as long as both reconnect, mid-show. Unmark the input to publish to it from a desktop.
+      const localKey = auth.obsLocalPublishKey?.(route) ?? null;
+      const fedByServer = localKey !== null && localKey.length > 0;
       if (safeEqual(key, expected)) {
+        if (fedByServer) return false;
         if (!srtlaCapOk(req, auth, req.path)) return false;
         auth.obsPublished?.(route);
         return true;
       }
-      // CTD OBS on the server: its own key for an input marked as fed by it, over SRT from loopback.
-      // Loopback proves little over SRT (srtla_rec), so the key is the lock; no SRTLA group is taken.
-      const localKey = auth.obsLocalPublishKey?.(route) ?? null;
-      if (localKey !== null && localKey.length > 0 && safeEqual(key, localKey)) {
+      // Its own key for that input, over SRT from loopback. Loopback proves little over SRT
+      // (srtla_rec), so the key is the lock; no SRTLA group is taken.
+      if (fedByServer && safeEqual(key, localKey)) {
         if (req.protocol !== 'srt' || !isLoopbackIp(req.ip ?? '')) return false;
         auth.obsLocalPublished?.(route);
         return true;

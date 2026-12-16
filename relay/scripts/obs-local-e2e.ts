@@ -392,6 +392,15 @@ async function run(): Promise<void> {
     await until(() => guests.feed(DEFAULT_PROFILE_ID, cam.slot)?.online !== true, 15_000, 'guest offline');
     camSent.clear();
     const direct = srtUrl('127.0.0.1', srtPort, 'publish', 'live/landscape', profileKeys.landscape, 120, passphrase);
+    // An input marked as fed by CTD OBS (server) has one publisher: the profile's own key is refused
+    // on it (no two publishers kicking each other off mid-show). Shown here, then unmarked for the baseline.
+    await step("the profile's own key is refused on the input CTD OBS (server) feeds", async () => {
+      const refused = counterCamera(ff, direct, new Map());
+      await sleep(4000);
+      refused.kill('SIGKILL');
+      if (landscapeOnline()) throw new Error('a desktop publisher got into an input marked as fed by CTD OBS (server)');
+      await obsLocal.setMarked(DEFAULT_PROFILE_ID, { landscape: false });
+    });
     await measure('baseline: camera → input directly (SRT, no OBS) → push → platform', () => [counterCamera(ff, direct, camSent)], 'baseline');
 
     console.log('\nDelay per frame (platform arrival − camera send, same frame number), steady state, loopback:');

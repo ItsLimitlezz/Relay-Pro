@@ -310,8 +310,24 @@ describe('authorizeMediaRequest: CTD OBS on the server', () => {
     expect(taken).toEqual(['landscape']);
   });
 
-  it("leaves the profile's own key and the internal reader as they were", () => {
-    const { auth, published } = state({ srtlaAdmit: () => true });
+  it("refuses the profile's own key on an input the server's CTD OBS feeds: one publisher, no fight", () => {
+    // MediaMTX lets the last publisher win, so a desktop OBS and the child would kick each other off
+    // the input for as long as both reconnect (seen: the platform push retrying for 8 s mid-show).
+    const desktopPublished: string[] = [];
+    const { auth, published } = state({ srtlaAdmit: () => true, obsPublished: (r) => void desktopPublished.push(r.feed) });
+    const desktop = (o: Partial<MediaMtxAuthRequest>) => authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', ip: '198.51.100.5', query: `key=${PROFILE_KEY}`, ...o }), auth);
+    expect(desktop({})).toBe(false); // landscape is marked
+    expect(desktop({ protocol: 'srt' })).toBe(false);
+    expect(desktop({ ip: '127.0.0.1', protocol: 'srt' })).toBe(false); // nor as the child would send it
+    expect(desktopPublished).toEqual([]);
+    // The input next to it is not marked: the desktop's key works there as it always did.
+    expect(desktop({ path: 'live/vertical', query: 'key=VerticalKey_0123456789abc' })).toBe(true);
+    expect(desktopPublished).toEqual(['vertical']);
+    expect(published).toEqual([]);
+  });
+
+  it("leaves the profile's own key (on an input that isn't marked) and the internal reader as they were", () => {
+    const { auth, published } = state({ srtlaAdmit: () => true, obsLocalPublishKey: () => null });
     expect(authorizeMediaRequest(req({ action: 'publish', protocol: 'rtmp', ip: '198.51.100.5', query: `key=${PROFILE_KEY}` }), auth)).toBe(true);
     expect(authorizeMediaRequest(req({ protocol: 'rtmp', user: 'internal', password: 'ReaderPass_0123456789abcd' }), auth)).toBe(true);
     expect(published).toEqual([]);
