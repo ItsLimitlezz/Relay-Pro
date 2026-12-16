@@ -512,6 +512,23 @@ describe('exit code 78 is a configuration error', () => {
   });
 });
 
+describe('health belongs to the process that gave it', () => {
+  it('after a crash the new process starts with no health: the last one\'s report is not shown for it', async () => {
+    let answers = true;
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => (answers ? GOOD() : null), healthIntervalMs: 10_000 });
+    obs.start();
+    await running(obs);
+    expect(obs.status().health).toMatchObject({ ok: true });
+    answers = false; // the next process is slow to come up
+    spawned[0]!.child.exit(1);
+    await waitFor(() => spawned.length === 2 && obs.status().state === 'starting', 2000, 'the new process');
+    expect(obs.status()).toMatchObject({ state: 'starting', pid: spawned[1]!.child.pid, health: null });
+    answers = true;
+    await running(obs);
+    expect(obs.status().health).toMatchObject({ ok: true });
+  });
+});
+
 describe('an admin\'s start, stop and restart', () => {
   it('stop holds it stopped with the switch left on; start runs it again; restart gives a new process', async () => {
     const { obs, spawned, settings } = setup();

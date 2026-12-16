@@ -165,6 +165,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   let restartsBefore = 0;
   let lastExit: StudioExit | null = null;
   let health: ObsHealth | null = null;
+  let healthPid: number | null = null; // the process that gave `health`: never shown for the one after it
   let healthTimer: NodeJS.Timeout | null = null;
   let applying: Promise<void> = Promise.resolve();
 
@@ -192,7 +193,10 @@ export function createObs(opts: CreateObsOptions): Obs {
         p = { status: null, health: null };
       }
       // Only kept while that run is current: a read that comes back after a stop is dropped.
-      if (sup && sup === forRun && ['starting', 'running'].includes(sup.status().state)) health = p.health;
+      if (sup && sup === forRun && ['starting', 'running'].includes(sup.status().state)) {
+        health = p.health;
+        healthPid = sup.status().pid;
+      }
       return p;
     })();
     reading = read;
@@ -283,7 +287,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort };
     if (sup) {
       const s = sup.status();
-      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: s.state === 'running' || s.state === 'starting' ? health : null };
+      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
     }
     // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
     const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
