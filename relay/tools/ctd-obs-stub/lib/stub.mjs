@@ -11,11 +11,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { acceptUpgrade } from './ws.mjs';
 import { ObsModel, EventSub } from './obs.mjs';
-import { IDENTITY_HEADER, createIdentityVerifier, unverifiedClaims } from './identity.mjs';
+import { IDENTITY_HEADER, IdentitySecretError, createIdentityVerifier, isLoopback, readIdentitySecret, unverifiedClaims } from './identity.mjs';
 import { Publisher } from './publisher.mjs';
 
 export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
 const STATE_FILE = 'ctd-obs-stub-state.json';
+/** The exit code for a configuration error (EX_CONFIG): Relay's supervisor does not restart on it. */
+export const EXIT_CONFIG = 78;
 
 /** Options from the environment (the build contract) and argv (the stub's own flags). */
 export function parseConfig(env = process.env, argv = []) {
@@ -76,6 +78,9 @@ export function parseConfig(env = process.env, argv = []) {
   for (const [k, v] of Object.entries({ webPort: cfg.webPort, wsPort: cfg.wsPort, startDelayMs: cfg.startDelayMs, listenDelayMs: cfg.listenDelayMs, crashAfterMs: cfg.crashAfterMs, crashCode: cfg.crashCode })) {
     if (!Number.isInteger(v) || v < 0) throw new ConfigError(`${k} must be a whole number ≥ 0`);
   }
+  for (const [k, v] of Object.entries({ webPort: cfg.webPort, wsPort: cfg.wsPort })) if (v > 65535) throw new ConfigError(`${k} must be a port from 0 to 65535`);
+  // obs-websocket and CTD OBS Web are loopback only, whatever the container's environment says.
+  if (!isLoopback(cfg.host)) throw new ConfigError(`CTD_OBS_BIND must be a loopback address (127.0.0.1 or ::1), not "${cfg.host}": CTD OBS's ports are never on the network`);
   return cfg;
 }
 
@@ -117,13 +122,29 @@ export async function startStub(cfg, opts = {}) {
   const exit = opts.onExit ?? ((code) => process.exit(code));
 
   if (cfg.requireSupervised && !cfg.supervised) throw new ConfigError('CTD_OBS_SUPERVISED=1 is required (--require-supervised)');
-  if (!cfg.supervised) log('warning: CTD_OBS_SUPERVISED is not 1; running as if supervised anyway');
+  if (cfg.supervised) {
+    // Under Relay Pro the contract's variables are all there. One that is missing is Relay's
+    // mistake, and a restart can't fix it: a configuration error (exit 78), not a quiet default.
+    for (const [name, value] of [['CTD_OBS_DATA_DIR', cfg.dataDir], ['CTD_OBS_WS_PASSWORD_FILE', cfg.passwordFile], ['CTD_OBS_IDENTITY_FILE', cfg.identityFile]]) {
+      if (!value) throw new ConfigError(`${name} is not set: Relay Pro sets it when CTD_OBS_SUPERVISED=1`);
+    }
+    try {
+      readIdentitySecret(cfg.identityFile);
+    } catch (err) {
+      if (err instanceof IdentitySecretError) throw new ConfigError(`CTD_OBS_IDENTITY_FILE: ${err.message}`);
+      throw err;
+    }
+  } else log('warning: CTD_OBS_SUPERVISED is not 1; running as if supervised anyway');
 
-  // Data directory: made if missing, must be writable; keeps the scene state across restarts.
+  // Data directory: made if missing (0700, as Relay makes it), must be writable; keeps the scene state across restarts.
   let saved = {};
   if (cfg.dataDir) {
-    fs.mkdirSync(cfg.dataDir, { recursive: true });
-    fs.accessSync(cfg.dataDir, fs.constants.W_OK);
+    try {
+      fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
+      fs.accessSync(cfg.dataDir, fs.constants.W_OK);
+    } catch (err) {
+      throw new ConfigError(`CTD_OBS_DATA_DIR ${cfg.dataDir} can't be made or written (${err.code || err.message})`);
+    }
     try {
       saved = JSON.parse(fs.readFileSync(path.join(cfg.dataDir, STATE_FILE), 'utf8'));
     } catch {
@@ -352,6 +373,7 @@ export async function startStub(cfg, opts = {}) {
         pageSockets: pageSockets.size,
         unhealthy: [...unhealthy],
         wsPort: wsPort(),
+        listening: { host: web.address()?.address ?? null, webPort: web.address()?.port ?? 0, wsPort: wsPort() },
       });
     }
     if (req.method === 'GET' && what === 'vendor-log') return json(res, 200, { requests: obs.vendorLog });

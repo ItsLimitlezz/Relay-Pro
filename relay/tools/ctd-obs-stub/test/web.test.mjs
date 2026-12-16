@@ -10,9 +10,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { startStub, parseConfig, ConfigError } from '../lib/stub.mjs';
 import { signIdentity, createIdentityVerifier } from '../lib/identity.mjs';
-import { tmpdir, getJson, sleep } from './helpers.mjs';
+import { supervisedEnv, getJson, sleep } from './helpers.mjs';
 
-let stub, dir, secret, idFile;
+let stub, dir, secret;
 
 const claims = (over = {}) => {
   const iat = Date.now();
@@ -23,11 +23,9 @@ const FORWARDED = { 'x-forwarded-for': '192.0.2.10', 'x-forwarded-proto': 'http'
 const signed = (over = {}, key = secret) => ({ ...FORWARDED, 'x-relaypro-identity': signIdentity(key, claims(over)) });
 
 before(async () => {
-  dir = tmpdir();
-  secret = crypto.randomBytes(32);
-  idFile = path.join(dir, 'identity.key');
-  fs.writeFileSync(idFile, `${secret.toString('hex')}\n`, { mode: 0o600 });
-  stub = await startStub(parseConfig({ CTD_OBS_SUPERVISED: '1', CTD_OBS_IDENTITY_FILE: idFile }, ['--web-port', '0', '--ws-port', '0']), { log: () => {} });
+  const sup = supervisedEnv();
+  ({ dir, secret } = sup);
+  stub = await startStub(parseConfig(sup.env, ['--web-port', '0', '--ws-port', '0']), { log: () => {} });
   await stub.ready;
 });
 after(() => stub.stop());

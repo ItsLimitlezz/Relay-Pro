@@ -62,16 +62,20 @@ fps < 20 or cpu ≥ 95.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `CTD_OBS_SUPERVISED` | | `1` under Relay Pro. Without it the stub warns (or exits 2 with `--require-supervised`) |
-| `CTD_OBS_DATA_DIR` | none | made if missing; the stub keeps its scenes and program scene here (`ctd-obs-stub-state.json`) |
+| `CTD_OBS_SUPERVISED` | | `1` under Relay Pro: then `CTD_OBS_DATA_DIR`, `CTD_OBS_WS_PASSWORD_FILE` and `CTD_OBS_IDENTITY_FILE` must be set and usable, else exit 78. Without it the stub warns and runs with what it has (or exits 78 with `--require-supervised`) |
+| `CTD_OBS_DATA_DIR` | none | made if missing (0700); the stub keeps its scenes and program scene here (`ctd-obs-stub-state.json`) |
 | `CTD_OBS_WEB_PORT` | `4860` | loopback |
 | `CTD_OBS_WEB_BASE_PATH` | `/obs` | the prefix Relay serves the page under and strips; used for the page's links only |
 | `CTD_OBS_WS_PORT` | `4455` | loopback |
-| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new session. Not set: auth off (a warning). Set but unreadable: exit 2 |
-| `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes |
+| `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new session. Not set, by hand only: auth off (a warning). Set but unreadable: exit 78 |
+| `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes. Supervised: missing, unreadable or malformed is exit 78 |
+
+Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name another loopback
+address (`::1`); anything else is exit 78, so a variable set on the container can never put CTD
+OBS's ports on the network.
 
 Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (output URLs: `srt://…` and
-`udp://…` as MPEG-TS, `rtmp://…` as FLV), `FFMPEG_PATH`, `CTD_OBS_BIND` (default `127.0.0.1`),
+`udp://…` as MPEG-TS, `rtmp://…` as FLV), `FFMPEG_PATH`,
 `CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags (`_START_DELAY_MS`,
 `_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`, `_IGNORE_SIGTERM=1`,
 `_PUBLISH_ON_STREAM=1`, `_CONTROL=0`).
@@ -92,12 +96,18 @@ Output URLs are never logged (they can carry a passphrase or a stream id).
 | `--crash-after MS` | **crash**: exit with `--crash-code` (default 1) MS after ready; sessions drop without a close frame |
 | `--unhealthy MODES` | comma list: `crashed` (503, sessions dropped, new ones refused), `no-outputs` (both outputs `error`), `low-fps` (fps 9, skipped frames rising), `high-cpu` (98.5), `hang` (`/healthz` never answers), `starting` (stays starting) |
 | `--ignore-sigterm` | a stuck child: ignores SIGTERM (SIGKILL still works) |
-| `--require-supervised` | exit 2 unless `CTD_OBS_SUPERVISED=1` |
+| `--require-supervised` | exit 78 unless `CTD_OBS_SUPERVISED=1` |
 | `--no-control` | no `/__stub/` API (404) |
 | `--quiet` | no log lines |
 
 On SIGTERM/SIGINT it sends `ExitStarted`, closes sessions with 1001, stops FFmpeg and exits 0.
-Exit 2: bad configuration (unknown flag, bad mode, unreadable password file, port in use).
+
+| Exit code | |
+| --- | --- |
+| `0` | stopped by SIGTERM or SIGINT |
+| `78` | a configuration error (the contract's `EX_CONFIG`; Relay's supervisor does not restart on it): an unknown flag or mode, a bad port, a variable the supervised mode needs that is missing, an unreadable password file or identity secret, a data directory that can't be made, a non-loopback `CTD_OBS_BIND` |
+| `1` | a port could not be listened on (still taken, say): a restart may fix it |
+| `--crash-code` | a simulated crash (default 1) |
 
 Once it is ready it prints one JSON line on stdout (other lines start with `[ctd-obs-stub]`):
 
@@ -133,7 +143,7 @@ Events: `CurrentProgramSceneChanged`, `SceneCreated`, `SceneRemoved`, `SceneList
 
 | Call | |
 | --- | --- |
-| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes |
+| `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `listening: { host, webPort, wsPort }` |
 | `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |

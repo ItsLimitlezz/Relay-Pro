@@ -8,16 +8,14 @@ import path from 'node:path';
 import { startStub, parseConfig } from '../lib/stub.mjs';
 import { connectObs, authString } from '../client.mjs';
 import { authString as serverAuth } from '../lib/obs.mjs';
-import { tmpdir, getJson, sleep } from './helpers.mjs';
+import { supervisedEnv, getJson, sleep } from './helpers.mjs';
 
-const PASSWORD = 'test-only-password';
-let stub, dir, url;
+let PASSWORD, stub, dir, url;
 
 before(async () => {
-  dir = tmpdir();
-  fs.writeFileSync(path.join(dir, 'ws-password'), `${PASSWORD}\n`);
-  const cfg = parseConfig({ CTD_OBS_SUPERVISED: '1', CTD_OBS_DATA_DIR: path.join(dir, 'data'), CTD_OBS_WS_PASSWORD_FILE: path.join(dir, 'ws-password') }, ['--web-port', '0', '--ws-port', '0', '--quiet']);
-  stub = await startStub(cfg, { log: () => {} });
+  const sup = supervisedEnv();
+  ({ dir, password: PASSWORD } = sup);
+  stub = await startStub(parseConfig(sup.env, ['--web-port', '0', '--ws-port', '0', '--quiet']), { log: () => {} });
   await stub.ready;
   url = `ws://127.0.0.1:${stub.wsPort}`;
 });
@@ -101,7 +99,7 @@ test('SetCurrentProgramScene changes the scene, emits CurrentProgramSceneChanged
   assert.equal(ev.eventIntent, 4);
   await b.request('GetVersion'); // round trip: any event would have arrived first
   assert.equal(b.events.length, 0);
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'ctd-obs-stub-state.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'obs', 'ctd-obs-stub-state.json'), 'utf8'));
   assert.equal(saved.program, 'BRB');
   const missing = await a.request('SetCurrentProgramScene', { sceneName: 'Nope' });
   assert.equal(missing.requestStatus.code, 600);
