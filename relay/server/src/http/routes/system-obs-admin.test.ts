@@ -216,14 +216,15 @@ describe('off means inert: no changed API answer', () => {
     expect(await healthz()).toEqual({ status: 200, body: { ok: true, version: '9.9.9', obs: 'stopped' } });
     expect((await get(admin)).json()).toMatchObject({ enabled: true, forced: true, state: 'stopped', problem: expect.stringMatching(/CTD OBS was not found/) });
 
-    // A status that can't be read at all is left out; Relay's own health is untouched.
-    bindObs(t.services, {
-      ...obs,
-      status: () => {
-        throw new Error('broken');
-      },
-    });
+    // A status that can't be read at all is left out; Relay's own health and status are untouched.
+    const broken = () => {
+      throw new Error('broken');
+    };
+    bindObs(t.services, { ...obs, status: broken, apiStatus: broken });
     expect(await healthz()).toEqual({ status: 200, body: { ok: true, version: '9.9.9' } });
+    const v1 = await v1Status();
+    expect(v1.session).toBeDefined();
+    expect(v1).not.toHaveProperty('obs');
   });
 
   it('Relay\'s real services with CTD OBS off: /healthz as before Relay Pro Max, and nothing of CTD OBS under DATA_DIR', async () => {

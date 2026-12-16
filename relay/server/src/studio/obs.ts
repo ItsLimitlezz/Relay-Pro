@@ -346,6 +346,20 @@ export function obsOf(services: object): Obs | null {
   return bound.get(services) ?? null;
 }
 
+/**
+ * The `obs` block for GET /api/v1/status: CTD OBS's status while it is switched on, else null (off,
+ * or no CTD OBS bound), so that with it off the answer is what it was before. Never throws: the
+ * child's state is never a reason for Relay's own status to fail.
+ */
+export function apiObsStatusOf(services: object): ApiObsStatus | null {
+  try {
+    const status = obsOf(services)?.apiStatus();
+    return status?.enabled ? status : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where CTD OBS is and whether it is on, for a log line (no secrets: file paths only). */
 export function describeObs(obs: Obs): Record<string, unknown> {
   const c = obs.config;
