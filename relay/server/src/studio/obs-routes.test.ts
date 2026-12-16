@@ -463,6 +463,9 @@ describe('/obs/ when CTD OBS is off or down: 503', () => {
         expect(page.headers['content-type']).toContain('text/html');
         expect(page.body).toContain('CTD OBS is turned off');
         expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+        // Relay's look (the Night tokens), with the code behind <details>.
+        expect(page.body).toContain('background:#04070c');
+        expect(page.body).toMatch(/<details><summary>Details<\/summary>.*obs_disabled/s);
         // Still: signed out is 401, not a peek at the state.
         expect((await raw(url, '/obs/api/x')).status).toBe(401);
     expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 503 });

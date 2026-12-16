@@ -72,6 +72,18 @@ export function obsUpstreamHeaders(
   return out;
 }
 
+/**
+ * The answer pages in Relay's Night look (brand tokens), inline: the page's CSP allows only inline
+ * style. Brand fonts are named first and fall back to the system's (this page loads no font files).
+ */
+const PAGE_CSS = [
+  ':root{color-scheme:dark}',
+  "body{margin:0;padding:0 16px;background:#04070c;color:#f2fbff;font:16px/1.5 'Space Grotesk',system-ui,sans-serif}",
+  'main{max-width:36rem;margin:4rem auto;padding:24px;background:#08111a;border:1px solid #1a2127;border-top:3px solid;border-image:linear-gradient(90deg,#39e7ff,#f2fbff,#ff00b8) 1}',
+  "h1{font:700 1.4rem 'Chakra Petch',system-ui,sans-serif;margin:0 0 8px}",
+  "p,summary{color:#8ba3af}a{color:#39e7ff}code{font-family:'Space Mono',monospace}summary{cursor:pointer}",
+].join('');
+
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A refusal or error, as a page for a browser loading one, else as Relay's JSON ({ error, code }). */
@@ -94,8 +106,8 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
   const body = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem}h1{font-size:1.4rem}code{font-size:.9em}</style>
-</head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to CTD Relay</a></p><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></main></body></html>
+<style>${PAGE_CSS}</style>
+</head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to CTD Relay</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
 `;
   return {
     headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" },
