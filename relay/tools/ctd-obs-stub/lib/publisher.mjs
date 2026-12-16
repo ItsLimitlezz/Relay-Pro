@@ -25,24 +25,55 @@ export function outputUrlProblem(url) {
   return null;
 }
 
-/** FFmpeg arguments for `name` ('landscape' | 'vertical') to `url`. */
-export function ffmpegArgs(name, url, { fps = 30 } = {}) {
+/**
+ * The mark the stub puts on a composited picture, so a test can see that what came out went through
+ * it: a solid magenta block in the top left corner, an eighth of the canvas each way.
+ */
+export const MARKER = { color: 'magenta', rgb: [255, 0, 255], fraction: 8 };
+
+/**
+ * FFmpeg arguments for `name` ('landscape' | 'vertical') to `url`. Without `input`: a test pattern.
+ * With `input` (an RTSP address, read over TCP): that feed scaled into the canvas, with MARKER on
+ * top, as CTD OBS composites a source into a scene. The tone is the stub's own either way.
+ */
+export function ffmpegArgs(name, url, { fps = 30, input = null } = {}) {
   const size = SIZES[name] || SIZES.landscape;
+  const encode = [
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-keyint_min', String(fps * 2), '-sc_threshold', '0', '-b:v', '2500k',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
+    '-f', 'mpegts', url,
+  ];
+  if (input) {
+    const [w, h] = size.split('x').map(Number);
+    const mw = Math.round(w / MARKER.fraction);
+    const mh = Math.round(h / MARKER.fraction);
+    return [
+      '-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1',
+      '-rtsp_transport', 'tcp', '-i', input,
+      '-re', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+      '-filter_complex', `[0:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},drawbox=x=0:y=0:w=${mw}:h=${mh}:color=${MARKER.color}@1:t=fill[v]`,
+      '-map', '[v]', '-map', '1:a',
+      ...encode,
+    ];
+  }
   return [
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1',
     '-re', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=${fps}`,
     '-re', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
     '-vf', `drawtext=text='CTD OBS stub ${name}':x=20:y=20:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.5`,
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-keyint_min', String(fps * 2), '-sc_threshold', '0', '-b:v', '2500k',
-    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-    '-f', 'mpegts', url,
+    ...encode,
   ];
 }
 
 export class Publisher {
-  /** opts: { name, url, ffmpeg = 'ffmpeg', fps, log, onState(state) } */
+  /**
+   * opts: { name, url, ffmpeg = 'ffmpeg', fps, log, onState(state), input?: () => string | null }
+   * `url` may be null (nowhere to send yet: the output stays off) and is changed with setUrl();
+   * `input` is asked at every start of FFmpeg for the feed to composite (null: the test pattern).
+   */
   constructor(opts) {
     this.opts = opts;
+    this.respawn = false;
     this.state = 'off';
     this.child = null;
     this.stopped = true;
@@ -64,10 +95,34 @@ export class Publisher {
     this._spawn();
   }
 
+  /**
+   * Send somewhere else (Relay gave another address), or nowhere (null: the output goes off). A
+   * publisher that runs is started anew with it; one that was never started stays that way.
+   */
+  setUrl(url) {
+    if ((url || null) === (this.opts.url || null)) return;
+    this.opts.url = url || null;
+    this.refresh();
+  }
+
+  /** Start FFmpeg anew with what holds now (another address, another input). Nothing to do while stopped. */
+  refresh() {
+    if (this.stopped) return;
+    this.backoff = 1000;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.child) {
+      this.respawn = true;
+      this.child.kill('SIGTERM');
+    } else this._spawn();
+  }
+
   _spawn() {
     const { name, url, ffmpeg = 'ffmpeg', fps, log } = this.opts;
-    let args = ffmpegArgs(name, url, { fps });
-    if (!this.drawtext) {
+    if (!url) return this._set('off'); // nowhere to send: off, not an error
+    const input = this.opts.input?.() ?? null;
+    let args = ffmpegArgs(name, url, { fps, input });
+    if (!this.drawtext && !input) {
       const i = args.indexOf('-vf');
       args = [...args.slice(0, i), ...args.slice(i + 2)];
     }
@@ -96,6 +151,11 @@ export class Publisher {
     child.on('close', (code, signal) => {
       this.child = null;
       if (this.stopped) return this._set('off');
+      if (this.respawn) {
+        // Ended on purpose, to start again with another address or input.
+        this.respawn = false;
+        return this._spawn();
+      }
       // An FFmpeg built without libfreetype has no drawtext: retry without the label.
       if (this.drawtext && /drawtext|No such filter/i.test(stderr)) this.drawtext = false;
       log?.(`${name} output: FFmpeg exited (${signal || code}); restarting in ${this.backoff} ms${stderr ? `: ${redact(stderr.trim().split('\n').pop(), url)}` : ''}`);

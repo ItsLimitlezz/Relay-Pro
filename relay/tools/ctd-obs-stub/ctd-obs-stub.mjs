@@ -11,10 +11,16 @@ Environment (the build contract):
   CTD_OBS_WS_PORT (4455)  CTD_OBS_WS_PASSWORD_FILE  CTD_OBS_IDENTITY_FILE
   With CTD_OBS_SUPERVISED=1 the data directory and both files are required.
   CTD_OBS_OUTPUT_LANDSCAPE / CTD_OBS_OUTPUT_VERTICAL (optional output URLs, FFmpeg test pattern)
+  CTD_OBS_RELAY_URL + CTD_OBS_RELAY_TOKEN_FILE (+ CTD_OBS_RELAY_PROFILE): the built-in connection.
+  With both, the stub acts as the CTD OBS plugin does: it registers as ctd-obs-server and asks
+  Relay (loopback only) for its two outputs and, with --input-feed, for a feed to composite.
 
 Options:
   --web-port N --ws-port N --base-path P --data-dir D --password-file F --identity-file F
   --landscape-url URL --vertical-url URL --ffmpeg PATH --publish-on-stream
+  --input-feed NAME     composite this feed of Relay's (its name, its slot, or "first") into both
+                        outputs, with a magenta block top left; needs the built-in connection
+  --relay-poll MS       how often Relay is asked again (default 5000)
   --start-delay MS      obs: "starting" and no WebSocket for MS after start
   --listen-delay MS     nothing listens at all for MS
   --crash-after MS      exit (code --crash-code, default 1) MS after becoming ready

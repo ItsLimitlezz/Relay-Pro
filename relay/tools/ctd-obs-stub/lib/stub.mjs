@@ -13,6 +13,7 @@ import { acceptUpgrade } from './ws.mjs';
 import { ObsModel, EventSub } from './obs.mjs';
 import { IDENTITY_HEADER, IdentitySecretError, createIdentityVerifier, isForwarded, isLoopback, readIdentitySecret, unverifiedClaims } from './identity.mjs';
 import { Publisher, outputUrlProblem } from './publisher.mjs';
+import { RelayLink, relayUrlProblem } from './relay-link.mjs';
 
 export const UNHEALTHY_MODES = ['crashed', 'no-outputs', 'low-fps', 'high-cpu', 'hang', 'starting'];
 const STATE_FILE = 'ctd-obs-stub-state.json';
@@ -33,8 +34,13 @@ export function parseConfig(env = process.env, argv = []) {
     identityFile: env.CTD_OBS_IDENTITY_FILE || '',
     outputs: { landscape: env.CTD_OBS_OUTPUT_LANDSCAPE || '', vertical: env.CTD_OBS_OUTPUT_VERTICAL || '' },
     // The three agreed on 2026-12-16 (MAX-INTEGRATION.md): Relay's API on the internal link, the
-    // built-in token's file, the profile. The stub records that it got them; it never calls Relay.
+    // built-in token's file, the profile. With the first two the stub acts as the CTD OBS plugin
+    // does (lib/relay-link.mjs): it registers as ctd-obs-server and asks Relay where to send and
+    // what to read. Without them it never calls Relay.
     relay: { url: env.CTD_OBS_RELAY_URL || '', tokenFile: env.CTD_OBS_RELAY_TOKEN_FILE || '', profile: env.CTD_OBS_RELAY_PROFILE || '' },
+    // A feed to composite into both outputs (its name, its slot, or "first"); empty: the test pattern.
+    inputFeed: env.CTD_OBS_STUB_INPUT_FEED || '',
+    relayPollMs: num(env.CTD_OBS_STUB_RELAY_POLL_MS, 5000),
     envNames: Object.keys(env).sort(),
     ffmpeg: env.FFMPEG_PATH || 'ffmpeg',
     startDelayMs: num(env.CTD_OBS_STUB_START_DELAY_MS, 0),
@@ -72,6 +78,8 @@ export function parseConfig(env = process.env, argv = []) {
       case '--no-control': cfg.control = false; break;
       case '--ignore-sigterm': cfg.ignoreSigterm = true; break;
       case '--publish-on-stream': cfg.publishOnStream = true; break;
+      case '--input-feed': cfg.inputFeed = val(); break;
+      case '--relay-poll': cfg.relayPollMs = Number(val()); break;
       case '--require-supervised': cfg.requireSupervised = true; break;
       case '--quiet': cfg.quiet = true; break;
       case '--help': case '-h': cfg.help = true; break;
@@ -87,6 +95,13 @@ export function parseConfig(env = process.env, argv = []) {
     const problem = cfg.outputs[name] ? outputUrlProblem(cfg.outputs[name]) : null;
     if (problem) throw new ConfigError(`CTD_OBS_OUTPUT_${name.toUpperCase()} ${problem}`);
   }
+  // Relay's API is only ever called on this machine: the built-in token would be sent wherever
+  // the address points.
+  if (cfg.relay.url) {
+    const problem = relayUrlProblem(cfg.relay.url);
+    if (problem) throw new ConfigError(`CTD_OBS_RELAY_URL ${problem}`);
+  }
+  if (!Number.isInteger(cfg.relayPollMs) || cfg.relayPollMs < 100) throw new ConfigError('relayPollMs must be a whole number ≥ 100');
   // obs-websocket and CTD OBS Web are loopback only, whatever the container's environment says.
   if (!isLoopback(cfg.host)) throw new ConfigError(`CTD_OBS_BIND must be a loopback address (127.0.0.1 or ::1), not "${cfg.host}": CTD OBS's ports are never on the network`);
   return cfg;
@@ -211,7 +226,8 @@ export async function startStub(cfg, opts = {}) {
     const cpu = state.cpu ?? (unhealthy.has('high-cpu') ? 98.5 : running ? 3.2 : 0);
     if (unhealthy.has('low-fps') && running) state.skippedFrames += 7;
     const ok = running && outputs.landscape !== 'error' && outputs.vertical !== 'error' && fps >= 20 && cpu < 95;
-    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames };
+    // With the built-in connection: what Relay said, and why an output is off (never an address).
+    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...(link ? { relay: link.report() } : {}) };
   };
 
   const obs = new ObsModel({
@@ -238,24 +254,52 @@ export async function startStub(cfg, opts = {}) {
     },
   });
 
-  // Outputs.
+  // The built-in connection: with Relay's address and the token's file, act as the plugin does.
+  const linked = !!(cfg.relay?.url && cfg.relay?.tokenFile);
+  let inputUrl = null; // the feed to composite, as Relay gave it (never logged)
+
+  // Outputs. An address set by hand (CTD_OBS_OUTPUT_*) is used as it is; with the link, the others
+  // are wherever Relay says (GET /profiles/{id}/ingest), and off until it has said.
   const publishers = [];
+  const byName = {};
   for (const name of ['landscape', 'vertical']) {
     const url = cfg.outputs[name];
-    if (!url) continue;
-    publishers.push(
-      new Publisher({
-        name,
-        url,
-        ffmpeg: cfg.ffmpeg,
-        log,
-        onState: (s) => {
-          state.outputs[name] = s;
-          log(`${name} output: ${s}`);
-        },
-      }),
-    );
+    if (!url && !linked) continue;
+    const p = new Publisher({
+      name,
+      url: url || null,
+      ffmpeg: cfg.ffmpeg,
+      log,
+      input: () => inputUrl,
+      onState: (s) => {
+        state.outputs[name] = s;
+        log(`${name} output: ${s}`);
+      },
+    });
+    p.fromRelay = !url;
+    publishers.push(p);
+    byName[name] = p;
   }
+
+  const link = linked
+    ? new RelayLink({
+        url: cfg.relay.url,
+        tokenFile: cfg.relay.tokenFile,
+        profile: cfg.relay.profile,
+        inputFeed: cfg.inputFeed,
+        pollMs: cfg.relayPollMs,
+        log,
+        outputUrlProblem,
+        onOutputs: (urls) => {
+          for (const name of ['landscape', 'vertical']) if (byName[name]?.fromRelay) byName[name].setUrl(urls[name]);
+        },
+        onInput: (url) => {
+          inputUrl = url;
+          log(`input feed: ${url ? 'reading' : 'none'}`);
+          for (const p of publishers) p.refresh();
+        },
+      })
+    : null;
 
   // The built-in token's file: whether it is there to read. Its contents are never read into the stub.
   const relayToken = () => {
@@ -268,7 +312,7 @@ export async function startStub(cfg, opts = {}) {
     }
   };
   if (cfg.relay?.url || cfg.relay?.tokenFile || cfg.relay?.profile) {
-    log(`Relay link given: API ${cfg.relay.url ? 'set' : 'not set'}, token file ${relayToken()}, profile ${cfg.relay.profile ? 'set' : 'not set'} (the stub records them and never calls Relay)`);
+    log(`Relay link given: API ${cfg.relay.url ? 'set' : 'not set'}, token file ${relayToken()}, profile ${cfg.relay.profile ? 'set' : 'not set'} (${linked ? 'the stub registers as ctd-obs-server and asks Relay for its outputs and feeds' : 'the address and the token file are both needed: the stub does not call Relay'})`);
   }
 
   // However the stub ends (a simulated crash, an uncaught error), FFmpeg does not outlive it.
@@ -412,6 +456,8 @@ export async function startStub(cfg, opts = {}) {
         // What Relay gave the child, for the supervisor's tests: names and paths, never a secret's value.
         contract: { supervised: cfg.supervised, dataDir: cfg.dataDir, basePath: cfg.basePath, passwordFile: cfg.passwordFile, identityFile: cfg.identityFile },
         relay: { url: cfg.relay.url, tokenFile: cfg.relay.tokenFile, token: relayToken(), profile: cfg.relay.profile },
+        // The built-in connection, when the stub uses it: what it asked and got, never a secret.
+        ...(link ? { link: link.report() } : {}),
         envNames: cfg.envNames ?? [],
         publishers: publishers.map((p) => ({ name: p.opts.name, state: p.state, pid: p.pid, restarts: p.restarts })),
         listening: { host: web.address()?.address ?? null, webPort: web.address()?.port ?? 0, wsPort: wsPort() },
@@ -511,6 +557,7 @@ export async function startStub(cfg, opts = {}) {
       obs.emit('ExitStarted', EventSub.General);
       obs.closeAll(1001, 'Server stopping');
       for (const c of pageSockets) c.close(1001, 'Server stopping');
+      link?.stop();
       // FFmpeg is gone before the stub is: an OBS that has quit sends nothing more.
       await Promise.all(publishers.map((p) => p.stop()));
       process.off('exit', killPublishers);
@@ -524,6 +571,7 @@ export async function startStub(cfg, opts = {}) {
   function crash(code = cfg.crashCode) {
     log(`simulated crash (exit ${code})`);
     state.phase = 'crashed';
+    link?.stop();
     killPublishers();
     dropSessions();
     for (const s of sockets) s.destroy();
@@ -544,6 +592,7 @@ export async function startStub(cfg, opts = {}) {
         state.phase = 'running';
         log(`obs-websocket on ws://${cfg.host}:${port} (auth ${cfg.passwordFile ? 'on' : 'off'})`);
         if (!cfg.publishOnStream) publishers.forEach((p) => p.start());
+        link?.start();
         if (cfg.crashAfterMs) later(cfg.crashAfterMs, () => crash());
         resolve({ webPort, wsPort: port });
       } catch (err) {

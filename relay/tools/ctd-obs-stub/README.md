@@ -70,18 +70,39 @@ fps < 20 or cpu ≥ 95.
 | `CTD_OBS_WS_PASSWORD_FILE` | none | the obs-websocket password (one trailing newline ignored), read again for each new connection: a session is held to what the file said when it connected. Unreadable or empty at start: exit 78; later: new connections are dropped, never let in without a password. Not set, by hand only: auth off (a warning) |
 | `CTD_OBS_IDENTITY_FILE` | none | the 64-hex identity secret Relay writes. Supervised: missing, unreadable or malformed is exit 78 |
 
-The three variables agreed on 2026-12-16 (`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`,
-`CTD_OBS_RELAY_PROFILE`) are **recorded, not used**: `/__stub/state` shows them under `relay`
-(`token` is `readable`, `unreadable` or `unset`; the token is never read). The stub does not call
-Relay, does not ask it for feeds and does not find its own output addresses there: a test gives it
-those in `CTD_OBS_OUTPUT_LANDSCAPE` and `CTD_OBS_OUTPUT_VERTICAL`.
+**The built-in connection** (`CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`,
+`CTD_OBS_RELAY_PROFILE`; `docs/relay-pro/MAX-INTEGRATION.md` → "For Lucia: the built-in connection
+as built"). `/__stub/state` always shows what was given under `relay` (`token` is `readable`,
+`unreadable` or `unset`). With **both** the address and the token file, the stub acts as the CTD
+OBS plugin does (`lib/relay-link.mjs`); with either missing it never calls Relay:
+
+- `CTD_OBS_RELAY_URL` must be plain `http://` to a loopback host. Anything else is exit 78: the
+  token would be sent wherever it points.
+- It reads the token from the file, registers as `ctd-obs-server` (`PUT /apps/ctd-obs-server`) and
+  keeps that alive. When Relay answers 401 it reads the file again, after 1, 2, 4, 8 and 16 s and
+  then every 30 s; a new token in the file is used at once. The token is never printed and is in
+  no state the stub reports.
+- Its two outputs come from `GET /profiles/{id}/ingest`: `feeds[].srtUrl`, which must be `srt://`
+  to loopback. A null `srtUrl` leaves that output `off`, with Relay's `srtUrlReason` in `/healthz`
+  under `relay.outputs.<name>.reason`. An address set by hand (`CTD_OBS_OUTPUT_*`) still wins.
+- With `--input-feed <name | slot | first>` (`CTD_OBS_STUB_INPUT_FEED`) it reads that feed's
+  `rtspReadUrl` from `GET /profiles/{id}/guest-feeds` (must be `rtsp://` from loopback, the feed
+  online) and composites it into both outputs: scaled into the canvas, with a solid magenta block
+  in the top left corner (an eighth of the canvas each way) so a test can see the picture went
+  through it. Without an input it sends the test pattern.
+- It asks Relay again every 5 s (`--relay-poll`, `CTD_OBS_STUB_RELAY_POLL_MS`) and follows what
+  changed: an output marked or unmarked, a new address, the feed online or gone.
+- `/healthz` gains `relay` (`connected`, `registered`, `profile`, `problem`, `outputs`, `input`)
+  and `/__stub/state` the same under `link`, only while the connection is configured. Neither
+  holds an address, a key or the token.
 
 Both listeners are on `127.0.0.1` and nowhere else. `CTD_OBS_BIND` may name another loopback
 address (`::1`); anything else is exit 78, so a variable set on the container can never put CTD
 OBS's ports on the network.
 
-Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (where the two outputs go),
-`FFMPEG_PATH`, `CTD_OBS_STUB_SCENES`, and the `CTD_OBS_STUB_*` forms of the fault flags
+Stub-only: `CTD_OBS_OUTPUT_LANDSCAPE`, `CTD_OBS_OUTPUT_VERTICAL` (where the two outputs go, when
+not asked of Relay), `FFMPEG_PATH`, `CTD_OBS_STUB_SCENES`, `CTD_OBS_STUB_INPUT_FEED`,
+`CTD_OBS_STUB_RELAY_POLL_MS`, and the `CTD_OBS_STUB_*` forms of the fault flags
 (`_START_DELAY_MS`, `_LISTEN_DELAY_MS`, `_CRASH_AFTER_MS`, `_CRASH_CODE`, `_UNHEALTHY`,
 `_IGNORE_SIGTERM=1`, `_PUBLISH_ON_STREAM=1`, `_CONTROL=0`). Relay passes every `CTD_OBS_*` set on
 the container on to the child, so these can be set there for an end-to-end test.
@@ -103,6 +124,8 @@ crashes it kills FFmpeg at once: a stopped or dead OBS sends nothing more.
 | `--base-path P`, `--data-dir D`, `--password-file F`, `--identity-file F` | override the variables |
 | `--landscape-url URL`, `--vertical-url URL`, `--ffmpeg PATH` | outputs (prefer the variables for an address with a key in it) |
 | `--publish-on-stream` | outputs run only while streaming (`StartStream`/`StopStream`); by default they start when OBS is ready |
+| `--input-feed NAME` | with the built-in connection: composite this feed of Relay's (its name, its slot, or `first`) into both outputs, with the magenta marker |
+| `--relay-poll MS` | how often Relay is asked again for outputs and feeds (default 5000) |
 | `--scenes A,B,C` | scene names (default `Main,BRB,Ending`) |
 | `--start-delay MS` | **slow start**: the web side answers `obs: "starting"` (503) and the WebSocket port is closed for MS |
 | `--listen-delay MS` | nothing listens at all for MS |
