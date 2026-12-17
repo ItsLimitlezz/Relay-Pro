@@ -314,6 +314,61 @@ describe('CTD OBS’s own vertical output always wins', () => {
     expect(sp.calls).toHaveLength(2);
   });
 
+  it('"canvas off" after "canvas on": Relay does not wait for CTD OBS’s old output to finish closing', async () => {
+    // Both canvases on: CTD OBS publishes the vertical input itself.
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    // Switched off: /healthz says so at once, while the old output is still on the input for a couple of seconds.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1); // started on the report, not on the old connection leaving
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+    expect(crop.routeKey('default', 'vertical')).toMatch(/^[\w-]{20,}$/);
+  });
+
+  it('and if CTD OBS publishes there again all the same, it wins as ever: no taking turns', async () => {
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1);
+    // CTD OBS is let in again although it reports the canvas off.
+    crop.obsPublished('default', 'vertical');
+    expect(sp.calls[0]!.child.signals).toEqual(['SIGTERM']);
+    await flush(20);
+    for (let i = 0; i < 5; i++) crop.check();
+    expect(sp.calls).toHaveLength(1); // Relay does not take the input back while CTD OBS is on it
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
+    // Only once it has left.
+    w.obsSends = false;
+    crop.check();
+    expect(sp.calls).toHaveLength(2);
+  });
+
+  it('CTD OBS let in while its last report still says "canvas off" (the report is a moment old): Relay does not publish over it', () => {
+    const w = world();
+    w.online.landscape = false; // nothing of Relay's is running
+    const { crop, sp } = make(w);
+    crop.check();
+    crop.obsPublished('default', 'vertical');
+    w.obsSends = true;
+    w.online.landscape = true;
+    crop.check();
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
+    // Its next report says "canvas on": the input is its own by its own word.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: true } };
+    crop.check();
+    expect(crop.status()).toBeNull();
+    expect(sp.calls).toHaveLength(0);
+  });
+
   it('OBS let in on another input, or another profile, changes nothing', () => {
     const w = world();
     const { crop, sp } = make(w);

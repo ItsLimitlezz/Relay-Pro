@@ -265,13 +265,19 @@ going offline or an Unlink at once; CTD OBS's health is read every 5 s):
 | CTD OBS on this server is on, and its last health report said `renderer: "software"` and `verticalCanvas: false` | A new report says otherwise. A missed report changes nothing. |
 | The profile's vertical input is linked to CTD OBS on this server | An admin presses Unlink on the Vertical feed card. The input then takes another OBS with the profile's stream key. |
 | The landscape input is online | CTD OBS stops sending. There is nothing to cut then: the card says it waits. |
-| Nothing else holds the vertical input | A guest feed is routed into it, or CTD OBS sends there itself. |
+| Nothing else holds the vertical input | A guest feed is routed into it, or CTD OBS is let in on it again. |
 
 **CTD OBS's own vertical output always wins.** When someone turns the vertical canvas on, CTD OBS
 publishes to the vertical input with its own key. The media server lets the newer publisher take
-the input, and the same check that lets CTD OBS in tells Relay's encode to stop. It does not come
-back while CTD OBS sends there or reports its canvas on, so the two never take the input from each
-other in turns. It returns once CTD OBS has stopped its vertical output and reports the canvas off.
+the input, and the same check that lets CTD OBS in tells Relay's encode to stop. From then on the
+input is CTD OBS's until it leaves it, or until it has reported its canvas on and later off again.
+So the two never take the input from each other in turns.
+
+**When CTD OBS reports the canvas off, Relay does not wait for its old output to close.** CTD OBS
+reports the switch at once, and closing its vertical output takes it a couple of seconds more.
+The report is CTD OBS saying the input is no longer its own, so Relay publishes its picture right
+away and the media server drops the old connection. If CTD OBS publishes there again all the same
+(it should not, with its canvas off), it wins as ever, and Relay stays away until it has left.
 
 **Switching the canvas off during a show.** The vertical input is dark from the moment CTD OBS
 stops its vertical output until Relay's picture is online. To keep that short, Relay does not wait

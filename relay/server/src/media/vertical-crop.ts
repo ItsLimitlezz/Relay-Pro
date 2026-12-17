@@ -20,8 +20,14 @@
 // CTD OBS (main.ts), so a canvas switched off during a show is acted on within the second.
 //
 // CTD OBS's own vertical output always wins. The auth call that lets it in tells this to stop, and
-// it does not come back while CTD OBS sends there or its vertical canvas is on: the two never take
-// the input from each other in turns.
+// from then on the input is CTD OBS's until it leaves it, or says that its vertical canvas is on
+// and later that it is off again. So the two never take the input from each other in turns.
+//
+// When CTD OBS says its canvas is off, this does NOT wait for its old vertical output to finish
+// closing (that takes CTD OBS a couple of seconds, and the input would be dark for as long): CTD
+// OBS has said the input is no longer its own, so Relay publishes, and the media server drops the
+// old connection. If CTD OBS then publishes there again all the same, it wins as ever, and this
+// stays away until it has left.
 
 import type { ChildProcess } from 'node:child_process';
 import type { Logger } from 'pino';
@@ -53,7 +59,7 @@ const STOP_GRACE_MS = 3000;
 
 export const WAITING_FOR_LANDSCAPE = 'Waiting for the landscape input: Relay makes the vertical picture from it.';
 export const WAITING_FOR_ROUTE = 'A guest feed is routed into the vertical input, so Relay is not making it.';
-export const WAITING_FOR_OBS = 'CTD OBS is sending the vertical input itself.';
+export const WAITING_FOR_OBS = 'CTD OBS is sending the vertical input itself, although it reports its vertical canvas off.';
 
 /** What this needs to know of CTD OBS on this server (studio/obs.ts status()). */
 export interface VerticalCropObs {
@@ -127,6 +133,12 @@ export class VerticalCrop {
   private stopping: Promise<void> | null = null;
   /** What CTD OBS last said of itself: kept across a missed health report, forgotten when it is switched off or stopped. */
   private known: { profileId: string; make: boolean } | null = null;
+  /**
+   * CTD OBS was let in on the vertical input: the input is its own until it leaves it, or until it
+   * has said "canvas on" (then a later "canvas off" is a new word from it). While this is set,
+   * Relay never publishes over it, whatever the last health report said.
+   */
+  private yielded: string | null = null;
   private failures = 0;
   private lastError: string | null = null;
   private retryAt = 0;
@@ -169,9 +181,11 @@ export class VerticalCrop {
     return feed === 'vertical' && run && !run.stopping && run.profileId === profileId ? run.key : null;
   }
 
-  /** CTD OBS (or an OBS with the profile's key) was let in on this input: Relay's picture stands down. */
+  /** CTD OBS (or an OBS with the profile's key) was let in on this input: it is its own now, and Relay's picture stands down. */
   obsPublished(profileId: string, feed: Feed): void {
-    if (feed !== 'vertical' || this.run?.profileId !== profileId || this.run.stopping) return;
+    if (feed !== 'vertical') return;
+    this.yielded = profileId;
+    if (this.run?.profileId !== profileId || this.run.stopping) return;
     this.log.info({ profileId }, 'OBS started sending the vertical input; Relay stops making it from landscape');
     this.halt();
   }
@@ -241,11 +255,17 @@ export class VerticalCrop {
       this.known = { profileId: obs.profileId, make: obs.health.renderer === 'software' && obs.health.verticalCanvas === false };
     }
     const known = this.known;
+    // "Canvas on" (or a graphics card) is CTD OBS taking the input by its own word: what it says after that counts anew.
+    if (known && !known.make) this.yielded = null;
     if (!known || !known.make || known.profileId !== obs.profileId) return null;
     const profileId = known.profileId;
     if (this.opts.slugOf(profileId) === undefined || !this.opts.linked(profileId)) return null;
     if (this.opts.routed(profileId)) return { profileId, wait: WAITING_FOR_ROUTE };
-    if (this.opts.obsSends(profileId)) return { profileId, wait: WAITING_FOR_OBS };
+    // It has left the input: nothing to yield to any more.
+    if (!this.opts.obsSends(profileId) && this.yielded === profileId) this.yielded = null;
+    // It was let in after it last said "canvas on": the input is its own, whatever its report says.
+    if (this.yielded === profileId) return { profileId, wait: WAITING_FOR_OBS };
+    // Otherwise what may still be on the input is its old output closing: Relay does not wait for it.
     if (!this.online(profileId, 'landscape')) return { profileId, wait: WAITING_FOR_LANDSCAPE };
     return { profileId, wait: null };
   }

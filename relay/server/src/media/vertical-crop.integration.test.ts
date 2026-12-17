@@ -175,6 +175,32 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 720x1280']);
   }, 90_000);
 
+  it('"canvas off" while CTD OBS’s old vertical output is still on the input: Relay takes it at once and the old connection is dropped', async () => {
+    // Both canvases on again: CTD OBS sends vertical itself and says so.
+    const obsVertical = obsSends('vertical', '360x640');
+    await waitFor(() => obsLocal.isPublishing(P, 'vertical') && !crop.makes(P, 'vertical'), 30_000, 'CTD OBS on the vertical input');
+    obs.health = { renderer: 'software', verticalCanvas: true };
+    crop.check();
+    expect(crop.status()).toBeNull();
+    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 360x640']);
+    // Switched off: the report comes at once; its output would take a while to close (here it never closes by itself).
+    const t0 = Date.now();
+    obs.health = { renderer: 'software', verticalCanvas: false };
+    crop.check();
+    await waitFor(() => crop.makes(P, 'vertical') && !obsLocal.isPublishing(P, 'vertical'), 15_000, 'Relay’s picture on the vertical input');
+    await waitFor(() => obsVertical.exitCode !== null || obsVertical.signalCode !== null, 15_000, 'the old connection to be dropped by the media server');
+    let seen: string[] = [];
+    for (const until = Date.now() + 30_000; Date.now() < until && !seen.includes('h264 720x1280'); ) seen = await streams(media.readUrl(P, 'vertical'));
+    expect(seen).toEqual(['aac', 'h264 720x1280']); // Relay's picture, not CTD OBS's 360x640
+    expect(crop.status()).toEqual({ state: 'running', message: null });
+    expect(Date.now() - t0).toBeLessThan(30_000);
+    // And it stays Relay's: nothing takes turns.
+    const since = media.feed(P, 'vertical').since;
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(media.feed(P, 'vertical').since).toBe(since);
+    expect(crop.makes(P, 'vertical')).toBe(true);
+  }, 120_000);
+
   it('the landscape input goes offline: Relay’s picture ends with it, and nothing secret was logged', async () => {
     senders[0]!.kill('SIGKILL');
     await waitFor(() => !media.feed(P, 'landscape').online, 30_000, 'the landscape input to go offline');
