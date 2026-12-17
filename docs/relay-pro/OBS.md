@@ -272,6 +272,15 @@ the input, and the same check that lets CTD OBS in tells Relay's encode to stop.
 back while CTD OBS sends there or reports its canvas on, so the two never take the input from each
 other in turns. It returns once CTD OBS has stopped its vertical output and reports the canvas off.
 
+**Switching the canvas off during a show.** The vertical input is dark from the moment CTD OBS
+stops its vertical output until Relay's picture is online. To keep that short, Relay does not wait
+for its next regular health read (every 5 s): when the vertical input of the profile CTD OBS feeds
+goes offline while CTD OBS runs, its `/healthz` is read again every half second for 4 s
+(`OBS_LOOK_SOON_MS`), and Relay's encode starts on the first report that says the canvas is off.
+Measured with the stand-in and a real MediaMTX and FFmpeg: the encode starts 0.2 to 0.3 s after
+that report (4 s before this), and the vertical input is online 4 s after it (7 s before). The rest
+is CTD OBS's own delay before it reports (about 2 s on the real one) and the encode starting.
+
 With the vertical canvas **on** and no graphics card, the card shows CTD OBS's own warning, in the
 same words: "Without a graphics card, both formats need a 720p camera at 24 fps and use most of
 this server."

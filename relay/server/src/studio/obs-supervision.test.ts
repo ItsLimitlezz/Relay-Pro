@@ -554,6 +554,42 @@ describe('a hung child: there, but answering nothing', () => {
     expect('verticalFromLandscape' in off.status()).toBe(false);
   });
 
+  it('health listeners hear every read that is kept; lookSoon reads again within the second, not at the next regular read', async () => {
+    let canvas = true;
+    const { obs } = setup({
+      env: { RELAY_PRO_OBS: '1' },
+      fetchHealth: async () => ({ ...GOOD(), renderer: 'software' as const, verticalCanvas: canvas }),
+      healthIntervalMs: 60_000, // the regular read never comes during this test
+      lookSoonMs: [20, 60, 120],
+    });
+    let heard = 0;
+    obs.onHealth(() => heard++);
+    obs.onHealth(() => {
+      throw new Error('a listener that fails stops nothing');
+    });
+    obs.lookSoon(); // not running yet: nothing is scheduled
+    obs.start();
+    await running(obs);
+    const before = heard;
+    expect(obs.status().health?.verticalCanvas).toBe(true);
+    canvas = false; // someone switched the vertical canvas off
+    await sleep(150);
+    expect(obs.status().health?.verticalCanvas).toBe(true); // nobody looked: the regular read is a minute away
+    expect(heard).toBe(before);
+    obs.lookSoon();
+    obs.lookSoon(); // a burst under way is not started again
+    await waitFor(() => obs.status().health?.verticalCanvas === false, 1000, 'the early read');
+    await sleep(250);
+    expect(heard - before).toBe(3); // one burst of three reads, each heard
+    obs.lookSoon(); // over: a new one may start
+    await sleep(250);
+    expect(heard - before).toBe(6);
+    await obs.stop();
+    obs.lookSoon();
+    await sleep(150);
+    expect(heard - before).toBe(6); // stopped: nothing is read
+  });
+
   it('wired as main.ts wires it, the status and the vertical picture ask each other once, not without end', async () => {
     const { obs } = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => ({ ...GOOD(), renderer: 'software' as const, verticalCanvas: false }), healthIntervalMs: 15 });
     const crop = new VerticalCrop({

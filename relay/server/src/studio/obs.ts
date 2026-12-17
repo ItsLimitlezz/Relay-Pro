@@ -31,6 +31,8 @@ export const OBS_NAME = 'CTD OBS';
 export const OBS_CONFIG_PROBLEM = 'CTD OBS stopped with a configuration error (exit code 78) and is not restarted. Its log says which setting; fix it (the CTD_OBS_* variables on the container), then restart CTD OBS';
 /** The status' `problem` while an admin's stop holds. */
 export const OBS_HELD_PROBLEM = 'stopped by an administrator; start CTD OBS to run it again';
+/** When /healthz is read again after lookSoon(): every half second at first, then every second (ms from the call). */
+export const OBS_LOOK_SOON_MS: readonly number[] = [250, 750, 1250, 1750, 2250, 3000, 4000];
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
 /**
@@ -165,6 +167,15 @@ export interface Obs {
    * come straight back here).
    */
   setVerticalSource(source: (status: ObsStatus) => VerticalFromLandscape | null): void;
+  /** Called after every /healthz read that was kept on the status (what it says may have changed). */
+  onHealth(listener: () => void): void;
+  /**
+   * Something happened that CTD OBS will report within seconds (an input it fed went offline: its
+   * vertical canvas may have been switched off). Its /healthz is read now and a few more times
+   * over the next seconds (OBS_LOOK_SOON_MS), not only at the next regular read. Nothing while it
+   * is not running. A burst under way is not started again.
+   */
+  lookSoon(): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
 }
@@ -217,6 +228,8 @@ export interface CreateObsOptions {
   users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   childEnv?: ObsChildEnv[];
   healthIntervalMs?: number;
+  /** Tests: OBS_LOOK_SOON_MS. */
+  lookSoonMs?: readonly number[];
   /** Tests: OBS_SILENT_RESTART_MS. */
   silentRestartMs?: number;
   /** Tests: the health read (default: probeObsHealth on the web port). A report counts as a 200 answer, null as none. */
@@ -240,6 +253,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const identity = createObsIdentity({ file: config.identityFile, users: opts.users ?? (() => []), now: opts.now });
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
+  const lookSoonMs = opts.lookSoonMs ?? OBS_LOOK_SOON_MS;
   const silentRestartMs = opts.silentRestartMs ?? OBS_SILENT_RESTART_MS;
   const testHealth = opts.fetchHealth;
   const probe: () => Promise<ObsHealthProbe> = testHealth
@@ -289,6 +303,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     if (healthTimer) clearInterval(healthTimer);
     healthTimer = null;
     health = null;
+    stopLookSoon();
   };
 
   /**
@@ -296,6 +311,12 @@ export function createObs(opts: CreateObsOptions): Obs {
    * the next asker gets the same one, so a child that answers slowly never has requests pile up.
    */
   let reading: Promise<ObsHealthProbe> | null = null;
+  const healthListeners = new Set<() => void>();
+  let soonTimers: NodeJS.Timeout[] = [];
+  const stopLookSoon = (): void => {
+    for (const t of soonTimers) clearTimeout(t);
+    soonTimers = [];
+  };
   const readHealth = (): Promise<ObsHealthProbe> => {
     if (reading) return reading;
     const forRun = sup;
@@ -310,6 +331,13 @@ export function createObs(opts: CreateObsOptions): Obs {
       if (sup && sup === forRun && ['starting', 'running'].includes(sup.status().state)) {
         health = p.health;
         healthPid = sup.status().pid;
+        for (const fn of healthListeners) {
+          try {
+            fn();
+          } catch (err) {
+            log.warn({ error: err instanceof Error ? err.message : String(err) }, `${OBS_NAME}: a health listener failed`);
+          }
+        }
       }
       return p;
     })();
@@ -518,6 +546,20 @@ export function createObs(opts: CreateObsOptions): Obs {
     },
     setVerticalSource(source) {
       verticalSource = source;
+    },
+    onHealth(listener) {
+      healthListeners.add(listener);
+    },
+    lookSoon() {
+      if (shutDown || soonTimers.length > 0 || sup?.status().state !== 'running') return;
+      soonTimers = lookSoonMs.map((ms, i) => {
+        const t = setTimeout(() => {
+          if (i === lookSoonMs.length - 1) soonTimers = [];
+          if (sup?.status().state === 'running') void readHealth();
+        }, ms);
+        t.unref();
+        return t;
+      });
     },
     wsPassword: () => readObsWsPassword(config.passwordFile),
   };

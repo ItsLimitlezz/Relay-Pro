@@ -185,7 +185,7 @@ Straight to the web port only. A request that came through a proxy (it carries a
 | Call | |
 | --- | --- |
 | `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }`, and what Relay gave the child: `contract: { supervised, dataDir, basePath, passwordFile, identityFile }`, `relay: { url, tokenFile, token, profile }`, `envNames` (the names of its whole environment, for the supervisor's allow-list test; never a value) |
-| `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? } }` (`null` resets a value) |
+| `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, renderer?, verticalCanvas? }` (`null` resets a value). `renderer` and `verticalCanvas` change what `/healthz` reports only: no output is started or stopped |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
 | `POST /__stub/event` | `{ eventType, eventIntent?, eventData? }`: send any event |

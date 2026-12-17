@@ -16,6 +16,9 @@
 //   - the landscape input is online (there is nothing to cut otherwise);
 //   - nothing else holds the vertical input: no guest feed routed into it, and not CTD OBS itself.
 //
+// It looks at these every 2 s, at every feed change and link change, and after every health read of
+// CTD OBS (main.ts), so a canvas switched off during a show is acted on within the second.
+//
 // CTD OBS's own vertical output always wins. The auth call that lets it in tells this to stop, and
 // it does not come back while CTD OBS sends there or its vertical canvas is on: the two never take
 // the input from each other in turns.

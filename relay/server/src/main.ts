@@ -518,6 +518,15 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // Its status says when Relay makes the vertical input from landscape, and how that is going.
   obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
+  // Relay's vertical picture follows what CTD OBS reports at once, not at its own next look…
+  obsOf(services)?.onHealth(() => verticalCrop.check());
+  // …and when the vertical input of the profile CTD OBS feeds goes offline while CTD OBS runs (its
+  // vertical canvas was switched off, most likely), its health is read again within the second
+  // instead of at the next 5 s read: Relay's own vertical picture starts that much sooner.
+  bus.on('feed', (f) => {
+    const obs = obsOf(services);
+    if (obs && !f.online && f.feed === 'vertical' && obs.feedsProfile(f.profileId ?? DEFAULT_PROFILE_ID)) obs.lookSoon();
+  });
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
   // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses
