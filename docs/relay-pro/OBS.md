@@ -279,6 +279,10 @@ The report is CTD OBS saying the input is no longer its own, so Relay publishes 
 away and the media server drops the old connection. If CTD OBS publishes there again all the same
 (it should not, with its canvas off), it wins as ever, and Relay stays away until it has left.
 
+For Relay to hear of that report in time, CTD OBS's health is read every half second
+(`OBS_CLOSE_WATCH_MS`), not every 5 s, for as long as CTD OBS draws in software and sends the
+vertical input itself: the one state in which a switch-off needs Relay to take over.
+
 **Switching the canvas off during a show.** The vertical input is dark from the moment CTD OBS
 stops its vertical output until Relay's picture is online. To keep that short, Relay does not wait
 for its next regular health read (every 5 s): when the vertical input of the profile CTD OBS feeds

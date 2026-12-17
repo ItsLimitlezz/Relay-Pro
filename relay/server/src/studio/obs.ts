@@ -33,6 +33,8 @@ export const OBS_CONFIG_PROBLEM = 'CTD OBS stopped with a configuration error (e
 export const OBS_HELD_PROBLEM = 'stopped by an administrator; start CTD OBS to run it again';
 /** When /healthz is read again after lookSoon(): every half second at first, then every second (ms from the call). */
 export const OBS_LOOK_SOON_MS: readonly number[] = [250, 750, 1250, 1750, 2250, 3000, 4000];
+/** How often /healthz is read while it is watched closely (setWatchClosely). */
+export const OBS_CLOSE_WATCH_MS = 500;
 /** How often a running CTD OBS's /healthz is read. */
 export const OBS_HEALTH_INTERVAL_MS = 5000;
 /**
@@ -176,6 +178,14 @@ export interface Obs {
    * is not running. A burst under way is not started again.
    */
   lookSoon(): void;
+  /**
+   * While `closely` answers true, /healthz is read every OBS_CLOSE_WATCH_MS (half a second) and not
+   * only every OBS_HEALTH_INTERVAL_MS: for the time in which something CTD OBS may report at any
+   * moment has to be acted on at once (it draws in software and sends the vertical input itself:
+   * when its vertical canvas is switched off, Relay's own picture must take over). A read is one
+   * short loopback request, and never more than one at a time.
+   */
+  setWatchClosely(closely: () => boolean): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
 }
@@ -230,6 +240,8 @@ export interface CreateObsOptions {
   healthIntervalMs?: number;
   /** Tests: OBS_LOOK_SOON_MS. */
   lookSoonMs?: readonly number[];
+  /** Tests: OBS_CLOSE_WATCH_MS. */
+  closeWatchMs?: number;
   /** Tests: OBS_SILENT_RESTART_MS. */
   silentRestartMs?: number;
   /** Tests: the health read (default: probeObsHealth on the web port). A report counts as a 200 answer, null as none. */
@@ -254,6 +266,7 @@ export function createObs(opts: CreateObsOptions): Obs {
   const command = opts.supervisor?.command ?? config.command;
   const healthIntervalMs = opts.healthIntervalMs ?? OBS_HEALTH_INTERVAL_MS;
   const lookSoonMs = opts.lookSoonMs ?? OBS_LOOK_SOON_MS;
+  const closeWatchMs = opts.closeWatchMs ?? OBS_CLOSE_WATCH_MS;
   const silentRestartMs = opts.silentRestartMs ?? OBS_SILENT_RESTART_MS;
   const testHealth = opts.fetchHealth;
   const probe: () => Promise<ObsHealthProbe> = testHealth
@@ -301,7 +314,8 @@ export function createObs(opts: CreateObsOptions): Obs {
 
   const stopHealth = (): void => {
     if (healthTimer) clearInterval(healthTimer);
-    healthTimer = null;
+    if (closeTimer) clearInterval(closeTimer);
+    healthTimer = closeTimer = null;
     health = null;
     stopLookSoon();
   };
@@ -313,6 +327,8 @@ export function createObs(opts: CreateObsOptions): Obs {
   let reading: Promise<ObsHealthProbe> | null = null;
   const healthListeners = new Set<() => void>();
   let soonTimers: NodeJS.Timeout[] = [];
+  let closeTimer: NodeJS.Timeout | null = null;
+  let closely: (() => boolean) | null = null;
   const stopLookSoon = (): void => {
     for (const t of soonTimers) clearTimeout(t);
     soonTimers = [];
@@ -385,6 +401,18 @@ export function createObs(opts: CreateObsOptions): Obs {
       else if (state !== 'starting') health = null; // restarting, stopped: nothing to show
     }, healthIntervalMs);
     healthTimer.unref();
+    // The closer watch: only reads (the silence watch stays with the regular read above).
+    closeTimer = setInterval(() => {
+      if (sup?.status().state !== 'running' || !closely) return;
+      let now_: boolean;
+      try {
+        now_ = closely();
+      } catch {
+        now_ = false;
+      }
+      if (now_) void readHealth();
+    }, closeWatchMs);
+    closeTimer.unref();
   };
 
   const launch = (): void => {
@@ -549,6 +577,9 @@ export function createObs(opts: CreateObsOptions): Obs {
     },
     onHealth(listener) {
       healthListeners.add(listener);
+    },
+    setWatchClosely(fn) {
+      closely = fn;
     },
     lookSoon() {
       if (shutDown || soonTimers.length > 0 || sup?.status().state !== 'running') return;

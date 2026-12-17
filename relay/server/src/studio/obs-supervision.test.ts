@@ -590,6 +590,40 @@ describe('a hung child: there, but answering nothing', () => {
     expect(heard - before).toBe(6); // stopped: nothing is read
   });
 
+  it('watched closely, its health is read every half second and not only at the regular read; not watched, it is not', async () => {
+    let reads = 0;
+    let closely = false;
+    const { obs } = setup({
+      env: { RELAY_PRO_OBS: '1' },
+      fetchHealth: async () => {
+        reads++;
+        return GOOD();
+      },
+      healthIntervalMs: 60_000,
+      closeWatchMs: 20,
+    });
+    obs.setWatchClosely(() => closely);
+    obs.start();
+    await running(obs);
+    const before = reads;
+    await sleep(150);
+    expect(reads).toBe(before); // not watched closely: the regular read is a minute away
+    closely = true;
+    await waitFor(() => reads >= before + 3, 1000, 'the close reads');
+    closely = false;
+    await sleep(60);
+    const after = reads;
+    await sleep(150);
+    expect(reads).toBe(after);
+    // A watcher that fails is taken as "no".
+    obs.setWatchClosely(() => {
+      throw new Error('no');
+    });
+    await sleep(100);
+    expect(reads).toBe(after);
+    await obs.stop();
+  });
+
   it('wired as main.ts wires it, the status and the vertical picture ask each other once, not without end', async () => {
     const { obs } = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => ({ ...GOOD(), renderer: 'software' as const, verticalCanvas: false }), healthIntervalMs: 15 });
     const crop = new VerticalCrop({

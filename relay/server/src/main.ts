@@ -527,6 +527,13 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     const obs = obsOf(services);
     if (obs && !f.online && f.feed === 'vertical' && obs.feedsProfile(f.profileId ?? DEFAULT_PROFILE_ID)) obs.lookSoon();
   });
+  // …and while CTD OBS draws in software and sends the vertical input itself, its canvas can be
+  // switched off at any moment: it reports that at once, its output takes seconds more to close,
+  // and Relay's picture takes over on the report. So its health is read every half second then.
+  obsOf(services)?.setWatchClosely(() => {
+    const status = obsOf(services)?.status();
+    return status?.health?.renderer === 'software' && obsLocal.isPublishing(status.profileId, 'vertical');
+  });
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
   // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses
