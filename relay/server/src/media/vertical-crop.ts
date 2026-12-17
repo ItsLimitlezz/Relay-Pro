@@ -118,6 +118,7 @@ export function verticalCropJob(landscape: Pick<FeedState, 'video' | 'audio'> | 
     bframes: 0,
     audio: landscape?.audio?.codec === 'aac' ? 'copy' : { bitrateKbps: VERTICAL_CROP_AUDIO_KBPS },
     fit: 'crop',
+    quickStart: true,
   };
 }
 

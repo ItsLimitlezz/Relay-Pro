@@ -13,6 +13,10 @@ import type { FeedState, PlatformId, TranscodeProfile, VideoCodec } from '../../
 /** Input read timeout, as for copy pushes: FFmpeg exits (and is retried) when the feed stalls 15 s. */
 const RW_TIMEOUT_US = '15000000';
 
+/** `quickStart`: how long (µs) and how much (bytes) of the input FFmpeg reads before it starts. Both tracks were found with a fifth of this. */
+const QUICK_START_PROBE_US = '1000000';
+const QUICK_START_PROBE_BYTES = '1000000';
+
 /** Software encoder presets: the same as the capability test, so its speed figure stays meaningful. */
 export const SOFTWARE_PRESETS: Record<string, string> = { libx264: 'veryfast', libx265: 'ultrafast', libsvtav1: '10' };
 
@@ -40,6 +44,14 @@ export interface TranscodeJob {
    * (media/vertical-crop.ts: a vertical picture out of a landscape one).
    */
   fit?: 'crop';
+  /**
+   * Start as fast as the encode can, and add no delay of its own (media/vertical-crop.ts: an input
+   * that is dark until this is online, and that should stay in step with the one it is cut from):
+   * the input is probed for 1 s at most (FFmpeg's default is 5 s), and x264 runs with
+   * `-tune zerolatency` (no lookahead, so the first frame leaves at once). Measured on a test
+   * picture: the same CPU time and the same SSIM as without. Software x264 only; absent everywhere else.
+   */
+  quickStart?: true;
 }
 
 export type ResolvedTranscode = { ok: true; job: TranscodeJob } | { ok: false; reason: string };
@@ -136,7 +148,7 @@ export function encoderArgs(job: TranscodeJob): string[] {
     case 'software':
       if (encoder === 'libx264') {
         return [
-          '-c:v', 'libx264', '-preset', SOFTWARE_PRESETS.libx264!, '-profile:v', 'high',
+          '-c:v', 'libx264', '-preset', SOFTWARE_PRESETS.libx264!, ...(job.quickStart ? ['-tune', 'zerolatency'] : []), '-profile:v', 'high',
           '-b:v', rate, '-minrate', rate, '-maxrate', rate, '-bufsize', rate,
           ...gopArgs, '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
         ];
@@ -180,6 +192,7 @@ export function buildTranscodePushArgs(inputUrl: string, outputUrl: string, job:
   return [
     ...head,
     ...device,
+    ...(job.quickStart ? ['-analyzeduration', QUICK_START_PROBE_US, '-probesize', QUICK_START_PROBE_BYTES] : []),
     '-rw_timeout', RW_TIMEOUT_US,
     '-i', inputUrl,
     '-map', '0:v:0',

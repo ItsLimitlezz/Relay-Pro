@@ -278,9 +278,22 @@ stops its vertical output until Relay's picture is online. To keep that short, R
 for its next regular health read (every 5 s): when the vertical input of the profile CTD OBS feeds
 goes offline while CTD OBS runs, its `/healthz` is read again every half second for 4 s
 (`OBS_LOOK_SOON_MS`), and Relay's encode starts on the first report that says the canvas is off.
-Measured with the stand-in and a real MediaMTX and FFmpeg: the encode starts 0.2 to 0.3 s after
-that report (4 s before this), and the vertical input is online 4 s after it (7 s before). The rest
-is CTD OBS's own delay before it reports (about 2 s on the real one) and the encode starting.
+The encode itself is started to be quick: FFmpeg probes the landscape input for 1 s at most (its
+default is 5 s) and x264 runs with `-tune zerolatency`, so the first frame leaves at once. That
+also keeps the vertical picture closer in time to the landscape one. It costs nothing measurable:
+the same CPU time and the same SSIM on a test picture.
+
+Measured with the stand-in and a real MediaMTX and FFmpeg, from the report "canvas off":
+
+| | Relay's encode starts | Vertical input online |
+|--|--|--|
+| At first (regular 5 s health read, 2 s look) | 4.0 s | 7.0 s |
+| With the early health reads | 0.2 to 0.3 s | 3.9 to 4.0 s |
+| With the quick start as well | 0.2 to 0.3 s | 3.0 s |
+
+On the real CTD OBS add its own delay before it reports (0.4 s measured). What is left is FFmpeg
+connecting and probing, the first encoded frame, MediaMTX taking the new publisher in, and Relay's
+own look at MediaMTX once a second.
 
 **The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
 whenever CTD OBS reports software rendering:

@@ -85,6 +85,10 @@ describe('the encode', () => {
     expect(vf).not.toContain('pad=');
     expect(args).toEqual(expect.arrayContaining(['-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '4000k', '-g', '60', '-bf', '0', '-c:a', 'copy', '-f', 'flv']));
     expect(args[args.indexOf('-i') + 1]).toBe(READ_URL);
+    // The input is dark until this is online: probe the landscape for 1 s at most, and no lookahead in the encoder.
+    expect(args.slice(args.indexOf('-analyzeduration'), args.indexOf('-analyzeduration') + 4)).toEqual(['-analyzeduration', '1000000', '-probesize', '1000000']);
+    expect(args.indexOf('-analyzeduration')).toBeLessThan(args.indexOf('-i'));
+    expect(args[args.indexOf('-tune') + 1]).toBe('zerolatency');
     expect(args.at(-1)).toMatch(/^rtmp:\/\/127\.0\.0\.1:1935\/live\/vertical\?key=[\w-]{20,}$/);
   });
 
