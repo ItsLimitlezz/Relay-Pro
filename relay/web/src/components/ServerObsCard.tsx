@@ -14,7 +14,10 @@ import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import {
   autoGoLiveNote,
+  bothFormatsWarning,
   restartsValue,
+  SOFTWARE_RENDERING_TEXT,
+  softwareRenderingTitle,
   formatCount,
   formatCpu,
   formatFps,
@@ -32,6 +35,8 @@ import {
   serverObsWarning,
   setServerObs,
   useServerObs,
+  verticalMadeText,
+  verticalOutputBadge,
   type ServerObsSnapshot,
 } from '../state/server-obs';
 import { useServerObsOn } from '../state/shell';
@@ -214,6 +219,9 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   // It runs but there is no report to read its outputs from: unknown, not idle.
   const outputsUnknown = status.state === 'running' && !status.health;
   const auto = autoGoLiveNote(autoGoLive, status.profileId, profileName);
+  // Without a graphics card: Relay makes the vertical input (canvas off), or CTD OBS warns (canvas on).
+  const made = status.verticalFromLandscape;
+  const bothWarning = bothFormatsWarning(health);
 
   return (
     <Card
@@ -247,11 +255,20 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         <dd>{formatCount(health?.skippedFrames)}</dd>
         <dt>Restarts</dt>
         <dd>{restartsValue(status)}</dd>
+        {health?.renderer === 'software' && (
+          <>
+            <dt>Rendering</dt>
+            <dd className="text-warn" title={softwareRenderingTitle(health.rendererName)}>
+              {SOFTWARE_RENDERING_TEXT}
+            </dd>
+          </>
+        )}
       </dl>
       <h3 className="server-obs-subhead">Outputs</h3>
       <ul className="server-obs-outputs">
         {FEEDS.map((feed) => {
-          const badge = outputsUnknown ? OUTPUT_UNKNOWN : outputBadge(health ? health.outputs[feed] : null);
+          const own = feed === 'vertical' ? verticalOutputBadge(made, health) : null;
+          const badge = own ?? (outputsUnknown ? OUTPUT_UNKNOWN : outputBadge(health ? health.outputs[feed] : null));
           return (
             <li key={feed} className="server-obs-output">
               <span className="server-obs-output-label">{OUTPUT_LABEL[feed]}</span>
@@ -263,6 +280,16 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           );
         })}
       </ul>
+      {made && (
+        <p className={cx('small server-obs-auto server-obs-vertical-made', made.state === 'failed' ? 'text-danger' : 'muted')} role="status">
+          {verticalMadeText(made)}
+        </p>
+      )}
+      {bothWarning && (
+        <p className="small text-warn server-obs-auto server-obs-both-warning" role="status">
+          {bothWarning}
+        </p>
+      )}
       {profileMissing && (
         <p className="small text-warn server-obs-auto" role="status">
           CTD OBS is set to run the profile “{status.profileId}”, which is not a profile of this server, so its outputs have nowhere to go. Fix CTD_OBS_RELAY_PROFILE on the container, then restart CTD OBS.

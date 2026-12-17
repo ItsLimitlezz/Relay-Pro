@@ -34,6 +34,12 @@ export interface TranscodeJob {
   bframes: number;
   /** 'copy' only when the feed's audio is AAC; otherwise AAC at this bitrate. */
   audio: 'copy' | { bitrateKbps: number };
+  /**
+   * How a feed of another shape fills the frame. Absent: scaled to fit and padded (every
+   * destination's encode). 'crop': the centre of the feed in the frame's shape, nothing padded
+   * (media/vertical-crop.ts: a vertical picture out of a landscape one).
+   */
+  fit?: 'crop';
 }
 
 export type ResolvedTranscode = { ok: true; job: TranscodeJob } | { ok: false; reason: string };
@@ -85,16 +91,25 @@ export function resolveTranscodeJob(
   };
 }
 
-/** Video filter chain: fps (drop first: cheaper), fit inside the frame, pad, pixel format / upload. */
+/**
+ * Video filter chain: fps (drop first: cheaper), fit inside the frame and pad (or, for `fit:
+ * 'crop'`, cut the centre out in the frame's shape and scale that), pixel format / upload.
+ */
 export function videoFilter(job: TranscodeJob): string {
   const { width: w, height: h } = job;
   const parts: string[] = [];
   if (job.fps !== null) parts.push(`fps=${job.fps}`);
-  parts.push(
-    `scale=${w}:${h}:flags=bicubic:force_original_aspect_ratio=decrease:force_divisible_by=2`,
-    `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,
-    'setsar=1',
-  );
+  if (job.fit === 'crop') {
+    // Cropped before it is scaled, so only the kept part is scaled. Even sizes; the crop is centred
+    // by default. A feed already narrower (or flatter) than the frame keeps its full width (height).
+    parts.push(`crop='min(iw,trunc(ih*${w}/${h}/2)*2)':'min(ih,trunc(iw*${h}/${w}/2)*2)'`, `scale=${w}:${h}:flags=bicubic`, 'setsar=1');
+  } else {
+    parts.push(
+      `scale=${w}:${h}:flags=bicubic:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+      `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,
+      'setsar=1',
+    );
+  }
   switch (job.encoder.backend) {
     case 'software':
       parts.push('format=yuv420p');

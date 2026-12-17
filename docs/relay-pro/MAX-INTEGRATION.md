@@ -701,15 +701,44 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   `relay/server/src/orchestrator/server-obs-stops.test.ts` states today's behaviour.
 - **Restarts and crashes.** `restarts` (the supervisor's status, `/api/system/obs`, `/api/v1/status`
   → `obs`) counts every new process that replaced one since Relay started: an admin's Restart, and
-  the ones Relay made by itself. `crashes` is that second part (the process exited, or hung and was
-  killed). The dashboard card shows "Restarts 3 (1 crash)". A start after a stop, or after it was
-  switched on, is neither.
+  the ones Relay made by itself. `crashes` counts how often CTD OBS ended badly: it exited by
+  itself and was restarted, it hung and was killed, or it **crashed while being stopped**, whoever
+  asked for the stop (`isCrashExit`: it died of SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP,
+  or its launcher passed that on as exit code 128 + signal: 139, 134, 135, 132, 136, 133; and 137
+  as an exit code, which is the launcher killing a CTD OBS that hung while stopping. Not 0, not
+  SIGTERM or 143, not 78 or 1, not Relay's own SIGKILL, which ends the launcher by the signal). It
+  also counts CTD OBS **crashing while it runs** and being started again by its own launcher:
+  Relay sees no exit then, so it counts the launcher's stdout line
+  `{"event":"obs-exited",…,"signal":"SEGV"}` (`isObsExitedCrashLine`). So there can be a crash
+  without a restart. The dashboard card shows "Restarts 3 (1 crash)". A start after a stop, or
+  after it was switched on, is neither.
+- **Software rendering.** When CTD OBS's `/healthz` says `renderer: "software"` (no GPU: Mesa
+  llvmpipe on the CPU), the card shows "Rendering: Software rendering (no GPU)", with
+  `rendererName` behind it. `renderer: "gpu"` or no field shows nothing. Both fields are passed on
+  in `health` only when CTD OBS reports them.
+- **Without a graphics card, Relay makes the vertical input** (the CTO's decision of 2026-12-16;
+  [OBS.md → Without a graphics card](OBS.md#without-a-graphics-card)). CTD OBS's `/healthz` says
+  `verticalCanvas: true|false` (absent on an older build: on) and `outputs.vertical: "off"` while
+  it is off. With `renderer: "software"` and `verticalCanvas: false`, and the vertical input linked
+  to CTD OBS, Relay cuts the centre 9:16 column out of the landscape input, scales it to 720x1280
+  and publishes it as the profile's vertical input (`media/vertical-crop.ts`; `GET /api/system/obs`
+  → `verticalFromLandscape: { state, message }`, absent otherwise). The card says "Vertical made by
+  Relay from landscape (no graphics card)". The plugin never publishes to the vertical input while
+  its canvas is off. When the canvas is turned on, CTD OBS's publish takes the input and Relay's
+  encode stops in the same auth call and stays away; it returns when CTD OBS has stopped that
+  output and reports the canvas off. With the canvas on and no graphics card the card shows CTD
+  OBS's own warning: "Without a graphics card, both formats need a 720p camera at 24 fps and use
+  most of this server." Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with
   this profile's stream key is refused here; unlink to send from another OBS." An admin gets
   Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
   profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.
+  **CTD OBS is told when a link changes:** Relay publishes `guest.feeds.changed` for that profile
+  (what CTD OBS may read changes with the links too: it never reads an input it feeds), and the
+  plugin asks `/ingest` again on that event. Without it a relinked input stayed "unset" until the
+  next event or restart (found with the real CTD OBS: more than 90 s).
 - **A hung CTD OBS** (there, but answering nothing) is restarted by Relay once its `/healthz` has
   been silent for 15 s AND nothing of it arrives in Relay (`OBS_SILENT_RESTART_MS`,
   `obs.setSendingCheck`). It gets 3 s after SIGTERM, then SIGKILL, and it counts in `restarts`. A

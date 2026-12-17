@@ -1319,6 +1319,12 @@ img {
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
+/* The narrowest phones: the running clock is on the dashboard; the bar keeps "LIVE". */
+@media (max-width: 380px) {
+  .topbar-inner > .live-pill .live-elapsed {
+    display: none;
+  }
+}
 
 .user-menu {
   position: relative;
@@ -1734,6 +1740,31 @@ img {
   }
   .test-pill-long {
     display: none;
+  }
+  /* A phone's top bar holds the menu button, the profile, TEST, the status pill and the account.
+     With "LIVE 01:23:45" there was no room: the profile's box was squeezed to nothing and its
+     button stuck out over the TEST pill. Now the pills are tighter, the profile keeps room for its
+     arrow and gives way first, and the TEST pill gives up its word before its flask. */
+  .profile-switcher {
+    min-width: 40px;
+    flex-shrink: 100;
+  }
+  .topbar-inner > .live-pill {
+    gap: 5px;
+    padding: 0 8px;
+    letter-spacing: 0.08em;
+  }
+  .topbar-inner > .live-pill.is-test {
+    flex: 0 1 auto;
+    min-width: 30px;
+    overflow: hidden;
+  }
+  .topbar-inner > .live-pill.is-test > svg {
+    flex: none;
+  }
+  .topbar-inner > .live-pill.is-test > span {
+    min-width: 0;
+    overflow: hidden;
   }
   .main {
     padding-top: 14px;

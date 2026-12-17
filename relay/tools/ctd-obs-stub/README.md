@@ -126,6 +126,7 @@ crashes it kills FFmpeg at once: a stopped or dead OBS sends nothing more.
 | `--publish-on-stream` | outputs run only while streaming (`StartStream`/`StopStream`); by default they start when OBS is ready |
 | `--input-feed NAME` | with the built-in connection: composite this feed of Relay's (its name, its slot, or `first`) into both outputs, with the magenta marker |
 | `--relay-poll MS` | how often Relay is asked again for outputs and feeds (default 5000) |
+| `--no-gpu` (`CTD_OBS_STUB_NO_GPU=1`) | a server without a graphics card, as a fresh CTD OBS is there: `/healthz` says `renderer: "software"`, `rendererName` and `verticalCanvas: false`, `outputs.vertical` stays `off`, and nothing is ever sent to the vertical input (Relay makes it from landscape) |
 | `--scenes A,B,C` | scene names (default `Main,BRB,Ending`) |
 | `--start-delay MS` | **slow start**: the web side answers `obs: "starting"` (503) and the WebSocket port is closed for MS |
 | `--listen-delay MS` | nothing listens at all for MS |

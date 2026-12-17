@@ -14,6 +14,7 @@
 // return addresses with `addChildEnv()`.
 
 import type { Logger } from 'pino';
+import type { VerticalFromLandscape } from '../../../shared/server-obs.js';
 import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
@@ -69,7 +70,12 @@ export interface ObsStatus {
    * the ones Relay made by itself (`crashes`). Not a start after it was switched on or stopped.
    */
   restarts: number;
-  /** The part of `restarts` Relay made by itself: the process exited (a crash) or hung and was killed. */
+  /**
+   * How often CTD OBS ended badly since Relay started: it exited by itself and was restarted, it
+   * hung and was killed, it crashed while being stopped (also when an admin or Relay asked for the
+   * stop: isCrashExit), or it crashed while running and its own launcher started it again (the
+   * launcher's `obs-exited` line). So it can be more than the restarts Relay made by itself.
+   */
   crashes: number;
   lastExit: StudioExit | null;
   /** Why it isn't running when it should (bad setting, program missing, configuration error); null otherwise. */
@@ -85,6 +91,11 @@ export interface ObsStatus {
    * would run. What follows from it: feedsProfile().
    */
   profileId: string;
+  /**
+   * Only while Relay makes that profile's Vertical input from its Landscape one (no graphics card,
+   * vertical canvas off: media/vertical-crop.ts): how that is going.
+   */
+  verticalFromLandscape?: VerticalFromLandscape;
 }
 
 /** The `obs` block of GET /api/v1/status (additive): what an app needs, no pid or ports. */
@@ -94,7 +105,7 @@ export interface ApiObsStatus {
   since: string;
   /** New processes since Relay started: an admin's restarts plus `crashes`. */
   restarts: number;
-  /** Restarts Relay made by itself (the process exited or hung). v1.23. */
+  /** How often CTD OBS ended badly: exited by itself, hung, or crashed while being stopped. v1.23. */
   crashes: number;
   problem: string | null;
   health: ObsHealth | null;
@@ -147,8 +158,53 @@ export interface Obs {
    * /healthz. Without it (tests, tools) a silent child is left alone.
    */
   setSendingCheck(sending: () => boolean): void;
+  /**
+   * Where the status reads `verticalFromLandscape` from (media/vertical-crop.ts status()): null
+   * while Relay is not meant to make a vertical input. Without it the status never has the field.
+   * It is handed the status it is being added to, so it never has to ask for it (asking would
+   * come straight back here).
+   */
+  setVerticalSource(source: (status: ObsStatus) => VerticalFromLandscape | null): void;
   /** The obs-websocket password (R3's local link), or null before CTD OBS first started. */
   wsPassword(): string | null;
+}
+
+/** Signals a process dies of when it crashes, and the exit codes a launcher passes on for them (128 + signal). */
+const CRASH_SIGNALS = new Set(['SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL', 'SIGFPE', 'SIGTRAP']);
+/**
+ * 137 as an exit CODE is the launcher's own: CTD OBS hung while stopping and the launcher killed
+ * it after 25 s (a hang at stop). Relay's own SIGKILL of the launcher ends it by the signal, with
+ * no code, and is not a crash.
+ */
+const CRASH_EXIT_CODES = new Set([139, 134, 135, 132, 136, 133, 137]);
+
+/**
+ * Whether an exit is a crash whoever asked the process to stop: it died of a fault (SIGSEGV,
+ * SIGABRT…), or its launcher passed that on as 128 + signal (CTD OBS's launcher always exits with
+ * a code: 134, 139, 135, 132, 136, 133, and 137 for one it had to kill because it hung while
+ * stopping). A clean stop (0), SIGTERM (or 143), a configuration error (78), 1, and Relay's own
+ * SIGKILL of one that would not stop (the signal, no code) are not.
+ */
+export function isCrashExit(exit: Pick<StudioExit, 'code' | 'signal'> | null): boolean {
+  if (!exit) return false;
+  return (exit.signal !== null && CRASH_SIGNALS.has(exit.signal)) || (exit.code !== null && CRASH_EXIT_CODES.has(exit.code));
+}
+
+/**
+ * One line of the launcher's output that says CTD OBS itself crashed while running and was started
+ * again inside the launcher: `{"event":"obs-exited","status":"139","signal":"SEGV"}`. Relay sees no
+ * exit then (the launcher lives on), so this line is how the crash is counted.
+ */
+export function isObsExitedCrashLine(line: string): boolean {
+  if (line.length > 512 || !line.includes('obs-exited')) return false;
+  try {
+    const v = JSON.parse(line) as unknown;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+    const o = v as Record<string, unknown>;
+    return o.event === 'obs-exited' && typeof o.signal === 'string' && o.signal.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 export interface CreateObsOptions {
@@ -219,6 +275,8 @@ export function createObs(opts: CreateObsOptions): Obs {
   let since = new Date(now()).toISOString();
   let restartsBefore = 0; // restarts Relay made by itself (crashes, hung kills) in earlier runs of the supervisor
   let adminRestarts = 0;
+  let crashesAtStop = 0; // it crashed while being stopped (an admin's stop or restart, the switch, a hung kill's SIGTERM)
+  let crashesInside = 0; // CTD OBS crashed while running and its launcher started it again (obs-exited lines)
   let lastExit: StudioExit | null = null;
   let health: ObsHealth | null = null;
   let healthPid: number | null = null; // the process that gave `health`: never shown for the one after it
@@ -268,6 +326,7 @@ export function createObs(opts: CreateObsOptions): Obs {
    * Restarted once it has been silent for OBS_SILENT_RESTART_MS AND is not sending into Relay.
    */
   let sending: (() => boolean) | null = null;
+  let verticalSource: ((status: ObsStatus) => VerticalFromLandscape | null) | null = null;
   let silentSince: number | null = null;
   const watchSilence = (p: ObsHealthProbe, forRun: StudioSupervisor | null): void => {
     if (!sup || sup !== forRun || sup.status().state !== 'running' || p.status !== null) {
@@ -322,6 +381,9 @@ export function createObs(opts: CreateObsOptions): Obs {
       log,
       stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
       outputLimits: OBS_OUTPUT_LIMITS,
+      onLine: (line, stream) => {
+        if (stream === 'stdout' && isObsExitedCrashLine(line)) crashesInside++;
+      },
       prepare: () => {
         prepareObsDirs(config);
         ensureObsWsPassword(config.passwordFile);
@@ -336,15 +398,21 @@ export function createObs(opts: CreateObsOptions): Obs {
     startHealth();
   };
 
-  const halt = async (how: { timeoutMs?: number } = {}): Promise<void> => {
+  const halt = async (how: { timeoutMs?: number; hung?: boolean } = {}): Promise<void> => {
     const s = sup;
     if (!s) return;
     stopHealth();
     silentSince = null;
+    const alive = s.status().pid !== null;
     await s.stop(how);
     const st = s.status();
     restartsBefore += st.restarts;
     lastExit = st.lastExit;
+    // Asked to stop, and it crashed on the way out: a crash all the same (a hung one is counted by its caller).
+    if (alive && !how.hung && !shutDown && isCrashExit(st.lastExit)) {
+      crashesAtStop++;
+      log.warn({ code: st.lastExit?.code ?? null, signal: st.lastExit?.signal ?? null }, `${OBS_NAME} crashed while it was being stopped`);
+    }
     sup = null;
     since = new Date(now()).toISOString();
   };
@@ -361,7 +429,7 @@ export function createObs(opts: CreateObsOptions): Obs {
         if (how.hung) {
           // Still that run (an admin's stop or restart may have come first): killed quickly, and it counts as a restart.
           if (sup !== how.hung) return;
-          await halt({ timeoutMs: OBS_SILENT_STOP_TIMEOUT_MS });
+          await halt({ timeoutMs: OBS_SILENT_STOP_TIMEOUT_MS, hung: true });
           restartsBefore += 1;
         }
         if (how.fresh) {
@@ -381,17 +449,24 @@ export function createObs(opts: CreateObsOptions): Obs {
     return applying;
   };
 
+  /** The status, with what the media side says of the vertical input while CTD OBS is switched on. */
   const status = (): ObsStatus => {
+    const own = ownStatus();
+    const made = own.enabled ? (verticalSource?.(own) ?? null) : null;
+    return made ? { ...own, verticalFromLandscape: made } : own;
+  };
+
+  const ownStatus = (): ObsStatus => {
     const setting = readSetting();
     const enabled = config.forced || setting;
     const base = { enabled, forced: config.forced, setting, webPort: config.webPort, wsPort: config.wsPort, profileId };
     if (sup) {
       const s = sup.status();
-      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts + adminRestarts, crashes: restartsBefore + s.restarts, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
+      return { ...base, state: s.state, pid: s.pid, restarts: restartsBefore + s.restarts + adminRestarts, crashes: restartsBefore + s.restarts + crashesAtStop + crashesInside, lastExit: s.lastExit, problem: s.problem, since: s.since, health: (s.state === 'running' || s.state === 'starting') && healthPid === s.pid ? health : null };
     }
     // Not running: switched off (disabled), or on but stopped (by an admin, or unable to start), with the reason.
     const problem = enabled ? (held ? OBS_HELD_PROBLEM : (offProblem ?? config.problem)) : null;
-    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore + adminRestarts, crashes: restartsBefore, lastExit, problem, since, health: null };
+    return { ...base, state: enabled && problem ? 'stopped' : 'disabled', pid: null, restarts: restartsBefore + adminRestarts, crashes: restartsBefore + crashesAtStop + crashesInside, lastExit, problem, since, health: null };
   };
 
   return {
@@ -440,6 +515,9 @@ export function createObs(opts: CreateObsOptions): Obs {
     },
     setSendingCheck(check) {
       sending = check;
+    },
+    setVerticalSource(source) {
+      verticalSource = source;
     },
     wsPassword: () => readObsWsPassword(config.passwordFile),
   };

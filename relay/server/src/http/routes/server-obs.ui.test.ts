@@ -430,6 +430,98 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(colours[0]).not.toBe(colours[1]); // Night and Paper are not the same card
   }, 120_000);
 
+  it('a phone, no graphics card: "Vertical made by Relay from landscape (no graphics card)" is on the card in full, and CTD OBS’s warning when both canvases are on', async () => {
+    const t = await signedIn('admin', { width: 390, height: 844 });
+    // What the status says on a server without a graphics card (the stand-in here has one): the same answer, with those fields.
+    let noGpu: Record<string, unknown> = { verticalCanvas: false };
+    let made: unknown = { state: 'running', message: null };
+    await t.page.route(`**${OBS_STATUS}`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      const body = (await res.json()) as Record<string, any>;
+      if (body.health) body.health = { ...body.health, renderer: 'software', rendererName: 'llvmpipe (LLVM 19.1.7, 256 bits)', ...noGpu, outputs: { ...body.health.outputs, ...(noGpu.verticalCanvas === false ? { vertical: 'off' } : {}) } };
+      if (made) body.verticalFromLandscape = made;
+      await route.fulfill({ response: res, json: body });
+    });
+    await dashboard(t);
+    const line = card(t.page).locator('.server-obs-vertical-made');
+    await line.waitFor({ timeout: 20_000 });
+    expect(await line.textContent()).toBe('Vertical made by Relay from landscape (no graphics card)');
+    const fit = () =>
+      t.js<{ sideways: boolean; outside: string[]; cut: boolean }>(`(() => {
+        const wide = [...document.querySelectorAll('.card, .card *')].filter((el) => {
+          const b = el.getBoundingClientRect();
+          return b.width > 0 && (b.right > innerWidth + 1 || b.left < -1);
+        });
+        const notes = [...document.querySelectorAll('.server-obs-vertical-made, .server-obs-both-warning')];
+        return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)), cut: notes.some((el) => el.scrollWidth > el.clientWidth + 1) };
+      })()`);
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    // The Vertical output reads Relay's picture, not CTD OBS's "off".
+    const badges = await card(t.page).locator('.server-obs-output').allTextContents();
+    expect(badges[1]).toContain('Sending');
+    expect(await card(t.page).locator('.server-obs-both-warning').count()).toBe(0);
+
+    // Someone turned the vertical canvas on: Relay's line goes, CTD OBS's warning is there, in full.
+    noGpu = { verticalCanvas: true };
+    made = null;
+    await t.pass(5000);
+    const warning = card(t.page).locator('.server-obs-both-warning');
+    await warning.waitFor({ timeout: 20_000 });
+    expect(await warning.textContent()).toBe('Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.');
+    expect(await line.count()).toBe(0);
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  it('a phone, test mode on, a long profile name: nothing in the top bar covers anything else', async () => {
+    // Found on the dev machine: at 390 px the profile button ran over the TEST pill. Its box was
+    // squeezed to nothing between the pills, and the button stuck out of it.
+    services.repos.profiles.update('default', { name: 'Friday Night Showcase' });
+    services.orchestrators.get('default').setTestMode(true);
+    try {
+      for (const width of [390, 360, 320]) {
+        const t = await signedIn('admin', { width, height: 844 });
+        await dashboard(t);
+        await t.page.locator('.live-pill.is-test').waitFor({ timeout: 20_000 });
+        const measure = () =>
+          t.js<{ overlaps: string[]; outside: string[]; names: string[]; profile: number; test: number }>(`(() => {
+            const items = [...document.querySelectorAll('.topbar-inner > *')]
+              .map((el) => ({ el, b: (el.querySelector('.profile-button') ?? el).getBoundingClientRect(), name: String(el.className).split(' ').slice(0, 2).join('.') }))
+              .filter((x) => x.b.width > 0 && !x.name.startsWith('spacer'));
+            const overlaps = [];
+            for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+              const a = items[i].b, b = items[j].b;
+              if (a.right > b.left + 0.5 && b.right > a.left + 0.5) overlaps.push(items[i].name + ' over ' + items[j].name);
+            }
+            const outside = items.filter((x) => x.b.right > innerWidth + 0.5 || x.b.left < -0.5).map((x) => x.name);
+            return { overlaps, outside, names: items.map((x) => x.name), profile: document.querySelector('.profile-button').getBoundingClientRect().width, test: document.querySelector('.live-pill.is-test').getBoundingClientRect().width };
+          })()`);
+        // As it is (offline), and as it is while a show runs: "LIVE" and the running clock, the widest the status pill gets.
+        for (const state of ['offline', 'live'] as const) {
+          if (state === 'live') {
+            await t.js(`(() => {
+              const pill = [...document.querySelectorAll('.topbar-inner > .live-pill')].find((el) => !el.classList.contains('is-test'));
+              pill.classList.add('is-live');
+              pill.lastChild.textContent = 'LIVE';
+              pill.insertAdjacentHTML('beforeend', '<span class="live-elapsed">01:23:45</span>');
+            })()`);
+          }
+          const bar = await measure();
+          expect(bar.names, `top bar at ${width}px, ${state}`).toEqual(expect.arrayContaining(['profile-switcher', 'live-pill.is-test']));
+          expect({ overlaps: bar.overlaps, outside: bar.outside }, `top bar at ${width}px, ${state}`).toEqual({ overlaps: [], outside: [] });
+          // The profile button keeps its arrow and a touch target; the TEST pill keeps at least its flask.
+          expect(bar.profile, `profile button at ${width}px, ${state}`).toBeGreaterThanOrEqual(40);
+          expect(bar.test, `TEST pill at ${width}px, ${state}`).toBeGreaterThanOrEqual(30);
+        }
+        expect(t.errors).toEqual([]);
+      }
+    } finally {
+      services.orchestrators.get('default').setTestMode(false);
+      services.repos.profiles.update('default', { name: 'Main' });
+    }
+  }, 120_000);
+
   it('turning it off while an output is sending asks first, naming what stops; then the menu item and the card are gone', async () => {
     const t = await signedIn('admin');
     await t.page.goto(`${base}/settings?tab=obs`);

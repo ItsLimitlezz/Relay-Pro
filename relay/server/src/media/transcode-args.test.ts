@@ -116,6 +116,13 @@ describe('videoFilter', () => {
     );
   });
 
+  it("fit 'crop': the centre of the feed in the frame's shape, cut before it is scaled, nothing padded", () => {
+    expect(videoFilter(job({ width: 720, height: 1280, fit: 'crop' }))).toBe(
+      "crop='min(iw,trunc(ih*720/1280/2)*2)':'min(ih,trunc(iw*1280/720/2)*2)',scale=720:1280:flags=bicubic,setsar=1,format=yuv420p",
+    );
+    expect(videoFilter(job({ width: 720, height: 1280, fps: 30, fit: 'crop' }))).toMatch(/^fps=30,crop=/);
+  });
+
   it('drops frames before scaling when a frame rate is set', () => {
     expect(videoFilter(job({ fps: 30, width: 1280, height: 720 }))).toMatch(/^fps=30,scale=1280:720:/);
   });

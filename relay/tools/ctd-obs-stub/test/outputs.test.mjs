@@ -112,6 +112,35 @@ test('publishes landscape and vertical over SRT, reports them live in /healthz, 
   }
 });
 
+test('--no-gpu: software rendering, the vertical canvas off, and nothing is sent to the vertical output', { skip: !hasSrt && 'ffmpeg with SRT not installed', timeout: 60_000 }, async () => {
+  const [lp, vp] = [await freePort(), await freePort()];
+  const l = srtListener(lp);
+  await sleep(300);
+  const s = spawnStub(['--no-gpu'], { CTD_OBS_OUTPUT_LANDSCAPE: `srt://127.0.0.1:${lp}?streamid=publish:landscape`, CTD_OBS_OUTPUT_VERTICAL: `srt://127.0.0.1:${vp}?streamid=publish:vertical` });
+  try {
+    const { webPort } = await s.ready;
+    let h;
+    for (let i = 0; i < 100; i++) {
+      h = (await getJson(webPort, '/healthz')).body;
+      if (h.outputs.landscape === 'live') break;
+      await sleep(100);
+    }
+    assert.deepEqual(h.outputs, { landscape: 'live', vertical: 'off' });
+    assert.equal(h.ok, true); // an off canvas is not a problem
+    assert.equal(h.renderer, 'software');
+    assert.equal(h.verticalCanvas, false);
+    assert.equal(typeof h.rendererName, 'string');
+    assert.deepEqual((await getJson(webPort, '/__stub/state')).body.publishers.map((p) => p.name), ['landscape']);
+    assert.equal(await l.done, 0);
+    assert.equal(parseConfig({ CTD_OBS_STUB_NO_GPU: '1' }).noGpu, true);
+    assert.equal(parseConfig({}).noGpu, false);
+  } finally {
+    l.child.kill('SIGKILL');
+    s.kill('SIGKILL');
+    await s.exited;
+  }
+});
+
 test('an output with nowhere to go reports error, /healthz is not ok, and its address stays out of the log', { skip: !hasSrt && 'ffmpeg with SRT not installed', timeout: 30_000 }, async () => {
   const port = await freePort();
   const s = spawnStub([], { CTD_OBS_OUTPUT_LANDSCAPE: `srt://127.0.0.1:${port}?connect_timeout=500&streamid=publish:live/secret-key&passphrase=secret-phrase-0123456789` });

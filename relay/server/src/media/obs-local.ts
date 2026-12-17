@@ -108,6 +108,7 @@ export class ObsLocal {
   private loading: Promise<void> | null = null;
   private media: ObsLocalMedia | null = null;
   /** `<profileId>|<feed>` → when the local OBS was let in (ms). Cleared when the feed goes offline. */
+  private readonly linkListeners = new Set<(profileId: string) => void>();
   private readonly publishing = new Map<string, number>();
   private readonly now: () => number;
   private readonly listeners = new Set<() => void>();
@@ -286,6 +287,7 @@ export class ObsLocal {
     }
     this.opts.log.info({ profileId, marked: list }, 'CTD OBS (server): inputs it feeds changed');
     this.changed();
+    this.linksChanged(profileId);
     return changed;
   }
 
@@ -318,6 +320,7 @@ export class ObsLocal {
     this.opts.settings.set(OBS_LOCAL_INPUTS_SETTING, map);
     this.opts.log.info({ profileId, marked: map[profileId] }, 'CTD OBS (server): inputs it feeds changed');
     this.changed();
+    this.linksChanged(profileId);
     return added;
   }
 
@@ -362,6 +365,25 @@ export class ObsLocal {
 
   inputs(profileId: string): ObsLocalInputs {
     return { profileId, inputs: { landscape: this.inputState(profileId, 'landscape'), vertical: this.inputState(profileId, 'vertical') } };
+  }
+
+  /**
+   * Called when the inputs linked to CTD OBS (the marks) of a profile changed: linked, unlinked.
+   * CTD OBS is told through it to ask again for its addresses (main.ts). Returns the unsubscribe function.
+   */
+  onLinksChange(fn: (profileId: string) => void): () => void {
+    this.linkListeners.add(fn);
+    return () => this.linkListeners.delete(fn);
+  }
+
+  private linksChanged(profileId: string): void {
+    for (const fn of this.linkListeners) {
+      try {
+        fn(profileId);
+      } catch {
+        // a listener never stops a link from changing
+      }
+    }
   }
 
   /** Called on every change of marks or publishing state. Returns the unsubscribe function. */

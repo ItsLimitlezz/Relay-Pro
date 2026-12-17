@@ -190,6 +190,11 @@ says what to fix. Relay itself always starts.
     still answers), or `unknown` when the answer didn't say;
   - each output is a state word (`off`, `starting`, `live`, `error`) or `true`/`false`, as CTD OBS
     reports it; `null` when it didn't say.
+  - `renderer` (`"software"`: no graphics card, or `"gpu"`), `rendererName` and `verticalCanvas`
+    (`true`/`false`) are there only when CTD OBS reports them. A build that does not report
+    `verticalCanvas` has its vertical canvas on.
+- `verticalFromLandscape` (`{ state, message }`) is on the status only while Relay makes the
+  profile's vertical input itself: see [Without a graphics card](#without-a-graphics-card).
   - A malformed answer (not JSON, not the contract's object, longer than 64 KiB) is a report that
     says so: `ok: false`, `obs: "unknown"`, everything else `null`.
 - A read never holds Relay up: it takes 2 s at most from start to finish, whatever CTD OBS does
@@ -231,6 +236,52 @@ and vertical inputs it sends to. As built it is what Relay tells the child, not 
   (`CTD_OBS_OUTPUT_*`) that points at another profile's input is not seen. The marks of the
   loopback media ("fed by CTD OBS (server)", per input) say which inputs take CTD OBS's key; they
   do not change the answer of `feedsProfile`.
+
+## Without a graphics card
+
+On a server with no graphics card CTD OBS draws its picture on the CPU (`renderer: "software"`),
+and two canvases cost more than such a server has. So there a fresh CTD OBS starts with landscape
+only, 1280x720 at 30 fps, and its vertical canvas off (`verticalCanvas: false`,
+`outputs.vertical: "off"`). **Relay then makes the profile's Vertical input itself**
+(`relay/server/src/media/vertical-crop.ts`):
+
+- One FFmpeg reads the Landscape input, cuts the centre 9:16 column out of it, scales that to
+  720x1280 and publishes it to the profile's Vertical input: H.264 (x264 veryfast, 4000 kbit/s, a
+  keyframe every 2 s), at the landscape's own frame rate, with its sound (copied when it is AAC).
+  The landscape's real size is used, whatever it is. Nothing is padded: the sides of the landscape
+  picture are not in the vertical one, so keep what matters in the middle.
+- To the profile it is a vertical feed like any other: feed card, destinations, Go live, reports.
+  It is a little behind the landscape feed (one more encode).
+- It never starts a show. For auto go-live only a feed OBS itself sends counts.
+- The dashboard card says **"Vertical made by Relay from landscape (no graphics card)"**, and the
+  Vertical output's badge reads how Relay's picture is doing (Sending, Starting, Waiting, Error).
+
+It runs only while all of this holds, and stops within a few seconds of any of it ending (a feed
+going offline or an Unlink at once; CTD OBS's health is read every 5 s):
+
+| Condition | When it ends |
+|-----------|--------------|
+| CTD OBS on this server is on, and its last health report said `renderer: "software"` and `verticalCanvas: false` | A new report says otherwise. A missed report changes nothing. |
+| The profile's vertical input is linked to CTD OBS on this server | An admin presses Unlink on the Vertical feed card. The input then takes another OBS with the profile's stream key. |
+| The landscape input is online | CTD OBS stops sending. There is nothing to cut then: the card says it waits. |
+| Nothing else holds the vertical input | A guest feed is routed into it, or CTD OBS sends there itself. |
+
+**CTD OBS's own vertical output always wins.** When someone turns the vertical canvas on, CTD OBS
+publishes to the vertical input with its own key. The media server lets the newer publisher take
+the input, and the same check that lets CTD OBS in tells Relay's encode to stop. It does not come
+back while CTD OBS sends there or reports its canvas on, so the two never take the input from each
+other in turns. It returns once CTD OBS has stopped its vertical output and reports the canvas off.
+
+With the vertical canvas **on** and no graphics card, the card shows CTD OBS's own warning, in the
+same words: "Without a graphics card, both formats need a 720p camera at 24 fps and use most of
+this server."
+
+What it costs: measured on a 4-core machine with a test picture, one minute of this encode took 21
+seconds of CPU time, about a third of one core. It is not counted by Settings → Transcoding's CPU
+estimate for destinations.
+
+A guest feed can't be routed into an input Relay makes ("Relay makes Vertical of … from its
+landscape input"): unlink the input first.
 
 ## Auto go-live
 
@@ -378,6 +429,10 @@ The names and rules shared with the other parts: [MAX-INTEGRATION.md](MAX-INTEGR
   stop and restart, nothing secret shown.
 - `relay/server/src/studio/obs-health.test.ts`: the `/healthz` read against a listener that hangs,
   drips, floods, resets and answers rubbish.
+- `relay/server/src/media/vertical-crop.test.ts`: when Relay makes the vertical input and when it
+  stops, with a fake FFmpeg. `vertical-crop.integration.test.ts`: the same with a real MediaMTX and
+  FFmpeg (720x1280 out of 1280x720; CTD OBS's own vertical output takes the input and Relay's
+  picture stays away; it returns when the canvas is off again).
 - `relay/server/src/studio/supervisor-output.test.ts`: the limits on a child's output.
 - `relay/server/src/studio/obs.e2e.test.ts`: Relay's app with the **real stand-in CTD OBS**
   (`relay/tools/ctd-obs-stub`) as its supervised child, started through `RELAY_PRO_OBS_CMD`: off,

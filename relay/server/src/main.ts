@@ -20,17 +20,18 @@ import { createRepos } from './db/repos.js';
 import { EventBus } from './events.js';
 import { buildApp } from './http/app.js';
 import { createPushSupervisor } from './media/ffmpeg-supervisor.js';
-import { createMediaServer } from './media/mediamtx.js';
+import { createMediaServer, type RouteAuth } from './media/mediamtx.js';
 import { GuestFeeds } from './media/guest-feeds.js';
 import { createGuestFeedsRepo } from './db/guest-feeds-repo.js';
 import { bindGuestFeeds } from './api/guest-feeds.js';
 import { DEFAULT_GUEST_LIMITS } from './media/guest-feeds.js';
 import { bindGuestRoutes, GuestRoutes, guestRoutesOf } from './media/guest-routes.js';
+import { bindVerticalCrop, VerticalCrop, verticalCropOf } from './media/vertical-crop.js';
 import { createGuestRoutesRepo } from './db/guest-routes-repo.js';
 import { PullLinks } from './media/pull-links.js';
 import { bindPullLinks } from './api/pull-links.js';
 import { DEFAULT_PULL_LINK_MAX_READERS } from '../../shared/pull-links.js';
-import { DEFAULT_PROFILE_ID } from '../../shared/types.js';
+import { DEFAULT_PROFILE_ID, type Feed } from '../../shared/types.js';
 import { transcodeCapabilitiesFor } from './media/transcode-capabilities.js';
 import { createTranscodeRuntime } from './media/transcode-settings.js';
 import { errorMessage, redactText } from './orchestrator/async-utils.js';
@@ -132,6 +133,7 @@ export async function stopServices(parts: ShutdownParts): Promise<void> {
     await earlySave;
     await services.pushes.stopAll();
     await guestRoutesOf(services)?.stopAll();
+    await verticalCropOf(services)?.stop();
     // Nothing is being sent any more: now CTD OBS, while the rest closes.
     void stopObs();
     await services.browser.shutdown();
@@ -305,6 +307,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     log: log.child({ mod: 'guest-routes' }),
     isLive: (profileId) => liveCheck(profileId),
     selfHosts: () => selfHosts(),
+    madeByRelay: (profileId, feed) => verticalCrop.makes(profileId, feed),
   });
   // Pull links (docs/GUEST-FEEDS.md → Pull link): OBS Media Source / VLC read a guest feed (or a
   // profile's own feed) straight from MediaMTX with a per-feed read key. Off by default.
@@ -349,7 +352,33 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     },
     isLive: (profileId) => liveCheck(profileId),
   });
-  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption, obsLocal });
+  // Without a graphics card CTD OBS sends landscape only and Relay makes the vertical input from it
+  // (media/vertical-crop.ts): its own FFmpeg, its own one-time key, and only while CTD OBS's last
+  // health report said software rendering with the vertical canvas off.
+  const verticalCrop: VerticalCrop = new VerticalCrop({
+    config,
+    log: log.child({ mod: 'vertical-crop' }),
+    obs: () => obsOf(services)?.status() ?? null,
+    linked: (profileId) => obsLocal.isMarked(profileId, 'vertical'),
+    obsSends: (profileId) => obsLocal.isPublishing(profileId, 'vertical'),
+    routed: (profileId) => guestRoutes.isRouted(profileId, 'vertical'),
+    slugOf: (profileId) => (profileId === DEFAULT_PROFILE_ID ? null : repos.profiles.get(profileId)?.slug),
+    feed: (profileId, feed) => media.feed(profileId, feed),
+    readUrl: (profileId) => media.readUrl(profileId, 'landscape'),
+  });
+  // The auth hook asks both: a guest route's key, else the key of Relay's own vertical picture.
+  // OBS let in on an input stands both down (OBS's own feed always wins).
+  const routeAuth: RouteAuth = {
+    routeKey: (profileId: string, feed: Feed) => guestRoutes.routeKey(profileId, feed) ?? verticalCrop.routeKey(profileId, feed),
+    obsPublished: (profileId: string, feed: Feed) => {
+      guestRoutes.obsPublished(profileId, feed);
+      verticalCrop.obsPublished(profileId, feed);
+    },
+  };
+  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth, pull, srtEncryption, obsLocal });
+  // A feed coming or going, or an input linked or unlinked, is acted on at once (it also looks every 2 s).
+  bus.on('feed', () => verticalCrop.check());
+  obsLocal.onLinksChange(() => verticalCrop.check());
   guestRoutes.attachMedia(media);
   void guestRoutes.load();
   // Push ids are destination ids; the supervisor reads the destination's profile to pick its feeds.
@@ -417,6 +446,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindGuestFeeds(services, guests);
   bindRemoteAccess(services, remoteAccess);
   bindGuestRoutes(services, guestRoutes);
+  bindVerticalCrop(services, verticalCrop);
   bindPullLinks(services, pull);
   bindSrtEncryption(services, srtEncryption);
   bindObsLocal(services, obsLocal);
@@ -486,8 +516,15 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.addChildEnv(obsLink.childEnv);
   // A hung CTD OBS is restarted only while nothing of it arrives in Relay (studio/obs.ts).
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
+  // Its status says when Relay makes the vertical input from landscape, and how that is going.
+  obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
+  // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses
+  // when it starts and on `guest.feeds.changed`, and nothing else said that /ingest now has (or no
+  // longer has) an address for that input. What it may read changes with the links too (it never
+  // reads an input it feeds), so that event is the true one to send.
+  obsLocal.onLinksChange((profileId) => bus.emit('guest-feeds-changed', { profileId, removed: [], rekeyed: [] }));
   appDatabases.set(services, db);
   return services;
 }
@@ -530,6 +567,7 @@ export async function main(): Promise<void> {
   else if (chatPackStore.state().source === 'override') log.info({ version: chatPackStore.active().version }, 'Instagram chat selector pack: operator override active');
 
   await services.media.start();
+  verticalCropOf(services)?.start();
   await services.orchestrators.init();
   // Stream reports (docs/REPORTS.md): listens to the event bus; never in the go-live path.
   const reports = reportsFor(services);

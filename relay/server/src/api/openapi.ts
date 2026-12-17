@@ -1019,7 +1019,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
             state: { enum: ['starting', 'running', 'restarting', 'stopped', 'disabled'] },
             since: { type: 'string', format: 'date-time' },
             restarts: { type: 'integer', description: 'New CTD OBS processes since Relay started: an admin\'s restarts plus `crashes`.' },
-            crashes: { type: 'integer', description: 'The restarts Relay made by itself: CTD OBS exited or hung.' },
+            crashes: { type: 'integer', description: 'How often CTD OBS ended badly since Relay started: it exited by itself, hung and was killed, or crashed while being stopped.' },
             problem: { ...nullable(str), description: 'Why it is not running when it should' },
             health: nullable({
               type: 'object',

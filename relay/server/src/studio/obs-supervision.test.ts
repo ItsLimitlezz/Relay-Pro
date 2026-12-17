@@ -24,6 +24,8 @@ import {
   OBS_FIXED_ENV,
   OBS_HELD_PROBLEM,
   OBS_SILENT_STOP_TIMEOUT_MS,
+  isCrashExit,
+  isObsExitedCrashLine,
   OBS_SETTINGS_KEY,
   OBS_STOP_TIMEOUT_MS,
   type CreateObsOptions,
@@ -34,6 +36,7 @@ import {
 } from './obs.js';
 import { DEFAULT_STOP_TIMEOUT_MS, type StudioSupervisorOptions } from './supervisor.js';
 import { waitFor } from './test-helpers.js';
+import { VerticalCrop, WAITING_FOR_LANDSCAPE } from '../media/vertical-crop.js';
 
 const isWindows = process.platform === 'win32';
 const mode = (file: string): number => fs.statSync(file).mode & 0o777;
@@ -538,6 +541,43 @@ describe('a hung child: there, but answering nothing', () => {
     return { ...made, state, lines: cap.lines };
   };
 
+  it('its status says when Relay makes the vertical input from landscape, only while it is switched on', async () => {
+    const { obs } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    expect('verticalFromLandscape' in obs.status()).toBe(false); // nobody to ask: the field is not there
+    let made: { state: 'running'; message: null } | null = null;
+    obs.setVerticalSource(() => made);
+    expect('verticalFromLandscape' in obs.status()).toBe(false);
+    made = { state: 'running', message: null };
+    expect(obs.status().verticalFromLandscape).toEqual({ state: 'running', message: null });
+    const off = setup({ env: {} }).obs;
+    off.setVerticalSource(() => made);
+    expect('verticalFromLandscape' in off.status()).toBe(false);
+  });
+
+  it('wired as main.ts wires it, the status and the vertical picture ask each other once, not without end', async () => {
+    const { obs } = setup({ env: { RELAY_PRO_OBS: '1' }, fetchHealth: async () => ({ ...GOOD(), renderer: 'software' as const, verticalCanvas: false }), healthIntervalMs: 15 });
+    const crop = new VerticalCrop({
+      config: { rtmpPort: 1935, ffmpegBin: 'ffmpeg' },
+      log: silentLog,
+      obs: () => obs.status(), // the crop reads CTD OBS's status…
+      linked: () => true,
+      obsSends: () => false,
+      routed: () => false,
+      slugOf: () => null,
+      feed: () => ({ online: false, video: null, audio: null }),
+      readUrl: () => 'rtmp://127.0.0.1:1935/live/landscape',
+      noTimer: true,
+    });
+    obs.setVerticalSource((status) => crop.status(status)); // …and that status reads the crop
+    obs.start();
+    await running(obs);
+    await waitFor(() => obs.status().health?.renderer === 'software', 2000, 'the health report');
+    expect(obs.status().verticalFromLandscape).toEqual({ state: 'waiting', message: WAITING_FOR_LANDSCAPE });
+    crop.check();
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_LANDSCAPE });
+    await obs.stop();
+  });
+
   it('is restarted once it has been silent long enough and sends nothing into Relay; it counts as a restart', async () => {
     const { obs, spawned, state, lines } = hung();
     obs.setSendingCheck(() => false);
@@ -658,6 +698,67 @@ describe('the restart count: an admin\'s restarts count, crashes apart', () => {
     await obs.restart(); // and it keeps counting across those
     await running(obs);
     expect(obs.status()).toMatchObject({ restarts: 3, crashes: 1 });
+  });
+
+  it('a crash while it is being stopped is a crash, whoever asked for the stop; a clean stop and Relay\'s own kill are not', async () => {
+    expect(isCrashExit({ code: null, signal: 'SIGSEGV' })).toBe(true);
+    expect(isCrashExit({ code: 139, signal: null })).toBe(true); // a launcher passing SIGSEGV on
+    expect(isCrashExit({ code: 134, signal: null })).toBe(true);
+    // The launcher's own codes (ctd-obs #104): 128 + signal, and 137 for a CTD OBS it had to kill because it hung while stopping.
+    for (const code of [139, 134, 135, 132, 136, 133, 137]) expect(isCrashExit({ code, signal: null }), String(code)).toBe(true);
+    // Not crashes: a clean stop, SIGTERM, Relay's own SIGKILL (the signal, no code), a configuration error, the web server or Xvfb stopping.
+    for (const exit of [{ code: 0, signal: null }, { code: 143, signal: null }, { code: null, signal: 'SIGTERM' }, { code: null, signal: 'SIGKILL' }, { code: 78, signal: null }, { code: 1, signal: null }, null]) {
+      expect(isCrashExit(exit), JSON.stringify(exit)).toBe(false);
+    }
+
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' }, stubborn: true });
+    obs.start();
+    await running(obs);
+    // An admin's stop: SIGTERM arrives, and CTD OBS segfaults on its way out (its launcher says 139).
+    const stopping = obs.stopNow();
+    await waitFor(() => spawned[0]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[0]!.child.exit(139);
+    expect(await stopping).toMatchObject({ state: 'stopped', restarts: 0, crashes: 1, lastExit: { code: 139 } });
+    await obs.startNow();
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 0, crashes: 1 });
+
+    // An admin's restart that dies of SIGABRT while stopping: one restart, and one more crash.
+    const restarting = obs.restart();
+    await waitFor(() => spawned[1]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[1]!.child.exit(null, 'SIGABRT');
+    await restarting;
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 1, crashes: 2 });
+
+    // A clean exit at a stop adds nothing.
+    const clean = obs.restart();
+    await waitFor(() => spawned[2]!.child.signals.includes('SIGTERM'), 2000, 'SIGTERM');
+    spawned[2]!.child.exit(0);
+    await clean;
+    await running(obs);
+    expect(obs.status()).toMatchObject({ restarts: 2, crashes: 2 });
+  });
+
+  it('CTD OBS crashing while it runs, started again by its own launcher, is a crash without a restart (the launcher\'s obs-exited line)', async () => {
+    expect(isObsExitedCrashLine('{"event":"obs-exited","status":"139","signal":"SEGV"}')).toBe(true);
+    for (const line of ['{"event":"obs-exited","status":"0"}', '{"event":"obs-exited","status":"0","signal":""}', '{"event":"obs-stop-failed","status":"134","signal":"ABRT"}', 'obs-exited SEGV', '["obs-exited"]', `{"event":"obs-exited","signal":"SEGV","pad":"${'x'.repeat(600)}"}`]) {
+      expect(isObsExitedCrashLine(line), line.slice(0, 60)).toBe(false);
+    }
+    const { obs, spawned } = setup({ env: { RELAY_PRO_OBS: '1' } });
+    obs.start();
+    await running(obs);
+    const out = spawned[0]!.child.stdout;
+    out.write('{"event":"obs-exited","status":"139","signal":"SEGV"}\n');
+    out.write('{"event":"obs-started","pid":4242}\n');
+    await waitFor(() => obs.status().crashes === 1, 2000, 'the crash to be counted');
+    expect(obs.status()).toMatchObject({ state: 'running', restarts: 0, crashes: 1, pid: spawned[0]!.child.pid }); // the same launcher: no restart
+    spawned[0]!.child.stderr.write('{"event":"obs-exited","status":"139","signal":"SEGV"}\n'); // only its stdout speaks for it
+    out.write('{"event":"obs-exited","status":"134","signal":"ABRT"}\n');
+    await waitFor(() => obs.status().crashes === 2, 2000, 'the second crash');
+    await sleep(50);
+    expect(obs.status().crashes).toBe(2);
+    expect(spawned).toHaveLength(1);
   });
 
   it('Restart while it is held stopped starts it and is not counted: there was no process to replace', async () => {
