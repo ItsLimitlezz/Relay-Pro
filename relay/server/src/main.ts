@@ -26,7 +26,7 @@ import { createGuestFeedsRepo } from './db/guest-feeds-repo.js';
 import { bindGuestFeeds } from './api/guest-feeds.js';
 import { DEFAULT_GUEST_LIMITS } from './media/guest-feeds.js';
 import { bindGuestRoutes, GuestRoutes, guestRoutesOf } from './media/guest-routes.js';
-import { bindVerticalCrop, VerticalCrop, verticalCropOf } from './media/vertical-crop.js';
+import { bindVerticalCrop, VerticalCrop, verticalCropOf, watchForCanvasOff } from './media/vertical-crop.js';
 import { createGuestRoutesRepo } from './db/guest-routes-repo.js';
 import { PullLinks } from './media/pull-links.js';
 import { bindPullLinks } from './api/pull-links.js';
@@ -529,10 +529,11 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   });
   // …and while CTD OBS draws in software and sends the vertical input itself, its canvas can be
   // switched off at any moment: it reports that at once, its output takes seconds more to close,
-  // and Relay's picture takes over on the report. So its health is read every half second then.
+  // and Relay's picture takes over on the report. So its health is read every half second then,
+  // and also while it sends the vertical input and has not yet said how it draws (just started).
   obsOf(services)?.setWatchClosely(() => {
     const status = obsOf(services)?.status();
-    return status?.health?.renderer === 'software' && obsLocal.isPublishing(status.profileId, 'vertical');
+    return !!status && watchForCanvasOff(status.health, obsLocal.isPublishing(status.profileId, 'vertical'));
   });
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));

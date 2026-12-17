@@ -278,10 +278,17 @@ reports the switch at once, and closing its vertical output takes it a couple of
 The report is CTD OBS saying the input is no longer its own, so Relay publishes its picture right
 away and the media server drops the old connection. If CTD OBS publishes there again all the same
 (it should not, with its canvas off), it wins as ever, and Relay stays away until it has left.
+An output that CTD OBS started before it had said anything about its canvas (in its first seconds
+`/healthz` answers without `renderer` and `verticalCanvas`) counts as an old output too: if its
+first full report says "off", Relay takes over on that report.
 
 For Relay to hear of that report in time, CTD OBS's health is read every half second
 (`OBS_CLOSE_WATCH_MS`), not every 5 s, for as long as CTD OBS draws in software and sends the
-vertical input itself: the one state in which a switch-off needs Relay to take over.
+vertical input itself: the one state in which a switch-off needs Relay to take over. The same
+goes while it sends the vertical input and has not yet said how it draws: a CTD OBS that has just
+started answers `/healthz` before it reports its renderer, and a switch-off in those first seconds
+would otherwise be heard only at the next regular read. With a graphics card the health is never
+read closely.
 
 **Switching the canvas off during a show.** The vertical input is dark from the moment CTD OBS
 stops its vertical output until Relay's picture is online. To keep that short, Relay does not wait

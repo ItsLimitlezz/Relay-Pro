@@ -12,6 +12,7 @@ import {
   WAITING_FOR_LANDSCAPE,
   WAITING_FOR_OBS,
   WAITING_FOR_ROUTE,
+  watchForCanvasOff,
   type VerticalCropObs,
 } from './vertical-crop.js';
 
@@ -329,6 +330,22 @@ describe('CTD OBS’s own vertical output always wins', () => {
     expect(crop.routeKey('default', 'vertical')).toMatch(/^[\w-]{20,}$/);
   });
 
+  it('"canvas off" from a CTD OBS that has just started and sent the vertical input before it said anything about its canvas: Relay takes over on the report all the same', () => {
+    // Its first /healthz answers come before it knows how it draws; its outputs are already up.
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: {} } });
+    const { crop, sp } = make(w);
+    crop.check();
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    expect(crop.status()).toBeNull();
+    // Switched off in those first seconds: the first report that says how it draws says "off" as well.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1); // that output was let in before "off" was said: Relay does not wait for it to close
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+  });
+
   it('and if CTD OBS publishes there again all the same, it wins as ever: no taking turns', async () => {
     const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
     const { crop, sp } = make(w);
@@ -376,6 +393,25 @@ describe('CTD OBS’s own vertical output always wins', () => {
     crop.obsPublished('default', 'landscape');
     crop.obsPublished('other', 'vertical');
     expect(sp.calls[0]!.child.signals).toEqual([]);
+  });
+});
+
+describe('when CTD OBS\'s health is read closely (a "canvas off" report must be heard at once)', () => {
+  it('while it sends the vertical input and draws in software', () => {
+    expect(watchForCanvasOff({ renderer: 'software', verticalCanvas: true }, true)).toBe(true);
+  });
+
+  it('while it sends the vertical input and has not said how it draws yet: just started, or a read was missed', () => {
+    expect(watchForCanvasOff({}, true)).toBe(true); // /healthz answered before the renderer was known
+    expect(watchForCanvasOff(null, true)).toBe(true);
+    expect(watchForCanvasOff(undefined, true)).toBe(true);
+  });
+
+  it('never with a graphics card, and never while it does not send the vertical input', () => {
+    expect(watchForCanvasOff({ renderer: 'gpu', verticalCanvas: true }, true)).toBe(false);
+    expect(watchForCanvasOff({ renderer: 'software', verticalCanvas: false }, false)).toBe(false);
+    expect(watchForCanvasOff({}, false)).toBe(false);
+    expect(watchForCanvasOff(null, false)).toBe(false);
   });
 });
 

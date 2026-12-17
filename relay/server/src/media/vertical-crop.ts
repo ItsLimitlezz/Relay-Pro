@@ -61,6 +61,18 @@ export const WAITING_FOR_LANDSCAPE = 'Waiting for the landscape input: Relay mak
 export const WAITING_FOR_ROUTE = 'A guest feed is routed into the vertical input, so Relay is not making it.';
 export const WAITING_FOR_OBS = 'CTD OBS is sending the vertical input itself, although it reports its vertical canvas off.';
 
+/**
+ * Whether CTD OBS's health has to be read closely now (studio/obs.ts setWatchClosely): it sends
+ * the vertical input itself and may report "canvas off" at any moment, on which Relay's own
+ * picture takes over. That is while it draws in software, and also while Relay does not know how
+ * it draws: a CTD OBS that has just started answers /healthz before it says so, and a switch-off
+ * in those first seconds would otherwise be heard only at the next regular read. Never with a
+ * graphics card: Relay makes nothing there.
+ */
+export function watchForCanvasOff(health: VerticalCropObs['health'] | undefined, obsSendsVertical: boolean): boolean {
+  return obsSendsVertical && (health?.renderer === undefined || health.renderer === 'software');
+}
+
 /** What this needs to know of CTD OBS on this server (studio/obs.ts status()). */
 export interface VerticalCropObs {
   enabled: boolean;
@@ -181,10 +193,15 @@ export class VerticalCrop {
     return feed === 'vertical' && run && !run.stopping && run.profileId === profileId ? run.key : null;
   }
 
-  /** CTD OBS (or an OBS with the profile's key) was let in on this input: it is its own now, and Relay's picture stands down. */
+  /**
+   * CTD OBS (or an OBS with the profile's key) was let in on this input. After it said "canvas
+   * off" the input is its own now, and Relay's picture stands down. Before it said anything about
+   * its canvas (it has just started), that is its ordinary output like one under "canvas on": if
+   * it then reports "off", Relay takes over on the report and does not wait for that output to close.
+   */
   obsPublished(profileId: string, feed: Feed): void {
     if (feed !== 'vertical') return;
-    this.yielded = profileId;
+    if (this.known?.make) this.yielded = profileId;
     if (this.run?.profileId !== profileId || this.run.stopping) return;
     this.log.info({ profileId }, 'OBS started sending the vertical input; Relay stops making it from landscape');
     this.halt();
@@ -263,7 +280,7 @@ export class VerticalCrop {
     if (this.opts.routed(profileId)) return { profileId, wait: WAITING_FOR_ROUTE };
     // It has left the input: nothing to yield to any more.
     if (!this.opts.obsSends(profileId) && this.yielded === profileId) this.yielded = null;
-    // It was let in after it last said "canvas on": the input is its own, whatever its report says.
+    // It was let in after it said "canvas off": the input is its own, whatever its report says.
     if (this.yielded === profileId) return { profileId, wait: WAITING_FOR_OBS };
     // Otherwise what may still be on the input is its old output closing: Relay does not wait for it.
     if (!this.online(profileId, 'landscape')) return { profileId, wait: WAITING_FOR_LANDSCAPE };

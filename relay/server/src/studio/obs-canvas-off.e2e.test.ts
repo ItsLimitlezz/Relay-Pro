@@ -3,7 +3,8 @@
 // FFmpeg, and the stand-in CTD OBS (relay/tools/ctd-obs-stub) sending BOTH inputs while it reports
 // software rendering with its vertical canvas on.
 //
-// Then it reports "canvas off" and, like CTD OBS whose vertical output takes seconds to close,
+// Before it has said how it draws (as the real CTD OBS in its first seconds), its health is
+// already read every half second. Then it reports "canvas off" and, like CTD OBS whose vertical output takes seconds to close,
 // goes on sending the vertical input. What must happen (media/vertical-crop.ts, main.ts):
 //   - Relay hears of the report within the second (its health is read every half second while
 //     CTD OBS draws in software and sends the vertical input itself), not at the regular 5 s read;
@@ -11,8 +12,12 @@
 //   - the stand-in, which unlike the real CTD OBS reconnects, is let in again: it wins as ever,
 //     and Relay does NOT take the input back while it is on it. Nothing takes turns.
 //
+// The same again from a fresh start, for a switch-off in CTD OBS's first seconds: it already sends
+// the vertical input and has not yet reported its renderer or its canvas. Relay must take over on
+// its first full report ("software, canvas off") just the same.
+//
 // Skipped, with the reason, when MediaMTX or FFmpeg isn't there: run `npm run setup-tools`
-// (./tools) or set MEDIAMTX_BIN and FFMPEG_BIN. About half a minute.
+// (./tools) or set MEDIAMTX_BIN and FFMPEG_BIN. About a minute.
 
 import { existsSync } from 'node:fs';
 import fs from 'node:fs';
@@ -60,7 +65,11 @@ async function until<T>(check: () => T | Promise<T>, ms: number, what: string): 
   }
 }
 
-describe.skipIf(!!skip)('Relay Pro Max: the vertical canvas switched off while CTD OBS still sends the vertical input', () => {
+// Two boots: the switch-off after "canvas on", and the switch-off in CTD OBS's first seconds.
+describe.skipIf(!!skip).each([
+  { early: false, when: 'after it reported "canvas on"' },
+  { early: true, when: 'in its first seconds, before it said how it draws' },
+])('Relay Pro Max: the vertical canvas switched off while CTD OBS still sends the vertical input, $when', ({ early }) => {
   let dir: string;
   let services: AppServices;
   let app: FastifyInstance;
@@ -132,19 +141,33 @@ describe.skipIf(!!skip)('Relay Pro Max: the vertical canvas switched off while C
 
   const report = (body: Record<string, unknown>) => fetch(`http://127.0.0.1:${childWebPort}/__stub/health`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-  it('both canvases on without a graphics card: CTD OBS sends both inputs and Relay makes nothing', async () => {
-    await report({ renderer: 'software', verticalCanvas: true });
-    await until(() => obs.status().health?.renderer === 'software', 30_000, 'the health report');
-    await until(() => feed('landscape').online && feed('vertical').online && obsLocal.isPublishing(P, 'landscape') && obsLocal.isPublishing(P, 'vertical'), 90_000, 'both inputs from CTD OBS');
-    expect(feed('vertical').video).toMatchObject({ width: 720, height: 1280 });
-    expect(crop.makes(P, 'vertical')).toBe(false);
-    expect('verticalFromLandscape' in obs.status()).toBe(false);
-  }, 120_000);
+  if (early) {
+    it('just started, sending the vertical input and not yet saying how it draws: its health is already read every half second', async () => {
+      // As the real CTD OBS in its first seconds: /healthz answers, with no renderer in it yet. A
+      // "canvas off" in that time must not wait for the regular read (every 5 s).
+      await until(() => feed('landscape').online && feed('vertical').online && obsLocal.isPublishing(P, 'vertical') && obs.status().health !== null, 90_000, 'both inputs from CTD OBS and a first health read');
+      expect(obs.status().health?.renderer).toBeUndefined();
+      let reads = 0;
+      obs.onHealth(() => reads++);
+      await new Promise((r) => setTimeout(r, 2200));
+      expect(reads).toBeGreaterThanOrEqual(3); // the regular read alone gives one at most in that time
+    }, 120_000);
+  } else {
+    it('both canvases on without a graphics card: CTD OBS sends both inputs and Relay makes nothing', async () => {
+      await report({ renderer: 'software', verticalCanvas: true });
+      await until(() => obs.status().health?.renderer === 'software', 30_000, 'the health report');
+      await until(() => feed('landscape').online && feed('vertical').online && obsLocal.isPublishing(P, 'landscape') && obsLocal.isPublishing(P, 'vertical'), 90_000, 'both inputs from CTD OBS');
+      expect(feed('vertical').video).toMatchObject({ width: 720, height: 1280 });
+      expect(crop.makes(P, 'vertical')).toBe(false);
+      expect('verticalFromLandscape' in obs.status()).toBe(false);
+    }, 120_000);
+  }
 
   it('"canvas off" reported while its vertical output is still on the input: Relay hears of it within the second and publishes at once', async () => {
     const before = feed('vertical').since;
     const t0 = Date.now();
-    await report({ verticalCanvas: false });
+    // In its first seconds the first report that says how it draws says "off" as well.
+    await report(early ? { renderer: 'software', verticalCanvas: false } : { verticalCanvas: false });
     await until(() => crop.makes(P, 'vertical'), 10_000, 'Relay’s encode to start');
     const startedMs = Date.now() - t0;
     // The regular health read is every 5 s; watched closely it is every half second.
@@ -152,7 +175,7 @@ describe.skipIf(!!skip)('Relay Pro Max: the vertical canvas switched off while C
     // The old output was still there when Relay published: it did not wait for it to leave.
     await until(() => feed('vertical').online && feed('vertical').since !== before && !obsLocal.isPublishing(P, 'vertical'), 30_000, 'Relay’s picture on the vertical input');
     const onlineMs = Date.now() - t0;
-    console.log(`obs-canvas-off.e2e: "canvas off" reported -> Relay's encode started after ${startedMs} ms, its picture on the input after ${onlineMs} ms`);
+    console.log(`obs-canvas-off.e2e (${early ? 'first seconds' : 'after "canvas on"'}): "canvas off" reported -> Relay's encode started after ${startedMs} ms, its picture on the input after ${onlineMs} ms`);
     expect(feed('landscape').online).toBe(true);
     expect(obsLocal.isPublishing(P, 'landscape')).toBe(true); // the landscape input was never touched
   }, 120_000);
