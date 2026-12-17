@@ -65,6 +65,21 @@ function streams(url: string): Promise<string[]> {
   });
 }
 
+/**
+ * The same, read again until the wanted video is there (30 s at most). A reader that connects just
+ * after the publisher on an input changed can get the video before its size is known ("h264"), or
+ * a last moment of the picture before.
+ */
+async function streamsWith(url: string, video: string): Promise<string[]> {
+  let seen: string[] = [];
+  for (const until = Date.now() + 30_000; Date.now() < until; ) {
+    seen = await streams(url);
+    if (seen.includes(video)) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return seen;
+}
+
 describe.skipIf(!available)('vertical made by Relay from landscape, with a real MediaMTX and FFmpeg', () => {
   let tmp: string;
   let media: MediaServer;
@@ -145,8 +160,8 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     expect(crop.status()).toEqual({ state: 'running', message: null });
     expect(crop.makes(P, 'vertical')).toBe(true);
     expect(obsLocal.isPublishing(P, 'vertical')).toBe(false); // not CTD OBS: Relay
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 720x1280']);
-    expect(await streams(media.readUrl(P, 'landscape'))).toEqual(['aac', 'h264 1280x720']);
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']);
+    expect(await streamsWith(media.readUrl(P, 'landscape'), 'h264 1280x720')).toEqual(['aac', 'h264 1280x720']);
   }, 90_000);
 
   it('CTD OBS sends vertical itself: it takes the input, Relay’s picture stops in that auth call and does not come back', async () => {
@@ -158,7 +173,7 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     await new Promise((r) => setTimeout(r, 5000));
     expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
     expect(obsLocal.isPublishing(P, 'vertical')).toBe(true);
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 360x640']); // CTD OBS's own picture
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 360x640')).toEqual(['aac', 'h264 360x640']); // CTD OBS's own picture
     expect(cap.text().split('Relay makes the vertical input from landscape').length - 1).toBe(before); // never started again
     obs.health = { renderer: 'software', verticalCanvas: true };
     crop.check();
@@ -172,7 +187,7 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     obs.health = { renderer: 'software', verticalCanvas: false };
     crop.check();
     await waitFor(() => media.feed(P, 'vertical').online && crop.makes(P, 'vertical'), 30_000, 'the vertical input made by Relay again');
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 720x1280']);
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']);
   }, 90_000);
 
   it('"canvas off" while CTD OBS’s old vertical output is still on the input: Relay takes it at once and the old connection is dropped', async () => {
@@ -182,16 +197,14 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     obs.health = { renderer: 'software', verticalCanvas: true };
     crop.check();
     expect(crop.status()).toBeNull();
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 360x640']);
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 360x640')).toEqual(['aac', 'h264 360x640']);
     // Switched off: the report comes at once; its output would take a while to close (here it never closes by itself).
     const t0 = Date.now();
     obs.health = { renderer: 'software', verticalCanvas: false };
     crop.check();
     await waitFor(() => crop.makes(P, 'vertical') && !obsLocal.isPublishing(P, 'vertical'), 15_000, 'Relay’s picture on the vertical input');
     await waitFor(() => obsVertical.exitCode !== null || obsVertical.signalCode !== null, 15_000, 'the old connection to be dropped by the media server');
-    let seen: string[] = [];
-    for (const until = Date.now() + 30_000; Date.now() < until && !seen.includes('h264 720x1280'); ) seen = await streams(media.readUrl(P, 'vertical'));
-    expect(seen).toEqual(['aac', 'h264 720x1280']); // Relay's picture, not CTD OBS's 360x640
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']); // Relay's picture, not CTD OBS's 360x640
     expect(crop.status()).toEqual({ state: 'running', message: null });
     expect(Date.now() - t0).toBeLessThan(30_000);
     // And it stays Relay's: nothing takes turns.
