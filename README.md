@@ -27,18 +27,18 @@ and CTD Overlay are the products to use.
   connects out to Relay (the OBS uplink; the plugin side is pending in the CTD OBS repository).
 - **Shows find their stream**: when a profile goes live, the show it belongs to starts by itself.
 
-## Relay, Relay Pro and Relay Pro Max
+## Relay, Relay Pro and Relay Max
 
 | | What it is | State |
 | --- | --- | --- |
 | <img src="docs/images/icons/relay.png" alt="CTD Relay icon" width="56" height="56"><br>**[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
 | <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
-| <img src="docs/images/icons/relay-pro-max.png" alt="Relay Pro Max icon" width="56" height="56"><br>**Relay Pro Max** (working name) | Relay Pro with CTD OBS running on the server too. You run OBS from Relay in a browser (the CTD OBS tab), so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
+| <img src="docs/images/icons/relay-max.png" alt="Relay Max icon" width="56" height="56"><br>**Relay Max** | Relay, Overlay and CTD OBS as **one app** on the server. You run the whole show from Relay in a browser: OBS is built in, not a second app, so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
 
-Relay Pro Max works best on a server with a graphics card. Without one, it streams landscape at
+Relay Max works best on a server with a graphics card. Without one, it streams landscape at
 720p 30 fps, and Relay makes the vertical by cropping the landscape. A 720p camera is the supported
-setup on those servers. Relay Pro stays the lighter choice for anyone who runs OBS on their own
-computer.
+setup on those servers. Relay Pro and Relay Max ship side by side: Relay Pro stays the lighter choice for anyone who runs
+OBS on their own computer.
 
 ## Run it
 
