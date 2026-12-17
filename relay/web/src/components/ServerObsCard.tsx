@@ -18,6 +18,7 @@ import {
   restartsValue,
   SOFTWARE_RENDERING_TEXT,
   softwareRenderingTitle,
+  supportedSetupNote,
   formatCount,
   formatCpu,
   formatFps,
@@ -26,6 +27,9 @@ import {
   outputTarget,
   profileWords,
   refreshServerObs,
+  repeatedFrames,
+  repeatedFramesText,
+  repeatedFramesValue,
   restartQuestion,
   SERVER_OBS_STATE_UI,
   serverObsAlert,
@@ -73,11 +77,19 @@ export function useFedStatus(targetProfileId: string | null): SessionStatus | nu
 /** How often auto go-live of a profile that is not the one on screen is read again (the one on screen is live). */
 const OTHER_PROFILE_MS = 30_000;
 
+/** What the card needs of the session of the profile CTD OBS feeds. */
+export interface FedSession {
+  /** Auto go-live of that profile (null: unknown). */
+  autoGoLive: boolean | null;
+  /** Frames a second Relay measures on that profile's landscape input while it is online (null: unknown or offline). */
+  landscapeFps: number | null;
+}
+
 /**
- * Auto go-live of the profile CTD OBS feeds: live for the profile on screen; for another one read
- * when the card appears and every 30 s. Null while unknown. Nothing is asked while CTD OBS is off.
+ * The session of the profile CTD OBS feeds: live for the profile on screen; for another one read
+ * when the card appears and every 30 s. Nothing is asked while CTD OBS is off.
  */
-export function useAutoGoLive(targetProfileId: string | null, enabled: boolean): boolean | null {
+export function useFedSession(targetProfileId: string | null, enabled: boolean): FedSession {
   const { profileId } = useProfileContext();
   const session = useSession();
   const same = targetProfileId !== null && targetProfileId === profileId;
@@ -91,8 +103,15 @@ export function useAutoGoLive(targetProfileId: string | null, enabled: boolean):
     return () => clearInterval(timer);
   }, [other]);
   const read = useApi(() => (other ? api.session(other) : Promise.resolve(null)), [other, round]);
-  if (!enabled || !targetProfileId) return null;
-  return same ? (session?.autoGoLive ?? null) : (read.data?.autoGoLive ?? null);
+  if (!enabled || !targetProfileId) return { autoGoLive: null, landscapeFps: null };
+  const fed = same ? session : read.data;
+  const landscape = fed?.feeds?.find((f) => f.feed === 'landscape');
+  return { autoGoLive: fed?.autoGoLive ?? null, landscapeFps: landscape?.online ? (landscape.video?.fps ?? null) : null };
+}
+
+/** Auto go-live of the profile CTD OBS feeds (null while unknown). */
+export function useAutoGoLive(targetProfileId: string | null, enabled: boolean): boolean | null {
+  return useFedSession(targetProfileId, enabled).autoGoLive;
 }
 
 export function ServerObsCard() {
@@ -102,12 +121,12 @@ export function ServerObsCard() {
   const profileName = useProfileName();
   const enabled = on && snap.data?.enabled === true;
   const fedId = enabled ? (snap.data?.profileId ?? null) : null;
-  const autoGoLive = useAutoGoLive(fedId, enabled);
+  const fed = useFedSession(fedId, enabled);
   const fedStatus = useFedStatus(fedId);
   const { profiles } = useProfileContext();
   const profileMissing = fedId !== null && !!profiles && !profiles.some((p) => p.id === fedId);
   return (
-    <ServerObsCardView on={on} snap={snap} isAdmin={isAdmin} profileName={profileName} autoGoLive={autoGoLive} fedStatus={fedStatus} profileMissing={profileMissing} onRestart={restartServerObs} />
+    <ServerObsCardView on={on} snap={snap} isAdmin={isAdmin} profileName={profileName} autoGoLive={fed.autoGoLive} landscapeFps={fed.landscapeFps} fedStatus={fedStatus} profileMissing={profileMissing} onRestart={restartServerObs} />
   );
 }
 
@@ -119,6 +138,8 @@ export interface ServerObsCardViewProps {
   profileName: (id: string) => string | null;
   /** Auto go-live of the profile CTD OBS feeds (null: unknown). */
   autoGoLive: boolean | null;
+  /** Frames a second Relay measures on that profile's landscape input (null: unknown or offline). */
+  landscapeFps?: number | null;
   /** Whether that profile is live now (null: unknown). */
   fedStatus?: SessionStatus | null;
   /** The profile CTD OBS is told to run is not one of this server's (a wrong CTD_OBS_RELAY_PROFILE). */
@@ -144,7 +165,7 @@ function AutoNoteSpace({ name }: { name: string }) {
 const FEEDS = ['landscape', 'vertical'] as const;
 const OUTPUT_LABEL = { landscape: 'Landscape output', vertical: 'Vertical output' } as const;
 
-export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, fedStatus = null, profileMissing = false, onRestart, now = Date.now() }: ServerObsCardViewProps) {
+export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, landscapeFps = null, fedStatus = null, profileMissing = false, onRestart, now = Date.now() }: ServerObsCardViewProps) {
   const status = snap.data;
   // Off (as the shell says, or as the status says), or no CTD OBS on this server: nothing on the dashboard.
   if (!on || !snap.available || (status && !serverObsOn(status))) return null;
@@ -222,6 +243,10 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   // Without a graphics card: Relay makes the vertical input (canvas off), or CTD OBS warns (canvas on).
   const made = status.verticalFromLandscape;
   const bothWarning = bothFormatsWarning(health);
+  const setupNote = supportedSetupNote(health);
+  // CTD OBS draws fewer frames than it sends: said here, because every frame rate Relay measures still reads full.
+  // What it sends is the rate it is set to, when it reports that; else the rate Relay measures on the landscape input.
+  const repeats = repeatedFrames(health?.fps, health?.fpsTarget ?? landscapeFps);
 
   return (
     <Card
@@ -248,7 +273,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
       )}
       <dl className="kv server-obs-stats">
         <dt>Frame rate</dt>
-        <dd>{formatFps(health?.fps)}</dd>
+        <dd className={repeats ? 'text-warn' : undefined}>{repeats ? repeatedFramesValue(repeats) : formatFps(health?.fps)}</dd>
         <dt>CPU</dt>
         <dd>{formatCpu(health?.cpu)}</dd>
         <dt>Skipped frames</dt>
@@ -288,6 +313,12 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
       {bothWarning && (
         <p className="small text-warn server-obs-auto server-obs-both-warning" role="status">
           {bothWarning}
+        </p>
+      )}
+      {setupNote && <p className="small muted server-obs-auto server-obs-setup-note">{setupNote}</p>}
+      {repeats && (
+        <p className="small text-warn server-obs-auto server-obs-repeats" role="status">
+          {repeatedFramesText(repeats)}
         </p>
       )}
       {profileMissing && (

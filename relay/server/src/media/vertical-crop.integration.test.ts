@@ -34,7 +34,7 @@ import { freePort, waitFor } from '../studio/test-helpers.js';
 import { createMediaServer, udpPortFree, type RouteAuth } from './mediamtx.js';
 import { OBS_LOCAL_SECRET_SCOPE, ObsLocal } from './obs-local.js';
 import { captureLogger } from './test-helpers.js';
-import { VerticalCrop, WAITING_FOR_LANDSCAPE, WAITING_FOR_OBS, type VerticalCropObs } from './vertical-crop.js';
+import { VERTICAL_CROP_KBPS, VerticalCrop, WAITING_FOR_LANDSCAPE, WAITING_FOR_OBS, type VerticalCropObs } from './vertical-crop.js';
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 const FFMPEG = process.env.FFMPEG_BIN || path.resolve('tools', `ffmpeg${exe}`);
@@ -65,6 +65,43 @@ function streams(url: string): Promise<string[]> {
   });
 }
 
+/** The frame rate the video on an input declares to a reader ("30/1"). */
+function declaredRate(url: string): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', url], { timeout: 30_000, windowsHide: true }, (_err, stdout) => resolve(String(stdout).trim()));
+  });
+}
+
+/** The video bitrate on an input, in kbit/s, over the next `seconds` of it as a reader gets it. */
+function videoKbps(url: string, seconds = 4): Promise<number> {
+  return new Promise((resolve) => {
+    execFile(
+      FFPROBE,
+      ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', `%+${seconds}`, '-show_entries', 'packet=size', '-of', 'csv=p=0', url],
+      { timeout: 60_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+      (_err, stdout) => {
+        const bytes = String(stdout).split('\n').reduce((sum, line) => sum + (Number.parseInt(line, 10) || 0), 0);
+        resolve(Math.round((bytes * 8) / seconds / 1000));
+      },
+    );
+  });
+}
+
+/**
+ * The same, read again until the wanted video is there (30 s at most). A reader that connects just
+ * after the publisher on an input changed can get the video before its size is known ("h264"), or
+ * a last moment of the picture before.
+ */
+async function streamsWith(url: string, video: string): Promise<string[]> {
+  let seen: string[] = [];
+  for (const until = Date.now() + 30_000; Date.now() < until; ) {
+    seen = await streams(url);
+    if (seen.includes(video)) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return seen;
+}
+
 describe.skipIf(!available)('vertical made by Relay from landscape, with a real MediaMTX and FFmpeg', () => {
   let tmp: string;
   let media: MediaServer;
@@ -86,7 +123,9 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
         '-hide_banner', '-loglevel', 'error', '-re',
         '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=30`,
         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-        '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '30', '-pix_fmt', 'yuv420p',
+        // A keyframe every 2 s, as CTD OBS sends: Relay's encode looks at its input for 1 s before it
+        // starts, so about half of its starts see no keyframe in that time and learn no frame rate.
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '60', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '96k',
         '-f', 'mpegts', srtUrl('127.0.0.1', srtPort, 'publish', `live/${feed}`, key, 120, null),
       ],
@@ -145,8 +184,13 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     expect(crop.status()).toEqual({ state: 'running', message: null });
     expect(crop.makes(P, 'vertical')).toBe(true);
     expect(obsLocal.isPublishing(P, 'vertical')).toBe(false); // not CTD OBS: Relay
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 720x1280']);
-    expect(await streams(media.readUrl(P, 'landscape'))).toEqual(['aac', 'h264 1280x720']);
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']);
+    expect(await streamsWith(media.readUrl(P, 'landscape'), 'h264 1280x720')).toEqual(['aac', 'h264 1280x720']);
+    // Made at a fixed rate, and that is the rate it declares (not one guessed from the landscape's first second).
+    expect(await declaredRate(media.readUrl(P, 'vertical'))).toBe('30/1');
+    // …and at its full bitrate. An encode that took the landscape for 1,000 fps (its short look at
+    // the input often ends before the first keyframe) spread 4,000 kbit/s over those and sent 170.
+    expect(await videoKbps(media.readUrl(P, 'vertical'))).toBeGreaterThan(VERTICAL_CROP_KBPS * 0.7);
   }, 90_000);
 
   it('CTD OBS sends vertical itself: it takes the input, Relay’s picture stops in that auth call and does not come back', async () => {
@@ -158,7 +202,7 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     await new Promise((r) => setTimeout(r, 5000));
     expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
     expect(obsLocal.isPublishing(P, 'vertical')).toBe(true);
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 360x640']); // CTD OBS's own picture
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 360x640')).toEqual(['aac', 'h264 360x640']); // CTD OBS's own picture
     expect(cap.text().split('Relay makes the vertical input from landscape').length - 1).toBe(before); // never started again
     obs.health = { renderer: 'software', verticalCanvas: true };
     crop.check();
@@ -172,8 +216,34 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     obs.health = { renderer: 'software', verticalCanvas: false };
     crop.check();
     await waitFor(() => media.feed(P, 'vertical').online && crop.makes(P, 'vertical'), 30_000, 'the vertical input made by Relay again');
-    expect(await streams(media.readUrl(P, 'vertical'))).toEqual(['aac', 'h264 720x1280']);
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']);
+    expect(await videoKbps(media.readUrl(P, 'vertical'))).toBeGreaterThan(VERTICAL_CROP_KBPS * 0.7); // every start, not only the first
   }, 90_000);
+
+  it('"canvas off" while CTD OBS’s old vertical output is still on the input: Relay takes it at once and the old connection is dropped', async () => {
+    // Both canvases on again: CTD OBS sends vertical itself and says so.
+    const obsVertical = obsSends('vertical', '360x640');
+    await waitFor(() => obsLocal.isPublishing(P, 'vertical') && !crop.makes(P, 'vertical'), 30_000, 'CTD OBS on the vertical input');
+    obs.health = { renderer: 'software', verticalCanvas: true };
+    crop.check();
+    expect(crop.status()).toBeNull();
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 360x640')).toEqual(['aac', 'h264 360x640']);
+    // Switched off: the report comes at once; its output would take a while to close (here it never closes by itself).
+    const t0 = Date.now();
+    obs.health = { renderer: 'software', verticalCanvas: false };
+    crop.check();
+    await waitFor(() => crop.makes(P, 'vertical') && !obsLocal.isPublishing(P, 'vertical'), 15_000, 'Relay’s picture on the vertical input');
+    await waitFor(() => obsVertical.exitCode !== null || obsVertical.signalCode !== null, 15_000, 'the old connection to be dropped by the media server');
+    expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']); // Relay's picture, not CTD OBS's 360x640
+    expect(await videoKbps(media.readUrl(P, 'vertical'))).toBeGreaterThan(VERTICAL_CROP_KBPS * 0.7);
+    expect(crop.status()).toEqual({ state: 'running', message: null });
+    expect(Date.now() - t0).toBeLessThan(30_000);
+    // And it stays Relay's: nothing takes turns.
+    const since = media.feed(P, 'vertical').since;
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(media.feed(P, 'vertical').since).toBe(since);
+    expect(crop.makes(P, 'vertical')).toBe(true);
+  }, 120_000);
 
   it('the landscape input goes offline: Relay’s picture ends with it, and nothing secret was logged', async () => {
     senders[0]!.kill('SIGKILL');

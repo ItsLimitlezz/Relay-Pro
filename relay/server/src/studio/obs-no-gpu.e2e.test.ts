@@ -177,6 +177,36 @@ describe.skipIf(!!skip)('Relay Pro Max without a graphics card: CTD OBS sends la
     expect(obs.status().verticalFromLandscape?.state).toMatch(/starting|running/);
   }, 120_000);
 
+  it('the vertical canvas is switched on and off again: Relay hears of it within the second, not at its next 5 s read', async () => {
+    const report = (body: Record<string, unknown>) => fetch(`http://127.0.0.1:${childWebPort}/__stub/health`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await until(() => feed('vertical').online && crop.makes(P, 'vertical'), 60_000, 'the vertical input made by Relay');
+    // main.ts asks CTD OBS again at once when the vertical input of its profile goes offline.
+    let looked = 0;
+    const lookSoon = obs.lookSoon.bind(obs);
+    obs.lookSoon = () => {
+      looked++;
+      lookSoon();
+    };
+    // On: CTD OBS reports its canvas on. Relay's picture stops (here CTD OBS sends nothing in its
+    // place: the stand-in only reports), so the vertical input goes offline.
+    await report({ verticalCanvas: true });
+    await until(() => !crop.makes(P, 'vertical') && !feed('vertical').online, 30_000, 'Relay’s picture to stop');
+    expect('verticalFromLandscape' in obs.status()).toBe(false);
+    await until(() => looked > 0, 5000, 'Relay to look at CTD OBS again when the vertical input went offline');
+    // Off again, as someone switching the canvas off live: the plugin has stopped its output, then /healthz says false.
+    const t0 = Date.now();
+    await report({ verticalCanvas: false });
+    await until(() => crop.makes(P, 'vertical'), 10_000, 'Relay’s picture to start again');
+    const startedMs = Date.now() - t0;
+    await until(() => feed('vertical').online, 30_000, 'the vertical input made by Relay again');
+    const onlineMs = Date.now() - t0;
+    console.log(`obs-no-gpu.e2e: canvas reported off -> Relay's encode started after ${startedMs} ms, vertical input online after ${onlineMs} ms`);
+    // The burst of early reads is every half second: well under the 5 s of the regular read plus Relay's own 2 s look.
+    expect(startedMs).toBeLessThan(2000);
+    await report({ verticalCanvas: null });
+    obs.lookSoon = lookSoon;
+  }, 120_000);
+
   it('CTD OBS stops: the landscape input goes offline and Relay’s picture ends with it', async () => {
     await obs.stopNow();
     await until(() => !feed('landscape').online && !feed('vertical').online, 60_000, 'both inputs to go offline');

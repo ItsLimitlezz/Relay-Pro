@@ -135,6 +135,18 @@ describe('videoFilter', () => {
   });
 });
 
+describe('quickStart (Relay\'s own vertical picture only)', () => {
+  it('probes the input for 1 s at most and runs x264 without lookahead; a destination\'s encode is unchanged', () => {
+    const quick = buildTranscodePushArgs('rtmp://in', 'rtmp://out', job({ quickStart: true }));
+    expect(quick.slice(quick.indexOf('-analyzeduration'), quick.indexOf('-analyzeduration') + 4)).toEqual(['-analyzeduration', '1000000', '-probesize', '1000000']);
+    expect(quick.indexOf('-probesize')).toBeLessThan(quick.indexOf('-i'));
+    expect(quick.slice(quick.indexOf('-preset'), quick.indexOf('-preset') + 4)).toEqual(['-preset', 'veryfast', '-tune', 'zerolatency']);
+    const plain = buildTranscodePushArgs('rtmp://in', 'rtmp://out', job());
+    for (const arg of ['-analyzeduration', '-probesize', '-tune']) expect(plain).not.toContain(arg);
+    expect(quick.filter((a) => !['-analyzeduration', '-probesize', '1000000', '-tune', 'zerolatency'].includes(a))).toEqual(plain);
+  });
+});
+
 describe('buildTranscodePushArgs', () => {
   it('libx264: the whole command, golden', () => {
     expect(buildTranscodePushArgs(IN, OUT, job())).toEqual([

@@ -26,7 +26,7 @@ import { createGuestFeedsRepo } from './db/guest-feeds-repo.js';
 import { bindGuestFeeds } from './api/guest-feeds.js';
 import { DEFAULT_GUEST_LIMITS } from './media/guest-feeds.js';
 import { bindGuestRoutes, GuestRoutes, guestRoutesOf } from './media/guest-routes.js';
-import { bindVerticalCrop, VerticalCrop, verticalCropOf } from './media/vertical-crop.js';
+import { bindVerticalCrop, VerticalCrop, verticalCropOf, watchForCanvasOff } from './media/vertical-crop.js';
 import { createGuestRoutesRepo } from './db/guest-routes-repo.js';
 import { PullLinks } from './media/pull-links.js';
 import { bindPullLinks } from './api/pull-links.js';
@@ -518,6 +518,23 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // Its status says when Relay makes the vertical input from landscape, and how that is going.
   obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
+  // Relay's vertical picture follows what CTD OBS reports at once, not at its own next look…
+  obsOf(services)?.onHealth(() => verticalCrop.check());
+  // …and when the vertical input of the profile CTD OBS feeds goes offline while CTD OBS runs (its
+  // vertical canvas was switched off, most likely), its health is read again within the second
+  // instead of at the next 5 s read: Relay's own vertical picture starts that much sooner.
+  bus.on('feed', (f) => {
+    const obs = obsOf(services);
+    if (obs && !f.online && f.feed === 'vertical' && obs.feedsProfile(f.profileId ?? DEFAULT_PROFILE_ID)) obs.lookSoon();
+  });
+  // …and while CTD OBS draws in software and sends the vertical input itself, its canvas can be
+  // switched off at any moment: it reports that at once, its output takes seconds more to close,
+  // and Relay's picture takes over on the report. So its health is read every half second then,
+  // and also while it sends the vertical input and has not yet said how it draws (just started).
+  obsOf(services)?.setWatchClosely(() => {
+    const status = obsOf(services)?.status();
+    return !!status && watchForCanvasOff(status.health, obsLocal.isPublishing(status.profileId, 'vertical'));
+  });
   // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
   obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
   // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses

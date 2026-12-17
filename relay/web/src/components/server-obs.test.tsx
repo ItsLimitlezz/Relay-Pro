@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, VERTICAL_FROM_LANDSCAPE_TEXT, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
+import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, NO_GPU_SUPPORTED_SETUP, VERTICAL_FROM_LANDSCAPE_TEXT, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
 import { ApiRequestError } from '../api';
 import { AutoGoLiveConfirm, SERVER_OBS_UNLINK_WARNING, ServerObsLink, type ServerObsLinkProps } from '../pages/DashboardPage';
@@ -33,6 +33,10 @@ import {
   serverObsHealth,
   SOFTWARE_RENDERING_TEXT,
   bothFormatsWarning,
+  repeatedFrames,
+  repeatedFramesText,
+  repeatedFramesValue,
+  supportedSetupNote,
   VERTICAL_MADE_BADGE,
   verticalOutputBadge,
   softwareRenderingTitle,
@@ -89,6 +93,7 @@ interface ViewOpts {
   on?: boolean;
   isAdmin?: boolean;
   autoGoLive?: boolean | null;
+  landscapeFps?: number | null;
   fedStatus?: SessionStatus | null;
   profileMissing?: boolean;
   initialAsk?: boolean;
@@ -102,6 +107,7 @@ const card = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
       isAdmin={opts.isAdmin ?? true}
       profileName={profileName}
       autoGoLive={'autoGoLive' in opts ? (opts.autoGoLive ?? null) : false}
+      landscapeFps={opts.landscapeFps}
       fedStatus={opts.fedStatus}
       profileMissing={opts.profileMissing}
       onRestart={noop}
@@ -931,7 +937,7 @@ describe('dashboard card: a server without a graphics card', () => {
   });
 
   it('vertical canvas on without a graphics card: CTD OBS’s own warning, in its words', () => {
-    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.');
+    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
     expect(noGpu({ verticalCanvas: true })).toContain(NO_GPU_BOTH_FORMATS_WARNING);
     expect(noGpu({})).toContain(NO_GPU_BOTH_FORMATS_WARNING); // a build that does not report the canvas has it on
     expect(noGpu({ verticalCanvas: false })).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
@@ -940,3 +946,82 @@ describe('dashboard card: a server without a graphics card', () => {
     expect(bothFormatsWarning(null)).toBeNull();
   });
 });
+
+describe('dashboard card: the camera a server without a graphics card supports', () => {
+  const soft = (health: Partial<NonNullable<ServerObsStatus['health']>> = {}) => card(snap({ ...running, health: { ...running.health!, renderer: 'software', ...health } }));
+
+  it('software rendering, vertical canvas off: says a 720p camera is the supported setup', () => {
+    expect(NO_GPU_SUPPORTED_SETUP).toBe('A 720p camera is the supported setup without a graphics card.');
+    const out = soft({ verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } });
+    expect(out).toContain(`>${NO_GPU_SUPPORTED_SETUP}<`);
+    expect(out).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
+  });
+
+  it('both canvases on: CTD OBS’s own warning says the supported camera already, so the line is not shown beside it', () => {
+    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
+    for (const out of [soft({ verticalCanvas: true }), soft()]) {
+      expect(out).toContain(`>${NO_GPU_BOTH_FORMATS_WARNING}<`);
+      expect(out).not.toContain(NO_GPU_SUPPORTED_SETUP);
+      expect(out).not.toContain('server-obs-setup-note');
+    }
+  });
+
+  it('a graphics card, or nothing reported: no line', () => {
+    expect(card(snap({ ...running, health: { ...running.health!, renderer: 'gpu', verticalCanvas: false } }))).not.toContain(NO_GPU_SUPPORTED_SETUP);
+    expect(card(snap(running))).not.toContain(NO_GPU_SUPPORTED_SETUP);
+    expect(supportedSetupNote(null)).toBeNull();
+  });
+});
+
+describe('dashboard card: CTD OBS draws fewer frames than it sends', () => {
+  const at = (fps: number, landscapeFps: number | null) => card(snap({ ...running, health: { ...running.health!, fps } }), { landscapeFps });
+
+  it('26.3 drawn against 30 sent: both numbers in the Frame rate row, and the line that says about 1 frame in 8 is a repeat', () => {
+    const out = at(26.3, 30);
+    expect(out).toContain('26.3 fps drawn, 30 fps sent');
+    expect(out).toContain('CTD OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.');
+    expect(out).toContain('server-obs-repeats');
+  });
+
+  it('it keeps up, or a number is missing: the row reads its own frame rate and nothing is claimed', () => {
+    for (const out of [at(30, 30), at(29.6, 30), at(29.97, 29.97), at(60, 30), at(26.3, null), card(snap(running))]) {
+      expect(out).not.toContain('server-obs-repeats');
+      expect(out).not.toContain('fps drawn');
+    }
+    expect(at(29.6, 30)).toContain('>29.6 fps<');
+    expect(repeatedFrames(null, 30)).toBeNull();
+    expect(repeatedFrames(26, undefined)).toBeNull();
+    expect(repeatedFrames(0, 30)).toBeNull();
+    expect(repeatedFrames(26, 0)).toBeNull();
+    expect(repeatedFrames(Number.NaN, 30)).toBeNull();
+  });
+
+  it('the share in words: 1 in 8, 1 in 4, 1 in 2, and "more than half" below that', () => {
+    expect(repeatedFrames(26.3, 30)).toEqual({ drawn: 26.3, sent: 30, oneIn: 8 });
+    expect(repeatedFrames(22.5, 30)?.oneIn).toBe(4);
+    expect(repeatedFrames(15, 30)?.oneIn).toBe(2);
+    const slow = repeatedFrames(8.4, 30)!;
+    expect(slow.oneIn).toBeNull();
+    expect(repeatedFramesText(slow)).toContain('CTD OBS draws 8.4 frames a second but sends 30: more than half of the frames are repeats.');
+    expect(repeatedFramesValue(slow)).toBe('8.4 fps drawn, 30 fps sent');
+    expect(repeatedFrames(29.2, 30)).toBeNull(); // within 3 %: measuring noise
+    expect(repeatedFrames(29, 30)?.oneIn).toBe(30);
+  });
+
+  it('the rate CTD OBS is set to send (fpsTarget) is what it is compared with when it reports it; the measured rate is the fallback', () => {
+    const withTarget = (fps: number, fpsTarget: number, landscapeFps: number | null) => card(snap({ ...running, health: { ...running.health!, fps, fpsTarget } }), { landscapeFps });
+    // Known from CTD OBS itself: said also where Relay has measured nothing (another profile on screen, the input just came online).
+    expect(withTarget(26.3, 30, null)).toContain('26.3 fps drawn, 30 fps sent');
+    // Its own word wins over the measured one.
+    expect(withTarget(26.3, 30, 60)).toContain('26.3 fps drawn, 30 fps sent');
+    expect(withTarget(59.9, 60, 30)).not.toContain('server-obs-repeats');
+    expect(withTarget(29.97, 29.97, null)).not.toContain('server-obs-repeats');
+  });
+
+  it('nothing is said while CTD OBS’s numbers are not current (crashed, starting, no report)', () => {
+    const crashed = card(snap({ ...running, health: { ...running.health!, ok: false, obs: 'crashed', fps: 12 } }), { landscapeFps: 30 });
+    expect(crashed).not.toContain('server-obs-repeats');
+    expect(card(snap({ ...running, health: null }), { landscapeFps: 30 })).not.toContain('server-obs-repeats');
+  });
+});
+

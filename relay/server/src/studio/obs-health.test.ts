@@ -96,6 +96,14 @@ describe('CTD OBS /healthz: the read', () => {
     for (const bad of ['false', 0, 1, null, 'off', {}]) expect('verticalCanvas' in parseObsHealth({ ...base, verticalCanvas: bad }, 'T'), String(bad)).toBe(false);
   });
 
+  it('fpsTarget: the rate CTD OBS is set to send, taken only as a positive number; absent on an older build', () => {
+    const base = { ok: true, obs: 'running', outputs: { landscape: 'live', vertical: 'off' }, fps: 26.31, cpu: 80, skippedFrames: 0 };
+    expect(parseObsHealth({ ...base, fpsTarget: 30 }, 'T')).toMatchObject({ fps: 26.31, fpsTarget: 30 });
+    expect(parseObsHealth({ ...base, fpsTarget: 29.97 }, 'T')).toMatchObject({ fpsTarget: 29.97 });
+    expect('fpsTarget' in parseObsHealth(base, 'T')).toBe(false);
+    for (const bad of ['30', 0, -30, 1001, null, Number.NaN, Number.POSITIVE_INFINITY, true]) expect('fpsTarget' in parseObsHealth({ ...base, fpsTarget: bad }, 'T'), String(bad)).toBe(false);
+  });
+
   it('another status is no report', async () => {
     for (const status of [204, 301, 401, 404, 500]) {
       const port = await serve((_req, res) => res.writeHead(status, { location: 'http://192.0.2.1/' }).end(JSON.stringify(GOOD)));

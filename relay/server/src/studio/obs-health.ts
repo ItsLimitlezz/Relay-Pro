@@ -38,6 +38,11 @@ export interface ObsHealth {
    * on. While it is off CTD OBS sends landscape only and `outputs.vertical` reads "off".
    */
   verticalCanvas?: boolean;
+  /**
+   * The frame rate CTD OBS is set to send (its video settings: 30, 29.97 …), only when it says so.
+   * `fps` is what it really draws; less than this means frames are sent twice.
+   */
+  fpsTarget?: number;
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -78,6 +83,7 @@ export function parseObsHealth(body: unknown, at: string): ObsHealth {
     // A name to show, nothing else: printable, one line, short.
     ...(typeof b.rendererName === 'string' && /^[\x20-\x7e]{1,120}$/.test(b.rendererName) ? { rendererName: b.rendererName } : {}),
     ...(typeof b.verticalCanvas === 'boolean' ? { verticalCanvas: b.verticalCanvas } : {}),
+    ...(typeof b.fpsTarget === 'number' && Number.isFinite(b.fpsTarget) && b.fpsTarget > 0 && b.fpsTarget <= 1000 ? { fpsTarget: b.fpsTarget } : {}),
     at,
   };
 }

@@ -725,10 +725,17 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   → `verticalFromLandscape: { state, message }`, absent otherwise). The card says "Vertical made by
   Relay from landscape (no graphics card)". The plugin never publishes to the vertical input while
   its canvas is off. When the canvas is turned on, CTD OBS's publish takes the input and Relay's
-  encode stops in the same auth call and stays away; it returns when CTD OBS has stopped that
-  output and reports the canvas off. With the canvas on and no graphics card the card shows CTD
-  OBS's own warning: "Without a graphics card, both formats need a 720p camera at 24 fps and use
-  most of this server." Relay had no crop before this: a destination's re-encode fits and pads.
+  encode stops in the same auth call and stays away. When CTD OBS reports the canvas off again
+  (it reports at once, before its vertical output has closed), Relay publishes right away and the
+  media server drops the old connection; if CTD OBS publishes there again all the same, it wins
+  and Relay waits until it has left. With the canvas on and no graphics card the card shows CTD
+  OBS's own warning: "Without a graphics card, a 720p camera is the supported setup. Both formats
+  at once also need 24 fps and use most of this server." (the CTO's words of 2026-12-17; the canvas
+  dock and CTD OBS Web show the same). With the canvas off the card shows CTD OBS Web's sentence:
+  "A 720p camera is the supported setup without a graphics card." The card also says when CTD OBS
+  draws fewer frames than it sends: `/healthz` `fps` (obs_get_active_fps, what it really draws)
+  against `fpsTarget` (the rate it is set to send, absent on older builds; then the rate Relay
+  measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with

@@ -217,6 +217,8 @@ export async function startStub(cfg, opts = {}) {
     skippedFrames: 0,
     outputs: { landscape: 'off', vertical: 'off' },
     outputsOverride: null,
+    // What /healthz says of the renderer and the vertical canvas, when a test set it (POST /__stub/health).
+    reported: {},
   };
 
   const health = () => {
@@ -231,7 +233,7 @@ export async function startStub(cfg, opts = {}) {
     // With the built-in connection: what Relay said, and why an output is off (never an address).
     // A server without a graphics card, as a fresh CTD OBS is there: drawn on the CPU, landscape only.
     const noGpu = cfg.noGpu ? { renderer: 'software', rendererName: 'llvmpipe (stub)', verticalCanvas: false } : {};
-    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, ...(link ? { relay: link.report() } : {}) };
+    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, ...state.reported, ...(link ? { relay: link.report() } : {}) };
   };
 
   const obs = new ObsModel({
@@ -479,7 +481,8 @@ export async function startStub(cfg, opts = {}) {
         setTimeout(() => crash(Number.isInteger(body.code) ? body.code : cfg.crashCode), 50);
         return;
       case 'health': {
-        // { unhealthy?: string[], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, phase? }
+        // { unhealthy?: string[], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, phase?,
+        //   renderer?: 'software' | 'gpu' | null, verticalCanvas?: boolean | null, fpsTarget?: number | null }  (null: as started)
         if (Array.isArray(body.unhealthy)) {
           const bad = body.unhealthy.find((m) => !UNHEALTHY_MODES.includes(m));
           if (bad) return json(res, 400, { error: 'unknown_mode', mode: bad });
@@ -489,6 +492,12 @@ export async function startStub(cfg, opts = {}) {
         }
         for (const k of ['fps', 'cpu', 'skippedFrames']) if (k in body) state[k] = body[k] === null ? (k === 'skippedFrames' ? 0 : null) : Number(body[k]);
         if ('outputs' in body) state.outputsOverride = body.outputs;
+        // What it REPORTS only: a test of Relay's side of the vertical switch. No output is started or stopped.
+        for (const k of ['renderer', 'verticalCanvas', 'fpsTarget']) {
+          if (!(k in body)) continue;
+          if (body[k] === null) delete state.reported[k];
+          else state.reported[k] = body[k];
+        }
         return json(res, 200, health());
       }
       case 'scene':

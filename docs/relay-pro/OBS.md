@@ -190,8 +190,9 @@ says what to fix. Relay itself always starts.
     still answers), or `unknown` when the answer didn't say;
   - each output is a state word (`off`, `starting`, `live`, `error`) or `true`/`false`, as CTD OBS
     reports it; `null` when it didn't say.
-  - `renderer` (`"software"`: no graphics card, or `"gpu"`), `rendererName` and `verticalCanvas`
-    (`true`/`false`) are there only when CTD OBS reports them. A build that does not report
+  - `renderer` (`"software"`: no graphics card, or `"gpu"`), `rendererName`, `verticalCanvas`
+    (`true`/`false`) and `fpsTarget` (the frame rate it is set to send; `fps` is what it really
+    draws) are there only when CTD OBS reports them. A build that does not report
     `verticalCanvas` has its vertical canvas on.
 - `verticalFromLandscape` (`{ state, message }`) is on the status only while Relay makes the
   profile's vertical input itself: see [Without a graphics card](#without-a-graphics-card).
@@ -247,7 +248,14 @@ only, 1280x720 at 30 fps, and its vertical canvas off (`verticalCanvas: false`,
 
 - One FFmpeg reads the Landscape input, cuts the centre 9:16 column out of it, scales that to
   720x1280 and publishes it to the profile's Vertical input: H.264 (x264 veryfast, 4000 kbit/s, a
-  keyframe every 2 s), at the landscape's own frame rate, with its sound (copied when it is AAC).
+  keyframe every 2 s), with its sound (copied when it is AAC).
+- The picture has a fixed frame rate, always given to FFmpeg by Relay: the rate CTD OBS is set to
+  (`fpsTarget` in its `/healthz`); without one, the landscape input's measured rate when that is
+  close to 24, 25, 30, 50 or 60; else 30. It is never left to what FFmpeg makes of the landscape
+  input. The encode looks at its input for only 1 s so that it starts fast, CTD OBS sends a
+  keyframe every 2 s, and in about half of the starts FFmpeg saw no keyframe in that second and
+  took the video for 1,000 fps. The encoder then spread its 4,000 kbit/s over 1,000 frames a
+  second: a blocky vertical at 70 to 300 kbit/s for the whole show.
   The landscape's real size is used, whatever it is. Nothing is padded: the sides of the landscape
   picture are not in the vertical one, so keep what matters in the middle.
 - To the profile it is a vertical feed like any other: feed card, destinations, Go live, reports.
@@ -264,17 +272,71 @@ going offline or an Unlink at once; CTD OBS's health is read every 5 s):
 | CTD OBS on this server is on, and its last health report said `renderer: "software"` and `verticalCanvas: false` | A new report says otherwise. A missed report changes nothing. |
 | The profile's vertical input is linked to CTD OBS on this server | An admin presses Unlink on the Vertical feed card. The input then takes another OBS with the profile's stream key. |
 | The landscape input is online | CTD OBS stops sending. There is nothing to cut then: the card says it waits. |
-| Nothing else holds the vertical input | A guest feed is routed into it, or CTD OBS sends there itself. |
+| Nothing else holds the vertical input | A guest feed is routed into it, or CTD OBS is let in on it again. |
 
 **CTD OBS's own vertical output always wins.** When someone turns the vertical canvas on, CTD OBS
 publishes to the vertical input with its own key. The media server lets the newer publisher take
-the input, and the same check that lets CTD OBS in tells Relay's encode to stop. It does not come
-back while CTD OBS sends there or reports its canvas on, so the two never take the input from each
-other in turns. It returns once CTD OBS has stopped its vertical output and reports the canvas off.
+the input, and the same check that lets CTD OBS in tells Relay's encode to stop. From then on the
+input is CTD OBS's until it leaves it, or until it has reported its canvas on and later off again.
+So the two never take the input from each other in turns.
 
-With the vertical canvas **on** and no graphics card, the card shows CTD OBS's own warning, in the
-same words: "Without a graphics card, both formats need a 720p camera at 24 fps and use most of
-this server."
+**When CTD OBS reports the canvas off, Relay does not wait for its old output to close.** CTD OBS
+reports the switch at once, and closing its vertical output takes it a couple of seconds more.
+The report is CTD OBS saying the input is no longer its own, so Relay publishes its picture right
+away and the media server drops the old connection. If CTD OBS publishes there again all the same
+(it should not, with its canvas off), it wins as ever, and Relay stays away until it has left.
+An output that CTD OBS started before it had said anything about its canvas (in its first seconds
+`/healthz` answers without `renderer` and `verticalCanvas`) counts as an old output too: if its
+first full report says "off", Relay takes over on that report.
+
+For Relay to hear of that report in time, CTD OBS's health is read every half second
+(`OBS_CLOSE_WATCH_MS`), not every 5 s, for as long as CTD OBS draws in software and sends the
+vertical input itself: the one state in which a switch-off needs Relay to take over. The same
+goes while it sends the vertical input and has not yet said how it draws: a CTD OBS that has just
+started answers `/healthz` before it reports its renderer, and a switch-off in those first seconds
+would otherwise be heard only at the next regular read. With a graphics card the health is never
+read closely.
+
+**Switching the canvas off during a show.** The vertical input is dark from the moment CTD OBS
+stops its vertical output until Relay's picture is online. To keep that short, Relay does not wait
+for its next regular health read (every 5 s): when the vertical input of the profile CTD OBS feeds
+goes offline while CTD OBS runs, its `/healthz` is read again every half second for 4 s
+(`OBS_LOOK_SOON_MS`), and Relay's encode starts on the first report that says the canvas is off.
+The encode itself is started to be quick: FFmpeg probes the landscape input for 1 s at most (its
+default is 5 s) and x264 runs with `-tune zerolatency`, so the first frame leaves at once. That
+also keeps the vertical picture closer in time to the landscape one. It costs nothing measurable:
+the same CPU time and the same SSIM on a test picture.
+
+Measured with the stand-in and a real MediaMTX and FFmpeg, from the report "canvas off":
+
+| | Relay's encode starts | Vertical input online |
+|--|--|--|
+| At first (regular 5 s health read, 2 s look) | 4.0 s | 7.0 s |
+| With the early health reads | 0.2 to 0.3 s | 3.9 to 4.0 s |
+| With the quick start as well | 0.2 to 0.3 s | 3.0 s |
+
+On the real CTD OBS add its own delay before it reports (0.4 s measured). What is left is FFmpeg
+connecting and probing, the first encoded frame, MediaMTX taking the new publisher in, and Relay's
+own look at MediaMTX once a second.
+
+**The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
+whenever CTD OBS reports software rendering:
+
+- vertical canvas off: "A 720p camera is the supported setup without a graphics card." (the
+  sentence CTD OBS Web shows under "Software rendering (no GPU)")
+- vertical canvas on: CTD OBS's own warning, in the same words as its canvas dock and CTD OBS Web:
+  "Without a graphics card, a 720p camera is the supported setup. Both formats at once also need
+  24 fps and use most of this server."
+
+**Frames drawn against frames sent.** With a larger camera CTD OBS cannot draw every frame in
+time, and its encoder sends the last frame again to keep the rate (about 1 frame in 8 with a 1080p
+camera on the dev machine). Relay counts the frames that arrive, so the frame rates on its feed
+and destination cards still read 30. The card therefore compares the rate CTD OBS really draws
+(`health.fps`) with the rate it is set to send (`health.fpsTarget`, when it reports it; else the
+rate Relay measures on the landscape input). When CTD OBS draws at least
+3 % fewer, the Frame rate row reads "26.3 fps drawn, 30 fps sent" and a line says "CTD OBS draws
+26.3 frames a second but sends 30: about 1 frame in 8 is a repeat." Nothing is said while either
+number is unknown.
 
 What it costs: measured on a 4-core machine with a test picture, one minute of this encode took 21
 seconds of CPU time, about a third of one core. It is not counted by Settings → Transcoding's CPU

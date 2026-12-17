@@ -9,9 +9,11 @@ import {
   VERTICAL_CROP_FAILED_AFTER,
   VerticalCrop,
   verticalCropJob,
+  verticalCropRate,
   WAITING_FOR_LANDSCAPE,
   WAITING_FOR_OBS,
   WAITING_FOR_ROUTE,
+  watchForCanvasOff,
   type VerticalCropObs,
 } from './vertical-crop.js';
 
@@ -72,7 +74,7 @@ afterEach(() => {
 });
 
 describe('the encode', () => {
-  it('cuts the centre 9:16 column, scales to 720x1280, keeps the frame rate and copies AAC sound', () => {
+  it('cuts the centre 9:16 column, scales to 720x1280, at a fixed frame rate, and copies AAC sound', () => {
     const w = world();
     const { crop, sp } = make(w);
     crop.check();
@@ -80,11 +82,15 @@ describe('the encode', () => {
     const { command, args } = sp.calls[0]!;
     expect(command).toBe('/usr/bin/ffmpeg');
     const vf = args[args.indexOf('-vf') + 1]!;
-    expect(vf).toBe("crop='min(iw,trunc(ih*720/1280/2)*2)':'min(ih,trunc(iw*1280/720/2)*2)',scale=720:1280:flags=bicubic,setsar=1,format=yuv420p");
-    expect(vf).not.toContain('fps='); // the landscape's own rate
+    // The rate is set, never left to what FFmpeg guesses from the first second of the landscape input.
+    expect(vf).toBe("fps=30,crop='min(iw,trunc(ih*720/1280/2)*2)':'min(ih,trunc(iw*1280/720/2)*2)',scale=720:1280:flags=bicubic,setsar=1,format=yuv420p");
     expect(vf).not.toContain('pad=');
     expect(args).toEqual(expect.arrayContaining(['-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '4000k', '-g', '60', '-bf', '0', '-c:a', 'copy', '-f', 'flv']));
     expect(args[args.indexOf('-i') + 1]).toBe(READ_URL);
+    // The input is dark until this is online: probe the landscape for 1 s at most, and no lookahead in the encoder.
+    expect(args.slice(args.indexOf('-analyzeduration'), args.indexOf('-analyzeduration') + 4)).toEqual(['-analyzeduration', '1000000', '-probesize', '1000000']);
+    expect(args.indexOf('-analyzeduration')).toBeLessThan(args.indexOf('-i'));
+    expect(args[args.indexOf('-tune') + 1]).toBe('zerolatency');
     expect(args.at(-1)).toMatch(/^rtmp:\/\/127\.0\.0\.1:1935\/live\/vertical\?key=[\w-]{20,}$/);
   });
 
@@ -95,10 +101,62 @@ describe('the encode', () => {
     expect(sp.calls[0]!.args.at(-1)).toMatch(/^rtmp:\/\/127\.0\.0\.1:1935\/live\/second\/vertical\?key=/);
   });
 
-  it('counts keyframes in the landscape’s measured rate, 30 until it is measured, and encodes sound that is not AAC', () => {
-    expect(verticalCropJob({ video: { codec: 'h264', fps: 59.94 }, audio: { codec: 'aac' } })).toMatchObject({ gopFps: 60, audio: 'copy', fps: null, fit: 'crop', width: 720, height: 1280 });
-    expect(verticalCropJob({ video: { codec: 'h264' }, audio: { codec: 'opus' } })).toMatchObject({ gopFps: 30, audio: { bitrateKbps: 160 } });
-    expect(verticalCropJob(null)).toMatchObject({ gopFps: 30, audio: { bitrateKbps: 160 } });
+  it('counts keyframes in the picture’s rate, 30 until one is known, and encodes sound that is not AAC', () => {
+    expect(verticalCropJob({ video: { codec: 'h264', fps: 59.94 }, audio: { codec: 'aac' } })).toMatchObject({ fps: 60, gopFps: 60, audio: 'copy', fit: 'crop', width: 720, height: 1280 });
+    expect(verticalCropJob({ video: { codec: 'h264' }, audio: { codec: 'opus' } })).toMatchObject({ fps: 30, gopFps: 30, audio: { bitrateKbps: 160 } });
+    expect(verticalCropJob(null)).toMatchObject({ fps: 30, gopFps: 30, audio: { bitrateKbps: 160 } });
+  });
+
+  it('the rate CTD OBS is set to decides, exactly, whatever was measured on the landscape input', () => {
+    expect(verticalCropRate(30, 62.5)).toBe(30); // a first second that read as 62.5 no longer matters
+    expect(verticalCropRate(24, 30.3)).toBe(24);
+    expect(verticalCropRate(29.97, null)).toBe(30000 / 1001);
+    expect(verticalCropRate(59.94, null)).toBe(60000 / 1001);
+    expect(verticalCropRate(23.976, null)).toBe(24000 / 1001);
+    expect(verticalCropRate(60, undefined)).toBe(60);
+    expect(verticalCropRate(27.5, null)).toBe(27.5); // an unusual one is taken as it is
+    expect(verticalCropJob({ video: { codec: 'h264', fps: 62.5 }, audio: { codec: 'aac' } }, 30)).toMatchObject({ fps: 30, gopFps: 30 });
+  });
+
+  it('without a rate from CTD OBS: the measured one when it is close to a usual rate, else 30', () => {
+    // Measured from millisecond timestamps: 30 reads as 30.3 or 29.4, 60 as 58.8 or 62.5, 24 as 23.8 or 24.4.
+    expect(verticalCropRate(undefined, 30.3)).toBe(30);
+    expect(verticalCropRate(null, 29.41)).toBe(30);
+    expect(verticalCropRate(null, 62.5)).toBe(60);
+    expect(verticalCropRate(null, 58.82)).toBe(60);
+    expect(verticalCropRate(null, 23.81)).toBe(24);
+    expect(verticalCropRate(null, 25)).toBe(25);
+    expect(verticalCropRate(null, 24.39)).toBe(24);
+    expect(verticalCropRate(null, 50)).toBe(50);
+    expect(verticalCropRate(null, 41)).toBe(30); // close to none
+    expect(verticalCropRate(null, null)).toBe(30);
+    expect(verticalCropRate(Number.NaN, Number.NaN)).toBe(30);
+    expect(verticalCropRate(0, 0)).toBe(30);
+    expect(verticalCropRate(1000, null)).toBe(30); // not a frame rate
+  });
+
+  it('a look at the landscape input that answers 1,000 fps, or no rate at all, never reaches the encode: it runs at 30', () => {
+    // What FFmpeg makes of an input whose first keyframe came after its look: 1k fps. Relay's own
+    // measurement of the feed can say the same, or nothing yet.
+    for (const fps of [1000, 0, Number.NaN, undefined]) {
+      const w = world({ landscape: { video: { codec: 'h264', width: 1280, height: 720, ...(fps === undefined ? {} : { fps }) }, audio: { codec: 'aac' } } });
+      const { crop, sp } = make(w);
+      crop.check();
+      const { args } = sp.calls[0]!;
+      expect(args[args.indexOf('-vf') + 1]).toMatch(/^fps=30,crop=/); // the rate is always given to FFmpeg, never left to its guess
+      expect(args[args.indexOf('-g') + 1]).toBe('60');
+    }
+    expect(verticalCropRate(undefined, 1000)).toBe(30);
+    expect(verticalCropJob(null).fps).not.toBeNull();
+  });
+
+  it('the encode is started at the rate CTD OBS reports', () => {
+    const w = world({ obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: false, fpsTarget: 24 } } });
+    const { crop, sp } = make(w);
+    crop.check();
+    const { args } = sp.calls[0]!;
+    expect(args[args.indexOf('-vf') + 1]).toMatch(/^fps=24,crop=/);
+    expect(args[args.indexOf('-g') + 1]).toBe('48'); // a keyframe every 2 s at that rate
   });
 });
 
@@ -310,6 +368,95 @@ describe('CTD OBS’s own vertical output always wins', () => {
     expect(sp.calls).toHaveLength(2);
   });
 
+  it('"canvas off" after "canvas on": Relay does not wait for CTD OBS’s old output to finish closing', async () => {
+    // Both canvases on: CTD OBS publishes the vertical input itself.
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    // Switched off: /healthz says so at once, while the old output is still on the input for a couple of seconds.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1); // started on the report, not on the old connection leaving
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+    expect(crop.routeKey('default', 'vertical')).toMatch(/^[\w-]{20,}$/);
+  });
+
+  it('says "starting", not "running", while the picture on the input is still CTD OBS’s old output', async () => {
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    w.online.vertical = true; // CTD OBS's own vertical
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1);
+    // The input is online, but with the old output: nothing of Relay's is on it yet.
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+    // Relay's encode was let in (the old connection is dropped), or the old output left and Relay's came.
+    w.obsSends = false;
+    expect(crop.status()).toEqual({ state: 'running', message: null });
+    w.online.vertical = false;
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+  });
+
+  it('"canvas off" from a CTD OBS that has just started and sent the vertical input before it said anything about its canvas: Relay takes over on the report all the same', () => {
+    // Its first /healthz answers come before it knows how it draws; its outputs are already up.
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: {} } });
+    const { crop, sp } = make(w);
+    crop.check();
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    expect(crop.status()).toBeNull();
+    // Switched off in those first seconds: the first report that says how it draws says "off" as well.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1); // that output was let in before "off" was said: Relay does not wait for it to close
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+  });
+
+  it('and if CTD OBS publishes there again all the same, it wins as ever: no taking turns', async () => {
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1);
+    // CTD OBS is let in again although it reports the canvas off.
+    crop.obsPublished('default', 'vertical');
+    expect(sp.calls[0]!.child.signals).toEqual(['SIGTERM']);
+    await flush(20);
+    for (let i = 0; i < 5; i++) crop.check();
+    expect(sp.calls).toHaveLength(1); // Relay does not take the input back while CTD OBS is on it
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
+    // Only once it has left.
+    w.obsSends = false;
+    crop.check();
+    expect(sp.calls).toHaveLength(2);
+  });
+
+  it('CTD OBS let in while its last report still says "canvas off" (the report is a moment old): Relay does not publish over it', () => {
+    const w = world();
+    w.online.landscape = false; // nothing of Relay's is running
+    const { crop, sp } = make(w);
+    crop.check();
+    crop.obsPublished('default', 'vertical');
+    w.obsSends = true;
+    w.online.landscape = true;
+    crop.check();
+    crop.check();
+    expect(sp.calls).toHaveLength(0);
+    expect(crop.status()).toEqual({ state: 'waiting', message: WAITING_FOR_OBS });
+    // Its next report says "canvas on": the input is its own by its own word.
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: true } };
+    crop.check();
+    expect(crop.status()).toBeNull();
+    expect(sp.calls).toHaveLength(0);
+  });
+
   it('OBS let in on another input, or another profile, changes nothing', () => {
     const w = world();
     const { crop, sp } = make(w);
@@ -317,6 +464,25 @@ describe('CTD OBS’s own vertical output always wins', () => {
     crop.obsPublished('default', 'landscape');
     crop.obsPublished('other', 'vertical');
     expect(sp.calls[0]!.child.signals).toEqual([]);
+  });
+});
+
+describe('when CTD OBS\'s health is read closely (a "canvas off" report must be heard at once)', () => {
+  it('while it sends the vertical input and draws in software', () => {
+    expect(watchForCanvasOff({ renderer: 'software', verticalCanvas: true }, true)).toBe(true);
+  });
+
+  it('while it sends the vertical input and has not said how it draws yet: just started, or a read was missed', () => {
+    expect(watchForCanvasOff({}, true)).toBe(true); // /healthz answered before the renderer was known
+    expect(watchForCanvasOff(null, true)).toBe(true);
+    expect(watchForCanvasOff(undefined, true)).toBe(true);
+  });
+
+  it('never with a graphics card, and never while it does not send the vertical input', () => {
+    expect(watchForCanvasOff({ renderer: 'gpu', verticalCanvas: true }, true)).toBe(false);
+    expect(watchForCanvasOff({ renderer: 'software', verticalCanvas: false }, false)).toBe(false);
+    expect(watchForCanvasOff({}, false)).toBe(false);
+    expect(watchForCanvasOff(null, false)).toBe(false);
   });
 });
 
