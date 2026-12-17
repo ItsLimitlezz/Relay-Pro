@@ -9,6 +9,7 @@ import {
   VERTICAL_CROP_FAILED_AFTER,
   VerticalCrop,
   verticalCropJob,
+  verticalCropRate,
   WAITING_FOR_LANDSCAPE,
   WAITING_FOR_OBS,
   WAITING_FOR_ROUTE,
@@ -73,7 +74,7 @@ afterEach(() => {
 });
 
 describe('the encode', () => {
-  it('cuts the centre 9:16 column, scales to 720x1280, keeps the frame rate and copies AAC sound', () => {
+  it('cuts the centre 9:16 column, scales to 720x1280, at a fixed frame rate, and copies AAC sound', () => {
     const w = world();
     const { crop, sp } = make(w);
     crop.check();
@@ -81,8 +82,8 @@ describe('the encode', () => {
     const { command, args } = sp.calls[0]!;
     expect(command).toBe('/usr/bin/ffmpeg');
     const vf = args[args.indexOf('-vf') + 1]!;
-    expect(vf).toBe("crop='min(iw,trunc(ih*720/1280/2)*2)':'min(ih,trunc(iw*1280/720/2)*2)',scale=720:1280:flags=bicubic,setsar=1,format=yuv420p");
-    expect(vf).not.toContain('fps='); // the landscape's own rate
+    // The rate is set, never left to what FFmpeg guesses from the first second of the landscape input.
+    expect(vf).toBe("fps=30,crop='min(iw,trunc(ih*720/1280/2)*2)':'min(ih,trunc(iw*1280/720/2)*2)',scale=720:1280:flags=bicubic,setsar=1,format=yuv420p");
     expect(vf).not.toContain('pad=');
     expect(args).toEqual(expect.arrayContaining(['-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '4000k', '-g', '60', '-bf', '0', '-c:a', 'copy', '-f', 'flv']));
     expect(args[args.indexOf('-i') + 1]).toBe(READ_URL);
@@ -100,10 +101,47 @@ describe('the encode', () => {
     expect(sp.calls[0]!.args.at(-1)).toMatch(/^rtmp:\/\/127\.0\.0\.1:1935\/live\/second\/vertical\?key=/);
   });
 
-  it('counts keyframes in the landscape’s measured rate, 30 until it is measured, and encodes sound that is not AAC', () => {
-    expect(verticalCropJob({ video: { codec: 'h264', fps: 59.94 }, audio: { codec: 'aac' } })).toMatchObject({ gopFps: 60, audio: 'copy', fps: null, fit: 'crop', width: 720, height: 1280 });
-    expect(verticalCropJob({ video: { codec: 'h264' }, audio: { codec: 'opus' } })).toMatchObject({ gopFps: 30, audio: { bitrateKbps: 160 } });
-    expect(verticalCropJob(null)).toMatchObject({ gopFps: 30, audio: { bitrateKbps: 160 } });
+  it('counts keyframes in the picture’s rate, 30 until one is known, and encodes sound that is not AAC', () => {
+    expect(verticalCropJob({ video: { codec: 'h264', fps: 59.94 }, audio: { codec: 'aac' } })).toMatchObject({ fps: 60, gopFps: 60, audio: 'copy', fit: 'crop', width: 720, height: 1280 });
+    expect(verticalCropJob({ video: { codec: 'h264' }, audio: { codec: 'opus' } })).toMatchObject({ fps: 30, gopFps: 30, audio: { bitrateKbps: 160 } });
+    expect(verticalCropJob(null)).toMatchObject({ fps: 30, gopFps: 30, audio: { bitrateKbps: 160 } });
+  });
+
+  it('the rate CTD OBS is set to decides, exactly, whatever was measured on the landscape input', () => {
+    expect(verticalCropRate(30, 62.5)).toBe(30); // a first second that read as 62.5 no longer matters
+    expect(verticalCropRate(24, 30.3)).toBe(24);
+    expect(verticalCropRate(29.97, null)).toBe(30000 / 1001);
+    expect(verticalCropRate(59.94, null)).toBe(60000 / 1001);
+    expect(verticalCropRate(23.976, null)).toBe(24000 / 1001);
+    expect(verticalCropRate(60, undefined)).toBe(60);
+    expect(verticalCropRate(27.5, null)).toBe(27.5); // an unusual one is taken as it is
+    expect(verticalCropJob({ video: { codec: 'h264', fps: 62.5 }, audio: { codec: 'aac' } }, 30)).toMatchObject({ fps: 30, gopFps: 30 });
+  });
+
+  it('without a rate from CTD OBS: the measured one when it is close to a usual rate, else 30', () => {
+    // Measured from millisecond timestamps: 30 reads as 30.3 or 29.4, 60 as 58.8 or 62.5, 24 as 23.8 or 24.4.
+    expect(verticalCropRate(undefined, 30.3)).toBe(30);
+    expect(verticalCropRate(null, 29.41)).toBe(30);
+    expect(verticalCropRate(null, 62.5)).toBe(60);
+    expect(verticalCropRate(null, 58.82)).toBe(60);
+    expect(verticalCropRate(null, 23.81)).toBe(24);
+    expect(verticalCropRate(null, 25)).toBe(25);
+    expect(verticalCropRate(null, 24.39)).toBe(24);
+    expect(verticalCropRate(null, 50)).toBe(50);
+    expect(verticalCropRate(null, 41)).toBe(30); // close to none
+    expect(verticalCropRate(null, null)).toBe(30);
+    expect(verticalCropRate(Number.NaN, Number.NaN)).toBe(30);
+    expect(verticalCropRate(0, 0)).toBe(30);
+    expect(verticalCropRate(1000, null)).toBe(30); // not a frame rate
+  });
+
+  it('the encode is started at the rate CTD OBS reports', () => {
+    const w = world({ obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: false, fpsTarget: 24 } } });
+    const { crop, sp } = make(w);
+    crop.check();
+    const { args } = sp.calls[0]!;
+    expect(args[args.indexOf('-vf') + 1]).toMatch(/^fps=24,crop=/);
+    expect(args[args.indexOf('-g') + 1]).toBe('48'); // a keyframe every 2 s at that rate
   });
 });
 

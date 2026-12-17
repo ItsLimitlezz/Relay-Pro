@@ -248,7 +248,12 @@ only, 1280x720 at 30 fps, and its vertical canvas off (`verticalCanvas: false`,
 
 - One FFmpeg reads the Landscape input, cuts the centre 9:16 column out of it, scales that to
   720x1280 and publishes it to the profile's Vertical input: H.264 (x264 veryfast, 4000 kbit/s, a
-  keyframe every 2 s), at the landscape's own frame rate, with its sound (copied when it is AAC).
+  keyframe every 2 s), with its sound (copied when it is AAC).
+- The picture has a fixed frame rate, set by Relay: the rate CTD OBS is set to (`fpsTarget` in
+  its `/healthz`); without one, the landscape input's measured rate when that is close to 24, 25,
+  30, 50 or 60; else 30. It is never left to what FFmpeg makes of the first second of the
+  landscape input: that made the vertical input declare 62.5 fps now and then while its frames
+  came at 30.
   The landscape's real size is used, whatever it is. Nothing is padded: the sides of the landscape
   picture are not in the vertical one, so keep what matters in the middle.
 - To the profile it is a vertical feed like any other: feed card, destinations, Go live, reports.

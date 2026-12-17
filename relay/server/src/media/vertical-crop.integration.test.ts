@@ -65,6 +65,13 @@ function streams(url: string): Promise<string[]> {
   });
 }
 
+/** The frame rate the video on an input declares to a reader ("30/1"). */
+function declaredRate(url: string): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', url], { timeout: 30_000, windowsHide: true }, (_err, stdout) => resolve(String(stdout).trim()));
+  });
+}
+
 /**
  * The same, read again until the wanted video is there (30 s at most). A reader that connects just
  * after the publisher on an input changed can get the video before its size is known ("h264"), or
@@ -162,6 +169,8 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     expect(obsLocal.isPublishing(P, 'vertical')).toBe(false); // not CTD OBS: Relay
     expect(await streamsWith(media.readUrl(P, 'vertical'), 'h264 720x1280')).toEqual(['aac', 'h264 720x1280']);
     expect(await streamsWith(media.readUrl(P, 'landscape'), 'h264 1280x720')).toEqual(['aac', 'h264 1280x720']);
+    // Made at a fixed rate, and that is the rate it declares (not one guessed from the landscape's first second).
+    expect(await declaredRate(media.readUrl(P, 'vertical'))).toBe('30/1');
   }, 90_000);
 
   it('CTD OBS sends vertical itself: it takes the input, Relay’s picture stops in that auth call and does not come back', async () => {

@@ -3,8 +3,8 @@
 // On a server without a graphics card CTD OBS draws its picture on the CPU, and two canvases cost
 // more than such a server has. So there CTD OBS sends landscape only (its vertical canvas is off)
 // and Relay makes the profile's Vertical input itself: one FFmpeg reads the Landscape input, cuts
-// the centre 9:16 column out of it, scales that to 720x1280, encodes it (x264 veryfast, the
-// landscape's frame rate, its AAC sound copied) and publishes it on the loopback MediaMTX to the
+// the centre 9:16 column out of it, scales that to 720x1280, encodes it (x264 veryfast, a fixed
+// frame rate: CTD OBS's own, its AAC sound copied) and publishes it on the loopback MediaMTX to the
 // Vertical path with a one-time key the auth hook accepts from loopback only. To the profile it is
 // then a vertical feed like any other: feed card, destinations, Go live, reports.
 //
@@ -47,8 +47,35 @@ export const VERTICAL_CROP_KBPS = 4000;
 export const VERTICAL_CROP_KEYFRAME_SEC = 2;
 /** The sound is copied when it is AAC; anything else is encoded to AAC at this bitrate. */
 export const VERTICAL_CROP_AUDIO_KBPS = 160;
-/** The frame rate keyframes are counted in while the landscape's has not been measured yet. */
+/** The frame rate of the picture while neither CTD OBS nor a measurement of the landscape input has said one. */
 export const VERTICAL_CROP_ASSUMED_FPS = 30;
+/** The rates CTD OBS can be set to (its `fpsTarget`): taken exactly when it reports one of them. */
+const EXACT_RATES = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 1001, 60];
+/** A measured rate is read from millisecond timestamps (30 reads as 30.3, 60 as 58.8 or 62.5): only these can be told apart. */
+const MEASURED_RATES = [24, 25, 30, 50, 60];
+
+/**
+ * The frame rate of Relay's vertical picture, always a fixed one. Without it the encode takes
+ * whatever FFmpeg guesses from the first second of the landscape input, and declares that: seen
+ * on the real CTD OBS as a vertical input that says 62.5 fps while its frames come at 30.
+ * CTD OBS's own configured rate (`/healthz` `fpsTarget`) decides; else the landscape input's
+ * measured rate when it is close to a usual one; else 30.
+ */
+export function verticalCropRate(fpsTarget: number | null | undefined, measured: number | null | undefined): number {
+  // The closest of them, when it is within the tolerance (24 and 25 are closer to each other than a measurement is exact).
+  const near = (v: number, rates: readonly number[], tolerance: number): number | undefined => {
+    const closest = rates.reduce((best, r) => (Math.abs(v - r) < Math.abs(v - best) ? r : best));
+    return Math.abs(v - closest) <= closest * tolerance ? closest : undefined;
+  };
+  if (typeof fpsTarget === 'number' && Number.isFinite(fpsTarget) && fpsTarget >= 5 && fpsTarget <= 120) {
+    return near(fpsTarget, EXACT_RATES, 0.0004) ?? Math.round(fpsTarget * 1000) / 1000;
+  }
+  if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) {
+    const usual = near(measured, MEASURED_RATES, 0.05);
+    if (usual !== undefined) return usual;
+  }
+  return VERTICAL_CROP_ASSUMED_FPS;
+}
 /** How often the conditions are looked at again (feed changes are acted on at once). */
 export const VERTICAL_CROP_CHECK_MS = 2000;
 /** An encode that stopped by itself is started again after 1 s, doubling to 15 s; a run of 30 s starts the count over. */
@@ -81,7 +108,7 @@ export interface VerticalCropObs {
   /** The profile CTD OBS feeds. */
   profileId: string;
   /** Its last health report, or null when there is none to read right now. */
-  health: { renderer?: 'software' | 'gpu'; verticalCanvas?: boolean } | null;
+  health: { renderer?: 'software' | 'gpu'; verticalCanvas?: boolean; fpsTarget?: number } | null;
 }
 
 export interface VerticalCropOptions {
@@ -121,16 +148,19 @@ interface Run {
 
 type Decision = { profileId: string; wait: string | null } | null;
 
-/** The FFmpeg encode for one landscape feed: centre 9:16 column, 720x1280, the feed's own frame rate. */
-export function verticalCropJob(landscape: Pick<FeedState, 'video' | 'audio'> | null): TranscodeJob {
-  const fps = landscape?.video?.fps;
+/**
+ * The FFmpeg encode for one landscape feed: centre 9:16 column, 720x1280, at a fixed frame rate
+ * (verticalCropRate: `fpsTarget` is CTD OBS's configured rate, when it reports one).
+ */
+export function verticalCropJob(landscape: Pick<FeedState, 'video' | 'audio'> | null, fpsTarget?: number | null): TranscodeJob {
+  const fps = verticalCropRate(fpsTarget, landscape?.video?.fps);
   return {
     encoder: { encoder: 'libx264', backend: 'software', device: null },
     codec: 'h264',
     width: VERTICAL_CROP_WIDTH,
     height: VERTICAL_CROP_HEIGHT,
-    fps: null,
-    gopFps: fps && Number.isFinite(fps) && fps > 0 ? Math.round(fps) : VERTICAL_CROP_ASSUMED_FPS,
+    fps,
+    gopFps: Math.round(fps),
     bitrateKbps: VERTICAL_CROP_KBPS,
     keyframeSec: VERTICAL_CROP_KEYFRAME_SEC,
     bframes: 0,
@@ -301,12 +331,14 @@ export class VerticalCrop {
     } catch {
       return; // the media server is not up yet: the next check tries again
     }
+    // CTD OBS's configured frame rate, when it reports one: the picture is made at exactly that.
+    const fpsTarget = this.opts.obs()?.health?.fpsTarget;
     const key = generateKey();
     const output = `rtmp://127.0.0.1:${this.opts.config.rtmpPort}/${feedPath('vertical', slug)}?key=${key}`;
     const secrets = [input, output, key];
     let proc: ChildProcess;
     try {
-      proc = this.spawn(this.opts.config.ffmpegBin, buildTranscodePushArgs(input, output, verticalCropJob(landscape)), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      proc = this.spawn(this.opts.config.ffmpegBin, buildTranscodePushArgs(input, output, verticalCropJob(landscape, fpsTarget)), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     } catch (err) {
       this.failed(null, err instanceof Error ? err.message : String(err), secrets);
       return;
