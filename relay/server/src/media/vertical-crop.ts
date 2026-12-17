@@ -225,7 +225,10 @@ export class VerticalCrop {
     if (this.failures >= VERTICAL_CROP_FAILED_AFTER) {
       return { state: 'failed', message: `Relay's encode of the vertical picture keeps stopping${this.lastError ? `: ${this.lastError}` : ''}. Relay keeps trying.` };
     }
-    return { state: this.run && !this.run.stopping && this.online(d.profileId, 'vertical') ? 'running' : 'starting', message: null };
+    // "running" only once the picture on the input is Relay's: while CTD OBS's old output is still
+    // on it (closing after "canvas off"), the input is online with CTD OBS's picture, not this one.
+    const mine = this.run && !this.run.stopping && !this.opts.obsSends(d.profileId) && this.online(d.profileId, 'vertical');
+    return { state: mine ? 'running' : 'starting', message: null };
   }
 
   /** Look at the conditions and start or stop the encode to match. Never throws. */

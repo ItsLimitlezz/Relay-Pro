@@ -64,8 +64,8 @@ export interface ServerObsHealth {
  * a graphics card CTD OBS sends landscape only, and Relay cuts the centre 9:16 column out of the
  * Landscape input, scales it to 720x1280 and publishes that as the profile's Vertical input.
  * - waiting: nothing to make it from yet (the landscape input is offline), or the input is taken
- * - starting: Relay's encode is starting
- * - running: the Vertical input is online, made by Relay
+ * - starting: Relay's encode is starting (also while CTD OBS's old vertical output is still on the input, closing)
+ * - running: the Vertical input is online, and the picture on it is Relay's
  * - failed: the encode keeps stopping; Relay keeps trying
  */
 export type VerticalFromLandscapeState = 'waiting' | 'starting' | 'running' | 'failed';

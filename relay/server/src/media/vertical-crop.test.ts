@@ -330,6 +330,24 @@ describe('CTD OBS’s own vertical output always wins', () => {
     expect(crop.routeKey('default', 'vertical')).toMatch(/^[\w-]{20,}$/);
   });
 
+  it('says "starting", not "running", while the picture on the input is still CTD OBS’s old output', async () => {
+    const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: true } } });
+    w.online.vertical = true; // CTD OBS's own vertical
+    const { crop, sp } = make(w);
+    crop.obsPublished('default', 'vertical');
+    crop.check();
+    w.obs = { ...w.obs!, health: { renderer: 'software', verticalCanvas: false } };
+    crop.check();
+    expect(sp.calls).toHaveLength(1);
+    // The input is online, but with the old output: nothing of Relay's is on it yet.
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+    // Relay's encode was let in (the old connection is dropped), or the old output left and Relay's came.
+    w.obsSends = false;
+    expect(crop.status()).toEqual({ state: 'running', message: null });
+    w.online.vertical = false;
+    expect(crop.status()).toEqual({ state: 'starting', message: null });
+  });
+
   it('"canvas off" from a CTD OBS that has just started and sent the vertical input before it said anything about its canvas: Relay takes over on the report all the same', () => {
     // Its first /healthz answers come before it knows how it draws; its outputs are already up.
     const w = world({ obsSends: true, obs: { enabled: true, state: 'running', profileId: 'default', health: {} } });

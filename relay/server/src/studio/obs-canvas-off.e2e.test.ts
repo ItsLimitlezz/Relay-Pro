@@ -172,8 +172,20 @@ describe.skipIf(!!skip).each([
     const startedMs = Date.now() - t0;
     // The regular health read is every 5 s; watched closely it is every half second.
     expect(startedMs).toBeLessThan(2000);
-    // The old output was still there when Relay published: it did not wait for it to leave.
-    await until(() => feed('vertical').online && feed('vertical').since !== before && !obsLocal.isPublishing(P, 'vertical'), 30_000, 'Relay’s picture on the vertical input');
+    // The old output was still there when Relay published: it did not wait for it to leave. And
+    // while it is there, the status says "starting": the picture on the input is not Relay's yet.
+    const tooSoon: unknown[] = [];
+    await until(
+      () => {
+        const made = obs.status().verticalFromLandscape;
+        if (obsLocal.isPublishing(P, 'vertical') && made?.state !== 'starting') tooSoon.push(made);
+        return feed('vertical').online && feed('vertical').since !== before && !obsLocal.isPublishing(P, 'vertical');
+      },
+      30_000,
+      'Relay’s picture on the vertical input',
+    );
+    expect(tooSoon).toEqual([]);
+    await until(() => obs.status().verticalFromLandscape?.state === 'running', 10_000, 'the status to say "running"');
     const onlineMs = Date.now() - t0;
     console.log(`obs-canvas-off.e2e (${early ? 'first seconds' : 'after "canvas on"'}): "canvas off" reported -> Relay's encode started after ${startedMs} ms, its picture on the input after ${onlineMs} ms`);
     expect(feed('landscape').online).toBe(true);
