@@ -13,6 +13,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { Feed, SessionStatus } from '@shared/types';
 import {
   NO_GPU_BOTH_FORMATS_WARNING,
+  NO_GPU_SUPPORTED_SETUP,
   SERVER_OBS_HELD_PREFIX,
   VERTICAL_FROM_LANDSCAPE_TEXT,
   type ServerObsHealth,
@@ -443,6 +444,53 @@ export function verticalMadeText(made: VerticalFromLandscape): string {
  */
 export function bothFormatsWarning(health: Pick<ServerObsHealth, 'renderer' | 'verticalCanvas'> | null): string | null {
   return health?.renderer === 'software' && health.verticalCanvas !== false ? NO_GPU_BOTH_FORMATS_WARNING : null;
+}
+
+/**
+ * What the card says of the camera on a server without a graphics card: a 720p camera is the
+ * supported setup. With both canvases on, CTD OBS's own warning already says it (and more), so
+ * this line is for the other case: software rendering with the vertical canvas off.
+ */
+export function supportedSetupNote(health: Pick<ServerObsHealth, 'renderer' | 'verticalCanvas'> | null): string | null {
+  return health?.renderer === 'software' && bothFormatsWarning(health) === null ? NO_GPU_SUPPORTED_SETUP : null;
+}
+
+/** Below this share of the frames sent, the frames CTD OBS draws count as "fewer": under it is measuring noise (29.97 against 30). */
+export const REPEATS_FROM = 0.03;
+
+export interface RepeatedFrames {
+  /** Frames a second CTD OBS draws (its own /healthz). */
+  drawn: number;
+  /** Frames a second it sends, as Relay measures them on the landscape input. */
+  sent: number;
+  /** "About 1 frame in N is a repeat"; null when more than half are. */
+  oneIn: number | null;
+}
+
+/**
+ * CTD OBS draws fewer frames than it sends: it cannot keep up (software rendering with a camera
+ * larger than 720p, say), and its encoder fills the gaps by sending the last frame again. Relay
+ * counts the frames sent, so every frame rate Relay shows still reads 30. Null when it keeps up,
+ * or when either number is not known.
+ */
+export function repeatedFrames(drawn: number | null | undefined, sent: number | null | undefined): RepeatedFrames | null {
+  if (typeof drawn !== 'number' || typeof sent !== 'number' || !Number.isFinite(drawn) || !Number.isFinite(sent) || drawn <= 0 || sent <= 0) return null;
+  const missing = sent - drawn;
+  if (missing < sent * REPEATS_FROM) return null;
+  return { drawn, sent, oneIn: drawn * 2 < sent ? null : Math.round(sent / missing) };
+}
+
+const fpsNumber = (fps: number): string => String(Math.round(fps * 10) / 10);
+
+/** The Frame rate row while frames are repeated: both numbers, so neither is read as the whole truth. */
+export function repeatedFramesValue(r: RepeatedFrames): string {
+  return `${fpsNumber(r.drawn)} fps drawn, ${fpsNumber(r.sent)} fps sent`;
+}
+
+/** The card's line while frames are repeated. */
+export function repeatedFramesText(r: RepeatedFrames): string {
+  const share = r.oneIn === null ? 'more than half of the frames are repeats' : `about 1 frame in ${r.oneIn} is a repeat`;
+  return `CTD OBS draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
 }
 
 /** The badge for an output while CTD OBS runs but gave no report to read it from: not "Idle", which would be a claim. */

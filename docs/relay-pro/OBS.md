@@ -281,9 +281,22 @@ Measured with the stand-in and a real MediaMTX and FFmpeg: the encode starts 0.2
 that report (4 s before this), and the vertical input is online 4 s after it (7 s before). The rest
 is CTD OBS's own delay before it reports (about 2 s on the real one) and the encode starting.
 
-With the vertical canvas **on** and no graphics card, the card shows CTD OBS's own warning, in the
-same words: "Without a graphics card, both formats need a 720p camera at 24 fps and use most of
-this server."
+**The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
+whenever CTD OBS reports software rendering:
+
+- vertical canvas off: "Without a graphics card, a 720p camera is the supported setup."
+- vertical canvas on: CTD OBS's own warning, in the same words as its canvas dock and CTD OBS Web:
+  "Without a graphics card, a 720p camera is the supported setup. Both formats at once also need
+  24 fps and use most of this server."
+
+**Frames drawn against frames sent.** With a larger camera CTD OBS cannot draw every frame in
+time, and its encoder sends the last frame again to keep the rate (about 1 frame in 8 with a 1080p
+camera on the dev machine). Relay counts the frames that arrive, so the frame rates on its feed
+and destination cards still read 30. The card therefore compares CTD OBS's own frame rate
+(`health.fps`) with the rate Relay measures on the landscape input. When CTD OBS draws at least
+3 % fewer, the Frame rate row reads "26.3 fps drawn, 30 fps sent" and a line says "CTD OBS draws
+26.3 frames a second but sends 30: about 1 frame in 8 is a repeat." Nothing is said while either
+number is unknown.
 
 What it costs: measured on a 4-core machine with a test picture, one minute of this encode took 21
 seconds of CPU time, about a third of one core. It is not counted by Settings → Transcoding's CPU

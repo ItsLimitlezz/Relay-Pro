@@ -435,14 +435,21 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     // What the status says on a server without a graphics card (the stand-in here has one): the same answer, with those fields.
     let noGpu: Record<string, unknown> = { verticalCanvas: false };
     let made: unknown = { state: 'running', message: null };
+    let drawnFps: number | null = null;
     await t.page.route(`**${OBS_STATUS}`, async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
       const res = await route.fetch();
       const body = (await res.json()) as Record<string, any>;
       if (body.health) body.health = { ...body.health, renderer: 'software', rendererName: 'llvmpipe (LLVM 19.1.7, 256 bits)', ...noGpu, outputs: { ...body.health.outputs, ...(noGpu.verticalCanvas === false ? { vertical: 'off' } : {}) } };
       if (made) body.verticalFromLandscape = made;
+      if (body.health && drawnFps !== null) body.health.fps = drawnFps;
       await route.fulfill({ response: res, json: body });
     });
+    // The landscape input as Relay measures it while CTD OBS sends: online, 30 fps. Nothing sends in
+    // this test, so the media server's word for it is given here, as it would arrive. Auto go-live is off.
+    expect(defaultSession().autoGoLive).toBe(false);
+    const offline = services.media.feed('default', 'landscape');
+    services.bus.emit('feed', { ...offline, online: true, since: new Date().toISOString(), video: { codec: 'h264', width: 1280, height: 720, fps: 30 }, audio: { codec: 'aac' } });
     await dashboard(t);
     const line = card(t.page).locator('.server-obs-vertical-made');
     await line.waitFor({ timeout: 20_000 });
@@ -453,7 +460,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
           const b = el.getBoundingClientRect();
           return b.width > 0 && (b.right > innerWidth + 1 || b.left < -1);
         });
-        const notes = [...document.querySelectorAll('.server-obs-vertical-made, .server-obs-both-warning')];
+        const notes = [...document.querySelectorAll('.server-obs-vertical-made, .server-obs-both-warning, .server-obs-setup-note, .server-obs-repeats, .server-obs-stats dd')];
         return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)), cut: notes.some((el) => el.scrollWidth > el.clientWidth + 1) };
       })()`);
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
@@ -461,6 +468,26 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const badges = await card(t.page).locator('.server-obs-output').allTextContents();
     expect(badges[1]).toContain('Sending');
     expect(await card(t.page).locator('.server-obs-both-warning').count()).toBe(0);
+    // The camera this server supports, said once.
+    expect(await card(t.page).locator('.server-obs-setup-note').textContent()).toBe('Without a graphics card, a 720p camera is the supported setup.');
+
+    // CTD OBS draws fewer frames than it sends: said only where Relay has measured what arrives.
+    drawnFps = 26.3;
+    await t.pass(5000);
+    const repeats = card(t.page).locator('.server-obs-repeats');
+    await repeats.waitFor({ timeout: 20_000 });
+    expect(await repeats.textContent()).toBe(
+      'CTD OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.',
+    );
+    expect(await card(t.page).locator('.server-obs-stats').textContent()).toContain('26.3 fps drawn, 30 fps sent');
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    // It keeps up again: the row reads its own frame rate and the line is gone.
+    drawnFps = 30;
+    await t.pass(5000);
+    await repeats.waitFor({ state: 'detached', timeout: 20_000 });
+    drawnFps = null;
+    services.bus.emit('feed', { ...offline });
+    expect(defaultSession().status).toBe('offline'); // the feed coming and going started no show
 
     // Someone turned the vertical canvas on: Relay's line goes, CTD OBS's warning is there, in full.
     noGpu = { verticalCanvas: true };
@@ -468,8 +495,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await t.pass(5000);
     const warning = card(t.page).locator('.server-obs-both-warning');
     await warning.waitFor({ timeout: 20_000 });
-    expect(await warning.textContent()).toBe('Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.');
+    expect(await warning.textContent()).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
     expect(await line.count()).toBe(0);
+    expect(await card(t.page).locator('.server-obs-setup-note').count()).toBe(0); // the warning starts with that sentence
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
     expect(t.errors).toEqual([]);
   }, 120_000);

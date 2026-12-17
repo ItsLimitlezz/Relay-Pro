@@ -77,8 +77,15 @@ export interface VerticalFromLandscape {
 /** What the card says while Relay makes the Vertical input (the CTO's words, 2026-12-16). */
 export const VERTICAL_FROM_LANDSCAPE_TEXT = 'Vertical made by Relay from landscape (no graphics card)';
 
-/** CTD OBS's own warning for both canvases on without a graphics card; Relay's card shows the same words. */
-export const NO_GPU_BOTH_FORMATS_WARNING = 'Without a graphics card, both formats need a 720p camera at 24 fps and use most of this server.';
+/** What the card says of the camera on a server without a graphics card (the CTO, 2026-12-17). */
+export const NO_GPU_SUPPORTED_SETUP = 'Without a graphics card, a 720p camera is the supported setup.';
+
+/**
+ * CTD OBS's own warning for both canvases on without a graphics card (the CTO's words after the
+ * first gate on the dev machine, 2026-12-17); Relay's card, the canvas dock and CTD OBS Web show
+ * the same text. Its first sentence is NO_GPU_SUPPORTED_SETUP.
+ */
+export const NO_GPU_BOTH_FORMATS_WARNING = 'Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.';
 
 /** GET /api/system/obs [user]; PUT /api/system/obs { enabled } and POST /api/system/obs/restart [admin]. */
 export interface ServerObsStatus {
