@@ -23,6 +23,19 @@ and CTD Overlay are the products to use.
   connects out to Relay (the OBS uplink; the plugin side is pending in the CTD OBS repository).
 - **Shows find their stream**: when a profile goes live, the show it belongs to starts by itself.
 
+## Relay, Relay Pro and Relay Pro Max
+
+| | What it is | State |
+| --- | --- | --- |
+| **[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
+| **Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
+| **Relay Pro Max** (working name) | Relay Pro with CTD OBS running on the server too. You run OBS from Relay in a browser (the CTD OBS tab), so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
+
+Relay Pro Max works best on a server with a graphics card. Without one, it streams landscape at
+720p 30 fps, and Relay makes the vertical by cropping the landscape. A 720p camera is the supported
+setup on those servers. Relay Pro stays the lighter choice for anyone who runs OBS on their own
+computer.
+
 ## Run it
 
 - **Docker Compose** (any Docker host): [`docker-compose.yml`](docker-compose.yml) builds the root
