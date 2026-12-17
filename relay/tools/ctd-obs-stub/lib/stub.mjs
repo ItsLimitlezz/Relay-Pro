@@ -482,7 +482,7 @@ export async function startStub(cfg, opts = {}) {
         return;
       case 'health': {
         // { unhealthy?: string[], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, phase?,
-        //   renderer?: 'software' | 'gpu' | null, verticalCanvas?: boolean | null }  (null: as started)
+        //   renderer?: 'software' | 'gpu' | null, verticalCanvas?: boolean | null, fpsTarget?: number | null }  (null: as started)
         if (Array.isArray(body.unhealthy)) {
           const bad = body.unhealthy.find((m) => !UNHEALTHY_MODES.includes(m));
           if (bad) return json(res, 400, { error: 'unknown_mode', mode: bad });
@@ -493,7 +493,7 @@ export async function startStub(cfg, opts = {}) {
         for (const k of ['fps', 'cpu', 'skippedFrames']) if (k in body) state[k] = body[k] === null ? (k === 'skippedFrames' ? 0 : null) : Number(body[k]);
         if ('outputs' in body) state.outputsOverride = body.outputs;
         // What it REPORTS only: a test of Relay's side of the vertical switch. No output is started or stopped.
-        for (const k of ['renderer', 'verticalCanvas']) {
+        for (const k of ['renderer', 'verticalCanvas', 'fpsTarget']) {
           if (!(k in body)) continue;
           if (body[k] === null) delete state.reported[k];
           else state.reported[k] = body[k];

@@ -190,8 +190,9 @@ says what to fix. Relay itself always starts.
     still answers), or `unknown` when the answer didn't say;
   - each output is a state word (`off`, `starting`, `live`, `error`) or `true`/`false`, as CTD OBS
     reports it; `null` when it didn't say.
-  - `renderer` (`"software"`: no graphics card, or `"gpu"`), `rendererName` and `verticalCanvas`
-    (`true`/`false`) are there only when CTD OBS reports them. A build that does not report
+  - `renderer` (`"software"`: no graphics card, or `"gpu"`), `rendererName`, `verticalCanvas`
+    (`true`/`false`) and `fpsTarget` (the frame rate it is set to send; `fps` is what it really
+    draws) are there only when CTD OBS reports them. A build that does not report
     `verticalCanvas` has its vertical canvas on.
 - `verticalFromLandscape` (`{ state, message }`) is on the status only while Relay makes the
   profile's vertical input itself: see [Without a graphics card](#without-a-graphics-card).
@@ -284,7 +285,8 @@ is CTD OBS's own delay before it reports (about 2 s on the real one) and the enc
 **The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
 whenever CTD OBS reports software rendering:
 
-- vertical canvas off: "Without a graphics card, a 720p camera is the supported setup."
+- vertical canvas off: "A 720p camera is the supported setup without a graphics card." (the
+  sentence CTD OBS Web shows under "Software rendering (no GPU)")
 - vertical canvas on: CTD OBS's own warning, in the same words as its canvas dock and CTD OBS Web:
   "Without a graphics card, a 720p camera is the supported setup. Both formats at once also need
   24 fps and use most of this server."
@@ -292,8 +294,9 @@ whenever CTD OBS reports software rendering:
 **Frames drawn against frames sent.** With a larger camera CTD OBS cannot draw every frame in
 time, and its encoder sends the last frame again to keep the rate (about 1 frame in 8 with a 1080p
 camera on the dev machine). Relay counts the frames that arrive, so the frame rates on its feed
-and destination cards still read 30. The card therefore compares CTD OBS's own frame rate
-(`health.fps`) with the rate Relay measures on the landscape input. When CTD OBS draws at least
+and destination cards still read 30. The card therefore compares the rate CTD OBS really draws
+(`health.fps`) with the rate it is set to send (`health.fpsTarget`, when it reports it; else the
+rate Relay measures on the landscape input). When CTD OBS draws at least
 3 % fewer, the Frame rate row reads "26.3 fps drawn, 30 fps sent" and a line says "CTD OBS draws
 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat." Nothing is said while either
 number is unknown.

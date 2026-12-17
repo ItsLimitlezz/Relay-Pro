@@ -469,7 +469,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(badges[1]).toContain('Sending');
     expect(await card(t.page).locator('.server-obs-both-warning').count()).toBe(0);
     // The camera this server supports, said once.
-    expect(await card(t.page).locator('.server-obs-setup-note').textContent()).toBe('Without a graphics card, a 720p camera is the supported setup.');
+    expect(await card(t.page).locator('.server-obs-setup-note').textContent()).toBe('A 720p camera is the supported setup without a graphics card.');
 
     // CTD OBS draws fewer frames than it sends: said only where Relay has measured what arrives.
     drawnFps = 26.3;
@@ -497,7 +497,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await warning.waitFor({ timeout: 20_000 });
     expect(await warning.textContent()).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
     expect(await line.count()).toBe(0);
-    expect(await card(t.page).locator('.server-obs-setup-note').count()).toBe(0); // the warning starts with that sentence
+    expect(await card(t.page).locator('.server-obs-setup-note').count()).toBe(0); // the warning says the supported camera itself
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
     expect(t.errors).toEqual([]);
   }, 120_000);

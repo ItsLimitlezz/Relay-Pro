@@ -729,9 +729,11 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   output and reports the canvas off. With the canvas on and no graphics card the card shows CTD
   OBS's own warning: "Without a graphics card, a 720p camera is the supported setup. Both formats
   at once also need 24 fps and use most of this server." (the CTO's words of 2026-12-17; the canvas
-  dock and CTD OBS Web show the same). With the canvas off the card shows its first sentence. The
-  card also says when CTD OBS draws fewer frames than it sends (`health.fps` against the rate
-  Relay measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
+  dock and CTD OBS Web show the same). With the canvas off the card shows CTD OBS Web's sentence:
+  "A 720p camera is the supported setup without a graphics card." The card also says when CTD OBS
+  draws fewer frames than it sends: `/healthz` `fps` (obs_get_active_fps, what it really draws)
+  against `fpsTarget` (the rate it is set to send, absent on older builds; then the rate Relay
+  measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
   otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with

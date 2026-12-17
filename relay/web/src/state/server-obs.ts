@@ -448,8 +448,9 @@ export function bothFormatsWarning(health: Pick<ServerObsHealth, 'renderer' | 'v
 
 /**
  * What the card says of the camera on a server without a graphics card: a 720p camera is the
- * supported setup. With both canvases on, CTD OBS's own warning already says it (and more), so
- * this line is for the other case: software rendering with the vertical canvas off.
+ * supported setup (the sentence CTD OBS Web shows). With both canvases on, CTD OBS's own warning
+ * already says it, and more, so this line is for the other case: software rendering with the
+ * vertical canvas off.
  */
 export function supportedSetupNote(health: Pick<ServerObsHealth, 'renderer' | 'verticalCanvas'> | null): string | null {
   return health?.renderer === 'software' && bothFormatsWarning(health) === null ? NO_GPU_SUPPORTED_SETUP : null;
@@ -461,7 +462,7 @@ export const REPEATS_FROM = 0.03;
 export interface RepeatedFrames {
   /** Frames a second CTD OBS draws (its own /healthz). */
   drawn: number;
-  /** Frames a second it sends, as Relay measures them on the landscape input. */
+  /** Frames a second it sends: the rate it is set to (its `fpsTarget`), else what Relay measures on the landscape input. */
   sent: number;
   /** "About 1 frame in N is a repeat"; null when more than half are. */
   oneIn: number | null;

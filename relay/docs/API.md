@@ -280,8 +280,9 @@ event stream.
   admin's Restart counts) and `crashes` how often CTD OBS ended badly (it exited by itself, hung and
   was killed, or crashed while being stopped); and `health` CTD OBS's own report
   `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }`, plus `renderer`
-  (`"software"`: no GPU, or `"gpu"`), `rendererName` and `verticalCanvas` (`false`: CTD OBS sends
-  landscape only; absent means on) only when CTD OBS reports them (`obs` is `running`,
+  (`"software"`: no GPU, or `"gpu"`), `rendererName`, `verticalCanvas` (`false`: CTD OBS sends
+  landscape only; absent means on) and `fpsTarget` (the frame rate it is set to send; `fps` is what
+  it really draws) only when CTD OBS reports them (`obs` is `running`,
   `starting`, `crashed` or `unknown`; `ok: false` is a report too), or `null` while it isn't running
   or didn't answer. docs/relay-pro/OBS.md in Relay Pro.
 

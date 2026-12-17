@@ -245,7 +245,8 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   const bothWarning = bothFormatsWarning(health);
   const setupNote = supportedSetupNote(health);
   // CTD OBS draws fewer frames than it sends: said here, because every frame rate Relay measures still reads full.
-  const repeats = repeatedFrames(health?.fps, landscapeFps);
+  // What it sends is the rate it is set to, when it reports that; else the rate Relay measures on the landscape input.
+  const repeats = repeatedFrames(health?.fps, health?.fpsTarget ?? landscapeFps);
 
   return (
     <Card

@@ -53,6 +53,8 @@ export interface ServerObsHealth {
   rendererName?: string;
   /** Whether its vertical canvas is on, when it reports it. Absent (an older build) means on. */
   verticalCanvas?: boolean;
+  /** The frame rate CTD OBS is set to send (30, 29.97 …), when it reports it. `fps` is what it really draws. */
+  fpsTarget?: number;
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -77,13 +79,16 @@ export interface VerticalFromLandscape {
 /** What the card says while Relay makes the Vertical input (the CTO's words, 2026-12-16). */
 export const VERTICAL_FROM_LANDSCAPE_TEXT = 'Vertical made by Relay from landscape (no graphics card)';
 
-/** What the card says of the camera on a server without a graphics card (the CTO, 2026-12-17). */
-export const NO_GPU_SUPPORTED_SETUP = 'Without a graphics card, a 720p camera is the supported setup.';
+/**
+ * What the card says of the camera on a server without a graphics card while the vertical canvas
+ * is off (the CTO, 2026-12-17): the sentence CTD OBS Web shows under "Software rendering (no GPU)".
+ */
+export const NO_GPU_SUPPORTED_SETUP = 'A 720p camera is the supported setup without a graphics card.';
 
 /**
  * CTD OBS's own warning for both canvases on without a graphics card (the CTO's words after the
  * first gate on the dev machine, 2026-12-17); Relay's card, the canvas dock and CTD OBS Web show
- * the same text. Its first sentence is NO_GPU_SUPPORTED_SETUP.
+ * the same text. It says the supported camera too, so NO_GPU_SUPPORTED_SETUP is not shown beside it.
  */
 export const NO_GPU_BOTH_FORMATS_WARNING = 'Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.';
 
