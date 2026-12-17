@@ -135,6 +135,21 @@ describe('the encode', () => {
     expect(verticalCropRate(1000, null)).toBe(30); // not a frame rate
   });
 
+  it('a look at the landscape input that answers 1,000 fps, or no rate at all, never reaches the encode: it runs at 30', () => {
+    // What FFmpeg makes of an input whose first keyframe came after its look: 1k fps. Relay's own
+    // measurement of the feed can say the same, or nothing yet.
+    for (const fps of [1000, 0, Number.NaN, undefined]) {
+      const w = world({ landscape: { video: { codec: 'h264', width: 1280, height: 720, ...(fps === undefined ? {} : { fps }) }, audio: { codec: 'aac' } } });
+      const { crop, sp } = make(w);
+      crop.check();
+      const { args } = sp.calls[0]!;
+      expect(args[args.indexOf('-vf') + 1]).toMatch(/^fps=30,crop=/); // the rate is always given to FFmpeg, never left to its guess
+      expect(args[args.indexOf('-g') + 1]).toBe('60');
+    }
+    expect(verticalCropRate(undefined, 1000)).toBe(30);
+    expect(verticalCropJob(null).fps).not.toBeNull();
+  });
+
   it('the encode is started at the rate CTD OBS reports', () => {
     const w = world({ obs: { enabled: true, state: 'running', profileId: 'default', health: { renderer: 'software', verticalCanvas: false, fpsTarget: 24 } } });
     const { crop, sp } = make(w);

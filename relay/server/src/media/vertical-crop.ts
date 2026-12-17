@@ -55,9 +55,12 @@ const EXACT_RATES = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 100
 const MEASURED_RATES = [24, 25, 30, 50, 60];
 
 /**
- * The frame rate of Relay's vertical picture, always a fixed one. Without it the encode takes
- * whatever FFmpeg guesses from the first second of the landscape input, and declares that: seen
- * on the real CTD OBS as a vertical input that says 62.5 fps while its frames come at 30.
+ * The frame rate of Relay's vertical picture: always given to FFmpeg, never left to what it makes
+ * of the landscape input. The encode looks at its input for 1 s before it starts (quickStart),
+ * CTD OBS sends a keyframe every 2 s, so about half of the starts see no keyframe in that time
+ * and FFmpeg takes the video for 1,000 fps (sometimes 60 or 62.5). The encoder then spread its
+ * 4,000 kbit/s over those: a blocky vertical at 70 to 300 kbit/s for the whole show, or frames
+ * whose timestamps a platform reads as 62.5 fps.
  * CTD OBS's own configured rate (`/healthz` `fpsTarget`) decides; else the landscape input's
  * measured rate when it is close to a usual one; else 30.
  */
