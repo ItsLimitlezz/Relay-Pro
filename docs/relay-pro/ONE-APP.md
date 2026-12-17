@@ -2,15 +2,20 @@
 
 Phase 2, item O (hub `team/plans/RELAY-MAX.md`). In Relay Max a person must never feel they are
 using two programs. This page lists every screen and element that shows OBS today, on both
-sides, and says what happens to each: **keep**, **move** or **hide**. Nothing is built from it
-until the CTO has approved it.
+sides, and says what happens to each. Nothing is built from it until the CTO has approved it.
 
-- **Relay's side** (this repository): Lester. Written below.
-- **CTD OBS Web's side** (supervised mode): Lucia. Her table comes into this same file.
+- **Relay's side** (this repository): Lester writes and builds it.
+- **CTD OBS Web's side** (supervised mode, the page under `/obs/`): Lucia writes and builds it.
+  Her tables are copied here from the hub's `team/plans/RELAY-MAX-SCREENS.md` (67dfb36), with a
+  column added for where each moved thing lands in Relay. This file is the one source from now on.
 
-"Max" below means: the OBS engine is in the image (item C decides how Relay knows). In Relay Pro,
-which has no engine, none of the Max screens exist and everything about an OBS on the customer's
-own computer stays as it is today.
+**Keep**: it stays where it is. **Move**: the function goes to another screen and disappears
+here. **Hide**: gone in Max, with nothing in its place, because Relay already owns it.
+
+"Max" means the OBS engine is in the image (item C decides how Relay knows). In Relay Pro, which
+has no engine, none of the Max screens exist, and everything about an OBS on the customer's own
+computer stays as it is today. Standalone CTD OBS Web (desktop CTD OBS's own web UI) also keeps
+every screen.
 
 ## The seven rules, in short
 
@@ -24,92 +29,195 @@ own computer stays as it is today.
 | 6 | One health view: the engine's stats join Relay's health and the stream card. One place for logs. |
 | 7 | Everything else of OBS stays, inside the Switcher, with Relay's look. |
 
+## New in Relay for Max
+
+Four things do not exist in Relay today and are built for Max. The tables below point at them.
+
+| New | Where | What it holds |
+|-----|-------|---------------|
+| **Settings › Video** | A Settings tab, admins | Canvas size and frame rate, encoder and bitrate, audio, the vertical canvas switch with its no-graphics-card notes, recording format and quality, which profile the Switcher feeds, **Restart video**. |
+| **Settings › Health and logs** | A Settings tab, admins | A Video group (state, frames drawn and sent, render time, lag, skipped frames, CPU, memory, "Software rendering (no graphics card)", restarts) and one log view: Relay's log and the video engine's, with addresses and keys masked. |
+| **Video chip** | Relay's status chips in the header, everyone | Running, Starting, Restarting, Stopped or Problem. For an admin it opens Settings › Health and logs. |
+| **Record** | Dashboard, next to Go live, admins and operators | Start, stop, pause and resume a recording, with its running time. |
+
 ## Relay's side
 
 ### Navigation and shell
 
 | Today | Where | Max | Becomes | Rule |
 |-------|-------|-----|---------|------|
-| Menu item **CTD OBS** (`/obs/`), a full page load into CTD OBS Web | Relay's menu, after the Studio's pages | move | Menu item **Switcher**, in the same place. The address stays `/obs/` (it is in bookmarks and in CTD OBS Web's links); the label, the page title and every mention change. | 1, 2 |
-| CTD OBS Web's page under `/obs/` draws its own header | CTD OBS Web | move | Relay's header and menu are the only ones on that page (Lucia drops her chrome; how Relay's shell is drawn there is the first open point below). | 1 |
-| Brand: the app calls itself **Relay Pro** in the header, the page title, the home-screen name and on Overlay's pages | Everywhere | move | **Relay Max** in Max, **Relay Pro** in Pro. One answer from the server decides it (item C). | 1 |
+| Menu item **CTD OBS** (`/obs/`), a full page load into CTD OBS Web | Relay's menu, after the Studio's pages | move | Menu item **Switcher**, in the same place. The address stays `/obs/` (it is in bookmarks and in CTD OBS Web's own links); the label, the page title and every mention change. | 1, 2 |
+| Brand: the app calls itself **Relay Pro** in the header, the page title, the home-screen name and on Overlay's pages | Everywhere | move | **Relay Max** in Max, **Relay Pro** in Pro. One answer from the server decides it (item C), and the Switcher page reads the same answer. | 1 |
 | Sign-in to `/obs/` with Relay's session; signed out goes to Relay's sign-in | Relay's proxy | keep | Unchanged. | 1 |
-| "CTD OBS is not available" answer of the proxy (502, with the state) | `/obs/` while the engine is down | move | Relay's own page inside the shell: "Video is starting" or "Video is not running", with **Restart video** for an admin. No "CTD OBS". | 2, 6 |
+| The proxy's answer while the engine is down (502 with the state, as data) | `/obs/` | move | Relay's own page inside the shell: "Video is starting" or "Video is not running", with **Restart video** for an admin. | 2, 6 |
 
 ### Dashboard
 
 | Today | Where | Max | Becomes | Rule |
 |-------|-------|-----|---------|------|
-| Card **CTD OBS on this server** (subtitle Relay Max): state badge, frame rate, CPU, skipped frames, restarts, rendering, both outputs with their targets, notes, **Open CTD OBS**, **Restart CTD OBS** | Dashboard, its own card | hide | The card is gone. Its parts move as the next four rows say. | 2, 6 |
-| State badge and state sentence ("Starting CTD OBS…", "OBS inside CTD OBS crashed…") | That card | move | A **Video** chip in Relay's status chips (Running, Starting, Restarting, Stopped, Problem), with the sentence in the health view: "Video is starting", "Video stopped. Restart video to run it again." | 2, 6 |
-| Frame rate (drawn and sent), CPU, skipped frames, restarts, "Software rendering (no graphics card)" | That card | move | Relay's **health view**, a Video group next to the server's own numbers. The frames-drawn warning ("26.3 fps drawn, 30 fps sent") also shows on the landscape stream card, where the frame rate is read. | 6 |
-| Outputs: "Landscape output → Landscape of *profile*", "Vertical output → …", "Vertical made by Relay from landscape", the 720p-camera notes | That card | move | Onto the two **feed cards** of the profile the engine feeds: each says where its picture comes from ("From the Switcher", or "Made by Relay from the landscape picture (no graphics card)"). The camera notes go to Settings › Video next to the vertical switch. | 3, 5, 6 |
+| Card **CTD OBS on this server** (subtitle Relay Max): state, frame rate, CPU, skipped frames, restarts, rendering, both outputs with their targets, notes, **Open CTD OBS**, **Restart CTD OBS** | Dashboard, its own card | hide | The card is gone. Its parts move as the next four rows say. | 2, 6 |
+| State badge and state sentence ("Starting CTD OBS…", "OBS inside CTD OBS crashed…") | That card | move | The **Video chip**, and the sentence in Settings › Health and logs: "Video is starting", "Video stopped. Restart video to run it again." | 2, 6 |
+| Frame rate (drawn and sent), CPU, skipped frames, restarts, "Software rendering (no graphics card)" | That card | move | Settings › Health and logs. The frames-drawn warning ("26.3 fps drawn, 30 fps sent") also shows on the landscape feed card, where the frame rate is read. | 6 |
+| Outputs: "Landscape output → Landscape of *profile*", "Vertical output → …", "Vertical made by Relay from landscape", the 720p-camera notes | That card | move | Onto the two **feed cards** of the profile the Switcher feeds: each says where its picture comes from ("From the Switcher", or "Made by Relay from the landscape picture (no graphics card)"). The camera notes go to Settings › Video, next to the vertical switch. | 3, 5, 6 |
 | **Open CTD OBS** | That card | hide | The menu's Switcher item is the way in. | 2 |
-| **Restart CTD OBS** with its question | That card | move | **Restart video**, in the health view's Video group and in Settings › Video. Same question, reworded: "Restart video? The live show loses its picture until it is back…" | 2, 6 |
-| Feed card line "Linked to CTD OBS on this server. Another OBS with this profile's stream key is refused here…" with **Unlink** / **Link to CTD OBS** | Each feed card of the fed profile | hide | Nothing to link in Max: the engine feeds the profile's inputs, always. Sending from an outside OBS instead is the second open point below. | 3 |
-| Auto go-live for the fed profile: off by default, a question with a code before it is turned on, help text naming CTD OBS | Dashboard, Go live area | keep | Kept as it is (it is what keeps a restart from starting a show). Reworded: "Video is sent all the time, so Relay doesn't go live by itself…" | 2, 4 |
+| **Restart CTD OBS** with its question | That card | move | **Restart video**, in Settings › Health and logs and Settings › Video. The same question, reworded: "Restart video? The live show loses its picture until it is back…" | 2, 6 |
+| Feed card line "Linked to CTD OBS on this server. Another OBS with this profile's stream key is refused here…" with **Unlink** / **Link to CTD OBS** | Each feed card of the fed profile | hide | Nothing to link in Max: the Switcher feeds the profile's inputs, always. (Open point 2.) | 3 |
+| Auto go-live for the fed profile: off by default, a question with a code before it is turned on, help text naming CTD OBS | Dashboard, Go live area | keep | Kept as it is: it is what keeps a restart from starting a show. Reworded: "Video is sent all the time, so Relay doesn't go live by itself…" | 2, 4 |
 | "Start the vertical stream in CTD OBS." hint on an offline vertical feed | Feed card | move | "Turn on the vertical canvas in Settings › Video." | 2, 5 |
-| Guest feeds card: "…for CTD OBS to use as a source (CTD Relay Feed)" | Dashboard | keep | Kept. Reworded: "…to use as a source in the Switcher." | 2 |
+| Guest feeds card: "…for CTD OBS to use as a source (CTD Relay Feed)" | Dashboard | keep | Kept, reworded: "…to use as a source in the Switcher." | 2 |
 | Guest route refused: "Relay makes Vertical of *profile* from its landscape input, because CTD OBS on this server has no graphics card. Unlink that input…" | Guest feeds | move | "…because this server has no graphics card." The way out is the vertical switch in Settings › Video, not Unlink. | 2, 3 |
+| Any place that names who feeds an input (the source `ctd-obs-server`: feed cards, a show's report) | Dashboard, Reports | keep | Kept. The API value stays; a person reads "the Switcher". | 2 |
 
 ### Settings
 
 | Today | Where | Max | Becomes | Rule |
 |-------|-------|-----|---------|------|
-| Tab **OBS**: "Stream to this server" (server address and stream keys to copy into OBS), "Main output (landscape)", "Vertical (Aitum Vertical)", "Recommended encoder settings" | Settings › OBS | hide | Hidden in Max: no stream keys, nothing to copy. In Relay Pro the tab stays as it is. (See the second open point.) | 3 |
-| Card **CTD OBS on this server**: the switch "Run CTD OBS on this server", its state, which profile it feeds, **Restart CTD OBS** | Settings › OBS | move | New tab **Settings › Video**. No on/off switch in Max (the engine is the product); the profile it feeds and Restart video stay. | 2, 5 |
-| Nothing today: canvas size and fps, encoder and bitrate, audio, the vertical canvas switch with its no-graphics-card warning live only in CTD OBS Web's own settings | CTD OBS Web | move | **Settings › Video** in Relay, read and written through the plugin (the third open point). The vertical switch carries the notes that are on the card today ("A 720p camera is the supported setup without a graphics card."). | 5 |
-| OBS Profiles and Scene Collections | CTD OBS Web | hide | Follow Relay's profiles by themselves; no panel. (Lucia's side.) | 5 |
-| The OBS control card (how phone apps reach OBS through Relay: address, port, password, **Test**) | Settings › API | hide | Hidden in Max: Relay reaches the engine by itself. The test sentence "Connected to …, the CTD OBS running on this server" goes with it. In Relay Pro it stays. | 3 |
+| Tab **OBS**: "Stream to this server" (server address and stream keys to copy into OBS), "Main output (landscape)", "Vertical (Aitum Vertical)", "Recommended encoder settings" | Settings › OBS | hide | Hidden in Max: no stream keys, nothing to copy. In Relay Pro the tab stays as it is. (Open point 2.) | 3 |
+| Card **CTD OBS on this server**: the switch "Run CTD OBS on this server", its state, which profile it feeds, **Restart CTD OBS** | Settings › OBS | move | **Settings › Video**. No on/off switch in Max (the engine is the product); the profile it feeds and Restart video stay. | 2, 5 |
+| The OBS control card (how phone apps reach OBS through Relay: address, port, password, **Test**) | Settings › API | hide | Hidden in Max: Relay reaches the engine by itself, and phone apps reach it through Relay as now. In Relay Pro it stays. | 3 |
 | "OBS webhook" card (for an OBS script or a Stream Deck) | Settings › OBS | hide | Hidden in Max: the engine tells Relay itself. In Relay Pro it stays. | 3 |
 | API tokens list: a built-in token marked as issued for "CTD OBS on this server" | Settings › API | keep | Kept, reworded: "…or the video engine of this server." | 2 |
 | SRT encryption, remote access, HTTPS, transcoding, users | Settings | keep | Unchanged. | |
 
-### Health and logs
+### Health, logs and the API
 
 | Today | Where | Max | Becomes | Rule |
 |-------|-------|-----|---------|------|
 | `GET /api/system/obs` (state, health, `verticalFromLandscape`) and `obs` in `GET /api/v1/status` | API | keep | The API keeps its names: apps read them. Only what a person sees changes. | |
-| Relay's health (`/healthz`, Settings › About, the server's own numbers) says nothing of the engine | Relay | move | The Video group: state, fps drawn and sent, render time (when the plugin reports it), skipped frames, CPU, "Software rendering (no graphics card)", restarts. | 6 |
-| The engine's log lines are in Relay's log already (`mod: obs`) | Server log | keep | One place, as now. CTD OBS Web's own log view is Lucia's side. | 6 |
-| Any place that names who feeds an input (the source `ctd-obs-server`: feed cards, a show's report) | Dashboard, Reports | keep | Kept. The API value stays; a person reads "the Switcher". | 2 |
+| Relay's UI has no page for the server's own health and no log view | Relay | move | Settings › Health and logs (new, see above). | 6 |
+| The engine's log lines are already in Relay's server log (`mod: obs`) | Server log | keep | One place, as now; the new log view reads it and the engine's own log. | 6 |
 
 ### Overlay's pages (the Studio)
 
 | Today | Where | Max | Becomes | Rule |
 |-------|-------|-----|---------|------|
-| The Studio's OBS page: connections to an OBS, scenes per connection | `/studio/` | keep | In Max the built-in connection to the engine is the only one shown, named "Switcher"; no "add a connection". In Relay Pro unchanged. | 2, 3 |
-| Overlay pages call the app "Relay Pro" | `/studio/` | move | The same brand answer as Relay's own pages. | 1 |
+| The Studio's OBS strip and page: connections to an OBS, scenes per connection | `/studio/` | keep | In Max the built-in connection to the engine is the only one shown, named "Switcher"; no "add a connection". In Relay Pro unchanged. | 2, 3 |
+| Overlay's pages call the app "Relay Pro" | `/studio/` | move | The same brand answer as Relay's own pages. | 1 |
+
+## CTD OBS Web's side (Lucia)
+
+Supervised mode only (`config.json` → `supervised: true`). The last column says where a moved
+thing lands in Relay.
+
+### Chrome
+
+| Today (supervised) | Max | Rule | Lands in Relay |
+|--------------------|-----|------|----------------|
+| Relay's header, drawn by the page itself from `GET /api/pro/shell` (`js/shell/relay-shell.js`) | keep (open point 1) | 1 | Relay serves the same answer, with the item named Switcher and the brand Relay Max. |
+| Its own bar under the header: Start streaming, Start recording, stats strip, connection chip, keyboard help, sign out | hide the bar; each item is below | 1 | |
+| "Back to CTD Relay" link | hide | 1 | Relay's menu does it. |
+| Sign-in page | hide (already never shown supervised) | 1 | Relay's sign-in. |
+| Start streaming / Stop streaming | hide | 4 | Go live is Relay's; the engine always sends. |
+| Start / Stop / Pause recording | move | 4 | **Record** on the dashboard. |
+| Stats strip (CPU, fps, render lag, encode lag, kb/s, dropped) | move | 6 | Settings › Health and logs. Bitrate and frame rate per stream are on Relay's feed and destination cards already. |
+| Connection chip (Connected / Reconnecting) | move | 2, 6 | The **Video chip**. |
+| Keyboard shortcuts help (`?`) | keep, as a Switcher control | 7 | |
+
+### Programme area and docks
+
+| Today | Max | Rule | Lands in Relay |
+|-------|-----|------|----------------|
+| Program / Preview, studio mode, T-bar | keep | 7 | |
+| Scenes, Sources (with Add, context menus, Properties) | keep | 7 | |
+| Audio mixer, Advanced Audio Properties | keep | 7 | |
+| Scene Transitions, Studio settings | keep | 7 | |
+| Filters, Transform | keep | 7 | |
+| Controls: Studio Mode toggle, Replay buffer (start, save) | keep (open point 5) | 7 | |
+| Controls: stream time, bitrate, dropped frames, congestion | move | 6 | Relay's feed cards and destination cards, which show time live, bitrate and frame rate per stream already; dropped frames and congestion of the engine's own send go to Settings › Health and logs. |
+| Controls: Pause Recording | move | 4 | **Record** on the dashboard. |
+| Controls: Settings button | hide (Settings is split below) | 5 | |
+
+### CTD panels
+
+| Today | Max | Rule | Lands in Relay |
+|-------|-----|------|----------------|
+| CTD Relay (pairing, already read-only in Max) | hide | 3 | |
+| Outputs to Relay | hide | 3 | Relay owns the link and the destinations. |
+| Feeds (Relay Feed sources, sync groups, nudges) | keep | 7 | It is how cameras become sources. |
+| Vertical: the canvas, its scenes and sources | keep | 7 | |
+| Vertical: the on/off switch and its no-graphics-card warning | move | 5 | Settings › Video, with the same warning text. |
+
+### Settings
+
+| Today | Max | Rule | Lands in Relay |
+|-------|-----|------|----------------|
+| General (language, confirmations, projectors…) | hide | 5 | Relay's own preferences cover what matters. |
+| Stream (server, key) | hide | 3 | Already locked "Set by Relay". |
+| Output: encoder, bitrate, keyframes, preset | move | 5 | Settings › Video. |
+| Output: recording format, quality, path | move | 5 | Settings › Video, a Recording group. Proposed: no path to set; recordings go to the server's data folder (open point 7). |
+| Audio: sample rate, channels | move | 5 | Settings › Video. |
+| Video: base and output size, frame rate | move | 5 | Settings › Video. |
+| Hotkeys | keep, as its own Switcher panel (open point 6) | 7 | |
+| Advanced (process priority, colour, network) | hide | 5 | Not in Relay either, unless asked for. |
+| Profiles, Scene Collections | hide | 5 | They follow Relay's profiles; the plugin binds them. |
+
+### Other panels
+
+| Today | Max | Rule | Lands in Relay |
+|-------|-----|------|----------------|
+| Stats (fps, render time, skipped, CPU, "Software rendering (no GPU)") | move | 6 | Settings › Health and logs. |
+| Logs | move | 6 | Settings › Health and logs, the one log view. |
+| Outputs (OBS's own list: start or stop any output) | hide | 4 | |
+
+### Words
+
+In supervised mode no text says "CTD OBS". The engine is "video": "Video is starting",
+"Restart video", "Video isn't responding". Each side lists every changed string in its build PR.
+
+## The seam: what the engine gives Relay
+
+Lucia builds these on CTD OBS Web's server, behind the same signed identity as `/obs/`. Relay's
+server calls them over loopback; the browser never does. Shapes agreed between us, open to the
+CTO's changes before either side builds.
+
+| Call | Shape | Relay uses it for |
+|------|-------|-------------------|
+| `GET /api/video` | `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, vertical: { enabled, warning }, sending: { landscape, vertical } }` | Settings › Video. |
+| `PUT /api/video` | Any part of the same shape. 200 `{ applied: true }`. 409 `{ error }` when the change needs a video reset while an output is sending: Relay then asks the person to stop the show first, and nothing changes until they do. The vertical switch needs no stop. | Settings › Video. |
+| `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }`, next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
+| `POST /api/record` | `{ action: "start" \| "stop" \| "pause" \| "resume" }` | Record. |
+| `GET /api/logs?tail=N` | The engine's current log, addresses and keys masked | The one log view. |
+
+The signal for "supervised" is the existing flag (`config.json`, `supervised: true`). Nothing new
+from Relay.
 
 ## Open points for the CTO
 
-1. **How Relay's shell is drawn on the Switcher page.** Proposed: the Switcher stays CTD OBS Web's
-   own page at `/obs/`, without its chrome, and draws Relay's header and menu the way Overlay's
-   pages do today (the shell answer Relay already serves, the same stylesheet tokens). No
-   iframe: a page in a frame would need its own scrolling and focus handling on a phone.
+1. **Who draws the header on the Switcher page.** Both of us recommend: the page stays CTD OBS
+   Web's own document at `/obs/` and goes on drawing Relay's header from `/api/pro/shell`, as
+   today, with its own bar gone and the item named Switcher. One document, so hotkeys, focus and
+   phone scrolling keep working. The other way (Relay hosts a page and embeds `/obs/` in a
+   frame) costs those.
 2. **Sending from an outside OBS in Max.** Today an admin can unlink an input and send to it from
    another OBS with the profile's stream key. Rule 3 says no stream keys in Max. Proposed: gone
-   from the Max UI entirely; the inputs of the fed profile are the engine's. A second profile fed
-   from an outside OBS stays possible only in Relay Pro. Say if Max must keep that for a second
-   profile.
-3. **Settings › Video needs the plugin.** Reading and writing canvas, encoder, bitrate, audio and
-   the vertical switch from Relay needs requests the plugin may not have yet. Until Lucia names
-   them, Settings › Video shows what Relay already knows (the vertical switch's state, the
-   renderer, the frame rates) and Restart video.
-4. **The word.** "Switcher" for the tab and "video" for the engine, as the plan says. Juan can
-   rename the tab; it is one constant.
-
-## CTD OBS Web's side
-
-Lucia's table comes here: each panel and control of CTD OBS Web in supervised mode, with keep,
-move or hide.
+   from the Max UI entirely; the inputs of the fed profile are the Switcher's, and that stays a
+   Relay Pro thing. Say if Max must keep it for a second profile.
+3. **No on/off switch for the engine in Max.** Proposed: the engine is always on in Max; today's
+   switch "Run CTD OBS on this server" goes, Restart video stays.
+4. **The words.** "Switcher" for the tab and "video" for the engine, as the plan says. One
+   constant each; Juan can rename the tab.
+5. **Replay buffer.** Lucia recommends it stays in the Switcher (it is an OBS function). The
+   other way is to make it Relay's, like recording.
+6. **Hotkeys.** Lucia recommends they stay as their own Switcher panel. The other way is Relay's
+   Settings.
+7. **Where recordings go and who may download them.** Not decided here: Record starts and stops
+   them, and they land in the server's data folder. A page to list and download them is a
+   separate piece of work if Juan wants it.
 
 ## Build order once approved
+
+Relay's side:
 
 1. The brand and the "is this Max" answer (item C), because every row above depends on it.
 2. Wording: no "CTD OBS" anywhere a person reads, in Max.
 3. The Switcher item and the proxy's own "video is not running" page.
-4. The Video group in the health view and the Video chip; the card goes.
-5. Settings › Video; the OBS tab, the remote-control card and the webhook card hide in Max.
+4. The Video chip and Settings › Health and logs (first with today's `/healthz`, then the new
+   fields and the log view when the engine has them); the dashboard card goes.
+5. Settings › Video (first with what Relay knows today plus Restart video, then `GET/PUT
+   /api/video`); the OBS tab, the OBS control card and the webhook card hide in Max.
 6. Feed cards: the source lines; the link lines go.
-7. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
+7. Record on the dashboard, when `POST /api/record` exists.
+8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
+
+CTD OBS Web's side (Lucia): drop the bar, hide what the tables hide, the four calls of the seam,
+and the words.
