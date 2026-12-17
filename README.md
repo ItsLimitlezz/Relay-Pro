@@ -1,4 +1,8 @@
-# Relay Pro
+<p align="center">
+  <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="112" height="112">
+</p>
+
+<h1 align="center">Relay Pro</h1>
 
 CTD Relay and CTD Overlay as one product: stream to every platform, merge the chat, and run the
 show's graphics, from one server, with one sign-in and one connection for CTD OBS and the phone
@@ -27,9 +31,9 @@ and CTD Overlay are the products to use.
 
 | | What it is | State |
 | --- | --- | --- |
-| **[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
-| **Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
-| **Relay Pro Max** (working name) | Relay Pro with CTD OBS running on the server too. You run OBS from Relay in a browser (the CTD OBS tab), so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
+| <img src="docs/images/icons/relay.png" alt="CTD Relay icon" width="56" height="56"><br>**[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
+| <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
+| <img src="docs/images/icons/relay-pro-max.png" alt="Relay Pro Max icon" width="56" height="56"><br>**Relay Pro Max** (working name) | Relay Pro with CTD OBS running on the server too. You run OBS from Relay in a browser (the CTD OBS tab), so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
 
 Relay Pro Max works best on a server with a graphics card. Without one, it streams landscape at
 720p 30 fps, and Relay makes the vertical by cropping the landscape. A 720p camera is the supported
