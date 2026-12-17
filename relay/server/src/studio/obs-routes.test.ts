@@ -1,4 +1,4 @@
-// RELAY PRO MAX, lane R2: the /obs/ proxy on a Fastify app with Relay's helmet and
+// RELAY MAX, lane R2: the /obs/ proxy on a Fastify app with Relay's helmet and
 // @fastify/websocket, against a stand-in CTD OBS Web that checks Relay's identity header the way CTD
 // OBS must (verifyIdentity, audience 'ctd-obs', its own secret). What the proxy knows of CTD OBS is
 // R1's own service (createObs through startTestObs: its web port, state and key). Covered: routing (prefix kept),

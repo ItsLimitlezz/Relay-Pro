@@ -1,4 +1,4 @@
-// Playwright UI test for CTD OBS on this server (Relay Pro Max, docs/relay-pro/OBS.md): Relay's
+// Playwright UI test for CTD OBS on this server (Relay Max, docs/relay-pro/OBS.md): Relay's
 // whole web UI (web/src/main.tsx, bundled with esbuild and served by Relay itself through WEB_DIR)
 // against Relay's real app (createServices + buildApp, as main() builds them), with the real
 // stand-in CTD OBS (relay/tools/ctd-obs-stub) as its supervised child, in Chromium.
@@ -245,7 +245,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await dashboard(t);
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     const text = (await card(t.page).textContent()) ?? '';
-    expect(text).toContain('Relay Pro Max');
+    expect(text).toContain('Relay Max');
     expect(text).toContain('Running');
     expect(text).toContain('41%');
     expect(text).toMatch(/Landscape output.*landscape input.*Sending/);

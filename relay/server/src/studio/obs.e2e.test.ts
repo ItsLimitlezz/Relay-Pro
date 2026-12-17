@@ -269,7 +269,7 @@ describe.skipIf(process.platform === 'win32')('CTD OBS end to end: Relay with th
     expect(fs.readdirSync(dataDir).sort()).toEqual(['overlay', 'overlay-config']);
     expect(await listening(webPort)).toBe(false);
     expect(await listening(wsPort)).toBe(false);
-    // /healthz is what it was before Relay Pro Max.
+    // /healthz is what it was before Relay Max.
     expect((await healthz()).body).toEqual({ ok: true, version: '1.2.3', studio: 'running' });
     // Start, stop and restart are not the switch: they change nothing while it is off.
     for (const action of ['start', 'restart', 'stop']) expect(await api('POST', `/api/system/obs/${action}`)).toMatchObject({ status: 409, body: { code: 'obs_disabled' } });

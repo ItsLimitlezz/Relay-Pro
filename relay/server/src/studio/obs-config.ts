@@ -1,4 +1,4 @@
-// Relay Pro Max: CTD OBS run by Relay, headless, beside the Studio (docs/relay-pro/OBS.md). Where
+// Relay Max: CTD OBS run by Relay, headless, beside the Studio (docs/relay-pro/OBS.md). Where
 // it is, its loopback ports, where its data and Relay's secrets for it live, whether it is on, and
 // the environment it runs with. Read from Relay's environment here, not in config.ts (a contract
 // file): a bad value keeps CTD OBS off with a reason on its status, it never stops Relay.

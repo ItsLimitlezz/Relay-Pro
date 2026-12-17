@@ -1,4 +1,4 @@
-// RELAY PRO MAX: what a phone may ask of the CTD OBS on this server (docs/relay-pro/MAX-INTEGRATION.md
+// RELAY MAX: what a phone may ask of the CTD OBS on this server (docs/relay-pro/MAX-INTEGRATION.md
 // → OBS control, docs/API.md §12.4).
 //
 // A desktop OBS reached through Relay gets obs-websocket 5 unchanged: it is the operator's own

@@ -1,4 +1,4 @@
-// The /obs/ proxy (RELAY PRO MAX, lane R2): requests on Relay's port forwarded to CTD OBS Web over
+// The /obs/ proxy (RELAY MAX, lane R2): requests on Relay's port forwarded to CTD OBS Web over
 // loopback, as raw HTTP (no body parsing, no buffering): plain requests, Server-Sent Events as they
 // come, and WebSockets (the upgrade forwarded, then bytes both ways).
 //

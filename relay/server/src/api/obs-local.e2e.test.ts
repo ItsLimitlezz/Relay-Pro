@@ -210,7 +210,7 @@ describe.skipIf(process.platform === 'win32')('the OBS socket end to end: a phon
       expect(await picking(LOCAL_OBS_APP_ID).rejected).toBe(404);
       expect((await api('/obs/targets')).body).toEqual({ items: [] });
 
-      // Dial-in to a desktop OBS with the password saved in Settings, as before Relay Pro Max.
+      // Dial-in to a desktop OBS with the password saved in Settings, as before Relay Max.
       await relay().configure({ host: '127.0.0.1', port: desktop.port, password: DESKTOP_PASSWORD });
       const ph = phone();
       const hello = await ph.identify();

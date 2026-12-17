@@ -1,4 +1,4 @@
-// Relay Pro Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item,
+// Relay Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item,
 // helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts). In a browser, against
 // Relay's real app: server/src/http/routes/server-obs.ui.test.ts.
 
@@ -134,7 +134,7 @@ describe('dashboard card: CTD OBS on this server', () => {
   it('running: health, fps, CPU, skipped frames, outputs → profile inputs, Open CTD OBS at /obs/', () => {
     const out = card(snap(st()));
     expect(out).toContain('CTD OBS on this server');
-    expect(out).toContain('Relay Pro Max');
+    expect(out).toContain('Relay Max');
     expect(out).toContain('Running');
     expect(out).toContain('Restarted 2 times since Relay started; CTD OBS crashed once.');
     expect(out).toContain('2 (1 crash)'); // the Restarts row: an admin's restart counts, crashes apart
@@ -307,7 +307,7 @@ describe('Settings → OBS → CTD OBS on this server', () => {
   it('on: switch checked, state, restart, the link and the auto go-live line', () => {
     const out = settings(snap(st()));
     expect(out).toContain('CTD OBS on this server');
-    expect(out).toContain('Relay Pro Max');
+    expect(out).toContain('Relay Max');
     expect(out).toContain('role="switch"');
     expect(out).toContain('aria-checked="true"');
     expect(out).toContain('Run CTD OBS on this server');

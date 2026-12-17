@@ -1,6 +1,6 @@
-# CTD OBS inside Relay Pro (Relay Pro Max)
+# CTD OBS inside Relay Pro (Relay Max)
 
-In Relay Pro Max, **CTD OBS** runs headless inside the one image, as a child process of CTD Relay,
+In Relay Max, **CTD OBS** runs headless inside the one image, as a child process of CTD Relay,
 the way Relay already runs CTD Overlay (the Studio: [STUDIO.md](STUDIO.md)). Code:
 `relay/server/src/studio/obs.ts` (the service), `obs-config.ts` (settings, environment, files),
 `obs-health.ts` (its `/healthz`), on the same supervisor as Overlay (`supervisor.ts`). Until the
@@ -23,7 +23,7 @@ link here.
   to the toggle. Any other value counts as a problem (see below).
 - **Off means inert.** While it is off Relay runs no process for it, opens no port, writes no file
   or directory under `DATA_DIR`, and answers `/healthz` and `GET /api/v1/status` exactly as it did
-  before Relay Pro Max (no `obs` in either). Only `GET /api/system/obs`, which is new, says
+  before Relay Max (no `obs` in either). Only `GET /api/system/obs`, which is new, says
   `"state": "disabled"`. The same holds for its connection to Relay and its media: no built-in
   token (no row, no file), no RTSP listener in MediaMTX, no key CTD OBS could publish with, and
   the routes for them answer as unknown ones do.
@@ -103,7 +103,7 @@ connection's three, which Relay gives at every start (next section):
 CTD OBS needs no pairing. While it is switched on, Relay gives it a connection of its own
 (`relay/server/src/studio/obs-link.ts`), the way it gives the Studio one:
 
-- **A token**, "Relay Pro Max OBS (built in)", with what pairing gives the CTD OBS plugin
+- **A token**, "Relay Max OBS (built in)", with what pairing gives the CTD OBS plugin
   (`status:read`, `chat:read`, `ingest:read`, `apps:read`, `apps:write`, `obs:write`, `show:read`,
   `show:write`, `show:secrets`, `feeds:watch`). Relay issues it, or reuses it, each time CTD OBS
   starts, and writes it to the file above. Settings → API shows it as **built in**, without

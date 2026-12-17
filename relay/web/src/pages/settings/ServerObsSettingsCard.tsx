@@ -1,4 +1,4 @@
-// Settings → OBS → "CTD OBS on this server" (Relay Pro Max): the on/off switch, the state, a restart
+// Settings → OBS → "CTD OBS on this server" (Relay Max): the on/off switch, the state, a restart
 // button and the auto go-live default. Server-wide, not per profile. RELAY_PRO_OBS=1 keeps it on
 // whatever the switch says. Hidden when this server has no CTD OBS (GET /api/system/obs is 404).
 // The status is read once when this opens, and again every 5 s only while CTD OBS is on.

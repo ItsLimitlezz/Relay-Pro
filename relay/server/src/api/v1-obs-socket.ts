@@ -5,7 +5,7 @@
 // - GET /api/v1/apps/{appId}/obs/uplink (WebSocket, obs:write; Relay Pro): the OBS uplink the CTD
 //   OBS plugin dials out to and keeps open (obs-uplink.ts, docs/API.md §12.3). Relay reaches OBS
 //   through it first, and never connects to the OBS computer.
-// - GET /api/v1/apps/{appId}/obs/socket (WebSocket, obs:control; API 1.23, RELAY PRO MAX): the same
+// - GET /api/v1/apps/{appId}/obs/socket (WebSocket, obs:control; API 1.23, RELAY MAX): the same
 //   relay, to the OBS the phone picked: the CTD OBS inside Relay Pro (`ctd-obs-server`, server mode)
 //   or a desktop CTD OBS's uplink. GET /api/v1/obs/targets lists what a phone may pick.
 

@@ -1078,7 +1078,7 @@ test('a session that ends under Relay Pro\'s header goes to Relay\'s sign-in and
   assert.equal(relay.asked('/login').length, 3, 'sent to Relay\'s sign-in once for it');
 });
 
-// Relay Pro Max: while CTD OBS runs on the server, Relay's menu has one more item, "CTD OBS", after
+// Relay Max: while CTD OBS runs on the server, Relay's menu has one more item, "CTD OBS", after
 // Media and before Chat (relay/shared/shell.ts). The Studio draws what Relay serves, so it has it too.
 const OBS_ITEM = { id: 'obs', label: 'CTD OBS', href: '/obs/' };
 const NAV_WITH_OBS = [...NAV.slice(0, NAV.findIndex((item) => item.id === 'chat')), OBS_ITEM, ...NAV.slice(NAV.findIndex((item) => item.id === 'chat'))];

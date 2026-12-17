@@ -49,7 +49,7 @@ import wsRoutes from './routes/ws.js';
 // Relay Pro §5: remote access through a Cloudflare tunnel (server/src/tunnel/).
 import remoteAccessRoutes from '../tunnel/routes.js';
 import srtEncryptionRoutes from './routes/srt-encryption.js';
-import obsLocalRoutes from './routes/obs-local.js'; // Relay Pro MAX: CTD OBS on the server
+import obsLocalRoutes from './routes/obs-local.js'; // Relay Max: CTD OBS on the server
 import { tunnelTrustPlugin } from '../tunnel/trust.js';
 
 /** Where the built web UI lives (vite build output). Missing in dev — the Vite dev server serves it. */
@@ -137,7 +137,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(guestRouteRoutes, opts);
   await app.register(pullLinkRoutes, opts);
   await app.register(srtEncryptionRoutes, opts); // Settings → OBS setup → SRT encryption (docs/SRT.md)
-  await app.register(obsLocalRoutes, opts); // Relay Pro MAX: inputs fed by CTD OBS (server) (docs/SRT.md)
+  await app.register(obsLocalRoutes, opts); // Relay Max: inputs fed by CTD OBS (server) (docs/SRT.md)
   await app.register(chatRoutes, opts);
   // Spotify now playing + chat song requests (Settings → Spotify).
   await app.register(musicRoutes, opts);
@@ -161,7 +161,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(dockRoutes, opts);
   // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
   await app.register(studioRoutes, opts);
-  // RELAY PRO MAX: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
+  // RELAY MAX: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
   await app.register(obsRoutes, opts);
 
   const dir = webDir();

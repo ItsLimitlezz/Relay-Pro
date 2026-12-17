@@ -332,13 +332,13 @@ export interface SessionState {
   title: string;
   autoGoLive: boolean;
   /**
-   * Relay Pro Max, only ever `true` and only for the profile CTD OBS on this server feeds: auto
+   * Relay Max, only ever `true` and only for the profile CTD OBS on this server feeds: auto
    * go-live is on but was turned on while CTD OBS was already sending, so it starts a show the next
    * time CTD OBS starts sending, not now. Absent otherwise.
    */
   autoGoLiveWaits?: true;
   /**
-   * Relay Pro Max, only while it applies: the inputs of this profile that are linked to CTD OBS on
+   * Relay Max, only while it applies: the inputs of this profile that are linked to CTD OBS on
    * this server (marked as fed by it while it is switched on). Such an input takes CTD OBS's own
    * key only: another OBS with the profile's stream key is refused there until it is unlinked.
    * Absent when none is.
@@ -662,7 +662,7 @@ export interface ApiTokenInfo {
   lastUsedAt: string | null;
   /**
    * Relay Pro §3: the token Relay issues for its built-in Overlay ("Relay Pro Studio (built in)").
-   * Relay Pro Max: also the one it issues for the CTD OBS on this server ("Relay Pro Max OBS
+   * Relay Max: also the one it issues for the CTD OBS on this server ("Relay Max OBS
    * (built in)"), while that is switched on (server/src/studio/obs-link.ts).
    * Set (true) on GET /api/tokens only; it can't be revoked there (server/src/studio/internal-link.ts).
    */

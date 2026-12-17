@@ -3,7 +3,7 @@
 In Relay Pro, CTD Overlay (the **Studio**: overlays, templates, shows, the Live console) runs as a
 child process of CTD Relay, the way Relay already runs MediaMTX and FFmpeg. One container, one
 address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.md](../PLAN.md)
-section 1. Code: `relay/server/src/studio/`. Relay Pro Max runs CTD OBS the same way, beside it:
+section 1. Code: `relay/server/src/studio/`. Relay Max runs CTD OBS the same way, beside it:
 [OBS.md](OBS.md).
 
 "The Studio" is this document's name for that half. People see one product, **Relay Pro**, with
@@ -90,9 +90,9 @@ alike. Overlay sees the real client address, so its LAN-only rules hold: with
 except on a request Relay signed for a signed-in person (section 2: Relay has authenticated them,
 through its tunnel too).
 
-## CTD OBS Web under `/obs/` (RELAY PRO MAX)
+## CTD OBS Web under `/obs/` (RELAY MAX)
 
-RELAY PRO MAX runs CTD OBS headless in the same image, as a second child Relay supervises (lane
+RELAY MAX runs CTD OBS headless in the same image, as a second child Relay supervises (lane
 R1). Its web UI, **CTD OBS Web**, is served on Relay's port under `/obs/` only. The proxy is
 `studio/obs-routes.ts` and `studio/obs-proxy.ts`. It finds CTD OBS through R1's supervisor
 (`obsOf(services)`, `studio/obs.ts`, [OBS.md](OBS.md)): its web port, its status, and its
@@ -177,7 +177,7 @@ browser). The Studio gets it from Relay:
 logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
 everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
 apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
-**Relay Pro Max:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
+**Relay Max:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
 `{ "id": "obs", "label": "CTD OBS", "href": "/obs/" }`, after Media and before Chat: with the
 Studio's pages it is what makes the picture, and like them it is another program's page behind
 Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:

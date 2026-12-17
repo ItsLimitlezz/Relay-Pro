@@ -1,9 +1,18 @@
-# Relay Pro Max: the seams every lane shares
+# Relay Max: the seams every lane shares
 
 For everyone sending pull requests into `max` (and into ctd-live-server-pro). The build contract is
-in the hub, `team/plans/RELAY-PRO-MAX.md`. This page fixes the names and rules where two lanes
+in the hub: `team/plans/RELAY-MAX.md` (phase 2) and `team/plans/RELAY-PRO-MAX.md` (phase 1, under
+the old name). This page fixes the names and rules where two lanes
 meet, so the pieces fit when they merge. Lester integrates and keeps this page current. If your
 lane already chose differently, say so in your pull request and we settle it there.
+
+**The name.** The product is **Relay Max**: Relay, Overlay and OBS as one app on the server. It
+was called Relay Pro Max until 2026-12-17; old reports, the phase 1 plan and the changelog keep
+that name. **Relay Pro** (Relay and Overlay, with OBS on the customer's own computer) ships next
+to it. The Relay Max image is `ghcr.io/itslimitlezz/relay-max` (`:<version>` and `:sha-<short>`),
+built in ctd-live-server-pro. Names in code and configuration that say `relay-pro` or
+`RELAY_PRO_…` (the `max` branch, `RELAY_PRO_OBS`, the `relay-pro` command, this folder) are not
+product names and stay as they are.
 
 ## As built on max
 
@@ -41,7 +50,7 @@ lane already chose differently, say so in your pull request and we settle it the
 | Identity key | `$DATA_DIR/obs-config/relay-identity.key` (0600). Its own key, never Overlay's |
 | Built-in token | `$DATA_DIR/obs-config/relay-internal.token` (0600), only while CTD OBS is on |
 | Built-in app id | `ctd-obs-server` (`LOCAL_OBS_APP_ID`). Reserved: only the built-in token registers it, and no token opens an OBS uplink under it |
-| Built-in token's name | "Relay Pro Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`); its id in the setting `obs.internalToken` |
+| Built-in token's name | "Relay Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`); its id in the setting `obs.internalToken` |
 | RTSP listener for the child | `127.0.0.1:8554` (`OBS_LOCAL_RTSP_PORT`; 0 turns it off), TCP only, only while CTD OBS is on. Never a published port |
 | The profile CTD OBS runs | The setting `relayPro.obs.profile` (`PUT /api/system/obs/profile`), else `CTD_OBS_RELAY_PROFILE` on the container, else the default profile |
 | The inputs CTD OBS feeds | The setting `obsLocal.inputs` (`{ [profileId]: Feed[] }`), "marked as fed by CTD OBS (server)" |
@@ -104,7 +113,7 @@ As built:
   Relay's forced exit comes after 28 s as ever while CTD OBS is off, and after **58 s** while it is
   switched on. **Every deploy file for an image that runs CTD OBS needs `stop_grace_period: 60s`**
   (with 30 s Docker ends CTD OBS before it has quit). This repository has no deploy file for a
-  Relay Pro Max install: `docker-compose.yml` and `deploy/truenas/relay-pro.yaml` are the normal
+  Relay Max install: `docker-compose.yml` and `deploy/truenas/relay-pro.yaml` are the normal
   Relay Pro install and keep 30 s, with a comment that says 60 s is needed once `RELAY_PRO_OBS`
   is on. The file for the `max-*` image must say 60 s.
 - **Exit code 78:** `state: "stopped"`, `problem` says it was a configuration error and is not
@@ -424,7 +433,7 @@ once (`relay/docs/API.md` → Changelog → v1.23), which also covers R1's `obs`
 `GET /api/v1/status`, R4's routes (§21) and the built-in token's answers (§21.4).
 
 **The built-in token, as built.** In `obs-local.ts`: `LOCAL_OBS_APP_ID`, `LOCAL_OBS_TOKEN_NAME`
-("Relay Pro Max OBS (built in)"), `LOCAL_OBS_TOKEN_SETTING` (`obs.internalToken`),
+("Relay Max OBS (built in)"), `LOCAL_OBS_TOKEN_SETTING` (`obs.internalToken`),
 `localObsTokenId(settings)`, `isLocalObsToken(settings, id)` and
 `mayRegisterLocalObs(token, settings)`, which answers true for that token's id and no other and is
 the one place `api/hub.ts` asks before it refuses the id. The token itself is issued by
@@ -632,7 +641,7 @@ is reused when it still matches, replaced when it does not (deleted, a restored 
 Relay answers 401, read the file again (1, 2, 4, 8, 16 s, then every 30 s, as agreed). To rotate
 it by hand: delete the file and restart CTD OBS in Settings.
 
-**The token.** Name "Relay Pro Max OBS (built in)", every profile, these scopes and no others:
+**The token.** Name "Relay Max OBS (built in)", every profile, these scopes and no others:
 
 `status:read` `chat:read` `ingest:read` `apps:read` `apps:write` `obs:write` `show:read`
 `show:write` `show:secrets` `feeds:watch`
@@ -850,7 +859,7 @@ What follows for the lanes:
   set from a number.
 - **The test job** (pull, run with a test data folder, check `/healthz`, run the end-to-end test in
   test mode, report pass or fail) goes from Lester to the CTO for the Mac Runner once
-  `:max-sha-*` builds. It uses its own data folder and ports, test mode only, and no production
+  the Relay Max image (`ghcr.io/itslimitlezz/relay-max:sha-<short>`) builds. It uses its own data folder and ports, test mode only, and no production
   address or key.
 
 ## The container, from Lucia (2026-12-16)

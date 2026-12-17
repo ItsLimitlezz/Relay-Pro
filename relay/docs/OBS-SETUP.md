@@ -84,7 +84,7 @@ If you would rather send one high-quality feed (a larger size, a higher bitrate,
 By default the app **goes live automatically when OBS starts streaming** (the **Auto go-live** switch on the dashboard). When a feed arrives, every enabled destination bound to it starts with the title currently set on the dashboard.
 
 - Turn **Auto go-live** off to start and stop the session yourself with **Go live** / **End stream**.
-- Relay Pro Max: for the profile that CTD OBS **on the server** feeds, Auto go-live is off unless you turn it on for that profile (it asks you to confirm), because CTD OBS on the server sends all the time.
+- Relay Max: for the profile that CTD OBS **on the server** feeds, Auto go-live is off unless you turn it on for that profile (it asks you to confirm), because CTD OBS on the server sends all the time.
 - The dashboard shows each feed's state (resolution, fps, codec, bitrate) and each destination's phase: waiting for feed, preparing, connecting, confirming, live, retrying or error.
 - If OBS drops for a moment, the app waits before ending anything (**Settings → General → Disconnect grace**, 15 s by default) and resumes the same lives when the feed returns.
 - Platforms driven by the built-in browser (Instagram, TikTok) create a new live with a new key every time, wait for the preview to arrive and then click "Go live". That takes a little longer than API platforms.

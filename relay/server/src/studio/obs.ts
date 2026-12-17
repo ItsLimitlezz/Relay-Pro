@@ -1,4 +1,4 @@
-// Relay Pro Max: CTD OBS, headless, as a child process Relay supervises beside the Studio
+// Relay Max: CTD OBS, headless, as a child process Relay supervises beside the Studio
 // (docs/relay-pro/OBS.md). Off unless RELAY_PRO_OBS=1 or the Settings toggle (settings key
 // 'relayPro.obs') is on; switched on and off at runtime without restarting Relay. The same
 // supervisor as Overlay's (supervisor.ts): restarts with backoff, SIGTERM then SIGKILL (after 30 s

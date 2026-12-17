@@ -4,7 +4,7 @@
 // as a page loads: coming back from a Studio page is a full page load. With nothing remembered the
 // menu waits for the answer (createStudioStateStore).
 //
-// Relay Pro Max: the same answer says whether CTD OBS on this server is on (its menu has the CTD
+// Relay Max: the same answer says whether CTD OBS on this server is on (its menu has the CTD
 // OBS item: shellHasObs), remembered the same way. So with CTD OBS off the web UI asks nothing more
 // than it did before: no request of its own, on any page.
 
@@ -49,7 +49,7 @@ export function storeStudio(enabled: boolean, storage: StorageLike | null = brow
   }
 }
 
-/** localStorage key of the last answer about CTD OBS on this server ('1' on, '0' off). Relay Pro Max. */
+/** localStorage key of the last answer about CTD OBS on this server ('1' on, '0' off). Relay Max. */
 export const OBS_STORAGE_KEY = 'relaypro.obs';
 
 /** Whether CTD OBS on this server was on at the last answer in this browser; off when there is none. */
@@ -83,7 +83,7 @@ export interface StudioStateStore {
   /** Ask the server, once per signed-in person (again after a failed request). */
   load(userId: string): Promise<void>;
   /**
-   * Relay Pro Max: whether CTD OBS on this server is on, for the menu's CTD OBS item and the
+   * Relay Max: whether CTD OBS on this server is on, for the menu's CTD OBS item and the
    * dashboard card. The remembered answer at once, the server's with the same answer as the
    * Studio's (one change for both).
    */
@@ -176,7 +176,7 @@ export function useStudioEnabled(): boolean {
 const NO_OBS = () => false;
 
 /**
- * Relay Pro Max: whether CTD OBS on this server is on, as the shell's answer (and this browser's
+ * Relay Max: whether CTD OBS on this server is on, as the shell's answer (and this browser's
  * memory of it) says. It costs no request of its own.
  */
 export function useServerObsOn(): boolean {

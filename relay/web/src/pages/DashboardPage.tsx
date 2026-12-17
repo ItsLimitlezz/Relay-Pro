@@ -12,7 +12,7 @@ import type {
   TitleResult,
 } from '@shared/types';
 import { FEEDS } from '@shared/types';
-import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Pro Max
+import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Max
 import { api } from '../api';
 import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
@@ -23,7 +23,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
-import { ServerObsCard } from '../components/ServerObsCard'; // Relay Pro Max
+import { ServerObsCard } from '../components/ServerObsCard'; // Relay Max
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
 import { IssueBadge, IssuesStrip } from '../components/Issues';
 import type { ApiIssue } from '@shared/issues';
@@ -61,7 +61,7 @@ import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
 import { useAccountsVersion, useChat, useLiveActions, useOpenIssues, useSession, type LiveActions } from '../state/live';
 import { useProfileContext, useProfileId } from '../state/profile';
-import { autoGoLiveHelp, useFedByServerObs } from '../state/server-obs'; // Relay Pro Max
+import { autoGoLiveHelp, useFedByServerObs } from '../state/server-obs'; // Relay Max
 import {
   destinationViewers,
   formatViewers,
@@ -281,7 +281,7 @@ export function applySessionResult(
 }
 
 /**
- * Relay Pro Max: the question before auto go-live is turned on for the profile CTD OBS on this
+ * Relay Max: the question before auto go-live is turned on for the profile CTD OBS on this
  * server feeds (docs/relay-pro/OBS.md → Auto go-live). It says what it means; the answer that
  * changes nothing has the focus.
  */
@@ -320,7 +320,7 @@ export function StatusCard({ session }: { session: SessionState | null }) {
   const live = session?.status === 'live';
   const now = useNow(live ? 1000 : null);
   const testId = useId();
-  // Relay Pro Max: for the profile CTD OBS on this server feeds, auto go-live is off unless turned
+  // Relay Max: for the profile CTD OBS on this server feeds, auto go-live is off unless turned
   // on for it, and turning it on asks first. The status is shared with the card below (no request
   // of its own), and only asked for while the shell says CTD OBS is on.
   const fed = useFedByServerObs(profileId);
@@ -453,7 +453,7 @@ const NO_LINKED: readonly Feed[] = [];
 function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; issues: readonly ApiIssue[]; linked: readonly Feed[]; live: boolean }) {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
-  // Relay Pro Max: this profile is the one CTD OBS on this server feeds (an input of it can be linked or not).
+  // Relay Max: this profile is the one CTD OBS on this server feeds (an input of it can be linked or not).
   const fed = useFedByServerObs(profileId);
   const [linking, setLinking] = useState<Feed | null>(null);
   const setLink = async (feed: Feed, on: boolean) => {
@@ -571,7 +571,7 @@ export function FeedCard({
   pullLink?: { isAdmin: boolean };
   /** This feed's open issues (a badge in the header). */
   issues?: readonly ApiIssue[];
-  /** Relay Pro Max: this profile is fed by CTD OBS on this server, and whether this input is linked to it. */
+  /** Relay Max: this profile is fed by CTD OBS on this server, and whether this input is linked to it. */
   serverObs?: ServerObsLinkProps;
 }) {
   const online = !!state?.online;

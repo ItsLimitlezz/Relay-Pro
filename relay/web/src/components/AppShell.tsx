@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
   // there with nothing in it, so the menu is drawn once, complete.
-  // Relay Pro Max: a "CTD OBS" item (/obs/, CTD OBS Web behind Relay's sign-in) while CTD OBS on
+  // Relay Max: a "CTD OBS" item (/obs/, CTD OBS Web behind Relay's sign-in) while CTD OBS on
   // this server is on. It comes with the same answer as the Studio's (and is remembered with it),
   // so the menu is still drawn once, and a server with CTD OBS off is asked nothing more.
   const obsOn = useServerObsOn();

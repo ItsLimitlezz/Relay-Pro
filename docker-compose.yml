@@ -29,7 +29,7 @@ services:
     # Chromium (browser-driven platforms) needs more than Docker's default 64 MB of shared memory.
     shm_size: 1gb
     # Time to end lives cleanly on every platform before Docker kills the container.
-    # With CTD OBS on this server switched on (RELAY_PRO_OBS=1 or Settings, Relay Pro Max) this must be
+    # With CTD OBS on this server switched on (RELAY_PRO_OBS=1 or Settings, Relay Max) this must be
     # 60s: CTD OBS gets up to 30 s to quit after the lives have ended, and with 30s Docker kills it first.
     stop_grace_period: 30s
     ports:

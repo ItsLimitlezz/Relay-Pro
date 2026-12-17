@@ -7,7 +7,7 @@ import { textLength } from '../../orchestrator/async-utils.js';
 import { MAX_TITLE_LENGTH } from '../../orchestrator/orchestrator.js';
 import { isUnknownProfileError, profileParam } from '../../orchestrator/registry.js';
 import type { AppServices, Orchestrator } from '../../services.js';
-import { serverObsFeeds } from '../../studio/obs.js'; // Relay Pro Max
+import { serverObsFeeds } from '../../studio/obs.js'; // Relay Max
 import { audit, requireUser, sendError, type RouteOptions } from '../guards.js';
 
 const TitleBody = z.object({
@@ -18,7 +18,7 @@ const TitleBody = z.object({
     .refine((s) => textLength(s) <= MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`),
 });
 
-// `confirm` (Relay Pro Max, additive): needed only to turn auto go-live on for the profile this server's CTD OBS feeds.
+// `confirm` (Relay Max, additive): needed only to turn auto go-live on for the profile this server's CTD OBS feeds.
 const AutoBody = z.object({ autoGoLive: z.boolean(), confirm: z.boolean().optional() });
 const TestModeBody = z.object({ testMode: z.boolean() });
 
@@ -98,7 +98,7 @@ const sessionRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
     if (!orch) return reply;
     const parsed = AutoBody.safeParse(req.body);
     if (!parsed.success) return sendError(reply, 400, issues(parsed.error), 'invalid');
-    // Relay Pro Max (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this server sends all the
+    // Relay Max (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this server sends all the
     // time, so for the profile it feeds auto go-live means "live the next time CTD OBS starts
     // sending". No client turns that on by accident: it has to say `confirm: true`, and turning
     // it on never starts a show by itself (orchestrator: autoWaitsForNextSend). Turning it off,

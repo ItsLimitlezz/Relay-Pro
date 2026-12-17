@@ -341,7 +341,7 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
     const old = tokenById(oldTokenId);
     if (!old || oldTokenId === token.id || !covers(token, old)) return;
     // Relay Pro §3: the built-in Studio token is never superseded (another app pairing as CTD Overlay can't revoke it).
-    // Nor is the built-in token of the CTD OBS on this server (Relay Pro Max): a paired CTD OBS can't revoke it.
+    // Nor is the built-in token of the CTD OBS on this server (Relay Max): a paired CTD OBS can't revoke it.
     if (repos.settings && (isBuiltinToken(repos.settings, oldTokenId) || isLocalObsToken(repos.settings, oldTokenId))) return;
     if (!superseded.has(oldTokenId)) superseded.set(oldTokenId, { by: token.id, at: now(), appId });
   };

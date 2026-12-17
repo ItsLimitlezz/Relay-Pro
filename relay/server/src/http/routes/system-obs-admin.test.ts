@@ -2,7 +2,7 @@
 // - POST /api/system/obs/start, /stop and /restart: admins only, with CSRF as every admin write,
 //   audited; 409 while CTD OBS is switched off (they never switch it on).
 // - Off means inert: with CTD OBS off, /healthz and GET /api/v1/status answer exactly as they did
-//   before Relay Pro Max (no `obs`), and Relay's real services write nothing for it under DATA_DIR.
+//   before Relay Max (no `obs`), and Relay's real services write nothing for it under DATA_DIR.
 // - Nothing an endpoint answers holds the obs-websocket password, the identity key or a file path.
 // With a real createObs and a stand-in child process (nothing run).
 
@@ -227,7 +227,7 @@ describe('off means inert: no changed API answer', () => {
     expect(v1).not.toHaveProperty('obs');
   });
 
-  it('Relay\'s real services with CTD OBS off: /healthz as before Relay Pro Max, and nothing of CTD OBS under DATA_DIR', async () => {
+  it('Relay\'s real services with CTD OBS off: /healthz as before Relay Max, and nothing of CTD OBS under DATA_DIR', async () => {
     vi.stubEnv('RELAY_PRO_OBS', '');
     vi.stubEnv('RELAY_PRO_OBS_CMD', '');
     vi.stubEnv('STUDIO', 'off'); // the Studio reads Relay's environment itself; off, so nothing but Relay runs here

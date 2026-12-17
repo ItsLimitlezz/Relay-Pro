@@ -5,7 +5,7 @@
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ◀──uplink── CTD OBS plugin ──▶ OBS 127.0.0.1:4455
 //   dial-in (fallback, OBS on Relay's LAN):
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
-//   local (RELAY PRO MAX, server mode; obs-local.ts, docs/API.md §12.4):
+//   local (RELAY MAX, server mode; obs-local.ts, docs/API.md §12.4):
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + the password file──▶ CTD OBS 127.0.0.1:4455 (same image)
 //
 // Which OBS (API 1.23): the one the phone picked by app id (GET /api/v1/apps/{appId}/obs/socket:
@@ -447,7 +447,7 @@ export class ObsRelay {
     } catch {
       via = null; // the plugin says sharing is off
     }
-    // Off means inert: with server mode off the answer has no `local`, as before Relay Pro Max.
+    // Off means inert: with server mode off the answer has no `local`, as before Relay Max.
     let local: ObsRelayStatus['local'];
     if (this.local.enabled) {
       let localSessions = 0;
@@ -584,7 +584,7 @@ export class ObsRelay {
     const reach = { local, uplink: uplink !== null, pick: kind };
     const first = chooseObs({ ...reach, dial: null });
     // Dial-in is last in the order, and a pick never dials. Its address is looked up only when
-    // nothing before it was chosen (as before Relay Pro Max: the lookup reads settings, may ask the
+    // nothing before it was chosen (as before Relay Max: the lookup reads settings, may ask the
     // media server, and refuses while the plugin says sharing is off).
     if (first.via !== null || kind !== null) return { choice: first, uplink, target: null };
     let target: ObsTarget | null;

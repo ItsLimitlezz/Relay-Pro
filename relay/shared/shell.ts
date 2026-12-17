@@ -24,13 +24,13 @@ export interface ShellNavDef {
   /** A Studio page (CTD Overlay's admin UI): shown only while the Studio is on. */
   studio: boolean;
   /**
-   * CTD OBS Web on this server (Relay Pro Max, /obs/): shown only while CTD OBS on this server is
+   * CTD OBS Web on this server (Relay Max, /obs/): shown only while CTD OBS on this server is
    * on, to the roles its proxy lets in (SHELL_OBS_ROLES).
    */
   obs?: boolean;
 }
 
-/** The id of the CTD OBS item (Relay Pro Max). A page knows CTD OBS on this server is on by its menu having it (shellHasObs). */
+/** The id of the CTD OBS item (Relay Max). A page knows CTD OBS on this server is on by its menu having it (shellHasObs). */
 export const SHELL_OBS_ID = 'obs';
 
 /**
@@ -52,7 +52,7 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   studio('overlays', 'Overlays'),
   studio('templates', 'Templates'),
   studio('media', 'Media'),
-  // Relay Pro Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
+  // Relay Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
   // After the Studio's pages and before Relay's own: with them it is what makes the picture, and
   // like them it is another program's page behind Relay's sign-in.
   { id: SHELL_OBS_ID, label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true },
@@ -95,7 +95,7 @@ export interface ShellNavItem {
 
 /**
  * The menu for one person: admin-only items for admins, Studio items while the Studio is on, the
- * CTD OBS item while CTD OBS on this server is on (Relay Pro Max).
+ * CTD OBS item while CTD OBS on this server is on (Relay Max).
  */
 export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false): ShellNavItem[] {
   const obs = obsEnabled && SHELL_OBS_ROLES.includes(role);
@@ -104,7 +104,7 @@ export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false)
 
 /**
  * Whether a shell answer says CTD OBS on this server is on (for this person): its menu has the
- * CTD OBS item. With CTD OBS off the answer is what it was before Relay Pro Max, so there is no
+ * CTD OBS item. With CTD OBS off the answer is what it was before Relay Max, so there is no
  * field for it: the menu is the answer.
  */
 export function shellHasObs(shell: { nav?: readonly { id: string }[] } | null | undefined): boolean {

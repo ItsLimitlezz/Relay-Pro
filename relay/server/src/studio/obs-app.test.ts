@@ -1,4 +1,4 @@
-// RELAY PRO MAX, lane R2: /obs/ on Relay's real app (buildApp: its auth plugin, helmet,
+// RELAY MAX, lane R2: /obs/ on Relay's real app (buildApp: its auth plugin, helmet,
 // @fastify/websocket): signed out 401 / sign-in redirect, 503 while nothing is bound, and once R1's
 // service is bound (createObs through startTestObs) a signed-in operator's request and WebSocket
 // reach a stand-in CTD OBS Web with a header it verifies for audience ctd-obs.

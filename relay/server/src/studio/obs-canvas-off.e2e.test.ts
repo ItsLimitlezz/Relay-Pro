@@ -1,4 +1,4 @@
-// RELAY PRO MAX, THE VERTICAL CANVAS SWITCHED OFF DURING A SHOW, END TO END: a real Relay
+// RELAY MAX, THE VERTICAL CANVAS SWITCHED OFF DURING A SHOW, END TO END: a real Relay
 // (createServices + buildApp + the internal link, as main() builds them), a real MediaMTX and
 // FFmpeg, and the stand-in CTD OBS (relay/tools/ctd-obs-stub) sending BOTH inputs while it reports
 // software rendering with its vertical canvas on.
@@ -69,7 +69,7 @@ async function until<T>(check: () => T | Promise<T>, ms: number, what: string): 
 describe.skipIf(!!skip).each([
   { early: false, when: 'after it reported "canvas on"' },
   { early: true, when: 'in its first seconds, before it said how it draws' },
-])('Relay Pro Max: the vertical canvas switched off while CTD OBS still sends the vertical input, $when', ({ early }) => {
+])('Relay Max: the vertical canvas switched off while CTD OBS still sends the vertical input, $when', ({ early }) => {
   let dir: string;
   let services: AppServices;
   let app: FastifyInstance;

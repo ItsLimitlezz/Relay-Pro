@@ -5,7 +5,7 @@ signed header on every request its proxy forwards to `/studio/`, and Overlay tak
 user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) section 2. Code:
 `relay/server/src/studio/identity.ts`, `routes.ts`, `proxy.ts`; `overlay/src/auth/relay-identity.js`,
 `overlay/src/auth/index.js` (managed mode). CTD OBS Web (`/obs/`) takes the same sign-in with its
-own audience: [below](#ctd-obs-the-second-audience-relay-pro-max).
+own audience: [below](#ctd-obs-the-second-audience-relay-max).
 
 ## What people see
 
@@ -147,7 +147,7 @@ because:
   app on the same host name) still can't make changes;
 - the identity header alone can't serve as one: Relay adds it to whatever the browser sends.
 
-## CTD OBS: the second audience (RELAY PRO MAX)
+## CTD OBS: the second audience (RELAY MAX)
 
 CTD OBS Web, under `/obs/` ([STUDIO.md](STUDIO.md) → CTD OBS Web), takes Relay's sign-in the same
 way. It gets the same `x-relaypro-identity` header from the same code (`createObsIdentity` in
