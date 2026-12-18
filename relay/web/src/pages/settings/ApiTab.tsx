@@ -8,6 +8,7 @@ import type {
   UpdateObsRelayRequest,
 } from '@shared/api';
 import { REPO_URL } from '@shared/shell';
+import { SWITCHER, VIDEO } from '@shared/words';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
 import type { ApiScope, ApiTokenInfo, ConnectedApp, PairingRequest, ProfileSummary, ScopeUpgradeRequest } from '@shared/types';
 import { API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
@@ -77,7 +78,7 @@ import { ScopeUpgradesCard } from './ScopeUpgradesCard';
 
 /** Why a built-in token has no Revoke button. Relay Pro runs one part itself, Relay Max two. */
 export const BUILT_IN_TOKEN_HELP = IS_MAX
-  ? `${PRODUCT_NAME} issues this token for a part it runs itself: the Studio's built-in overlays and shows, or CTD OBS on this server. It can't be revoked here.`
+  ? `${PRODUCT_NAME} issues this token for a part it runs itself: the Studio's built-in overlays and shows, or the ${VIDEO} engine of this server. It can't be revoked here.`
   : `${PRODUCT_NAME} issues this token for its built-in overlays and shows. It can't be revoked here.`;
 
 export const API_DOCS_URL = `${REPO_URL}/blob/main/relay/docs/API.md`;
@@ -1201,7 +1202,7 @@ export function PhoneConnectCard({
 export function obsTestText(r: Extract<ObsRelayTestResult, { ok: true }>): string {
   const what = [r.obsVersion ? `OBS ${r.obsVersion}` : 'OBS', r.obsWebSocketVersion ? `(WebSocket ${r.obsWebSocketVersion})` : null].filter(Boolean).join(' ');
   if (r.via === 'uplink') return `Connected to ${what} through ${r.uplink?.name ?? 'the CTD OBS plugin'} (connected from OBS, no port needed).`;
-  if (r.via === 'local') return `Connected to ${what}, the CTD OBS running on this server.`;
+  if (r.via === 'local') return `Connected to ${what}: the ${SWITCHER} on this server.`;
   return `Connected to ${what} at ${r.host}:${r.port}.`;
 }
 

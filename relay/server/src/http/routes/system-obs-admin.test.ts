@@ -214,7 +214,7 @@ describe('off means inert: no changed API answer', () => {
     obs.start();
     await waitFor(() => obs.status().state === 'stopped', 2000, 'stopped');
     expect(await healthz()).toEqual({ status: 200, body: { ok: true, version: '9.9.9', obs: 'stopped' } });
-    expect((await get(admin)).json()).toMatchObject({ enabled: true, forced: true, state: 'stopped', problem: expect.stringMatching(/CTD OBS was not found/) });
+    expect((await get(admin)).json()).toMatchObject({ enabled: true, forced: true, state: 'stopped', problem: expect.stringMatching(/The video engine was not found/) });
 
     // A status that can't be read at all is left out; Relay's own health and status are untouched.
     const broken = () => {

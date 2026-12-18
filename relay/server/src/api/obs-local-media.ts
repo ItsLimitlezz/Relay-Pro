@@ -38,6 +38,7 @@ import { isLoopbackPeer } from '../tunnel/trust.js';
 import { guestFeedsOf } from './guest-feeds.js';
 import { params, query, sendProblem } from './http.js';
 import type { V1Context } from './v1.js';
+import { SWITCHER } from '../../../shared/words.js';
 
 export const ObsLocalInputsBody = z.strictObject({ landscape: z.boolean().optional(), vertical: z.boolean().optional() });
 
@@ -222,7 +223,7 @@ function auditApi(services: AppServices, req: FastifyRequest, token: ApiTokenInf
     userId: null,
     username: null,
     action: 'obs_local.inputs',
-    detail: `profile=${profileId} fed by CTD OBS (server): ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
+    detail: `profile=${profileId} fed by the ${SWITCHER}: ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
     ip: req.ip ?? null,
   });
 }

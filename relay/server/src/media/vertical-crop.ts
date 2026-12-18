@@ -39,6 +39,7 @@ import { feedPath } from './paths.js';
 import { defaultSpawn, onLines, terminate, type SpawnFn } from './process-utils.js';
 import { redactFragments, redactSecretsInText } from './redact.js';
 import { buildTranscodePushArgs, type TranscodeJob } from './transcode-args.js';
+import { SWITCHER } from '../../../shared/words.js';
 
 /** The vertical picture Relay makes: CTD OBS's own vertical size on a server without a graphics card. */
 export const VERTICAL_CROP_WIDTH = 720;
@@ -89,7 +90,7 @@ const STOP_GRACE_MS = 3000;
 
 export const WAITING_FOR_LANDSCAPE = 'Waiting for the landscape input: Relay makes the vertical picture from it.';
 export const WAITING_FOR_ROUTE = 'A guest feed is routed into the vertical input, so Relay is not making it.';
-export const WAITING_FOR_OBS = 'CTD OBS is sending the vertical input itself, although it reports its vertical canvas off.';
+export const WAITING_FOR_OBS = `The ${SWITCHER} is sending the vertical input itself, although it reports its vertical canvas off.`;
 
 /**
  * Whether CTD OBS's health has to be read closely now (studio/obs.ts setWatchClosely): it sends

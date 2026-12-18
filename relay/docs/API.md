@@ -1674,7 +1674,7 @@ The OBSes this token can control, for a picker:
 
 ```json
 { "items": [
-  { "appId": "ctd-obs-server", "name": "CTD OBS (server)", "kind": "server", "profileId": null, "obsVersion": null, "default": true },
+  { "appId": "ctd-obs-server", "name": "Switcher", "kind": "server", "profileId": null, "obsVersion": null, "default": true },
   { "appId": "ctd-obs-plugin-studio", "name": "Studio PC", "kind": "desktop", "profileId": null, "obsVersion": "31.1.2", "default": false } ] }
 ```
 

@@ -21,6 +21,8 @@
 //
 // Setting the scenes up is the admin's job, in CTD OBS Web under /obs/ (a signed-in admin, not a token).
 
+import { SWITCHER } from '../../../shared/words.js';
+
 /** obs-websocket 5 opcodes a client sends once identified. */
 const OP = { reidentify: 3, request: 6, requestResponse: 7, requestBatch: 8, requestBatchResponse: 9 } as const;
 
@@ -162,7 +164,7 @@ export type LocalFrameVerdict =
   | { act: 'close'; code: number; reason: string };
 
 function refusedText(type: string): string {
-  return `Relay does not pass "${type}" to the CTD OBS on the server. Set scenes and sources up in Relay Pro, under CTD OBS.`;
+  return `Relay does not pass "${type}" to the server's ${SWITCHER}. Set scenes and sources up in the ${SWITCHER}, in Relay Max.`;
 }
 
 function refusal(type: string): { result: false; code: number; comment: string } {

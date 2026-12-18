@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { SERVER_OBS_PATH, SERVER_OBS_PRODUCT } from '@shared/server-obs';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { useAuth } from '../state/auth';
@@ -55,7 +56,7 @@ import { cx } from './utils';
 export async function restartServerObs(): Promise<void> {
   try {
     setServerObs(await api.restartServerObs());
-    toast.success('Restarting CTD OBS.');
+    toast.success(`Restarting ${VIDEO}.`);
   } catch (err) {
     toast.error(errorMessage(err));
     void refreshServerObs();
@@ -170,10 +171,10 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   // Off (as the shell says, or as the status says), or no CTD OBS on this server: nothing on the dashboard.
   if (!on || !snap.available || (status && !serverObsOn(status))) return null;
 
-  const title = <span id="server-obs-card-title">CTD OBS on this server</span>;
+  const title = <span id="server-obs-card-title">{VIDEO_CAP}</span>;
   const open = (
     <a className={buttonClass('primary', 'sm')} href={SERVER_OBS_PATH}>
-      Open CTD OBS
+      Open the {SWITCHER}
     </a>
   );
 
@@ -197,7 +198,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         }
       >
         <p className={snap.error ? 'server-obs-health small text-warn' : 'server-obs-health muted small'} role="status">
-          {snap.error ? `Couldn’t read CTD OBS’s status: ${snap.error}. Trying again.` : 'Checking CTD OBS…'}
+          {snap.error ? `Couldn’t read the ${VIDEO} status: ${snap.error}. Trying again.` : `Checking ${VIDEO}…`}
         </p>
         <dl className="kv server-obs-stats">
           <dt>Frame rate</dt>
@@ -223,7 +224,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         {isAdmin && (
           <div className="row server-obs-actions">
             <Button size="sm" disabled>
-              Restart CTD OBS
+              Restart {VIDEO}
             </Button>
           </div>
         )}
@@ -323,7 +324,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
       )}
       {profileMissing && (
         <p className="small text-warn server-obs-auto" role="status">
-          CTD OBS is set to run the profile “{status.profileId}”, which is not a profile of this server, so its outputs have nowhere to go. Fix CTD_OBS_RELAY_PROFILE on the container, then restart CTD OBS.
+          The {SWITCHER} is set to feed the profile “{status.profileId}”, which is not a profile of this server, so its outputs have nowhere to go. Fix the profile named in the container’s settings, then restart {VIDEO}.
         </p>
       )}
       {auto ? (
@@ -336,7 +337,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
       {isAdmin && (
         <div className="row server-obs-actions">
           <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status, fedStatus)} onConfirm={onRestart}>
-            Restart CTD OBS
+            Restart {VIDEO}
           </ConfirmButton>
         </div>
       )}

@@ -25,6 +25,7 @@ import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
 import { ServerObsCard } from '../components/ServerObsCard'; // Relay Max
 import { IS_MAX } from '../edition';
+import { SWITCHER } from '@shared/words';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
 import { IssueBadge, IssuesStrip } from '../components/Issues';
 import type { ApiIssue } from '@shared/issues';
@@ -444,10 +445,16 @@ export function StatusCard({ session }: { session: SessionState | null }) {
 // Feeds
 // ---------------------------------------------------------------------------
 
-const FEED_HINT: Record<Feed, string> = {
-  landscape: 'Start streaming in OBS (main output).',
-  vertical: 'Start the vertical stream in CTD OBS.',
-};
+// Relay Pro: the picture comes from an OBS on the person's own computer. Relay Max: from the Switcher.
+const FEED_HINT: Record<Feed, string> = IS_MAX
+  ? {
+      landscape: `Waiting for the picture from the ${SWITCHER}.`,
+      vertical: `Waiting for the vertical picture from the ${SWITCHER}: its vertical canvas may be off.`,
+    }
+  : {
+      landscape: 'Start streaming in OBS (main output).',
+      vertical: 'Start the vertical stream in CTD OBS.',
+    };
 
 const NO_LINKED: readonly Feed[] = [];
 
@@ -526,9 +533,9 @@ export interface ServerObsLinkProps {
   onLink: (linked: boolean) => void;
 }
 
-export const SERVER_OBS_LINKED_TEXT = 'Linked to CTD OBS on this server. Another OBS with this profile’s stream key is refused here; unlink to send from another OBS.';
-export const SERVER_OBS_UNLINKED_TEXT = 'Not linked to CTD OBS on this server: this input takes another OBS with the profile’s stream key, and CTD OBS doesn’t send to it.';
-export const SERVER_OBS_UNLINK_WARNING = 'Unlinking disconnects CTD OBS from this input at once.';
+export const SERVER_OBS_LINKED_TEXT = `Linked to the ${SWITCHER}. Anything else sending with this profile’s stream key is refused here; unlink to send from somewhere else.`;
+export const SERVER_OBS_UNLINKED_TEXT = `Not linked to the ${SWITCHER}: this input takes a sender with the profile’s stream key, and the ${SWITCHER} doesn’t send to it.`;
+export const SERVER_OBS_UNLINK_WARNING = `Unlinking disconnects the ${SWITCHER} from this input at once.`;
 
 export function ServerObsLink({ feed, serverObs }: { feed: Feed; serverObs: ServerObsLinkProps }) {
   const { linked, isAdmin, live, busy, onLink } = serverObs;
@@ -542,7 +549,7 @@ export function ServerObsLink({ feed, serverObs }: { feed: Feed; serverObs: Serv
           </Button>
         ) : (
           <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: link it once the show has ended.' : undefined} onClick={() => onLink(true)}>
-            Link to CTD OBS
+            Link to the {SWITCHER}
           </Button>
         ))}
     </p>

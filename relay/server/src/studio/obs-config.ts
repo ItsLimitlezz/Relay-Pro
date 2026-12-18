@@ -10,6 +10,7 @@ import type { AppConfig } from '../config.js';
 import { INHERITED } from './config.js';
 import { IDENTITY_SECRET_FILE } from './identity.js';
 import { writeSecretFile } from './internal-link.js';
+import { VIDEO } from '../../../shared/words.js';
 
 /** Where the combined image puts CTD OBS's server (RELAY_PRO_OBS_CMD overrides it). */
 export const DEFAULT_OBS_COMMAND = '/opt/ctd-obs/bin/ctd-obs-server';
@@ -87,7 +88,7 @@ export function loadObsConfig(env: NodeJS.ProcessEnv, appConfig: Pick<AppConfig,
 /** Why `command` can't be run (a path that isn't there), or null (a bare name is left to PATH). */
 export function obsCommandProblem(command: string): string | null {
   if (!command.includes('/') && !command.includes('\\')) return null;
-  return fs.existsSync(command) ? null : `CTD OBS was not found at ${command}; set RELAY_PRO_OBS_CMD`;
+  return fs.existsSync(command) ? null : `The ${VIDEO} engine was not found at ${command}; set RELAY_PRO_OBS_CMD`;
 }
 
 /** A variable for the CTD OBS child: its name starts with CTD_OBS_. Nothing else is ever added to its environment. */

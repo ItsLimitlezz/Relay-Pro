@@ -48,7 +48,8 @@ import { bindStudio, createStudio, describeStudio, studioOf } from './studio/ind
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
-import { isMax } from './edition.js';
+import { editionOf, isMax } from './edition.js';
+import { wordsFor } from '../../shared/words.js';
 import { obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
@@ -259,6 +260,8 @@ export const PRIVATE_UMASK = 0o077;
 
 export async function createServices(config: AppConfig): Promise<AppServices> {
   fs.mkdirSync(config.dataDir, { recursive: true });
+  // Which product's words the messages written in shared code use (shared/words.ts). Words only.
+  wordsFor(editionOf(config));
 
   const log = pino({
     level: config.logLevel,

@@ -135,7 +135,7 @@ describe('CTD OBS config', () => {
   });
 
   it('a command path that is not there is a problem; a bare name is left to PATH', () => {
-    expect(obsCommandProblem(path.join(dataDir, 'nope'))).toMatch(/CTD OBS was not found at .*RELAY_PRO_OBS_CMD/);
+    expect(obsCommandProblem(path.join(dataDir, 'nope'))).toMatch(/The video engine was not found at .*RELAY_PRO_OBS_CMD/);
     expect(obsCommandProblem(process.execPath)).toBeNull();
     expect(obsCommandProblem('ctd-obs-server')).toBeNull();
   });
@@ -314,7 +314,7 @@ describe('CTD OBS supervisor', () => {
     obs.start();
     await obs.setEnabled(true);
     await waitFor(() => obs.status().state === 'stopped', 2000, 'stopped');
-    expect(obs.status().problem).toMatch(/CTD_OBS_\*/);
+    expect(obs.status().problem).toMatch(/configuration error \(exit code 78\).*fix it on the container/);
     await new Promise((r) => setTimeout(r, 100));
     expect(spawned).toHaveLength(1);
     await obs.setEnabled(false);
@@ -327,7 +327,7 @@ describe('CTD OBS supervisor', () => {
     obs.start();
     await waitFor(() => obs.status().state === 'stopped', 2000, 'stopped');
     expect(spawned).toHaveLength(0);
-    expect(obs.status()).toMatchObject({ enabled: true, problem: expect.stringMatching(/CTD OBS was not found/) });
+    expect(obs.status()).toMatchObject({ enabled: true, problem: expect.stringMatching(/The video engine was not found/) });
   });
 
   it('a bad RELAY_PRO_OBS_* value: on but stopped with the reason', async () => {

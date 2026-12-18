@@ -5,6 +5,7 @@
 
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
+import { SWITCHER, VIDEO } from './words.js';
 
 /**
  * Which product this server is. One codebase, two images: **Relay Pro** (Relay and Overlay; OBS
@@ -79,7 +80,7 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   // Relay Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
   // After the Studio's pages and before Relay's own: with them it is what makes the picture, and
   // like them it is another program's page behind Relay's sign-in.
-  { id: SHELL_OBS_ID, label: 'CTD OBS', href: '/obs/', adminOnly: false, studio: false, obs: true },
+  { id: SHELL_OBS_ID, label: SWITCHER, href: '/obs/', adminOnly: false, studio: false, obs: true },
   relay('chat', 'Chat', '/chat'),
   relay('reports', 'Reports', '/reports'),
   relay('destinations', 'Destinations', '/destinations', true),
@@ -180,6 +181,12 @@ export interface ShellResponse {
   brand: string;
   /** Which product this server is. A page draws nothing of the video engine unless it is `max`. */
   edition: Edition;
+  /**
+   * Relay Max only: its two words for the video engine (shared/words.ts), for the pages of the
+   * same origin that are not built from this code (the Studio, the Switcher's own page). Relay
+   * Pro's answer has no such field.
+   */
+  words?: { switcher: string; video: string };
   user: { username: string; role: Role };
   /** Already filtered for this person's role and the Studio's state; every href is a same-origin absolute path. */
   nav: ShellNavItem[];
@@ -207,6 +214,7 @@ export function shellResponse(
   return {
     brand: productName(edition),
     edition,
+    ...(edition === 'max' ? { words: { switcher: SWITCHER, video: VIDEO } } : {}),
     user: { username: user.username, role: user.role },
     nav: shellNav(user.role, studioEnabled, obsEnabled),
     account: shellAccountLinks(user.role, studioEnabled),

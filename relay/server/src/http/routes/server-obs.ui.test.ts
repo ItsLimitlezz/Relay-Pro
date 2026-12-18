@@ -140,12 +140,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const t = await signedIn('admin');
     await dashboard(t);
     expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), false).map((i) => i.label));
-    expect(await menu(t.page)).not.toContain('CTD OBS');
+    expect(await menu(t.page)).not.toContain('Switcher');
     expect(await card(t.page).count()).toBe(0);
-    expect(await t.page.getByText('CTD OBS on this server').count()).toBe(0);
+    expect(await t.page.locator('#server-obs-card-title').count()).toBe(0);
     // The stream status card's words are the ones it always had.
     expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
-    expect(await t.page.locator('.status-auto').textContent()).not.toMatch(/CTD OBS on this server/);
+    expect(await t.page.locator('.status-auto').textContent()).not.toMatch(/Switcher|video is sent/i);
 
     // A minute on the dashboard, then on two other pages: not one request for it.
     await t.pass(60_000);
@@ -158,30 +158,30 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
 
     // Settings → OBS shows the switch: the one read that asks whether it is on, and no more.
     await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
     await sw.waitFor();
     expect(await sw.getAttribute('aria-checked')).toBe('false');
     expect(await t.page.getByText('Off unless you turn it on.').count()).toBe(1);
     await t.pass(120_000);
     expect(t.reads()).toBe(1);
-    expect(await menu(t.page)).not.toContain('CTD OBS');
+    expect(await menu(t.page)).not.toContain('Switcher');
     expect(t.errors).toEqual([]);
   }, 120_000);
 
   it('switched on in Settings: the menu has it at once; the status is read every 5 s, not while the tab is hidden, not on another page', async () => {
     const t = await signedIn('admin');
     await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
     await sw.waitFor();
     await sw.click();
     await expect.poll(() => sw.getAttribute('aria-checked')).toBe('true');
     // One menu: the item is a page load to /obs/ (a plain link, not one of this app's routes), in its place.
     await expect.poll(() => menu(t.page)).toEqual(shellNav('admin', studioOn(), true).map((i) => i.label));
-    const item = t.page.locator('#main-nav a.nav-link', { hasText: 'CTD OBS' });
+    const item = t.page.locator('#main-nav a.nav-link', { hasText: 'Switcher' });
     expect(await item.getAttribute('href')).toBe('/obs/');
     const labels = await menu(t.page);
-    expect(labels[labels.indexOf('CTD OBS') + 1]).toBe('Chat');
-    if (studioOn()) expect(labels[labels.indexOf('CTD OBS') - 1]).toBe('Media');
+    expect(labels[labels.indexOf('Switcher') + 1]).toBe('Chat');
+    if (studioOn()) expect(labels[labels.indexOf('Switcher') - 1]).toBe('Media');
 
     await waitFor(() => obs.status().state === 'running', 20_000, 'the stand-in CTD OBS to run');
     await t.pass(5000);
@@ -208,7 +208,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     before = t.reads();
     await t.pass(60_000);
     expect(t.reads() - before).toBe(0);
-    expect(await menu(t.page)).toContain('CTD OBS');
+    expect(await menu(t.page)).toContain('Switcher');
     expect(t.errors).toEqual([]);
   }, 120_000);
 
@@ -228,19 +228,19 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(text).toMatch(/Vertical output.*vertical input.*Idle/);
     // Why it is off, and how to turn it on: on the card and under the switch.
     expect(text).toContain('Auto go-live is off for');
-    expect(text).toContain('CTD OBS sends all the time, so Relay doesn’t go live by itself');
+    expect(text).toContain('Video is sent all the time, so Relay doesn’t go live by itself');
     expect(text).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard');
-    expect(await card(t.page).getByRole('link', { name: 'Open CTD OBS' }).getAttribute('href')).toBe('/obs/');
+    expect(await card(t.page).getByRole('link', { name: 'Open the Switcher' }).getAttribute('href')).toBe('/obs/');
     const auto = t.page.getByRole('switch', { name: 'Auto go-live' });
     expect(await auto.getAttribute('aria-checked')).toBe('false');
-    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because CTD OBS on this server feeds this profile and sends all the time');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because the Switcher feeds this profile and video is sent all the time');
 
     // Turning it on asks first, says what it means, and nothing is sent until the answer.
     await auto.click();
     const question = t.page.getByRole('alertdialog');
     await question.waitFor();
     expect(await question.textContent()).toMatch(/Turn on auto go-live for .+\?/);
-    expect(await question.textContent()).toContain('the show goes live to every enabled destination the next time CTD OBS starts sending');
+    expect(await question.textContent()).toContain('the show goes live to every enabled destination the next time video starts being sent');
     expect(await question.textContent()).toContain('Turning it on never starts a show by itself');
     await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
     expect(t.autoPuts()).toEqual([]);
@@ -262,7 +262,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(defaultSession().autoGoLive).toBe(true);
     await expect.poll(() => question.count()).toBe(0);
     await card(t.page).getByText('Auto go-live is on for').waitFor();
-    expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the next time CTD OBS on this server starts sending');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the next time video starts being sent');
     // Off again: one click, no question.
     await auto.click();
     await expect.poll(() => auto.getAttribute('aria-checked')).toBe('false');
@@ -298,12 +298,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await dashboard(t);
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     expect(await menu(t.page)).toEqual(shellNav('operator', studioOn(), true).map((i) => i.label));
-    expect(await card(t.page).getByRole('button', { name: 'Restart CTD OBS' }).count()).toBe(0);
+    expect(await card(t.page).getByRole('button', { name: 'Restart video' }).count()).toBe(0);
     // The vertical output fails: CTD OBS's health check says "not OK" while it keeps running.
     await stub('health', { outputs: { landscape: 'live', vertical: 'error' } });
     await waitFor(() => obs.status().health?.ok === false, 20_000, 'the health report to say not OK');
     await t.pass(5000);
-    await card(t.page).getByText('CTD OBS reports a problem: the vertical output has an error.').waitFor();
+    await card(t.page).getByText('Video reports a problem: the vertical output has an error.').waitFor();
     expect(await card(t.page).locator('.card-actions .badge').textContent()).toBe('Problem');
     expect(await card(t.page).locator('.server-obs-health').getAttribute('role')).toBe('status');
     await stub('health', { outputs: { landscape: 'live', vertical: 'off' } });
@@ -331,7 +331,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       }).observe(document, { childList: true, subtree: true });
     `);
     await dashboard(t);
-    await card(t.page).getByText('Checking CTD OBS…').waitFor();
+    await card(t.page).getByText('Checking video…').waitFor();
     const box = () =>
       t.js<{ height: number; gap: number; status: number; top: number }>(`(() => {
         const el = document.querySelector('.server-obs-card');
@@ -342,7 +342,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const waiting = await box();
     expect(await card(t.page).getAttribute('aria-busy')).toBe('true');
     // The words under the auto go-live switch are the final ones already (this browser remembers which profile it feeds).
-    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because CTD OBS on this server feeds this profile');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because the Switcher feeds this profile');
     release();
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     await card(t.page).getByText('Auto go-live is off for').waitFor();
@@ -380,7 +380,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
           return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)) };
         })()`);
       expect(await fit(), `dashboard, ${scheme}`).toEqual({ sideways: false, outside: [] });
-      // The card's header is a column on a phone: the badge and "Open CTD OBS" sit right under the
+      // The card's header is a column on a phone: the badge and "Open the Switcher" sit right under the
       // subtitle, with no empty band between them (a general heading rule once made one of 146 px).
       const gap = await t.js<number>(`(() => {
         const head = document.querySelector('.server-obs-card > .card-header');
@@ -398,8 +398,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
 
       await t.page.goto(`${base}/settings?tab=obs`);
-      await t.page.getByRole('switch', { name: 'Run CTD OBS on this server' }).waitFor();
-      await t.page.getByRole('button', { name: 'Restart CTD OBS' }).waitFor();
+      await t.page.getByRole('switch', { name: 'Run video on this server' }).waitFor();
+      await t.page.getByRole('button', { name: 'Restart video' }).waitFor();
       expect(await fit(), `settings, ${scheme}`).toEqual({ sideways: false, outside: [] });
       expect(t.errors).toEqual([]);
     }
@@ -447,13 +447,13 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     // The camera this server supports, said once.
     expect(await card(t.page).locator('.server-obs-setup-note').textContent()).toBe('A 720p camera is the supported setup without a graphics card.');
 
-    // CTD OBS draws fewer frames than it sends: said only where Relay has measured what arrives.
+    // Video draws fewer frames than it sends: said only where Relay has measured what arrives.
     drawnFps = 26.3;
     await t.pass(5000);
     const repeats = card(t.page).locator('.server-obs-repeats');
     await repeats.waitFor({ timeout: 20_000 });
     expect(await repeats.textContent()).toBe(
-      'CTD OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.',
+      'Video draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.',
     );
     expect(await card(t.page).locator('.server-obs-stats').textContent()).toContain('26.3 fps drawn, 30 fps sent');
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
@@ -529,19 +529,19 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   it('turning it off while an output is sending asks first, naming what stops; then the menu item and the card are gone', async () => {
     const t = await signedIn('admin');
     await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run CTD OBS on this server' });
+    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
     await sw.waitFor();
     await t.page.locator('.badge', { hasText: 'Running' }).first().waitFor({ timeout: 20_000 });
     await sw.click();
     const question = t.page.getByRole('alertdialog');
     await question.waitFor();
-    expect(await question.textContent()).toMatch(/Turn off CTD OBS\? It stops the landscape output feeding .+ now\./);
+    expect(await question.textContent()).toMatch(/Turn off video\? It stops the landscape output feeding .+ now\./);
     await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
     expect(obs.status().enabled).toBe(true);
     await question.getByRole('button', { name: 'Turn off' }).click();
     await expect.poll(() => sw.getAttribute('aria-checked'), { timeout: 40_000 }).toBe('false');
     expect(obs.status()).toMatchObject({ enabled: false, state: 'disabled' });
-    await expect.poll(() => menu(t.page)).not.toContain('CTD OBS');
+    await expect.poll(() => menu(t.page)).not.toContain('Switcher');
     // Off again: nothing is read any more, and the dashboard has no card.
     const before = t.reads();
     await t.pass(60_000);

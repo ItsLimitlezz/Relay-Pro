@@ -30,7 +30,7 @@ const builtin = (r: LinkRelay): ApiTokenInfo | undefined => r.services.repos.api
 const audits = (r: LinkRelay, action: string) => r.services.repos.audit.list({ limit: 50 }).filter((a) => a.action === action).map((a) => a.detail ?? '');
 const marks = (r: LinkRelay) => r.services.repos.settings.get<Record<string, string[]> | null>(OBS_LOCAL_INPUTS_SETTING, null);
 const mode = (file: string) => fs.statSync(file).mode & 0o777;
-const registration = { name: 'CTD OBS (server)', kind: 'ctd-obs-plugin', version: '1.0.0', capabilities: [], resources: [] };
+const registration = { name: 'Switcher', kind: 'ctd-obs-plugin', version: '1.0.0', capabilities: [], resources: [] };
 
 describe('OFF MEANS INERT: with CTD OBS off there is no built-in connection', () => {
   it('no token row, no file, no directory, no mark, nothing in Settings → API, and nothing is written', async () => {
@@ -102,7 +102,7 @@ describe('the built-in token', () => {
     expect(builtin(r)).toBeUndefined(); // on, but nothing has started yet
     const env = r.childStarts();
     const token = builtin(r)!;
-    expect(token).toMatchObject({ name: 'Relay Max OBS (built in)', profileId: null, createdBy: null });
+    expect(token).toMatchObject({ name: 'Relay Max video (built in)', profileId: null, createdBy: null });
     // What pairing gives the CTD OBS plugin (status, chat, ingest, the hub, OBS events, show profiles) plus its dock's live preview.
     expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'show:read', 'show:secrets', 'show:write', 'status:read']);
     expect([...OBS_LINK_SCOPES].sort()).toEqual([...token.scopes].sort());
@@ -178,7 +178,7 @@ describe('the built-in token', () => {
     const res = await r.app.inject({ method: 'DELETE', url: `/api/tokens/${shown.id}`, headers: admin });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'builtin_token' });
-    expect(res.json<{ error: string }>().error).toMatch(/CTD OBS on this server/);
+    expect(res.json<{ error: string }>().error).toMatch(/links the Switcher to Relay/);
     expect(r.services.repos.apiTokens.verify(r.secret())?.id).toBe(shown.id);
     // An ordinary token is revoked as ever, and is not shown as built in.
     const other = r.services.repos.apiTokens.create({ name: 'other', scopes: ['status:read'], createdBy: 'admin' });
@@ -460,7 +460,7 @@ describe('marking the inputs CTD OBS feeds', () => {
     expect(await r.switchObs(true)).toBe(200);
     r.childStarts();
     expect(marks(r)).toEqual({ default: ['landscape', 'vertical'] });
-    expect(audits(r, 'obs_local.inputs')).toEqual(['profile=default fed by CTD OBS (server): landscape, vertical (CTD OBS switched on for this profile)']);
+    expect(audits(r, 'obs_local.inputs')).toEqual(['profile=default fed by the Switcher: landscape, vertical (video switched on for this profile)']);
     const admin = r.login('admin');
     expect((await r.app.inject({ method: 'PUT', url: '/api/obs-local/default', headers: admin, payload: { vertical: false } })).statusCode).toBe(200);
     r.childStarts(); // the child restarts (a crash, an admin's restart)

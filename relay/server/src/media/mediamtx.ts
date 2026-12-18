@@ -52,6 +52,7 @@ import { redactSecretsInText } from './redact.js';
 import { createSrtlaReceiver, type SrtlaReceiver } from './srtla.js';
 import { RTSP_OFF_WITH_SERVER_MODE, type ObsLocal } from './obs-local.js';
 import { SrtFeedsLiveError, type SrtEncryption } from './srt-encryption.js';
+import { SWITCHER } from '../../../shared/words.js';
 
 export interface MediaServerDeps {
   spawn?: SpawnFn;
@@ -206,7 +207,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
   let rtspOn = false;
   const RTSP_TURNED_OFF = 'The loopback RTSP listener is turned off on this server (OBS_LOCAL_RTSP_PORT=0).';
   const rtspTaken = (port: number): string =>
-    `TCP port ${port} on 127.0.0.1 is already in use, so CTD OBS (server) can't read feeds. Free it or set OBS_LOCAL_RTSP_PORT to another port, then restart.`;
+    `TCP port ${port} on 127.0.0.1 is already in use, so the ${SWITCHER} can't read feeds. Free it or set OBS_LOCAL_RTSP_PORT to another port, then restart.`;
   /** Feed/guest paths published through srtla_rec right now (or just admitted) → last seen. */
   const srtlaSlots = new Map<string, number>();
   const notFound = `MediaMTX not found at ${bin}; run \`npm run setup-tools\` (or set MEDIAMTX_BIN). Feeds stay offline.`;
