@@ -17,6 +17,9 @@ import { ObsProfileError, obsLinkOf } from '../../studio/obs-link.js';
 import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
 import { SWITCHER, VIDEO_CAP } from '../../../../shared/words.js';
+import { SYSTEM_LOGS_MAX_TAIL, SYSTEM_LOGS_TAIL, type SystemLogsResponse } from '../../../../shared/server-obs.js';
+import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
+import { obsCall, obsCallError } from '../../studio/obs-call.js';
 
 /** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
 const NO_ENGINE = 'This server has no video engine';
@@ -81,6 +84,24 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const studio = studioOf(services);
     const status = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
     return reply.header('cache-control', 'no-store').send(status);
+  });
+
+  // Relay Max, Settings › Health and logs: the last lines of Relay's own log and of the video
+  // engine's, masked (log-view.ts; the engine masks its own before it sends them, and they are
+  // masked here once more). 404 in Relay Pro, which keeps no copy of its log.
+  app.get('/api/system/logs', { preHandler: requireAdmin }, async (req, reply) => {
+    const buffer = logBufferOf(services);
+    if (!buffer) return reply.code(404).send({ error: 'Not found', code: 'not_found' });
+    const asked = Number((req.query as { tail?: unknown }).tail);
+    const tail = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, SYSTEM_LOGS_MAX_TAIL) : SYSTEM_LOGS_TAIL;
+    const answer = await obsCall(obsOf(services), req, 'GET', `/api/logs?tail=${tail}`);
+    const problem = obsCallError(answer);
+    const body: SystemLogsResponse = {
+      relay: buffer.tail(tail),
+      video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maskLogText(line).slice(0, LOG_LINE_MAX)),
+      videoError: problem ? maskLogText(problem) : null,
+    };
+    return reply.header('cache-control', 'no-store').send(body);
   });
 
   // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.

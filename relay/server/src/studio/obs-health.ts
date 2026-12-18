@@ -43,6 +43,19 @@ export interface ObsHealth {
    * `fps` is what it really draws; less than this means frames are sent twice.
    */
   fpsTarget?: number;
+  /**
+   * The average time one frame takes to draw, in milliseconds, only when it says so. Near the
+   * frame's own time (33 ms at 30 fps) means the server can't draw the picture fast enough.
+   */
+  renderTimeMs?: number;
+  /** Frames it could not draw in time since it started (render lag), only when it says so. */
+  renderLagged?: number;
+  /** Frames it could not encode in time since it started (encoding lag), only when it says so. */
+  encodeLagged?: number;
+  /** Memory it uses, in megabytes, only when it says so. */
+  memoryMb?: number;
+  /** Its recording, only when it says so: running, paused, the running time and the last file's name (never a path). */
+  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string };
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -56,6 +69,8 @@ export interface ObsHealthProbe {
 }
 
 const ENGINE = new Set<string>(['running', 'starting', 'crashed']);
+/** `{ [key]: value }` when there is a value, else nothing: a field the answer did not have stays absent. */
+const only = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [P in K]?: V }));
 /** The most Relay reads of one answer; a longer one is malformed. */
 export const MAX_BODY = 64 * 1024;
 /** The whole read, connecting included, takes no longer than this. */
@@ -63,6 +78,24 @@ export const OBS_HEALTH_TIMEOUT_MS = 2000;
 const NO_ANSWER: ObsHealthProbe = { status: null, health: null };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** A count or an amount: finite and not negative, else nothing. */
+const amount = (v: unknown, max: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : undefined);
+/** A recording's file NAME: printable, no path in it. */
+const fileName = (v: unknown): string | undefined => (typeof v === 'string' && /^[^\\/\u0000-\u001f\u007f]{1,200}$/.test(v) && v !== '.' && v !== '..' ? v : undefined);
+
+function record(v: unknown): ObsHealth['record'] | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const r = v as Record<string, unknown>;
+  if (typeof r.active !== 'boolean') return undefined;
+  const lastFile = fileName(r.lastFile);
+  return {
+    active: r.active,
+    paused: r.paused === true,
+    timecode: typeof r.timecode === 'string' && /^[0-9:.,]{0,16}$/.test(r.timecode) ? r.timecode : '',
+    ...(lastFile ? { lastFile } : {}),
+  };
+}
+
 const output = (v: unknown): ObsOutputHealth => (typeof v === 'boolean' ? v : typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v) ? v : null);
 
 /**
@@ -84,6 +117,11 @@ export function parseObsHealth(body: unknown, at: string): ObsHealth {
     ...(typeof b.rendererName === 'string' && /^[\x20-\x7e]{1,120}$/.test(b.rendererName) ? { rendererName: b.rendererName } : {}),
     ...(typeof b.verticalCanvas === 'boolean' ? { verticalCanvas: b.verticalCanvas } : {}),
     ...(typeof b.fpsTarget === 'number' && Number.isFinite(b.fpsTarget) && b.fpsTarget > 0 && b.fpsTarget <= 1000 ? { fpsTarget: b.fpsTarget } : {}),
+    ...only('renderTimeMs', amount(b.renderTimeMs, 60_000)),
+    ...only('renderLagged', amount(b.renderLagged, Number.MAX_SAFE_INTEGER)),
+    ...only('encodeLagged', amount(b.encodeLagged, Number.MAX_SAFE_INTEGER)),
+    ...only('memoryMb', amount(b.memoryMb, 16_777_216)),
+    ...only('record', record(b.record)),
     at,
   };
 }
