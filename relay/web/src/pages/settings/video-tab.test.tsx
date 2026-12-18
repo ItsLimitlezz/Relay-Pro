@@ -1,26 +1,41 @@
 // Settings › Video (Relay Max): the tab is Relay Max's and takes the place of OBS setup; the form's
 // logic (what changed, what is refused before anything is sent, why a change can't be saved while a
-// show is on); and the card as it is drawn, with the words a person reads.
+// show is on or a recording runs); and the card as it is drawn, with the words a person reads.
 
 import type { ServerObsStatus } from '@shared/server-obs';
-import { readVideoSettings, VERTICAL_OFF_QUESTION, type VideoSettings } from '@shared/video-settings';
+import { readVideoSettings, VERTICAL_OFF_QUESTION, VERTICAL_OFF_UNKNOWN_QUESTION, type VideoSettings } from '@shared/video-settings';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_INTRO } from '../SettingsPage';
 import { settingsTab, settingsTabs } from './settings-helpers';
 import { digits, encoderName, fpsLabel, fpsOptions, lockedNote, stopNeeded, videoChange, videoForm, videoFormErrors, withCurrent, PRESET_OPTIONS, type VideoForm } from './video-form';
-import { SOUND_AFTER_RESTART, VideoSettingsCard } from './VideoTab';
+import { RECORDING_NEXT, RECORDING_QUALITY_ADVANCED, SOUND_AFTER_RESTART, VideoSettingsCard } from './VideoTab';
 
 const SETTINGS: VideoSettings = readVideoSettings({
   video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNum: 30, fpsDen: 1 },
   encoder: { mode: 'simple', id: 'x264', bitrateKbps: 6000, preset: 'veryfast', keyframeSec: 2 },
   audio: { sampleRate: 48000, channels: 2 },
   vertical: { enabled: true, warning: '', width: 1080, height: 1920 },
-  sending: { landscape: false, vertical: false },
-  resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
+  recording: {
+    format: 'mkv',
+    quality: 'Stream',
+    formats: [
+      { value: 'mkv', label: 'Matroska (.mkv)' },
+      { value: 'mp4', label: 'MP4 (.mp4)' },
+    ],
+    qualities: [
+      { value: 'Stream', label: 'Same as stream' },
+      { value: 'HQ', label: 'Indistinguishable quality, large file size' },
+    ],
+  },
+  sending: { landscape: false, vertical: false, recording: false },
+  resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', recording: 'stop-recording', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
 })!;
-const IDLE = { landscape: false, vertical: false };
-const LIVE = { landscape: true, vertical: true };
+const IDLE = { landscape: false, vertical: false, recording: false };
+const LIVE = { landscape: true, vertical: true, recording: false };
+const RECORDING = { landscape: false, vertical: false, recording: true };
+/** An engine from before it had recording settings. */
+const OLD: VideoSettings = { ...SETTINGS, recording: null };
 const noop = () => {};
 const save = () => Promise.reject(new Error('not in a static render'));
 
@@ -59,7 +74,7 @@ describe('Settings › Video is Relay Max\'s, where Relay Pro has OBS setup', ()
 describe('the form', () => {
   it('starts from the engine\'s settings, and nothing has changed', () => {
     const form = videoForm(SETTINGS);
-    expect(form).toEqual({ baseWidth: '1920', baseHeight: '1080', outputWidth: '1920', outputHeight: '1080', fps: '30/1', bitrateKbps: '6000', preset: 'veryfast', sampleRate: '48000', channels: '2', verticalWidth: '1080', verticalHeight: '1920' });
+    expect(form).toEqual({ baseWidth: '1920', baseHeight: '1080', outputWidth: '1920', outputHeight: '1080', fps: '30/1', bitrateKbps: '6000', preset: 'veryfast', sampleRate: '48000', channels: '2', recFormat: 'mkv', recQuality: 'Stream', verticalWidth: '1080', verticalHeight: '1920' });
     expect(videoChange(form, SETTINGS)).toEqual({ change: {}, groups: [] });
     expect(videoFormErrors(form, SETTINGS)).toEqual({});
   });
@@ -74,6 +89,17 @@ describe('the form', () => {
     expect(videoChange({ ...videoForm(SETTINGS), baseWidth: '1280' }, SETTINGS).change).toEqual({ video: { baseWidth: 1280, baseHeight: 1080 } });
     // Without a vertical canvas there is no vertical size to send.
     expect(videoChange({ ...videoForm(SETTINGS), verticalWidth: '720' }, { ...SETTINGS, vertical: null }).groups).toEqual([]);
+  });
+
+  it('the recording: the engine\'s value is what is sent, only the one that changed; none where the engine has no such settings', () => {
+    expect(videoChange({ ...videoForm(SETTINGS), recFormat: 'mp4' }, SETTINGS)).toEqual({ change: { recording: { format: 'mp4' } }, groups: ['recording'] });
+    expect(videoChange({ ...videoForm(SETTINGS), recFormat: 'mp4', recQuality: 'HQ' }, SETTINGS).change).toEqual({ recording: { format: 'mp4', quality: 'HQ' } });
+    expect(videoForm(OLD)).toMatchObject({ recFormat: '', recQuality: '' });
+    expect(videoChange({ ...videoForm(OLD), recFormat: 'mp4' }, OLD)).toEqual({ change: {}, groups: [] });
+    // Advanced output: no quality in the form, and none is sent.
+    const adv: VideoSettings = { ...SETTINGS, recording: { ...SETTINGS.recording!, quality: null, qualities: [] } };
+    expect(videoForm(adv).recQuality).toBe('');
+    expect(videoChange({ ...videoForm(adv), recFormat: 'mp4' }, adv).change).toEqual({ recording: { format: 'mp4' } });
   });
 
   it('refuses a value the engine would refuse, before anything is sent; an untouched field is never wrong', () => {
@@ -107,22 +133,37 @@ describe('the form', () => {
   it('while a show is on: which change needs it stopped, in words, one sentence a group', () => {
     expect(stopNeeded(['video', 'encoder', 'audio', 'verticalSize'], SETTINGS, IDLE)).toEqual([]);
     expect(stopNeeded(['video', 'audio'], SETTINGS, LIVE)).toEqual(['Stop the show to change the picture size or frame rate.', 'Stop the show to change the audio. It applies after Restart video.']);
-    expect(stopNeeded(['encoder'], SETTINGS, { landscape: true, vertical: false })).toEqual(['Stop the show to change the encoder or bitrate.']);
+    expect(stopNeeded(['encoder'], SETTINGS, { ...IDLE, landscape: true })).toEqual(['Stop the show to change the encoder or bitrate.']);
     // The vertical's size needs only the vertical stopped; the switch needs nothing stopped.
-    expect(stopNeeded(['verticalSize'], SETTINGS, { landscape: true, vertical: false })).toEqual([]);
-    expect(stopNeeded(['verticalSize'], SETTINGS, { landscape: false, vertical: true })).toEqual(['Stop the vertical to change its size.']);
+    expect(stopNeeded(['verticalSize'], SETTINGS, { ...IDLE, landscape: true })).toEqual([]);
+    expect(stopNeeded(['verticalSize'], SETTINGS, { ...IDLE, vertical: true })).toEqual(['Stop the vertical to change its size.']);
     expect(stopNeeded(['verticalEnabled'], SETTINGS, LIVE)).toEqual([]);
     expect(lockedNote(SETTINGS, IDLE)).toBeNull();
     expect(lockedNote(SETTINGS, LIVE)).toBe('The landscape and the vertical are being sent. The picture, the encoder and the sound can be changed once the show is stopped; nothing here stops it.');
-    expect(lockedNote(SETTINGS, { landscape: true, vertical: false })).toMatch(/^The landscape is being sent\./);
-    expect(lockedNote(SETTINGS, { landscape: false, vertical: true })).toMatch(/^The vertical is being sent\./);
+    expect(lockedNote(SETTINGS, { ...IDLE, landscape: true })).toMatch(/^The landscape is being sent\./);
+    expect(lockedNote(SETTINGS, { ...IDLE, vertical: true })).toMatch(/^The vertical is being sent\./);
+  });
+
+  it('while a recording runs: its format and quality, the picture and the encoder wait for it, in words; the sound does not', () => {
+    expect(stopNeeded(['recording'], SETTINGS, RECORDING)).toEqual(['Stop the recording to change its format or quality.']);
+    expect(stopNeeded(['video'], SETTINGS, RECORDING)).toEqual(['Stop the recording to change the picture size or frame rate.']);
+    expect(stopNeeded(['encoder'], SETTINGS, RECORDING)).toEqual(['Stop the recording to change the encoder or bitrate.']);
+    expect(stopNeeded(['audio', 'verticalSize'], SETTINGS, RECORDING)).toEqual([]);
+    // A show does not hold the recording's settings; under a show and a recording the show is named for the picture.
+    expect(stopNeeded(['recording'], SETTINGS, LIVE)).toEqual([]);
+    expect(stopNeeded(['video', 'recording'], SETTINGS, { ...LIVE, recording: true })).toEqual(['Stop the show to change the picture size or frame rate.', 'Stop the recording to change its format or quality.']);
+    expect(lockedNote(SETTINGS, RECORDING)).toBe('A recording is running. The picture, the encoder and the recording’s format and quality can be changed once it is stopped; nothing here stops it.');
+    expect(lockedNote(OLD, RECORDING)).toBe('A recording is running. The picture and the encoder can be changed once it is stopped; nothing here stops it.');
+    expect(lockedNote(SETTINGS, { ...LIVE, recording: true })).toBe(
+      'The landscape and the vertical are being sent. The picture, the encoder and the sound can be changed once the show is stopped; nothing here stops it. A recording is running too: its format and quality can be changed once it is stopped.',
+    );
   });
 });
 
 describe('the card', () => {
   it('idle: every group with the engine\'s values, Save waits for a change', () => {
     const out = card();
-    for (const text of ['Picture, encoder and sound', 'Canvas width', 'Canvas height', 'Output width', 'Output height', 'Frame rate', 'Encoder', 'x264 (software, H.264)', 'Keyframes', 'Every 2 s', 'Bitrate (kbps)', 'Preset', 'Sound', 'Sample rate', 'Channels', 'A change to the sound applies after Restart video.', 'Vertical canvas', 'Vertical width', 'Vertical height']) {
+    for (const text of ['Picture, encoder, sound and recording', 'Recording format', 'Recording quality', 'A change applies to the next recording.', 'Canvas width', 'Canvas height', 'Output width', 'Output height', 'Frame rate', 'Encoder', 'x264 (software, H.264)', 'Keyframes', 'Every 2 s', 'Bitrate (kbps)', 'Preset', 'Sound', 'Sample rate', 'Channels', 'A change to the sound applies after Restart video.', 'Vertical canvas', 'Vertical width', 'Vertical height']) {
       expect(out, text).toContain(text);
     }
     expect(out).toContain('value="1920"');
@@ -133,9 +174,41 @@ describe('the card', () => {
     expect(out).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>(<[^>]+>)*Save/);
     expect(out).not.toContain('data-testid="video-stop-needed"');
     expect(out).not.toContain('data-testid="video-locked"');
-    // No recording group: the engine has no call for it yet. No on/off switch for video itself.
-    expect(out).not.toMatch(/Recording/);
+    // The recording's choices are the engine's, by its names, with the one in use selected.
+    expect(out).toMatch(/<option value="mkv" selected="">Matroska \(\.mkv\)<\/option>/);
+    expect(out).toContain('<option value="mp4">MP4 (.mp4)</option>');
+    expect(out).toMatch(/<option value="Stream" selected="">Same as stream<\/option>/);
+    // No on/off switch for video itself.
     expect(out).not.toContain('Run video');
+  });
+
+  it('an engine from before it had recording settings: no recording group', () => {
+    const out = card({ settings: OLD });
+    expect(out).not.toContain('Recording format');
+    expect(out).not.toContain('data-testid="video-recording-note"');
+    expect(out).toContain('Canvas width');
+  });
+
+  it('a recording runs: said above the form; its format, the picture and the bitrate can\'t be saved, the sound can', () => {
+    const rec = status(undefined, { record: { active: true, paused: false, timecode: '00:01:00.000' } });
+    const untouched = card({ status: rec });
+    expect(untouched).toContain('data-testid="video-locked"');
+    expect(untouched).toContain('A recording is running.');
+    const format = card({ status: rec, form: { recFormat: 'mp4' } });
+    expect(format).toContain('Stop the recording to change its format or quality.');
+    expect(format).toContain('Nothing is saved until then, and nothing here stops the show or the recording.');
+    expect(format).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(card({ status: rec, form: { fps: '60/1' } })).toContain('Stop the recording to change the picture size or frame rate.');
+    expect(card({ status: rec, form: { bitrateKbps: '3000' } })).toContain('Stop the recording to change the encoder or bitrate.');
+    const sound = card({ status: rec, form: { channels: '1' } });
+    expect(sound).not.toContain('data-testid="video-stop-needed"');
+    expect(sound).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+    // Not recording, as the status says it now: the same change can be saved, whatever the settings said when read.
+    const stale = readVideoSettings({ ...SETTINGS, sending: { ...IDLE, recording: true } })!;
+    const idle = card({ settings: stale, status: status(undefined, { record: { active: false, paused: false, timecode: '00:00:00.000' } }), form: { recFormat: 'mp4' } });
+    expect(idle).not.toContain('data-testid="video-stop-needed"');
+    // A status without the recording's state (an older engine's health): the settings' own answer counts.
+    expect(card({ settings: stale, status: status(), form: { recFormat: 'mp4' } })).toContain('data-testid="video-stop-needed"');
   });
 
   it('a show is on: said above the form; a change that needs it stopped is named in words and can\'t be saved', () => {
@@ -148,7 +221,7 @@ describe('the card', () => {
     expect(changed).toContain('data-testid="video-stop-needed"');
     expect(changed).toContain('Stop the show to change the picture size or frame rate.');
     expect(changed).toContain('Stop the show to change the encoder or bitrate.');
-    expect(changed).toContain('Nothing is saved until then, and nothing here stops the show.');
+    expect(changed).toContain('Nothing is saved until then, and nothing here stops the show or the recording.');
     expect(changed).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>(<[^>]+>)*Save/);
     // The same change with nothing being sent can be saved.
     const idle = card({ form: { fps: '60/1', bitrateKbps: '3000' } });
@@ -157,7 +230,7 @@ describe('the card', () => {
   });
 
   it('what is being sent is what the status says now, not what it was when the settings were read', () => {
-    const stale = readVideoSettings({ ...SETTINGS, sending: { landscape: true, vertical: true } })!;
+    const stale = readVideoSettings({ ...SETTINGS, sending: LIVE })!;
     expect(card({ settings: stale, status: status() })).not.toContain('data-testid="video-locked"');
     // No status to go by: the settings' own answer counts.
     expect(card({ settings: stale, status: null })).toContain('data-testid="video-locked"');
@@ -176,6 +249,12 @@ describe('the card', () => {
     expect(out).toContain('The encoder is set up in Advanced output mode, so its bitrate and preset can’t be changed here.');
     expect(out).not.toContain('Bitrate (kbps)');
     expect(out).not.toContain('Keyframes');
+    // The recording's format is still there to change; its quality is set up elsewhere, and that is said.
+    const rec = card({ settings: { ...adv, recording: { ...SETTINGS.recording!, quality: null, qualities: [] } } });
+    expect(rec).toContain('Recording format');
+    expect(rec).not.toContain('Recording quality');
+    expect(rec).toContain(`${RECORDING_NEXT} ${RECORDING_QUALITY_ADVANCED}`);
+    expect(RECORDING_QUALITY_ADVANCED).toBe('The recording’s quality is set up in Advanced output mode, so it can’t be changed here.');
   });
 
   it('without a graphics card: the engine\'s own warning at the vertical switch; else what Relay knows of it', () => {
@@ -208,6 +287,7 @@ describe('the card', () => {
 
   it('the words asked before the vertical is turned off under a show, and said after the sound is saved', () => {
     expect(VERTICAL_OFF_QUESTION).toBe('The vertical is being sent. Turning the vertical canvas off ends the vertical picture of the show. Turn it off?');
+    expect(VERTICAL_OFF_UNKNOWN_QUESTION).toBe('Relay couldn’t check whether the vertical is being sent right now. If it is, turning the vertical canvas off ends the vertical picture of the show. Turn it off?');
     expect(SOUND_AFTER_RESTART).toBe('The sound change is saved. It applies after Restart video.');
   });
 });

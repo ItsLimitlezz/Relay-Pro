@@ -97,7 +97,12 @@ describe('the page', () => {
     expect(text(failed)).toContain('Video is not running.');
     expect(failed).toMatch(/>(<[^>]+>)*Try again</);
     // A refresh that failed keeps the last list on screen, and says so.
-    expect(text(view({ error: 'Video is not running.' }))).toContain('Couldn’t refresh: Video is not running.. Showing the last list.');
+    expect(text(view({ error: 'Video is not running.' }))).toContain('Couldn’t refresh: Video is not running. Showing the last list.');
+    // An empty last list too: "No recordings yet" alone would pass an old answer off as the current one.
+    const staleNone = view({ list: { recordings: [], freeBytes: 120 * GIB, totalBytes: 500 * GIB }, error: 'Video is not running.' });
+    expect(text(staleNone)).toContain('Couldn’t refresh: Video is not running. Showing the last list.');
+    expect(text(staleNone)).toContain('No recordings yet');
+    expect(none).not.toContain('data-testid="recordings-stale"');
   });
 
   it('one delete at a time; nothing on the page names a folder or the engine', () => {

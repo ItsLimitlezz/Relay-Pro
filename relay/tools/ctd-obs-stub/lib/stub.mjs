@@ -357,7 +357,14 @@ export async function startStub(cfg, opts = {}) {
     encoder: 'Stop the show to change the encoder or bitrate.',
     audio: 'Stop the show to change the audio. It applies after Restart video.',
     verticalSize: 'Stop the vertical to change its size.',
+    recording: 'Stop the recording to change its format or quality.',
+    videoWhileRecording: 'Stop the recording to change the picture size or frame rate.',
+    encoderWhileRecording: 'Stop the recording to change the encoder or bitrate.',
   };
+  // What a recording is written as, and (Simple output) its quality: the real server's own choices and labels.
+  const REC_FORMAT_OPTIONS = [['mkv', 'Matroska (.mkv)'], ['mp4', 'MP4 (.mp4)'], ['mov', 'QuickTime (.mov)'], ['hybrid_mp4', 'Hybrid MP4 (.mp4)'], ['fragmented_mp4', 'Fragmented MP4 (.mp4)'], ['mpegts', 'MPEG-TS (.ts)']];
+  const REC_QUALITY_OPTIONS = [['Stream', 'Same as stream'], ['Small', 'High quality, medium file size'], ['HQ', 'Indistinguishable quality, large file size']];
+  const recOptions = (list) => list.map(([value, label]) => ({ value, label }));
   const VIDEO_PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow'];
   const VIDEO_CHANNELS = [1, 2, 3, 4, 5, 6, 8];
   const VIDEO_ON_AIR = new Set(['live', 'reconnecting', 'starting']);
@@ -367,16 +374,22 @@ export async function startStub(cfg, opts = {}) {
     encoder: { mode: 'simple', id: 'x264', bitrateKbps: 6000, preset: 'veryfast', keyframeSec: 2 },
     audio: { sampleRate: 48000, channels: 2 },
     verticalSize: { width: 1080, height: 1920 },
+    recording: { format: 'mkv', quality: 'Stream' },
+    // false: an engine from before it had recording settings (no `recording`, no `sending.recording`).
+    recordingSettings: true,
   };
   const videoSettings = () => {
     const h = health();
+    const simple = video.encoder.mode === 'simple';
+    const rec = video.recordingSettings;
     return {
       video: { ...video.video },
       encoder: { ...video.encoder },
       audio: { ...video.audio },
       vertical: { enabled: h.verticalCanvas !== false, warning: h.renderer === 'software' ? SOFTWARE_WARNING : '', ...video.verticalSize },
-      sending: { landscape: VIDEO_ON_AIR.has(h.outputs.landscape), vertical: VIDEO_ON_AIR.has(h.outputs.vertical) },
-      resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
+      ...(rec ? { recording: { format: video.recording.format, quality: simple ? video.recording.quality : null, formats: recOptions(REC_FORMAT_OPTIONS), qualities: simple ? recOptions(REC_QUALITY_OPTIONS) : [] } } : {}),
+      sending: { landscape: VIDEO_ON_AIR.has(h.outputs.landscape), vertical: VIDEO_ON_AIR.has(h.outputs.vertical), ...(rec ? { recording: !!h.record?.active } : {}) },
+      resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none', ...(rec ? { recording: 'stop-recording' } : {}) },
     };
   };
   // A PUT body checked against the settings as they are: { plan: [[group, apply]] } or { error, status, group }.
@@ -405,7 +418,9 @@ export async function startStub(cfg, opts = {}) {
         if (d.fpsNum === null || d.fpsDen === null || d.fpsNum / d.fpsDen > 240) return bad('fpsNum and fpsDen go together, at most 240 fps', 'video');
       }
       if (Object.keys(d).length) {
+        // OBS refuses a video reset while any output runs; the words say which one to stop.
         if (live) needStop.push('video');
+        else if (current.sending.recording) needStop.push('videoWhileRecording');
         plan.push(['video', () => Object.assign(video.video, d)]);
       }
     }
@@ -423,7 +438,9 @@ export async function startStub(cfg, opts = {}) {
       }
       if (Object.keys(d).length) {
         if (current.encoder.mode !== 'simple') return { error: "This profile uses Advanced output; its encoder can't be changed here.", group: 'encoder', status: 409 };
+        // A recording can share the stream's encoder ("Same as stream"): it holds the encoder too.
         if (live) needStop.push('encoder');
+        else if (current.sending.recording) needStop.push('encoderWhileRecording');
         plan.push(['encoder', () => Object.assign(video.encoder, d)]);
       }
     }
@@ -443,6 +460,26 @@ export async function startStub(cfg, opts = {}) {
         plan.push(['audio', () => Object.assign(video.audio, d)]);
       }
     }
+    if (body.recording !== undefined) {
+      if (!current.recording) return bad("This server's video has no recording settings.", 'recording');
+      const r = body.recording || {};
+      const d = {};
+      const formats = REC_FORMAT_OPTIONS.map(([v]) => v);
+      const qualities = REC_QUALITY_OPTIONS.map(([v]) => v);
+      if (r.format !== undefined) {
+        if (!formats.includes(r.format)) return bad(`format is one of ${formats.join(', ')}`, 'recording');
+        d.format = r.format;
+      }
+      if (r.quality !== undefined) {
+        if (!qualities.includes(r.quality)) return bad(`quality is one of ${qualities.join(', ')}`, 'recording');
+        if (current.encoder.mode !== 'simple') return { error: "This profile uses Advanced output; its recording quality can't be changed here.", group: 'recording', status: 409 };
+        d.quality = r.quality;
+      }
+      if (Object.keys(d).length) {
+        if (current.sending.recording) needStop.push('recording'); // streaming doesn't matter: the next recording uses it
+        plan.push(['recording', () => Object.assign(video.recording, d)]);
+      }
+    }
     if (body.vertical !== undefined) {
       const v = body.vertical || {};
       if (v.width !== undefined || v.height !== undefined) {
@@ -458,7 +495,10 @@ export async function startStub(cfg, opts = {}) {
         plan.push(['verticalEnabled', () => (state.reported.verticalCanvas = v.enabled)]);
       }
     }
-    if (needStop.length) return { error: VIDEO_STOP_WORDS[needStop[0]], group: needStop[0], groups: needStop, status: 409 };
+    if (needStop.length) {
+      const groups = needStop.map((g) => ({ videoWhileRecording: 'video', encoderWhileRecording: 'encoder' })[g] || g);
+      return { error: VIDEO_STOP_WORDS[needStop[0]], group: groups[0], groups, status: 409 };
+    }
     return { plan };
   };
 
@@ -723,7 +763,13 @@ export async function startStub(cfg, opts = {}) {
     if (p === '/api/video') {
       if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'PUT') return json(res, 405, { error: 'method_not_allowed' });
       if (health().obs !== 'running') return json(res, 503, { error: "Video isn't running." });
-      if (req.method !== 'PUT') return json(res, 200, videoSettings());
+      if (req.method !== 'PUT') {
+        if (state.videoFailReads > 0) {
+          state.videoFailReads -= 1;
+          return json(res, 500, { error: 'The settings could not be read.' });
+        }
+        return json(res, 200, videoSettings());
+      }
       if (id.user.role !== 'admin') return json(res, 403, { error: 'Only an admin can change the video settings.' });
       const body = await readBody(req);
       if (body === null || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'The body is a JSON object.' });
@@ -848,8 +894,12 @@ export async function startStub(cfg, opts = {}) {
         return json(res, 200, recList());
       }
       case 'video': {
-        // POST /__stub/video {encoderMode?: 'simple' | 'advanced'}: how the encoder is set up, for tests of the read-only case.
+        // POST /__stub/video {encoderMode?: 'simple' | 'advanced', recordingSettings?: boolean, failReads?: number}:
+        // how the encoder is set up (the read-only case); an engine from before it had recording settings;
+        // and the next N GET /api/video answered 500 (a status read that fails).
         if (body.encoderMode === 'simple' || body.encoderMode === 'advanced') video.encoder.mode = body.encoderMode;
+        if (typeof body.recordingSettings === 'boolean') video.recordingSettings = body.recordingSettings;
+        if (Number.isInteger(body.failReads) && body.failReads >= 0) state.videoFailReads = body.failReads;
         return json(res, 200, videoSettings());
       }
       case 'log': {

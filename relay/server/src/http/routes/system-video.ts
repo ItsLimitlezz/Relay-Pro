@@ -1,5 +1,6 @@
 // Relay Max, Settings › Video: the video engine's own settings (picture size, frame rate, encoder,
-// sound, the vertical canvas), read and changed by an admin through Relay.
+// sound, the recording's format and quality, the vertical canvas), read and changed by an admin
+// through Relay.
 //
 //   GET /api/system/video   [admin]  the settings as the engine has them (shared/video-settings.ts)
 //   PUT /api/system/video   [admin]  any part of them
@@ -7,16 +8,18 @@
 // The engine holds them (its own GET/PUT /api/video, loopback only, signed with the identity of
 // whoever asked: studio/obs-call.ts); Relay keeps nothing. 404 on a Relay without the engine.
 //
-// Relay never stops a show to apply a change, and neither does the engine: a change that needs the
-// show stopped is refused with 409, the reason in the engine's own words, and nothing changes.
+// Relay never stops a show or a recording to apply a change, and neither does the engine: a change
+// that needs one stopped is refused with 409, the reason in the engine's own words, and nothing changes.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  readSendingVertical,
   readVideoGroups,
   readVideoSettings,
   VERTICAL_OFF_CONFIRM_CODE,
   VERTICAL_OFF_QUESTION,
+  VERTICAL_OFF_UNKNOWN_QUESTION,
   VIDEO_BITRATE_MAX,
   VIDEO_BITRATE_MIN,
   VIDEO_SIZE_MAX,
@@ -47,6 +50,7 @@ const changeBody = z.strictObject({
     .optional(),
   encoder: z.strictObject({ bitrateKbps: z.number().int().min(VIDEO_BITRATE_MIN).max(VIDEO_BITRATE_MAX), preset: z.string().min(1).max(32) }).partial().optional(),
   audio: z.strictObject({ sampleRate: z.number().int(), channels: z.number().int() }).partial().optional(),
+  recording: z.strictObject({ format: z.string().min(1).max(32), quality: z.string().min(1).max(32) }).partial().optional(),
   vertical: z.strictObject({ enabled: z.boolean(), width: size, height: size }).partial().optional(),
   confirm: z.boolean().optional(),
 });
@@ -114,11 +118,15 @@ export function registerVideoSettingsRoutes(app: FastifyInstance, services: AppS
     if (Object.keys(change).length === 0) return sendError(reply, 400, 'Nothing to change', 'invalid');
     // The vertical canvas off while the vertical is being sent ends the vertical picture of the show,
     // and the engine needs no stop for it. So it is asked here, at the write, from what the engine
-    // says is being sent right now: the page's own view of that can be seconds old.
+    // says is being sent right now: the page's own view of that can be seconds old. Where the engine
+    // doesn't say (the read failed, or its answer has no such field), it is asked all the same:
+    // nothing is switched off on a guess.
     if (parts.vertical?.enabled === false && confirm !== true) {
       const now = await obsCall(obs, req, 'GET', '/api/video');
-      if (now.status === 200 && readVideoSettings(json(now.body))?.sending.vertical === true) {
-        return reply.code(409).header('cache-control', 'no-store').send({ error: VERTICAL_OFF_QUESTION, code: VERTICAL_OFF_CONFIRM_CODE, group: 'verticalEnabled', groups: ['verticalEnabled'] });
+      const sent = now.status === 200 ? readSendingVertical(json(now.body)) : null;
+      if (sent !== false) {
+        const error = sent === true ? VERTICAL_OFF_QUESTION : VERTICAL_OFF_UNKNOWN_QUESTION;
+        return reply.code(409).header('cache-control', 'no-store').send({ error, code: VERTICAL_OFF_CONFIRM_CODE, group: 'verticalEnabled', groups: ['verticalEnabled'] });
       }
     }
     const answer = await obsCall(obs, req, 'PUT', '/api/video', { body: JSON.stringify(change) });

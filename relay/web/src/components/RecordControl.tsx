@@ -64,6 +64,8 @@ export function recordUi(status: ServerObsStatus | null | undefined, now: number
   const ui = serverObsUiState(status, now);
   const health = ui === 'running' || ui === 'problem' ? status.health : null;
   if (!health) return idle('down', ui === 'starting' || ui === 'restarting' ? `${VIDEO_CAP} is starting.` : ui === 'silent' ? `${VIDEO_CAP} is not answering.` : `${VIDEO_CAP} is not running.`);
+  // The engine answers while OBS inside it is still coming up, and refuses to record until it is.
+  if (health.obs === 'starting') return idle('down', `${VIDEO_CAP} is starting.`);
   const record = health.record;
   if (!record) return idle('none', `This version of ${VIDEO} can’t record from here.`);
   const time = runningTime(record, health.at, now);

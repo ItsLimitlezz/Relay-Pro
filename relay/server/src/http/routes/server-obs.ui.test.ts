@@ -867,6 +867,57 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await expect.poll(() => vertical.getAttribute('aria-checked')).toBe('true');
     await stub('health', { verticalCanvas: null });
 
+    // Relay can't find out what is being sent (the read fails): the switch is not thrown on a guess,
+    // the person is asked in words that say so. Cancel changes nothing.
+    const engineCanvas = async () => ((await (await fetch(`http://127.0.0.1:${stubPort}/healthz`)).json()) as { verticalCanvas?: boolean }).verticalCanvas;
+    await stub('video', { failReads: 1 });
+    await vertical.click();
+    await question.waitFor();
+    expect(await question.innerText()).toContain('Relay couldn’t check whether the vertical is being sent right now.');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    expect(await vertical.getAttribute('aria-checked')).toBe('true');
+    expect(await engineCanvas()).not.toBe(false); // the engine itself: still on
+    await stub('video', { failReads: 0 });
+
+    // The recording: the engine's own choices by their names; a change is saved for the next recording.
+    const format = form.getByLabel('Recording format');
+    expect(await format.inputValue()).toBe('mkv');
+    expect(await form.getByLabel('Recording quality').locator('option').allInnerTexts()).toEqual(['Same as stream', 'High quality, medium file size', 'Indistinguishable quality, large file size']);
+    await format.selectOption({ label: 'MP4 (.mp4)' });
+    await save.click();
+    await t.page.getByText('Video settings saved.').last().waitFor();
+    await t.page.reload();
+    await form.waitFor();
+    expect(await format.inputValue()).toBe('mp4');
+    // A recording runs: said above the form; its format and the picture wait for it, in words, and Save waits.
+    await stub('health', { record: { active: true, paused: false, timecode: '00:00:05.000' } });
+    await waitFor(() => obs.status().health?.record?.active === true, 20_000, 'the status to say it records');
+    await t.pass(5000);
+    await t.page.locator('[data-testid="video-locked"]').waitFor();
+    expect(await t.page.locator('[data-testid="video-locked"]').innerText()).toBe('A recording is running. The picture, the encoder and the recording’s format and quality can be changed once it is stopped; nothing here stops it.');
+    await format.selectOption({ label: 'QuickTime (.mov)' });
+    await form.getByLabel('Frame rate').selectOption({ label: '60 fps' });
+    expect(await needed.innerText()).toContain('Stop the recording to change the picture size or frame rate.');
+    expect(await needed.innerText()).toContain('Stop the recording to change its format or quality.');
+    expect(await save.isDisabled()).toBe(true);
+    await shot(t.page, 'max-desktop-settings-video-recording', true);
+    const recPhone = await signedIn('admin', { width: 390, height: 844 });
+    await recPhone.page.goto(`${base}/settings?tab=video`);
+    await recPhone.page.getByRole('form', { name: 'Video settings' }).waitFor();
+    await recPhone.page.getByLabel('Recording format').scrollIntoViewIfNeeded();
+    expect(await recPhone.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
+    await shot(recPhone.page, 'max-phone-settings-video-recording', true);
+    expect(recPhone.errors).toEqual([]);
+    // The recording ends (a person stopped it on the dashboard): the same change can be saved.
+    await stub('health', { record: null });
+    await waitFor(() => obs.status().health?.record?.active !== true, 20_000, 'the status to say it does not record');
+    await t.pass(5000);
+    await expect.poll(() => t.page.locator('[data-testid="video-locked"]').count()).toBe(0);
+    await form.getByRole('button', { name: 'Reset' }).click();
+    await format.selectOption({ label: 'Matroska (.mkv)' });
+    await save.click();
+    await expect.poll(async () => ((await (await t.page.request.get(`${base}/api/system/video`)).json()) as { recording?: { format: string } }).recording?.format).toBe('mkv');
+
     // Settings › API has no card about an OBS on a person's own computer, and nothing on these pages names the engine.
     expect((await t.page.locator('main').innerText()).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
     await t.page.goto(`${base}/settings?tab=api`);
