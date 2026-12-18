@@ -882,7 +882,7 @@ export function ConnectedAppsCard({
   return (
     <Card
       title="Connected apps"
-      subtitle="Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through Relay Pro and can message each other."
+      subtitle={`Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through ${PRODUCT_NAME} and can message each other.`}
       flush
     >
       <div style={{ marginTop: 10 }}>{body}</div>

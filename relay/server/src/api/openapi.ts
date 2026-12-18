@@ -290,7 +290,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           operationId: 'getProfileIngest',
           tags: ['profiles'],
           description:
-            'Needs `ingest:read`. The stream keys are secrets. The default profile keeps its pre-profiles keys (`landscape?key=…`); other profiles use `<slug>/landscape?key=…`. `serverUrl` uses the OBS host from Settings when set, else the host you called when it is public, else LAN_HTTP_HOST. v1.23, Relay Max: the CTD OBS on this server (its built-in token, on Relay\'s internal link) gets `feeds[].srtUrl` as loopback SRT into the profile\'s own input with its own key (`srt://127.0.0.1:<port>?streamid=publish:<path>:key=<k>&latency=20000[&passphrase=…]`), or null with `srtUrlReason` while the input is not marked as fed by it or SRT is off; `serverUrl`, `streamKey` and `fullUrl` are then empty strings and `srtla` is null. Every other client gets what it always got.',
+            'Needs `ingest:read`. The stream keys are secrets. The default profile keeps its pre-profiles keys (`landscape?key=…`); other profiles use `<slug>/landscape?key=…`. `serverUrl` uses the OBS host from Settings when set, else the host you called when it is public, else LAN_HTTP_HOST. v1.23: the video engine on this server (its built-in token, on Relay\'s internal link) gets `feeds[].srtUrl` as loopback SRT into the profile\'s own input with its own key (`srt://127.0.0.1:<port>?streamid=publish:<path>:key=<k>&latency=20000[&passphrase=…]`), or null with `srtUrlReason` while the input is not marked as fed by it or SRT is off; `serverUrl`, `streamKey` and `fullUrl` are then empty strings and `srtla` is null. Every other client gets what it always got.',
           parameters: [idPath],
           responses: { '200': { description: 'Ingest settings', content: json(ref('Ingest')) }, ...errors, ...profileErrors },
         },
@@ -471,7 +471,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'OBS socket relay: obs-websocket 5 to OBS on the LAN, from anywhere (WebSocket, v1.6)',
           operationId: 'obsSocket',
           tags: ['status'],
-          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). v1.23 (Relay Pro server mode): while the CTD OBS inside Relay Pro (\`${LOCAL_OBS_APP_ID}\`) is running it is the default for tokens of the profile it runs and every-profile tokens, reached on loopback; it gets allow-listed request types only, others are answered by Relay with status 703 (docs/API.md §12.4); pick another OBS with GET /apps/{appId}/obs/socket. While it is not running, the order goes on as below, and if nothing else can be reached the socket closes with 4101. Otherwise Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21: a phone limited to a profile uses that profile's plugin, else an every-profile one; an every-profile phone uses an every-profile plugin, else the default profile's; never a plugin limited to another profile), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
+          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). v1.23: while the video engine on this server (\`${LOCAL_OBS_APP_ID}\`, when there is one) is running it is the default for tokens of the profile it runs and every-profile tokens, reached on loopback; it gets allow-listed request types only, others are answered by Relay with status 703 (docs/API.md §12.4); pick another OBS with GET /apps/{appId}/obs/socket. While it is not running, the order goes on as below, and if nothing else can be reached the socket closes with 4101. Otherwise Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21: a phone limited to a profile uses that profile's plugin, else an every-profile one; an every-profile phone uses an every-profile plugin, else the default profile's; never a plugin limited to another profile), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
           responses: {
             '101': { description: 'Switching protocols: obs-websocket 5 follows' },
             '403': problemResponse('The token lacks `obs:control` (`missing_scope`)'),
@@ -485,7 +485,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'The OBSes this phone can control, and the default one (v1.23)',
           operationId: 'obsTargets',
           tags: ['status'],
-          description: `Needs \`obs:control\`. \`items\`: the CTD OBS inside Relay Pro (\`${LOCAL_OBS_APP_ID}\`, kind \`server\`) while server mode is on and this token is of the profile it runs or of every profile, then the desktop CTD OBS plugins connected by uplink that this token may use (kind \`desktop\`; the profile rules of GET /obs/socket), newest first. \`default: true\` marks the one GET /obs/socket reaches. Empty when only dialling (or nothing) is set up. See docs/API.md §12.4.`,
+          description: `Needs \`obs:control\`. \`items\`: the video engine on this server, when there is one (\`${LOCAL_OBS_APP_ID}\`, kind \`server\`) while server mode is on and this token is of the profile it runs or of every profile, then each CTD OBS on a computer whose uplink this token may use (kind \`desktop\`; the profile rules of GET /obs/socket), newest first. \`default: true\` marks the one GET /obs/socket reaches. Empty when only dialling (or nothing) is set up. See docs/API.md §12.4.`,
           responses: {
             '200': {
               description: 'Targets',
@@ -522,7 +522,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'OBS socket relay to the OBS this phone picked (WebSocket, v1.23)',
           operationId: 'obsSocketPicked',
           tags: ['status'],
-          description: `Needs \`obs:control\`. Exactly GET /obs/socket (subprotocol \`${OBS_SUBPROTOCOL}\`, the same Hello, close codes and ${MAX_SOCKETS_PER_TOKEN}-socket limit, counted together), but to one OBS: \`${LOCAL_OBS_APP_ID}\` (the CTD OBS inside Relay Pro, while server mode is on) or the app id of a desktop CTD OBS plugin whose uplink this token may use. A picked desktop OBS that is registered but not connected closes with 4100, the picked CTD OBS inside Relay Pro while it is not running with 4101; Relay never puts another OBS in its place. See docs/API.md §12.4.`,
+          description: `Needs \`obs:control\`. Exactly GET /obs/socket (subprotocol \`${OBS_SUBPROTOCOL}\`, the same Hello, close codes and ${MAX_SOCKETS_PER_TOKEN}-socket limit, counted together), but to one OBS: \`${LOCAL_OBS_APP_ID}\` (the video engine on this server, when there is one, while server mode is on) or the app id of a CTD OBS on a computer whose uplink this token may use. A picked desktop OBS that is registered but not connected closes with 4100, the server's video engine, when picked while it is not running, with 4101; Relay never puts another OBS in its place. See docs/API.md §12.4.`,
           parameters: [appIdPath],
           responses: {
             '101': { description: 'Switching protocols: obs-websocket 5 follows' },
@@ -629,7 +629,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
       },
       '/hooks/obs/{secret}': {
         post: {
-          summary: 'OBS webhook: recording, streaming, scene (v1.20, Relay Pro)',
+          summary: 'OBS webhook: recording, streaming, scene (v1.20)',
           operationId: 'postObsWebhook',
           tags: ['apps'],
           security: [],
@@ -932,7 +932,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
             video: nullable({ type: 'object', properties: { codec: str, width: int, height: int, fps: num } }),
             audio: nullable({ type: 'object', properties: { codec: str, sampleRate: int, channels: int } }),
             bitrateKbps: nullable(num),
-            rtspReadUrl: { type: 'string', description: 'v1.23, Relay Max: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the CTD OBS on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
+            rtspReadUrl: { type: 'string', description: 'v1.23: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the video engine on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
             problem: {
               ...nullable({
                 type: 'object',
@@ -1012,7 +1012,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
         ObsStatus: {
           type: 'object',
-          description: 'v1.23, Relay Max (additive): CTD OBS, run headless by Relay (server-wide, the same for every profile). Present only while CTD OBS is switched on (RELAY_PRO_OBS=1 or the Settings toggle); with it off the answer has no `obs`. docs/relay-pro/OBS.md',
+          description: 'v1.23 (additive): the video engine on this server, when there is one, run headless by Relay (server-wide, the same for every profile). Present only while CTD OBS is switched on (RELAY_PRO_OBS=1 or the Settings toggle); with it off the answer has no `obs`. docs/relay-pro/OBS.md',
           required: ['enabled', 'state', 'since', 'restarts', 'crashes', 'problem', 'health'],
           properties: {
             enabled: { type: 'boolean', description: 'RELAY_PRO_OBS=1 or the Settings toggle' },
@@ -1374,7 +1374,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
                     description:
                       'v1.18: the feed over SRT (docs/SRT.md), srt://<host>:<port>?streamid=publish:<path>:key=<k>&latency=<µs>: OBS Server field with the Stream Key empty (secret). v1.22: ends with &passphrase=<URL-encoded passphrase> while SRT encryption is on (srt.encrypted). Null when SRT is off.',
                   },
-                  srtUrlReason: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'v1.23, Relay Max: only for the built-in token of the CTD OBS on this server: why srtUrl is null, to show; null when it has an address' },
+                  srtUrlReason: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'v1.23: only for the built-in token of the video engine on this server: why srtUrl is null, to show; null when it has an address' },
                   srtla: {
                     oneOf: [{ $ref: '#/components/schemas/SrtlaEndpoint' }, { type: 'null' }],
                     description: 'v1.19: the feed for a bonded SRTLA sender (BELABOX, Moblin; docs/SRTLA.md), secret. Null when SRTLA is off.',
@@ -1694,7 +1694,7 @@ const guestFeedSchemas = {
       bitrateWarning: { type: 'boolean', description: 'bitrateKbps is above warnAboveKbps' },
       problem: { oneOf: [{ type: 'object', description: 'The codec guard (same shape as Feed.problem); blocking = it cannot be watched' }, { type: 'null' }] },
       limitedAt: { oneOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }], description: 'When Relay last disconnected this guest for going over maxKbps (kept 10 minutes)' },
-      rtspReadUrl: { type: 'string', description: 'v1.23, Relay Max: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the CTD OBS on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
+      rtspReadUrl: { type: 'string', description: 'v1.23: rtsp://ctdobs:<password>@127.0.0.1:<port>/<path>, where the video engine on this server reads this feed (loopback RTSP over TCP, read only; a secret). Present only in the answer to that OBS\'s built-in token on Relay\'s internal link, while the loopback RTSP listener is on; absent for every other client and in every event.' },
     },
   },
   GuestFeedList: {
