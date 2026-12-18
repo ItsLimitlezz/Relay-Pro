@@ -84,7 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TestModeIndicator />
           {IS_MAX && <VideoChip />}
           <LiveIndicator />
-          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled)} onLogout={() => void logout()} />}
+          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled, obsOn)} onLogout={() => void logout()} />}
         </div>
         <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
           {user && (

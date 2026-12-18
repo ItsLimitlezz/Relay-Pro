@@ -7,6 +7,17 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the Recordings page.** No API revision (`/api/system/recordings` are web-session
+routes). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Recordings** (`/recordings`), for admins and operators: what Record has recorded, with each
+  file's name, date, length and size, and **Download**. Admins also **Delete** (a second tap).
+  The disk's free space is on top, with a warning when it runs low. Reached from the dashboard's
+  Recording row and the account menu.
+- A download goes from the video engine to the browser a chunk at a time and is never held in
+  Relay's memory; it can be resumed (byte ranges).
+
 **Relay Max: the walkthrough, and what it and the reviews found.** No API revision, no database
 schema change. Relay Pro: nothing changed.
 

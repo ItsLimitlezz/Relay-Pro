@@ -203,7 +203,7 @@ from Relay.
 7. **Listing and downloading recordings.** Record starts and stops them, and they land in the
    image's recordings folder. A page to list and download them is not in this list: it is a
    separate piece of work if Juan wants it (the engine already reports the last file's name for
-   it).
+   it). **Wanted, and built as item V:** the Recordings page ([OBS.md](OBS.md) → Recordings).
 
 ## Build order once approved
 

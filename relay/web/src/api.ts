@@ -11,6 +11,7 @@ import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSet
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
+import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
@@ -375,6 +376,9 @@ export const api = {
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
   // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).
   record: (action: RecordAction) => post<RecordResponse>('/api/system/record', { action }),
+  // Relay Max, the Recordings page: what the engine has recorded. A download is a plain link (pages/RecordingsPage.tsx).
+  recordings: () => get<RecordingsResponse>('/api/system/recordings'),
+  deleteRecording: (name: string) => del<{ deleted: true }>(`/api/system/recordings/${encodeURIComponent(name)}`),
   // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
   videoSettings: () => get<VideoSettings>('/api/system/video'),
   putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),

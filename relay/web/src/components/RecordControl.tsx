@@ -10,7 +10,9 @@ import { api } from '../api';
 import { errorMessage } from '../state/errors';
 import { useNow } from '../state/hooks';
 import { refreshServerObs, serverObsUiState, setServerObs, useServerObs } from '../state/server-obs';
-import { Button } from './Button';
+import { SHELL_RECORDINGS_PATH } from '@shared/shell';
+import { Link } from '../router';
+import { Button, buttonClass } from './Button';
 import { ConfirmButton } from './ConfirmButton';
 import { cx } from './utils';
 
@@ -129,6 +131,10 @@ export function RecordControlView({ ui, busy, error, onAction }: RecordControlVi
             </Button>
           ),
         )}
+        {/* Where what was recorded is: the Recordings page. */}
+        <Link to={SHELL_RECORDINGS_PATH} className={buttonClass('ghost', 'sm')}>
+          Recordings
+        </Link>
       </div>
       {error && (
         <p className="small text-danger status-record-error" role="alert">

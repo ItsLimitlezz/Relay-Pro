@@ -57,6 +57,14 @@ export interface ShellNavDef {
 
 /** The id of the CTD OBS item (Relay Max). A page knows CTD OBS on this server is on by its menu having it (shellHasObs). */
 export const SHELL_OBS_ID = 'obs';
+/**
+ * The Recordings page (Relay Max): its address in Relay's web UI, and its link in the account menu
+ * (shellAccountLinks). Not an item of the main menu: with the Studio on, an admin's menu fills its
+ * one row at 1280 px, and the page is also one tap from where recordings are made (the dashboard's
+ * Recording row).
+ */
+export const SHELL_RECORDINGS_ID = 'recordings';
+export const SHELL_RECORDINGS_PATH = '/recordings';
 
 /**
  * Who may open /obs/: admins and operators, as its proxy decides (server/src/studio/identity.ts:
@@ -106,9 +114,11 @@ export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: 
  * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
  * and Connections pages from, so while the Studio is on they are linked here for them.
  */
-export function shellAccountLinks(role: Role, studioEnabled: boolean): ShellNavItem[] {
-  if (!studioEnabled || role === 'admin') return [];
-  return STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }));
+export function shellAccountLinks(role: Role, studioEnabled: boolean, obs = false): ShellNavItem[] {
+  // Relay Max, while video is on: what Record has recorded, for everyone who can record.
+  const recordings: ShellNavItem[] = obs && SHELL_OBS_ROLES.includes(role) ? [{ id: SHELL_RECORDINGS_ID, label: 'Recordings', href: SHELL_RECORDINGS_PATH }] : [];
+  if (!studioEnabled || role === 'admin') return recordings;
+  return [...recordings, ...STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }))];
 }
 
 /** A menu item as it is served and shown. */
@@ -217,7 +227,7 @@ export function shellResponse(
     ...(edition === 'max' ? { words: { switcher: SWITCHER, video: VIDEO } } : {}),
     user: { username: user.username, role: user.role },
     nav: shellNav(user.role, studioEnabled, obsEnabled),
-    account: shellAccountLinks(user.role, studioEnabled),
+    account: shellAccountLinks(user.role, studioEnabled, obsEnabled),
     logout: SHELL_LOGOUT,
     studio: { enabled: studioEnabled },
     live: {

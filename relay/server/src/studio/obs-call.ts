@@ -99,6 +99,67 @@ export function obsCall(obs: Obs | null, req: Pick<FastifyRequest, 'user' | 'aut
   });
 }
 
+export interface ObsStreamResult {
+  /** The engine's HTTP status, or null when it could not be asked. */
+  status: number | null;
+  headers: http.IncomingHttpHeaders;
+  /** The answer's body, not read yet: the caller pipes it on (or destroys it). Null when there is none to read. */
+  body: http.IncomingMessage | null;
+  /** Why there is no answer, in words for a person; null when there is one. */
+  problem: string | null;
+}
+
+/** How long a download may stand still (no byte from the engine) before Relay gives it up. */
+export const OBS_STREAM_IDLE_MS = 30_000;
+
+/**
+ * As obsCall, for an answer that is not read into memory: a recording, which can be many
+ * gigabytes. Resolves when the engine's status and headers are there; the body is the caller's to
+ * pipe, a chunk at a time, at the pace of whoever reads it. Only the wait for the headers has a
+ * deadline; after that the stream is given up when it stands still for OBS_STREAM_IDLE_MS.
+ * Never rejects. `headers` are extra request headers (Range).
+ */
+export function obsStream(obs: Obs | null, req: Pick<FastifyRequest, 'user' | 'authSession' | 'ip' | 'protocol' | 'host'>, path: string, headers: Record<string, string> = {}, timeoutMs: number = OBS_CALL_TIMEOUT_MS): Promise<ObsStreamResult> {
+  const none = (problem: string): ObsStreamResult => ({ status: null, headers: {}, body: null, problem });
+  if (!obs) return Promise.resolve(none('This server has no video engine.'));
+  const status = obs.status();
+  if (!status.enabled) return Promise.resolve(none(`${VIDEO_CAP} is switched off.`));
+  if (status.state !== 'running' && status.state !== 'starting') return Promise.resolve(none(`${VIDEO_CAP} is not running.`));
+  const identity = obs.identity.headersFor({ user: req.user, authSession: req.authSession, method: 'GET' }, path);
+  if (typeof identity[IDENTITY_HEADER] !== 'string' || !identity[IDENTITY_HEADER]) return Promise.resolve(none('Relay could not sign the request.'));
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: ObsStreamResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      resolve(result);
+    };
+    const deadline = setTimeout(() => {
+      request.destroy();
+      finish(none(`${VIDEO_CAP} did not answer in time.`));
+    }, timeoutMs);
+    deadline.unref();
+    const request = http.request(
+      {
+        host: '127.0.0.1',
+        port: obs.config.webPort,
+        method: 'GET',
+        path,
+        agent: false,
+        headers: { 'x-forwarded-for': req.ip, 'x-forwarded-proto': req.protocol, 'x-forwarded-host': req.host, 'x-forwarded-prefix': '/obs', ...identity, ...headers },
+      },
+      (res) => {
+        // From here on only standing still ends it: a long download is not a slow answer.
+        res.setTimeout(OBS_STREAM_IDLE_MS, () => res.destroy(new Error('idle')));
+        finish({ status: res.statusCode ?? 0, headers: res.headers, body: res, problem: null });
+      },
+    );
+    request.on('error', () => finish(none(`${VIDEO_CAP} can't be reached right now.`)));
+    request.end();
+  });
+}
+
 /** The words of a refusal the engine sent as `{ "error": "…" }`, or null. Kept short: it is shown to a person. */
 export function obsCallError(result: ObsCallResult): string | null {
   if (result.problem) return result.problem;
