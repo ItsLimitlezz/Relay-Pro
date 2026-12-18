@@ -163,6 +163,14 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await t.page.locator('.card-title', { hasText: 'SRT encryption' }).count()).toBe(1);
       expect(await t.page.locator('.card-title', { hasText: 'OBS webhook' }).count()).toBe(1);
 
+      // No Recordings page: not in the menu, and its address is the dashboard like any unknown one.
+      expect(await t.page.locator('#main-nav').getByRole('link', { name: 'Recordings' }).count()).toBe(0);
+      await t.page.goto(`${pro.base}/recordings`);
+      await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      expect(new URL(t.page.url()).pathname).toBe('/');
+      await t.page.goto(`${pro.base}/settings?tab=obs`);
+      await t.page.getByText('Main output (landscape)').waitFor();
+
       // No Health and logs tab, no Video tab, no Video chip; their addresses open Settings as any unknown tab does.
       expect(await t.page.getByRole('tab', { name: 'Health and logs' }).count()).toBe(0);
       expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).count()).toBe(0);
@@ -208,7 +216,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       }
 
       // Not one request for the engine, on any of these pages.
-      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/system\/video|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
+      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/system\/video|\/api\/system\/record|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
       expect([...out.errors, ...t.errors]).toEqual([]);
     }, 60_000);
 

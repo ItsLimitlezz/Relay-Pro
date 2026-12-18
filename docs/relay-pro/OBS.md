@@ -176,6 +176,39 @@ Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in
 `/api/record` follows the engine's), `web/src/components/record-control.test.tsx`, and in Chromium
 `http/routes/server-obs.ui.test.ts`.
 
+## Recordings
+
+What Record has recorded is on the **Recordings** page (`/recordings`), for admins and operators
+(item V, added to the screen list by the owner).
+
+- **The list:** each file's name, date, length and size, newest first, with **Download**. An admin
+  also has **Delete**, which takes a second tap ("Delete for good?"). A file still being recorded
+  is marked and has neither, until the recording is stopped.
+- **The disk:** how much is free of how much. Under 8 GiB free (about three hours of a 6,000 kbps
+  recording) the page warns: a recording stops when the disk is full.
+- **Where it is reached from:** the dashboard's Recording row ("Recordings") and the account menu
+  under the person's name, while video is on. It is not an item of the main menu: with the Studio
+  on, an admin's menu already fills its one row at 1280 px (`shared/shell.ts`).
+- **The routes** (`relay/server/src/http/routes/system-recordings.ts`; `404` in Relay Pro):
+  `GET /api/system/recordings` (anyone signed in), `GET /api/system/recordings/<name>` (anyone
+  signed in; one byte range, so a download resumes), `DELETE /api/system/recordings/<name>`
+  (admins; audited as `obs.recording.delete` with the file's name). Each is one call to the
+  engine's own (`/api/recordings…`, loopback only, signed with the identity of whoever asked).
+  Relay keeps no copy and no index.
+- **A recording is a plain file name.** A name with a slash, a backslash or a control character,
+  `.` or `..`, or longer than 255 characters is not one: `404` before the engine is asked. The
+  engine checks again against what its folder lists. Relay never names or learns the folder.
+- **A download is not read into memory.** The engine's answer is piped to the browser a chunk at
+  a time, at the browser's pace (`obsStream`, `relay/server/src/studio/obs-call.ts`); a browser
+  that goes away ends the engine's read; a download that stands still for 30 s is given up. The
+  browser saves it itself (a plain link), under the file's own name.
+
+Tests: `relay/server/src/http/routes/system-recordings.test.ts` (against the stand-in engine,
+which keeps real files: the bytes of a whole file and of each kind of range, 3 GiB through with
+Relay's memory flat, names that are not names, who may delete, a file still being recorded),
+`web/src/pages/recordings-page.test.tsx`, and in Chromium `http/routes/server-obs.ui.test.ts`
+(a real download saved and compared, delete with its second tap, the low-space warning, a phone).
+
 ## Settings › Video
 
 What a person needs of the engine's own settings is in Relay ([ONE-APP.md](ONE-APP.md), build

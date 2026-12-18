@@ -184,8 +184,13 @@ describe('GET /api/pro/shell', () => {
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
       expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
       expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
+      // With video on, the account menu has what Record has recorded, for both roles. It is not an
+      // item of the main menu, which fills its row at 1280 px as it is.
+      expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
+      expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
       const operator = (await shell(login('operator'))).json<ShellResponse>();
       expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'Profile']);
+      expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
       // Nothing else in the answer changes with it.
       const { nav: _nav, ...rest } = admin;
       expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'words']);
@@ -195,6 +200,7 @@ describe('GET /api/pro/shell', () => {
       obs();
       const admin = login('admin');
       expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
+      expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
       expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
