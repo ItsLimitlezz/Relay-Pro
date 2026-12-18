@@ -144,7 +144,7 @@ thing lands in Relay.
 | General (language, confirmations, projectors…) | hide | 5 | Relay's own preferences cover what matters. |
 | Stream (server, key) | hide | 3 | Already locked "Set by Relay". |
 | Output: encoder, bitrate, keyframes, preset | move | 5 | Settings › Video. |
-| Output: recording format, quality, path | move | 5 | Settings › Video, a Recording group. Proposed: no path to set; recordings go to the server's data folder (open point 7). |
+| Output: recording format, quality, path | move | 5 | Settings › Video, a Recording group. No path to set: recordings go to the image's recordings folder (open point 7). |
 | Audio: sample rate, channels | move | 5 | Settings › Video. |
 | Video: base and output size, frame rate | move | 5 | Settings › Video. |
 | Hotkeys | keep, as its own Switcher panel (open point 6) | 7 | |
@@ -172,11 +172,11 @@ CTO's changes before either side builds.
 
 | Call | Shape | Relay uses it for |
 |------|-------|-------------------|
-| `GET /api/video` | `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, vertical: { enabled, warning }, sending: { landscape, vertical } }` | Settings › Video. |
-| `PUT /api/video` | Any part of the same shape. 200 `{ applied: true }`. 409 `{ error }` when the change needs a video reset while an output is sending: Relay then asks the person to stop the show first, and nothing changes until they do. The vertical switch needs no stop. | Settings › Video. |
-| `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }`, next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
-| `POST /api/record` | `{ action: "start" \| "stop" \| "pause" \| "resume" }` | Record. |
-| `GET /api/logs?tail=N` | The engine's current log, addresses and keys masked | The one log view. |
+| `GET /api/video` | `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, vertical: { enabled, warning }, sending: { landscape, vertical }, resetNeeded: ["video", "audio", …] }`. `resetNeeded` names the groups whose change needs a video reset, so Relay can warn before Save while `sending` is true. | Settings › Video. |
+| `PUT /api/video` | Any part of the same shape. 200 `{ applied: true }`. 409 `{ error }` when the change needs a video reset while an output is sending: Relay then asks the person to stop the show first, and nothing changes until they do. The vertical switch needs no stop. The 409 is the backstop behind the warning. | Settings › Video. |
+| `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }` with the last file's name (never its path), next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
+| `POST /api/record` | `{ action: "start" \| "stop" \| "pause" \| "resume" }`. No path from Relay: the engine records into the image's recordings folder (`CTD_OBS_RECORDINGS_DIR`). | Record. |
+| `GET /api/logs?tail=N` | The engine's current log as plain text, one line each with its time, addresses and keys masked | The one log view. |
 
 The signal for "supervised" is the existing flag (`config.json`, `supervised: true`). Nothing new
 from Relay.
@@ -200,9 +200,10 @@ from Relay.
    other way is to make it Relay's, like recording.
 6. **Hotkeys.** Lucia recommends they stay as their own Switcher panel. The other way is Relay's
    Settings.
-7. **Where recordings go and who may download them.** Not decided here: Record starts and stops
-   them, and they land in the server's data folder. A page to list and download them is a
-   separate piece of work if Juan wants it.
+7. **Listing and downloading recordings.** Record starts and stops them, and they land in the
+   image's recordings folder. A page to list and download them is not in this list: it is a
+   separate piece of work if Juan wants it (the engine already reports the last file's name for
+   it).
 
 ## Build order once approved
 
