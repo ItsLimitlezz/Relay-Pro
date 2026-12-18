@@ -93,7 +93,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
 
   let n = 0;
   async function open(r: Relay, viewport: { width: number; height: number }, role: Role | null) {
-    const context = await browser.newContext({ viewport, colorScheme: 'dark' });
+    // Screenshots are for people to read: twice the pixels when they are asked for.
+    const context = await browser.newContext({ viewport, colorScheme: 'dark', deviceScaleFactor: SHOTS ? 2 : 1 });
     contexts.push(context);
     if (role) {
       const user = r.services.repos.users.create({ username: `${role}${n++}`, passwordHash: 'x', role });
