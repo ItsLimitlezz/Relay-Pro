@@ -79,16 +79,16 @@ describe('the page', () => {
     expect(out).toContain('Video can’t run: The video engine was not found at /opt/ctd-obs/bin/ctd-obs-server');
   });
 
-  it('switched off: where to turn it on for an admin, who does for an operator; nothing to restart', () => {
+  it('switched off (RELAY_PRO_OBS=0, the one way): why, and the way back for an admin; nothing to restart, no switch to look for', () => {
     const off = st({ enabled: false, setting: false, state: 'disabled', health: null });
     const admin = view(off, true);
     expect(admin).toContain('Video is switched off');
-    expect(admin).toContain('The Switcher needs video running on this server. Turn it on in Settings.');
-    expect(admin).toContain('<a class="btn btn-primary btn-sm" href="/settings?tab=obs">Open Settings</a>');
+    expect(admin).toContain('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment. Take that setting away and start Relay Max again to have video back.');
+    expect(admin).not.toContain('Settings');
     expect(admin).not.toContain('Restart video');
     const operator = view(off, false);
-    expect(operator).toContain('An administrator turns it on in Settings.');
-    expect(operator).not.toContain('Open Settings');
+    expect(operator).toContain('RELAY_PRO_OBS=0 is set in its environment. The person who runs this server can change that.');
+    expect(operator).not.toContain('Take that setting away');
   });
 
   it('not read yet, or the read failed: claims nothing', () => {

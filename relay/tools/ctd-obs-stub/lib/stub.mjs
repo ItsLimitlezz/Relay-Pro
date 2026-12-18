@@ -238,6 +238,117 @@ export async function startStub(cfg, opts = {}) {
     return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, ...state.reported, ...(link ? { relay: link.report() } : {}) };
   };
 
+  // ---- /api/video: what the real server reads from OBS, held here in memory -----------------------
+  const VIDEO_STOP_WORDS = {
+    video: 'Stop the show to change the picture size or frame rate.',
+    encoder: 'Stop the show to change the encoder or bitrate.',
+    audio: 'Stop the show to change the audio. It applies after Restart video.',
+    verticalSize: 'Stop the vertical to change its size.',
+  };
+  const VIDEO_PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow'];
+  const VIDEO_CHANNELS = [1, 2, 3, 4, 5, 6, 8];
+  const VIDEO_ON_AIR = new Set(['live', 'reconnecting', 'starting']);
+  const SOFTWARE_WARNING = 'This server draws the picture without a graphics card. With the vertical canvas on, it may not keep up.';
+  const video = {
+    video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNum: 30, fpsDen: 1 },
+    encoder: { mode: 'simple', id: 'x264', bitrateKbps: 6000, preset: 'veryfast', keyframeSec: 2 },
+    audio: { sampleRate: 48000, channels: 2 },
+    verticalSize: { width: 1080, height: 1920 },
+  };
+  const videoSettings = () => {
+    const h = health();
+    return {
+      video: { ...video.video },
+      encoder: { ...video.encoder },
+      audio: { ...video.audio },
+      vertical: { enabled: h.verticalCanvas !== false, warning: h.renderer === 'software' ? SOFTWARE_WARNING : '', ...video.verticalSize },
+      sending: { landscape: VIDEO_ON_AIR.has(h.outputs.landscape), vertical: VIDEO_ON_AIR.has(h.outputs.vertical) },
+      resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
+    };
+  };
+  // A PUT body checked against the settings as they are: { plan: [[group, apply]] } or { error, status, group }.
+  const planVideo = (body, current) => {
+    const plan = [];
+    const needStop = [];
+    const bad = (error, group) => ({ error, group, status: 400 });
+    const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+    const live = current.sending.landscape || current.sending.vertical;
+    if (body.video !== undefined) {
+      const v = body.video || {};
+      const d = {};
+      if (v.baseWidth !== undefined || v.baseHeight !== undefined) {
+        d.baseWidth = int(v.baseWidth, 64, 8192);
+        d.baseHeight = int(v.baseHeight, 64, 8192);
+        if (d.baseWidth === null || d.baseHeight === null) return bad('baseWidth and baseHeight go together, 64 to 8192', 'video');
+      }
+      if (v.outputWidth !== undefined || v.outputHeight !== undefined) {
+        d.outputWidth = int(v.outputWidth, 64, 8192);
+        d.outputHeight = int(v.outputHeight, 64, 8192);
+        if (d.outputWidth === null || d.outputHeight === null) return bad('outputWidth and outputHeight go together, 64 to 8192', 'video');
+      }
+      if (v.fpsNum !== undefined || v.fpsDen !== undefined) {
+        d.fpsNum = int(v.fpsNum, 1, 240000);
+        d.fpsDen = int(v.fpsDen, 1, 1001);
+        if (d.fpsNum === null || d.fpsDen === null || d.fpsNum / d.fpsDen > 240) return bad('fpsNum and fpsDen go together, at most 240 fps', 'video');
+      }
+      if (Object.keys(d).length) {
+        if (live) needStop.push('video');
+        plan.push(['video', () => Object.assign(video.video, d)]);
+      }
+    }
+    if (body.encoder !== undefined) {
+      const e = body.encoder || {};
+      if (e.id !== undefined && e.id !== current.encoder.id) return bad("The encoder itself can't be changed here yet.", 'encoder');
+      const d = {};
+      if (e.bitrateKbps !== undefined) {
+        d.bitrateKbps = int(e.bitrateKbps, 300, 50000);
+        if (d.bitrateKbps === null) return bad('bitrateKbps is 300 to 50000', 'encoder');
+      }
+      if (e.preset !== undefined) {
+        if (!VIDEO_PRESETS.includes(e.preset) || current.encoder.id !== 'x264') return bad(`preset is one of ${VIDEO_PRESETS.join(', ')} (x264 only)`, 'encoder');
+        d.preset = e.preset;
+      }
+      if (Object.keys(d).length) {
+        if (current.encoder.mode !== 'simple') return { error: "This profile uses Advanced output; its encoder can't be changed here.", group: 'encoder', status: 409 };
+        if (live) needStop.push('encoder');
+        plan.push(['encoder', () => Object.assign(video.encoder, d)]);
+      }
+    }
+    if (body.audio !== undefined) {
+      const a = body.audio || {};
+      const d = {};
+      if (a.sampleRate !== undefined) {
+        if (a.sampleRate !== 44100 && a.sampleRate !== 48000) return bad('sampleRate is 44100 or 48000', 'audio');
+        d.sampleRate = a.sampleRate;
+      }
+      if (a.channels !== undefined) {
+        if (!VIDEO_CHANNELS.includes(a.channels)) return bad('channels is 1, 2, 3, 4, 5, 6 or 8', 'audio');
+        d.channels = a.channels;
+      }
+      if (Object.keys(d).length) {
+        if (live) needStop.push('audio');
+        plan.push(['audio', () => Object.assign(video.audio, d)]);
+      }
+    }
+    if (body.vertical !== undefined) {
+      const v = body.vertical || {};
+      if (v.width !== undefined || v.height !== undefined) {
+        const w = int(v.width, 64, 8192);
+        const h = int(v.height, 64, 8192);
+        if (w === null || h === null) return bad('width and height go together, 64 to 8192', 'verticalSize');
+        if (current.sending.vertical) needStop.push('verticalSize');
+        plan.push(['verticalSize', () => Object.assign(video.verticalSize, { width: w, height: h })]);
+      }
+      if (v.enabled !== undefined) {
+        if (typeof v.enabled !== 'boolean') return bad('enabled is true or false', 'verticalEnabled');
+        // What /healthz reports from now on, as the real canvas switch does. No output is started or stopped.
+        plan.push(['verticalEnabled', () => (state.reported.verticalCanvas = v.enabled)]);
+      }
+    }
+    if (needStop.length) return { error: VIDEO_STOP_WORDS[needStop[0]], group: needStop[0], groups: needStop, status: 409 };
+    return { plan };
+  };
+
   const obs = new ObsModel({
     scenes: cfg.scenes.length ? cfg.scenes : saved.scenes,
     currentScene: saved.program,
@@ -424,6 +535,23 @@ export async function startStub(cfg, opts = {}) {
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(`${state.logLines.slice(-tail).join('\n')}\n`);
     }
+    // Settings › Video (Relay Max): the same rules as the real server's /api/video. Every value is
+    // checked first (400), then what can't change while something is sent is refused (409) with the
+    // reason in words. Nothing is ever stopped to apply a change. Held in memory only.
+    if (p === '/api/video') {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'PUT') return json(res, 405, { error: 'method_not_allowed' });
+      if (health().obs !== 'running') return json(res, 503, { error: "Video isn't running." });
+      if (req.method !== 'PUT') return json(res, 200, videoSettings());
+      if (id.user.role !== 'admin') return json(res, 403, { error: 'Only an admin can change the video settings.' });
+      const body = await readBody(req);
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'The body is a JSON object.' });
+      const checked = planVideo(body, videoSettings());
+      if (checked.error) return json(res, checked.status, { error: checked.error, group: checked.group, ...(checked.groups ? { groups: checked.groups } : {}) });
+      for (const [, apply] of checked.plan) apply();
+      const groups = checked.plan.map(([group]) => group);
+      if (groups.length) log(`video settings changed: ${groups.join(', ')}`);
+      return json(res, 200, { applied: true, groups, restartNeeded: groups.includes('audio'), video: videoSettings() });
+    }
     if (p === '/whoami') return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, identity: { present: true, verified: true, reason: null, claims: id.claims } });
     return json(res, 404, { error: 'not_found', path: p });
   });
@@ -511,6 +639,11 @@ export async function startStub(cfg, opts = {}) {
           else state.reported[k] = body[k];
         }
         return json(res, 200, health());
+      }
+      case 'video': {
+        // POST /__stub/video {encoderMode?: 'simple' | 'advanced'}: how the encoder is set up, for tests of the read-only case.
+        if (body.encoderMode === 'simple' || body.encoderMode === 'advanced') video.encoder.mode = body.encoderMode;
+        return json(res, 200, videoSettings());
       }
       case 'log': {
         // POST /__stub/log {lines: [...]}: what GET /api/logs answers from now on.

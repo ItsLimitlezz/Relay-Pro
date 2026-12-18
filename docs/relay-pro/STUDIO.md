@@ -146,7 +146,7 @@ What the proxy does:
 | An encoded `/`, `\` or NUL (`%2f`, `%5c`, `%00`), a `\`, or an empty segment (`//`) in the path | 400 `bad_path` |
 | A request target over 2 KiB / a body over 8 MiB / headers over Node's 16 KiB | 414 / 413 `too_large` / 431 |
 | A WebSocket upgrade that is not a GET / that says it carries a body | 405 `method_not_allowed` / 400 `bad_request` |
-| CTD OBS off (neither `RELAY_PRO_OBS=1` nor the Settings toggle), or not bound | **503** `obs_disabled` |
+| CTD OBS off (Relay Max runs it always; `RELAY_PRO_OBS=0` with the saved switch off is the one way), or not bound | **503** `obs_disabled` |
 | CTD OBS on, but not running (restarting, stopped), not reachable, or not answering in time | **502** `obs_unavailable`, `Retry-After: 5`, `{ obs: { state, restarts } }` |
 | A request whose body stops coming for 30 s | 408 `request_timeout` |
 | One WebSocket more than 256 | 503 `obs_busy`, `Retry-After: 5` |

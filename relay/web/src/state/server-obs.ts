@@ -15,7 +15,9 @@ import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import {
   NO_GPU_BOTH_FORMATS_WARNING,
   NO_GPU_SUPPORTED_SETUP,
+  SERVER_OBS_ENV,
   SERVER_OBS_HELD_PREFIX,
+  SERVER_OBS_PRODUCT,
   VERTICAL_FROM_LANDSCAPE_TEXT,
   type ServerObsHealth,
   type ServerObsOutputHealth,
@@ -317,11 +319,18 @@ function problemText(status: ServerObsStatus): string {
   return `${VIDEO_CAP} reports a problem: its health check says it is not OK. Open the ${SWITCHER} to see it.`;
 }
 
+/**
+ * Relay Max runs video always. The one way it is off is the server's own environment
+ * (docs/relay-pro/OBS.md): said in words wherever the off state shows, with the way back.
+ */
+export const VIDEO_OFF_WHY = `${VIDEO_CAP} is switched off for this server: ${SERVER_OBS_ENV}=0 is set in its environment.`;
+export const VIDEO_OFF_FIX = `Take that setting away and start ${SERVER_OBS_PRODUCT} again to have ${VIDEO} back.`;
+
 /** Plain-words health line under the state. */
 export function serverObsHealth(status: ServerObsStatus, now: number = Date.now()): string {
   switch (serverObsUiState(status, now)) {
     case 'off':
-      return 'Off.';
+      return `${VIDEO_OFF_WHY} ${VIDEO_OFF_FIX}`;
     case 'starting':
       return `Starting ${VIDEO}…`;
     case 'restarting':
@@ -597,12 +606,6 @@ export function atStake(status: ServerObsStatus, profileName: (id: string) => st
   if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId)?.trim() || 'This profile'} is live, and ${VIDEO} is what feeds it.`;
   if (status.state === 'running' && !status.health) return `${VIDEO_CAP} is not answering its health check, so it may be sending now.`;
   return null;
-}
-
-/** The question before turning server mode off, while something is at stake (else null: one click). */
-export function turnOffQuestion(status: ServerObsStatus, profileName: (id: string) => string | null, fedStatus: SessionStatus | null = null): string | null {
-  const stake = atStake(status, profileName, fedStatus);
-  return stake === null ? null : `Turn off ${VIDEO}? ${stake}`;
 }
 
 /** The restart button's armed label: says what a restart drops while something is at stake. */

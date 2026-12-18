@@ -51,7 +51,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "$@"\n`, { mode: 0o755 });
     stubPort = await freePort();
     vi.stubEnv('WEB_DIR', webDir);
-    vi.stubEnv('RELAY_PRO_OBS', '');
+    // 0: this server runs without video until its saved switch is turned on (over the API: Relay Max's
+    // web UI has no switch, it runs video always). The tests below turn it on and off that way.
+    vi.stubEnv('RELAY_PRO_OBS', '0');
     vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
     vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(stubPort));
     vi.stubEnv('RELAY_PRO_OBS_WS_PORT', String(await freePort()));
@@ -149,7 +151,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   const defaultSession = (): SessionState => services.orchestrators.get('default').state();
   const studioOn = () => studioOf(services)?.config.enabled === true;
 
-  it('off: nothing of it on any page, nothing asked for it; Settings → OBS asks once', async () => {
+  it('off (RELAY_PRO_OBS=0): nothing of it on any page, nothing asked for it; Settings › Video asks once and says why', async () => {
     const t = await signedIn('admin');
     await dashboard(t);
     expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), false).map((i) => i.label));
@@ -169,25 +171,24 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.reads()).toBe(0);
     expect(t.asked.filter((r) => r.path.startsWith(OBS_STATUS))).toEqual([]);
 
-    // Settings → OBS shows the switch: the one read that asks whether it is on, and no more.
-    await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
-    await sw.waitFor();
-    expect(await sw.getAttribute('aria-checked')).toBe('false');
-    expect(await t.page.getByText('Off unless you turn it on.').count()).toBe(1);
+    // Settings › Video says why it is off and the way back: the one read that asks whether it is on, and no more.
+    // There is no switch to turn it on with, and no OBS setup tab.
+    await t.page.goto(`${base}/settings?tab=video`);
+    await t.page.getByText('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment.').waitFor();
+    expect(await t.page.getByRole('switch').count()).toBe(0);
+    expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
+    expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
     await t.pass(120_000);
     expect(t.reads()).toBe(1);
     expect(await menu(t.page)).not.toContain('Switcher');
     expect(t.errors).toEqual([]);
   }, 120_000);
 
-  it('switched on in Settings: the menu has it at once; the status is read every 5 s on every page (the Video chip), not while the tab is hidden', async () => {
+  it('switched on: the menu has it; the status is read every 5 s on every page (the Video chip), not while the tab is hidden', async () => {
     const t = await signedIn('admin');
-    await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
-    await sw.waitFor();
-    await sw.click();
-    await expect.poll(() => sw.getAttribute('aria-checked')).toBe('true');
+    await obs.setEnabled(true);
+    await t.page.goto(`${base}/settings?tab=video`);
+    await t.page.getByRole('button', { name: 'Restart video' }).waitFor();
     // One menu: the item is a page load to /obs/ (a plain link, not one of this app's routes), in its place.
     await expect.poll(() => menu(t.page)).toEqual(shellNav('admin', studioOn(), true).map((i) => i.label));
     const item = t.page.locator('#main-nav a.nav-link', { hasText: 'Switcher' });
@@ -436,7 +437,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       await logs.getByRole('tab', { name: 'Video' }).click();
       await logs.getByRole('button', { name: 'Refresh' }).click();
       await logs.locator('.log-view').waitFor({ timeout: 20_000 });
-      expect(await logs.locator('.log-view').textContent()).toContain('02:00:00.001: stand-in: started');
+      // (The lines read when the tab opened are on screen until the refresh is answered.)
+      await expect.poll(() => logs.locator('.log-view').textContent(), { timeout: 20_000 }).toContain('02:00:00.001: stand-in: started');
       expect(await t.js<boolean>(`(() => { const el = document.querySelector('.log-view'); return el.scrollWidth > el.clientWidth && el.getBoundingClientRect().right <= innerWidth; })()`)).toBe(true);
       if (scheme === 'dark') await shot(t.page, 'max-phone-settings-health-running', true);
       const fit = () =>
@@ -467,9 +469,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       expect(await fit(), `the question, ${scheme}`).toEqual({ sideways: false, outside: [] });
       await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
 
-      await t.page.goto(`${base}/settings?tab=obs`);
-      await t.page.getByRole('switch', { name: 'Run video on this server' }).waitFor();
+      await t.page.goto(`${base}/settings?tab=video`);
       await t.page.getByRole('button', { name: 'Restart video' }).waitFor();
+      await t.page.getByRole('form', { name: 'Video settings' }).waitFor();
       expect(await fit(), `settings, ${scheme}`).toEqual({ sideways: false, outside: [] });
       expect(t.errors).toEqual([]);
     }
@@ -596,28 +598,122 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     }
   }, 120_000);
 
-  it('turning it off while an output is sending asks first, naming what stops; then the menu item and the card are gone', async () => {
+  // docs/relay-pro/ONE-APP.md, build step 5: what a person needs of the engine's settings is in Relay.
+  it('Settings › Video: the engine\'s settings are read and saved in Relay; a change that needs the show stopped is refused in words and nothing is stopped; the vertical switch asks first under a show', async () => {
+    const outputs = () => obs.status().health?.outputs;
+    const engineOutputs = async () => ((await (await fetch(`http://127.0.0.1:${stubPort}/healthz`)).json()) as { outputs: Record<string, string> }).outputs;
+    await stub('health', { outputs: null, renderer: null, verticalCanvas: null });
+    await waitFor(() => obs.status().state === 'running' && outputs()?.landscape !== 'live' && outputs()?.vertical !== 'live', 20_000, 'nothing being sent');
+
     const t = await signedIn('admin');
-    await t.page.goto(`${base}/settings?tab=obs`);
-    const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
-    await sw.waitFor();
-    await t.page.locator('.badge', { hasText: 'Running' }).first().waitFor({ timeout: 20_000 });
-    await sw.click();
-    const question = t.page.getByRole('alertdialog');
+    await t.page.goto(`${base}/settings?tab=video`);
+    const form = t.page.getByRole('form', { name: 'Video settings' });
+    await form.waitFor();
+    // The tab is Video, where Relay Pro has OBS setup; nothing here is about an OBS on a person's computer.
+    expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).getAttribute('aria-selected')).toBe('true');
+    expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
+    expect(await t.page.locator('[data-testid="video-fed-profile"]').innerText()).toMatch(/^The Switcher feeds .+’s landscape and vertical inputs\.$/);
+    expect(await t.page.getByRole('switch', { name: /Run video/ }).count()).toBe(0);
+    const save = form.getByRole('button', { name: 'Save' });
+    const bitrate = form.getByLabel('Bitrate (kbps)');
+    expect(await bitrate.inputValue()).toBe('6000');
+    expect(await form.getByLabel('Canvas width').inputValue()).toBe('1920');
+    expect(await save.isDisabled()).toBe(true); // nothing changed yet
+    await shot(t.page, 'max-desktop-settings-video', true);
+
+    // A change with nothing being sent: saved in the engine, and still there after a reload.
+    await bitrate.fill('4500');
+    await save.click();
+    await t.page.getByText('Video settings saved.').waitFor();
+    await form.getByLabel('Channels').selectOption({ label: 'Mono' });
+    await save.click();
+    await t.page.locator('[data-testid="video-restart-note"]').waitFor();
+    expect(await t.page.locator('[data-testid="video-restart-note"]').innerText()).toBe('The sound change is saved. It applies after Restart video.');
+    await t.page.reload();
+    await form.waitFor();
+    expect(await bitrate.inputValue()).toBe('4500');
+    expect(await form.getByLabel('Channels').inputValue()).toBe('1');
+
+    // A show starts while the page still shows none (its next look at the status is seconds away):
+    // Save is tried, the engine refuses in words, nothing changes and nothing is stopped.
+    await bitrate.fill('3000');
+    await stub('health', { outputs: { landscape: 'live', vertical: 'live' } });
+    await waitFor(() => outputs()?.landscape === 'live' && outputs()?.vertical === 'live', 20_000, 'both outputs to report sending');
+    await save.click();
+    const refused = t.page.locator('[data-testid="video-save-error"]');
+    await refused.waitFor();
+    expect(await refused.innerText()).toBe('Stop the show to change the encoder or bitrate. Nothing was changed.');
+    expect(await engineOutputs()).toEqual({ landscape: 'live', vertical: 'live' });
+    expect(obs.status().state).toBe('running');
+    expect(await bitrate.inputValue()).toBe('3000'); // what the person typed is theirs to keep or Reset
+
+    // Once the page knows a show is on, it says so before Save: which change needs it stopped, in words.
+    await t.pass(5000);
+    await t.page.locator('[data-testid="video-locked"]').waitFor();
+    expect(await t.page.locator('[data-testid="video-locked"]').innerText()).toContain('The landscape and the vertical are being sent.');
+    const needed = t.page.locator('[data-testid="video-stop-needed"]');
+    expect(await needed.innerText()).toContain('Stop the show to change the encoder or bitrate.');
+    expect(await needed.innerText()).toContain('nothing here stops the show');
+    expect(await save.isDisabled()).toBe(true);
+
+    // The vertical canvas switch under a show: asked first, the safe answer has the focus, Cancel changes nothing.
+    const vertical = form.getByRole('switch', { name: 'Vertical canvas' });
+    expect(await vertical.getAttribute('aria-checked')).toBe('true');
+    await vertical.click();
+    const question = form.getByRole('alertdialog');
     await question.waitFor();
-    expect(await question.textContent()).toMatch(/Turn off video\? It stops the landscape output feeding .+ now\./);
+    expect(await question.innerText()).toContain('The vertical is being sent. Turning the vertical canvas off ends the vertical picture of the show. Turn it off?');
     await expect.poll(() => t.js('document.activeElement?.textContent')).toBe('Cancel');
-    expect(obs.status().enabled).toBe(true);
-    await question.getByRole('button', { name: 'Turn off' }).click();
-    await expect.poll(() => sw.getAttribute('aria-checked'), { timeout: 40_000 }).toBe('false');
+    await shot(t.page, 'max-desktop-settings-video-show-on', true);
+    // The same page on a phone, with the show on: inside the screen.
+    const phone = await signedIn('admin', { width: 390, height: 844 });
+    await phone.page.goto(`${base}/settings?tab=video`);
+    await phone.page.getByRole('form', { name: 'Video settings' }).waitFor();
+    await phone.page.locator('[data-testid="video-locked"]').waitFor();
+    expect(await phone.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
+    await shot(phone.page, 'max-phone-settings-video-show-on', true);
+    expect(phone.errors).toEqual([]);
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    expect(await question.count()).toBe(0);
+    expect(await vertical.getAttribute('aria-checked')).toBe('true');
+    expect(obs.status().health?.verticalCanvas).not.toBe(false);
+    expect(await engineOutputs()).toEqual({ landscape: 'live', vertical: 'live' });
+
+    // The show is stopped (by a person, somewhere else): the page follows, and the switch applies at once.
+    await stub('health', { outputs: null });
+    await waitFor(() => outputs()?.landscape !== 'live' && outputs()?.vertical !== 'live', 20_000, 'nothing being sent');
+    await t.pass(5000);
+    await expect.poll(() => t.page.locator('[data-testid="video-locked"]').count()).toBe(0);
+    await form.getByRole('button', { name: 'Reset' }).click();
+    expect(await bitrate.inputValue()).toBe('4500');
+    await vertical.click();
+    await expect.poll(() => vertical.getAttribute('aria-checked')).toBe('false');
+    expect(await form.getByRole('alertdialog').count()).toBe(0);
+    await waitFor(() => obs.status().health?.verticalCanvas === false, 5_000, 'Relay to hear the canvas is off');
+    await vertical.click();
+    await expect.poll(() => vertical.getAttribute('aria-checked')).toBe('true');
+    await stub('health', { verticalCanvas: null });
+
+    // Settings › API has no card about an OBS on a person's own computer, and nothing on these pages names the engine.
+    expect((await t.page.locator('main').innerText()).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
+    await t.page.goto(`${base}/settings?tab=api`);
+    await t.page.locator('.card-title', { hasText: 'Connect a phone' }).waitFor();
+    expect(await t.page.locator('.card-title', { hasText: 'OBS on your computer' }).count()).toBe(0);
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  it('switched off again: the menu item, the chip and the card are gone, and nothing is read any more', async () => {
+    const t = await signedIn('admin');
+    await obs.setEnabled(false);
+    await waitFor(() => obs.status().state === 'disabled', 40_000, 'the stand-in CTD OBS to stop');
     expect(obs.status()).toMatchObject({ enabled: false, state: 'disabled' });
-    await expect.poll(() => menu(t.page)).not.toContain('Switcher');
-    // Off again: nothing is read any more, and the dashboard has no card.
+    await dashboard(t);
+    expect(await menu(t.page)).not.toContain('Switcher');
+    expect(await chip(t.page).count()).toBe(0);
+    expect(await card(t.page).count()).toBe(0);
     const before = t.reads();
     await t.pass(60_000);
     expect(t.reads()).toBe(before);
-    await dashboard(t);
-    expect(await card(t.page).count()).toBe(0);
     expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
     expect(t.errors).toEqual([]);
   }, 120_000);
@@ -640,7 +736,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
       expect(await t.page.getByRole('heading', { level: 1, name: 'Switcher' }).count()).toBe(1);
       expect(await t.page.title()).toMatch(/^Switcher · .*Relay Max$/);
-      expect(await t.page.getByRole('link', { name: 'Open Settings' }).getAttribute('href')).toBe('/settings?tab=obs');
+      // Why, and the way back. Nothing sends the person to a switch: there is none.
+      expect(await t.page.locator('.switcher-wait').innerText()).toContain('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment. Take that setting away and start Relay Max again to have video back.');
+      expect(await t.page.getByRole('link', { name: 'Open Settings' }).count()).toBe(0);
       expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
       expect(new URL(t.page.url()).pathname).toBe('/obs/'); // the address is not rewritten
       // Switched off, the menu has no Switcher item (it is there while video is on).
@@ -653,7 +751,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const op = await signedIn('operator');
     await op.page.goto(`${base}/obs/scenes`); // any address under it
     await heading(op.page).waitFor();
-    await expect.poll(() => op.page.locator('.switcher-wait').innerText()).toContain('An administrator turns it on in Settings.');
+    await expect.poll(() => op.page.locator('.switcher-wait').innerText()).toContain('The person who runs this server can change that.');
     expect(await op.page.getByRole('link', { name: 'Open Settings' }).count()).toBe(0);
 
     // Switched on: starting, then running. The page that was waiting opens the Switcher by itself.

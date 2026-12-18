@@ -51,7 +51,7 @@ import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; 
 import { editionOf, isMax } from './edition.js';
 import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
-import { obsCommandProblem } from './studio/obs-config.js';
+import { alwaysOnEnv, obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
@@ -524,7 +524,8 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // routes are not registered (http/app.ts). Never on the streaming path.
   if (logBuffer) bindLogBuffer(services, logBuffer);
   if (isMax(config)) {
-    bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
+    // Always on in Relay Max (alwaysOnEnv): there is no switch for it in the web UI.
+    bindObs(services, createObs({ config, env: alwaysOnEnv(process.env), log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
     // RELAY_EDITION=max on an image without the engine: still Relay Max by name, and said at once
     // (the supervisor says it again each time it is asked to start).
     const engine = obsOf(services)?.config.command ?? '';

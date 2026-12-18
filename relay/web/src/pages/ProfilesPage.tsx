@@ -19,6 +19,7 @@ import { Spinner } from '../components/Spinner';
 import { TextInput } from '../components/TextInput';
 import { toast } from '../components/Toast';
 import { cx } from '../components/utils';
+import { IS_MAX } from '../edition';
 import { Link } from '../router';
 import { errorMessage } from '../state/errors';
 import { useApi } from '../state/hooks';
@@ -246,9 +247,12 @@ function ProfileRow({
           </div>
           <div className="item-sub">
             <span>{profileCountsText(p)}</span>
-            <span>
-              OBS keys <code className="small">{obsKeyHint(p)}</code>
-            </span>
+            {/* Relay Max has no stream keys to hand out: its video is the server's own. */}
+            {!IS_MAX && (
+              <span>
+                OBS keys <code className="small">{obsKeyHint(p)}</code>
+              </span>
+            )}
             {blocked && <span className="faint">{blocked}</span>}
           </div>
           <ProfileIssues profile={p} live={liveIssues} />
@@ -256,7 +260,7 @@ function ProfileRow({
           <nav className="profile-links" aria-label={`Set up ${p.name}`}>
             <Link to={`/accounts?${q}`}>Accounts</Link>
             <Link to={`/destinations?${q}`}>Destinations</Link>
-            <Link to={`/settings?tab=obs&${q}`}>OBS setup</Link>
+            {!IS_MAX && <Link to={`/settings?tab=obs&${q}`}>OBS setup</Link>}
             <Link to={`/settings?tab=overlay&${q}`}>Chat overlay</Link>
           </nav>
         </div>
@@ -452,15 +456,17 @@ function CreatedPanel({ profile, onSwitch, onClose }: { profile: Profile; onSwit
         <li>
           <strong>Destinations</strong>: where it streams, and which feed each one gets.
         </li>
-        <li>
-          <strong>OBS setup</strong>: its own server and stream keys for the OBS that streams this profile.
-        </li>
+        {!IS_MAX && (
+          <li>
+            <strong>OBS setup</strong>: its own server and stream keys for the OBS that streams this profile.
+          </li>
+        )}
       </ol>
       <div className="form-actions is-end">
         <Button variant="ghost" onClick={onClose}>
           Stay here
         </Button>
-        <Button onClick={() => onSwitch('/settings?tab=obs')}>OBS setup</Button>
+        {!IS_MAX && <Button onClick={() => onSwitch('/settings?tab=obs')}>OBS setup</Button>}
         <Button variant="primary" onClick={() => onSwitch('/accounts')}>
           Set up accounts
         </Button>

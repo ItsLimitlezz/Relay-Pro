@@ -159,8 +159,21 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
       await shot(t.page, `pro-${name}-settings-obs`);
 
-      // No Health and logs tab, no Video chip; the tab's address opens Settings as any unknown tab does.
+      // SRT encryption and the OBS webhook are on this tab, as they always were.
+      expect(await t.page.locator('.card-title', { hasText: 'SRT encryption' }).count()).toBe(1);
+      expect(await t.page.locator('.card-title', { hasText: 'OBS webhook' }).count()).toBe(1);
+
+      // No Health and logs tab, no Video tab, no Video chip; their addresses open Settings as any unknown tab does.
       expect(await t.page.getByRole('tab', { name: 'Health and logs' }).count()).toBe(0);
+      expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).count()).toBe(0);
+      await t.page.goto(`${pro.base}/settings?tab=video`);
+      await t.page.getByRole('tab', { name: 'General' }).waitFor();
+      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      // Settings › API keeps the card for the OBS on a person's own computer.
+      await t.page.goto(`${pro.base}/settings?tab=api`);
+      await t.page.locator('.card-title', { hasText: 'OBS on your computer' }).waitFor();
+      await t.page.goto(`${pro.base}/settings?tab=obs`);
+      await t.page.getByText('Main output (landscape)').waitFor();
       expect(await t.page.locator('.video-chip').count()).toBe(0);
       await t.page.goto(`${pro.base}/settings?tab=health`);
       await t.page.getByRole('tab', { name: 'General' }).waitFor();
@@ -195,7 +208,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       }
 
       // Not one request for the engine, on any of these pages.
-      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
+      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/system\/video|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
       expect([...out.errors, ...t.errors]).toEqual([]);
     }, 60_000);
 
@@ -237,16 +250,31 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
       await shot(t.page, `max-${name}-settings-health`);
 
-      // Settings › OBS: the engine's own card says "video" and "the Switcher". (What the tab says
-      // about an OBS on a person's own computer goes with the tab, in a later step.)
-      await t.page.goto(`${max.base}/settings?tab=obs`);
+      // Settings › Video: Relay Max's tab, where Relay Pro has OBS setup. The state card says "video"
+      // and "the Switcher", and there is no switch to run or stop the engine with.
+      await t.page.goto(`${max.base}/settings?tab=video`);
       const engine = t.page.locator('section.card', { has: t.page.locator('.card-title', { hasText: /^Video$/ }) });
       await engine.waitFor();
       const said = (await engine.innerText()).replace(/\s+/g, ' ');
-      expect(said).toContain('Run video on this server');
       expect(said).toContain('in the Switcher');
       expect(said).not.toMatch(/CTD OBS/);
-      if (SHOTS) await engine.screenshot({ path: path.join(SHOTS, `max-${name}-settings-video-card.png`) });
+      expect(await t.page.getByRole('switch', { name: /Run video/ }).count()).toBe(0);
+      expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).getAttribute('aria-selected')).toBe('true');
+      // No OBS setup tab, and its address opens General; the line under Settings does not name OBS.
+      expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
+      expect(await t.page.locator('.page-header p').first().innerText()).not.toMatch(/OBS/);
+      await shot(t.page, `max-${name}-settings-video-not-running`);
+      await t.page.goto(`${max.base}/settings?tab=obs`);
+      await t.page.getByRole('tab', { name: 'General' }).waitFor();
+      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      expect(await t.page.getByText('Stream key').count()).toBe(0);
+      // SRT encryption, which Relay Pro has on OBS setup, is on Remote access here.
+      await t.page.goto(`${max.base}/settings?tab=remote`);
+      await t.page.locator('.card-title', { hasText: 'SRT encryption' }).first().waitFor();
+      // Settings › API: no card about an OBS on a person's own computer.
+      await t.page.goto(`${max.base}/settings?tab=api`);
+      await t.page.locator('.card-title', { hasText: 'Connect a phone' }).waitFor();
+      expect(await t.page.locator('.card-title', { hasText: 'OBS on your computer' }).count()).toBe(0);
 
       await t.page.goto(`${max.base}/settings?tab=about`);
       await t.page.locator('.card-title:visible', { hasText: 'Relay Max' }).first().waitFor();

@@ -118,17 +118,67 @@ Tests: `relay/server/src/log-view.test.ts` and `http/routes/system-logs.test.ts`
 fake public addresses in both logs, against the stand-in engine), `web/src/components/
 video-chip.test.tsx`, and in Chromium `http/routes/server-obs.ui.test.ts`.
 
+## Settings › Video
+
+What a person needs of the engine's own settings is in Relay ([ONE-APP.md](ONE-APP.md), build
+step 5). **Settings › Video** is a tab for admins in Relay Max, in the place where Relay Pro has
+OBS setup.
+
+- **Video:** the state in words, the profile the Switcher feeds, **Restart video**, and the way to
+  the Switcher. There is no switch to run or stop the engine: Relay Max runs it always (below).
+- **Picture, encoder and sound:** the canvas size, the size that is sent and the frame rate; the
+  encoder's name, its bitrate and (x264) its preset, the keyframe interval; the sample rate and
+  channels; the vertical canvas switch with its size. They are the engine's own settings, read and
+  saved through Relay: `GET` and `PUT /api/system/video` (admins; `404` in Relay Pro), which call
+  the engine's `GET`/`PUT /api/video` over loopback with the signed identity of whoever asked
+  (`relay/server/src/http/routes/system-video.ts`, `shared/video-settings.ts`). Relay keeps
+  nothing.
+- **Nothing here stops a show, and nothing is stopped to apply a change.** The picture, the
+  encoder and the sound can change only while nothing is being sent, and the vertical's size only
+  while the vertical is not. While a show is on the page says so above the form; a change that
+  needs it stopped is named in words before Save ("Stop the show to change the picture size or
+  frame rate."), and Save waits. If Save is tried anyway (the show started a moment ago), the
+  engine refuses with `409 { error, code: "obs_video_refused", group, groups }`: its words are
+  shown as they are, with "Nothing was changed", and what the person typed stays in the form.
+- **The sound** is saved while nothing is sent and applies after Restart video; the page says so
+  when it is saved.
+- **The vertical canvas switch** applies at once and needs no stop. Under a show whose vertical
+  is being sent it asks first ("Turning the vertical canvas off ends the vertical picture of the
+  show"), with Cancel in focus. On a server without a graphics card the engine's own warning is
+  next to the switch, or the note about the camera it supports (see Without a graphics card).
+  After a save Relay reads the engine's health at once, so its own vertical picture follows
+  within the second.
+- **Every change is in the audit log** (`obs.video`, the groups and the values: sizes, rates and
+  switches, never an address or a key).
+- **Not there yet:** the recording's format and quality. The engine's call has no group for them.
+- **Hidden in Relay Max, unchanged in Relay Pro:** the tab OBS setup (the server address and
+  stream keys to copy into an OBS on a person's own computer, the OBS webhook, the encoder
+  table), the card "OBS on your computer" in Settings › API, and the OBS setup links and key
+  hints on the Profiles page. SRT encryption, which Relay Pro has on OBS setup, is on Settings ›
+  Remote access in Relay Max.
+
+Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in engine, which
+follows the engine's rules for `/api/video`), `web/src/pages/settings/video-tab.test.tsx`, and in
+Chromium `http/routes/server-obs.ui.test.ts` and `edition.ui.test.ts` (Relay Pro: no Video tab, no
+request for it; OBS setup as it was).
+
 ## On and off
 
 In Relay Max:
 
-- **Off by default.** It runs when `RELAY_PRO_OBS=1` is set or the Settings toggle is on.
-- The toggle is saved in Relay's settings (`relayPro.obs` → `{ "enabled": true }`), so it stays
-  set across restarts. Switching it takes effect at once: on starts CTD OBS, off stops it (SIGTERM,
-  then SIGKILL after 30 s). Relay does not restart.
-- `RELAY_PRO_OBS=1` (or `on`, `true`, `yes`) **forces it on**. The toggle is still saved but
-  can't turn it off, and the status shows `forced: true`. Empty, `0`, `off`, `false` or `no` leave it
-  to the toggle. Any other value counts as a problem (see below).
+- **Always on.** Relay Max runs video without anyone switching it on, and its web UI has no
+  switch for it (`alwaysOnEnv`, `relay/server/src/studio/obs-config.ts`: an environment that does
+  not say is read as `RELAY_PRO_OBS=1`). The status says `enabled: true, forced: true`.
+- **`RELAY_PRO_OBS=0`** (or `off`, `false`, `no`) is the one way to run a Relay Max without
+  video, for a server that must. Video then follows the saved switch of earlier versions
+  (`relayPro.obs` → `{ "enabled": true }`, written by `PUT /api/system/obs`), which is off unless
+  it was turned on. The web UI says why it is off and the way back ("Take that setting away and
+  start Relay Max again"), on the Switcher's page and in Settings › Video. Switching the saved
+  switch takes effect at once: on starts CTD OBS, off stops it (SIGTERM, then SIGKILL after 30 s).
+- `RELAY_PRO_OBS=1` (or `on`, `true`, `yes`) says what is already so. Any other value counts as a
+  problem (see below).
+- An admin can still stop a video engine that misbehaves (`POST /api/system/obs/stop`): it stays
+  stopped until Restart video or Relay's next start.
 - **Off means inert.** While it is off Relay runs no process for it, opens no port, writes no file
   or directory under `DATA_DIR`, and answers `/healthz` and `GET /api/v1/status` exactly as it did
   before Relay Max (no `obs` in either). Only `GET /api/system/obs`, which is new, says
@@ -263,7 +313,7 @@ published by the image or the compose files, and no new port is forwarded.
 | Variable | Default | What |
 | --- | --- | --- |
 | `RELAY_EDITION` | (empty: Relay Pro) | `max`: this server is Relay Max. Set by the Relay Max image. In Relay Pro the rows below do nothing |
-| `RELAY_PRO_OBS` | (empty: the toggle decides) | `1` forces CTD OBS on |
+| `RELAY_PRO_OBS` | (empty: on) | Relay Max runs video always. `0` leaves it to the saved switch (off unless it was turned on over the API): On and off, above |
 | `RELAY_PRO_OBS_CMD` | `/opt/ctd-obs/bin/ctd-obs-server` | The program Relay runs (a bare name is looked up on `PATH`) |
 | `RELAY_PRO_OBS_WEB_PORT` | `4860` | Only for development machines where 4860 is taken |
 | `RELAY_PRO_OBS_WS_PORT` | `4455` | Only for development machines where 4455 is taken (e.g. a desktop OBS) |
@@ -510,18 +560,17 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   answer every page already asks for, `GET /api/pro/shell` (its menu has the CTD OBS item or not),
   and is remembered in the browser (`relaypro.obs`). With CTD OBS off there is no menu item, no
   dashboard card, no changed word and no request for it on any page. The one exception is
-  Settings → OBS, which shows the switch: it reads `GET /api/system/obs` once when it opens (the
-  session lookup every request has, one settings row, about 300 bytes of JSON) and not again while
-  the answer is off.
+  Settings › Video, which says why it is off (`RELAY_PRO_OBS=0`) and the way back: it reads
+  `GET /api/system/obs` once when it opens (the session lookup every request has, one settings
+  row, about 300 bytes of JSON) and not again while the answer is off.
 - **On:** the status is read every 5 s by the dashboard card or Settings → OBS, whichever is on
   screen: not while the tab is hidden (and at once when it is shown again), not on any other page,
   not when signed out. The menu item and the card have their place from the first paint: the item
   from the remembered answer, the card as a frame that says "Checking" until its status is read,
   and the words under the dashboard's auto go-live switch from the profile it fed at the last read
   (`relaypro.obs.profile`, a hint for words only: the server decides).
-- Settings → OBS → **Video** (the engine's card): the switch (disabled with a note under
-  `RELAY_PRO_OBS=1`), the state, Restart video, Open the Switcher. Hidden when this server has no CTD OBS
-  (`404`).
+- Settings › Video: the state, the profile the Switcher feeds, Restart video, Open the Switcher,
+  and the engine's settings (Settings › Video, above). No switch to run or stop it.
 - Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
   and the profile input it feeds, auto go-live, Open the Switcher (`/obs/`), Restart video for admins.
 - Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
@@ -542,11 +591,11 @@ What each state says (`web/src/state/server-obs.ts`):
 | Stopped by an admin | Stopped | restart it to run it again |
 | Can't run (program missing, a bad setting, exit code 78) | Can't start (an alert) | `problem`, which for exit 78 says it is not restarted and what to fix |
 
-**Before a show is taken off air.** Turning CTD OBS off, or restarting it, asks first when
-something is at stake, and says what: an output that reports sending; the profile it feeds being
+**Before a show is taken off air.** Restarting video asks first when something is at stake, and
+says what: an output that reports sending; the profile it feeds being
 live or going live, whatever the outputs report; or a CTD OBS that runs but is not answering (it
-may be sending). Cancel has the focus, and Escape cancels. Otherwise it is one click. The server
-does not refuse either: an admin must be able to stop a CTD OBS that misbehaves while live. What
+may be sending). Otherwise it is one click. The server
+does not refuse it: an admin must be able to restart a video engine that misbehaves while live. What
 protects a show from a mistake is that these are admin-only writes with the CSRF header, the
 question above, and Relay's own grace period (the session is not ended if a feed is back within
 `disconnectGraceSec`, 15 s by default).

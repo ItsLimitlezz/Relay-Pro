@@ -1,0 +1,103 @@
+// Relay Max, Settings › Video: the video engine's own settings (picture size, frame rate, encoder,
+// sound, the vertical canvas), read and changed by an admin through Relay.
+//
+//   GET /api/system/video   [admin]  the settings as the engine has them (shared/video-settings.ts)
+//   PUT /api/system/video   [admin]  any part of them
+//
+// The engine holds them (its own GET/PUT /api/video, loopback only, signed with the identity of
+// whoever asked: studio/obs-call.ts); Relay keeps nothing. 404 on a Relay without the engine.
+//
+// Relay never stops a show to apply a change, and neither does the engine: a change that needs the
+// show stopped is refused with 409, the reason in the engine's own words, and nothing changes.
+
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import {
+  readVideoGroups,
+  readVideoSettings,
+  VIDEO_BITRATE_MAX,
+  VIDEO_BITRATE_MIN,
+  VIDEO_SIZE_MAX,
+  VIDEO_SIZE_MIN,
+  type VideoSettingsSaved,
+} from '../../../../shared/video-settings.js';
+import { VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
+import type { AppServices } from '../../services.js';
+import { obsOf } from '../../studio/obs.js';
+import { obsCall, obsCallError, type ObsCallResult } from '../../studio/obs-call.js';
+import { audit, requireAdmin, sendError } from '../guards.js';
+
+/** What the routes answer on a server that has no engine (Relay Pro). */
+const NO_ENGINE = 'This server has no video engine';
+/** An engine from before it could be asked for its settings. */
+export const VIDEO_SETTINGS_TOO_OLD = `This version of ${VIDEO} has no settings to read here.`;
+
+const UNREADABLE = `${VIDEO_CAP} answered with something Relay can't read.`;
+
+const size = z.number().int().min(VIDEO_SIZE_MIN).max(VIDEO_SIZE_MAX);
+// The shape only: the engine checks every value against what it can do, and its words come back.
+const changeBody = z.strictObject({
+  video: z
+    .strictObject({ baseWidth: size, baseHeight: size, outputWidth: size, outputHeight: size, fpsNum: z.number().int().min(1).max(240000), fpsDen: z.number().int().min(1).max(1001) })
+    .partial()
+    .optional(),
+  encoder: z.strictObject({ bitrateKbps: z.number().int().min(VIDEO_BITRATE_MIN).max(VIDEO_BITRATE_MAX), preset: z.string().min(1).max(32) }).partial().optional(),
+  audio: z.strictObject({ sampleRate: z.number().int(), channels: z.number().int() }).partial().optional(),
+  vertical: z.strictObject({ enabled: z.boolean(), width: size, height: size }).partial().optional(),
+});
+
+const json = (text: string): Record<string, unknown> | null => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Why the engine gave no usable answer, in words. */
+function problemOf(answer: ObsCallResult): string {
+  if (answer.status === 404) return VIDEO_SETTINGS_TOO_OLD;
+  return obsCallError(answer) ?? UNREADABLE;
+}
+
+export function registerVideoSettingsRoutes(app: FastifyInstance, services: AppServices): void {
+  app.get('/api/system/video', { preHandler: requireAdmin }, async (req, reply) => {
+    const obs = obsOf(services);
+    if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
+    const answer = await obsCall(obs, req, 'GET', '/api/video');
+    const settings = answer.status === 200 ? readVideoSettings(json(answer.body)) : null;
+    void reply.header('cache-control', 'no-store');
+    if (!settings) return sendError(reply, 503, answer.status === 200 ? UNREADABLE : problemOf(answer), answer.status === 404 ? 'obs_no_settings' : 'obs_unavailable');
+    return reply.send(settings);
+  });
+
+  app.put('/api/system/video', { preHandler: requireAdmin }, async (req, reply) => {
+    const obs = obsOf(services);
+    if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
+    const parsed = changeBody.safeParse(req.body ?? {});
+    if (!parsed.success) return sendError(reply, 400, `That is not a ${VIDEO} setting Relay knows: ${parsed.error.issues[0]?.path.join('.') || 'the body'}`, 'invalid');
+    const change = Object.fromEntries(Object.entries(parsed.data).filter(([, part]) => part !== undefined && Object.keys(part).length > 0));
+    if (Object.keys(change).length === 0) return sendError(reply, 400, 'Nothing to change', 'invalid');
+    const answer = await obsCall(obs, req, 'PUT', '/api/video', { body: JSON.stringify(change) });
+    const body = json(answer.body);
+    void reply.header('cache-control', 'no-store');
+    if (answer.status === 200 && body) {
+      const saved: VideoSettingsSaved = { groups: readVideoGroups(body.groups), restartNeeded: body.restartNeeded === true, settings: readVideoSettings(body.video) };
+      // Sizes, rates and switches: nothing here is a secret or an address.
+      if (saved.groups.length > 0) audit(services, req, 'obs.video', `${saved.groups.join(', ')}: ${JSON.stringify(change).slice(0, 300)}`);
+      // The vertical canvas may have been switched: Relay's own vertical picture follows the engine's
+      // next health report, so that is read at once and not at the next 5 s look.
+      obs.lookSoon();
+      return reply.send(saved);
+    }
+    const error = problemOf(answer);
+    // The engine's reason, as it is: which change needs the show stopped (409), or which value it won't take (400).
+    if (answer.status === 409 || answer.status === 400) {
+      const group = typeof body?.group === 'string' ? body.group.slice(0, 32) : undefined;
+      return reply.code(answer.status).send({ error, code: answer.status === 409 ? 'obs_video_refused' : 'invalid', ...(group ? { group } : {}), groups: readVideoGroups(body?.groups) });
+    }
+    if (answer.status === 403) return sendError(reply, 403, error, 'forbidden');
+    return sendError(reply, 503, error, answer.status === 404 ? 'obs_no_settings' : 'obs_unavailable');
+  });
+}

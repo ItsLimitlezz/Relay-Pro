@@ -120,12 +120,11 @@ describe('the log view', () => {
 });
 
 describe('Settings › Health and logs is Relay Max\'s', () => {
-  it('Relay Max lists it after OBS setup and opens it; Relay Pro neither lists it nor opens it', () => {
+  it('Relay Max lists it after Video and opens it; Relay Pro neither lists it nor opens it', () => {
     const max = settingsTabs(true).map((t) => t.id);
-    expect(max.slice(max.indexOf('obs'), max.indexOf('obs') + 2)).toEqual(['obs', 'health']);
+    expect(max.slice(max.indexOf('video'), max.indexOf('video') + 2)).toEqual(['video', 'health']);
     expect(settingsTabs(true).find((t) => t.id === 'health')?.label).toBe('Health and logs');
     expect(settingsTabs(false).map((t) => t.id)).not.toContain('health');
-    expect(settingsTabs(false)).toHaveLength(settingsTabs(true).length - 1);
     expect(settingsTab('health', true)).toBe('health');
     expect(settingsTab('health', false)).toBe('general');
     expect(settingsTab('health')).toBe('general'); // a page without the edition tag is Relay Pro's

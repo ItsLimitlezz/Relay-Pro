@@ -228,7 +228,7 @@ describe('off means inert: no changed API answer', () => {
   });
 
   it('Relay\'s real services with CTD OBS off: /healthz as before Relay Max, and nothing of CTD OBS under DATA_DIR', async () => {
-    vi.stubEnv('RELAY_PRO_OBS', '');
+    vi.stubEnv('RELAY_PRO_OBS', '0'); // the one way a Relay Max runs without video
     vi.stubEnv('RELAY_PRO_OBS_CMD', '');
     vi.stubEnv('STUDIO', 'off'); // the Studio reads Relay's environment itself; off, so nothing but Relay runs here
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-off-'));
