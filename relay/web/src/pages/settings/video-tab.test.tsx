@@ -3,13 +3,13 @@
 // show is on); and the card as it is drawn, with the words a person reads.
 
 import type { ServerObsStatus } from '@shared/server-obs';
-import { readVideoSettings, type VideoSettings } from '@shared/video-settings';
+import { readVideoSettings, VERTICAL_OFF_QUESTION, type VideoSettings } from '@shared/video-settings';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_INTRO } from '../SettingsPage';
 import { settingsTab, settingsTabs } from './settings-helpers';
 import { digits, encoderName, fpsLabel, fpsOptions, lockedNote, stopNeeded, videoChange, videoForm, videoFormErrors, withCurrent, PRESET_OPTIONS, type VideoForm } from './video-form';
-import { SOUND_AFTER_RESTART, VERTICAL_OFF_QUESTION, VideoSettingsCard } from './VideoTab';
+import { SOUND_AFTER_RESTART, VideoSettingsCard } from './VideoTab';
 
 const SETTINGS: VideoSettings = readVideoSettings({
   video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNum: 30, fpsDen: 1 },

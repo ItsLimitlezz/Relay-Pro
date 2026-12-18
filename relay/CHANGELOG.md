@@ -7,6 +7,22 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the walkthrough, and what it and the reviews found.** No API revision, no database
+schema change. Relay Pro: nothing changed.
+
+### Added
+- A walkthrough test in Chromium at desktop and phone width, from the sign-in page to a test-mode
+  live and back (`walkthrough.ui.test.ts`).
+
+### Fixed
+- **The log view masks more:** names that end in key, secret or token whatever stands before them
+  (`api_key=`, `client_secret:`, `x-api-key:`), and bearer or basic values in any case.
+- **Turning the vertical canvas off is asked at the write.** If a show started since the page last
+  looked, the server answers with the question instead of switching (`409 confirm_required`).
+- A feed card says when the Switcher's output was stopped by a person.
+- Under the stream status, with auto go-live on, Relay Max said "Waiting for OBS". It says
+  "Waiting for video" now.
+
 **Relay Max: Record on the dashboard.** No API revision (`/api/system/record` is a web-session
 route). No database schema change. Relay Pro: nothing changed.
 

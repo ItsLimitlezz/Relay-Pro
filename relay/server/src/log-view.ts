@@ -6,7 +6,8 @@
 // What is masked, in every line that leaves this file (maskLogText):
 // - any address with a scheme (rtmp://…, srt://…, https://…): only the scheme stays. The host is
 //   an address, and the path and the query are where stream keys travel.
-// - `key=…`, `passphrase=…`, `token=…` and the like, wherever they stand;
+// - `key=…`, `passphrase=…`, `token=…` and the like, wherever they stand, and names that end in
+//   such a word (`api_key=…`, `client_secret: …`, `x-api-key: …`);
 // - IPv4 and bracketed IPv6 addresses, except this machine's own loopback;
 // - e-mail addresses;
 // - Relay's own API tokens (ctd_pat_…) and bearer values.
@@ -23,8 +24,10 @@ export const MASKED_EMAIL = '[email]';
 const URL_RE = /\b([a-z][a-z0-9+.-]{1,15}):\/\/[^\s'"<>]+/gi;
 // Punctuation that ends the sentence, not the address ("rtmp://host/app/key: I/O error").
 const TRAILING_PUNCT_RE = /[:,.;)}]+$/;
-const SECRET_PARAM_RE = /\b(key|pass|password|passphrase|token|access_token|refresh_token|streamkey|stream_key|streamid|secret|sig|signature)(=|:\s?|"\s?:\s?"?)([^&\s'"<>,;)}\]]+)/gi;
-const BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/g;
+// A name that ends in one of these words, whatever stands before it in the name: key, api_key,
+// x-api-key, apiKey, client_secret, auth_token. Masking one value too many costs nothing here.
+const SECRET_PARAM_RE = /(?<![A-Za-z0-9])([A-Za-z0-9_.-]{0,40}(?:key|pass|password|passphrase|token|streamid|secret|sig|signature|credential|credentials))(=|:\s?|"\s?:\s?"?)([^&\s'"<>,;)}\]]+)/gi;
+const BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi; // any case: "authorization: bearer …"
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const IPV4_RE = /(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])/g;
 const IPV6_RE = /\[[0-9a-f:.%]{2,45}\]/gi;

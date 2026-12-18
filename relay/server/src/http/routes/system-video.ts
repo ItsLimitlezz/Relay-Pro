@@ -15,6 +15,8 @@ import { z } from 'zod';
 import {
   readVideoGroups,
   readVideoSettings,
+  VERTICAL_OFF_CONFIRM_CODE,
+  VERTICAL_OFF_QUESTION,
   VIDEO_BITRATE_MAX,
   VIDEO_BITRATE_MIN,
   VIDEO_SIZE_MAX,
@@ -46,6 +48,7 @@ const changeBody = z.strictObject({
   encoder: z.strictObject({ bitrateKbps: z.number().int().min(VIDEO_BITRATE_MIN).max(VIDEO_BITRATE_MAX), preset: z.string().min(1).max(32) }).partial().optional(),
   audio: z.strictObject({ sampleRate: z.number().int(), channels: z.number().int() }).partial().optional(),
   vertical: z.strictObject({ enabled: z.boolean(), width: size, height: size }).partial().optional(),
+  confirm: z.boolean().optional(),
 });
 
 const json = (text: string): Record<string, unknown> | null => {
@@ -106,8 +109,18 @@ export function registerVideoSettingsRoutes(app: FastifyInstance, services: AppS
     if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
     const parsed = changeBody.safeParse(req.body ?? {});
     if (!parsed.success) return sendError(reply, 400, `That is not a ${VIDEO} setting Relay knows: ${parsed.error.issues[0]?.path.join('.') || 'the body'}`, 'invalid');
-    const change = Object.fromEntries(Object.entries(parsed.data).filter(([, part]) => part !== undefined && Object.keys(part).length > 0));
+    const { confirm, ...parts } = parsed.data;
+    const change = Object.fromEntries(Object.entries(parts).filter(([, part]) => part !== undefined && Object.keys(part).length > 0));
     if (Object.keys(change).length === 0) return sendError(reply, 400, 'Nothing to change', 'invalid');
+    // The vertical canvas off while the vertical is being sent ends the vertical picture of the show,
+    // and the engine needs no stop for it. So it is asked here, at the write, from what the engine
+    // says is being sent right now: the page's own view of that can be seconds old.
+    if (parts.vertical?.enabled === false && confirm !== true) {
+      const now = await obsCall(obs, req, 'GET', '/api/video');
+      if (now.status === 200 && readVideoSettings(json(now.body))?.sending.vertical === true) {
+        return reply.code(409).header('cache-control', 'no-store').send({ error: VERTICAL_OFF_QUESTION, code: VERTICAL_OFF_CONFIRM_CODE, group: 'verticalEnabled', groups: ['verticalEnabled'] });
+      }
+    }
     const answer = await obsCall(obs, req, 'PUT', '/api/video', { body: JSON.stringify(change) });
     const body = json(answer.body);
     void reply.header('cache-control', 'no-store');

@@ -856,7 +856,9 @@ describe('the input cards of the profile the Switcher feeds: where each picture 
     const out = (landscape: string, vertical: string) => st({ health: { ...health, outputs: { landscape, vertical } } });
     expect(src('landscape', out('error', 'live'))).toMatchObject({ text: 'From the Switcher. Its landscape output reports an error.', tone: 'danger', unlinked: false });
     expect(src('vertical', out('live', 'reconnecting'))).toMatchObject({ text: 'From the Switcher. Its vertical output says: reconnecting.', tone: 'warn', unlinked: false });
-    for (const idle of ['live', 'off', 'inactive', 'stopped']) expect(src('landscape', out(idle, 'off')).text, idle).toBe('From the Switcher.');
+    for (const idle of ['live', 'off', 'inactive']) expect(src('landscape', out(idle, 'off')).text, idle).toBe('From the Switcher.');
+    // Stopped by a person in the Switcher is not idle: it does not start again by itself.
+    expect(src('landscape', out('stopped', 'off'))).toEqual({ text: 'From the Switcher. Its landscape output is stopped.', tone: 'warn', unlinked: false, waiting: 'The Switcher’s landscape output is stopped.' });
     // A report that is too old to go by (not answering): nothing is added from it.
     expect(src('landscape', st({ health: null })).text).toBe('From the Switcher.');
   });

@@ -209,9 +209,19 @@ describe.skipIf(process.platform === 'win32')('GET and PUT /api/system/video', (
     expect(services.repos.audit.list({ limit: 50 }).filter((e) => e.action === 'obs.stop' || e.action === 'obs.restart')).toEqual([]);
   }, 30_000);
 
-  it('the vertical canvas switch needs no stop, and Relay hears of it at once', async () => {
+  it('the vertical canvas switch needs no stop, but off under a show is asked first, at the write; Relay hears of the switch at once', async () => {
     const admin = login('admin');
-    const res = await put(admin, { vertical: { enabled: false } });
+    // The vertical is being sent (the test before this one). Whatever the page knew, the server asks.
+    expect((await settings()).sending.vertical).toBe(true);
+    const asked = await put(admin, { vertical: { enabled: false } });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json()).toEqual({ error: 'The vertical is being sent. Turning the vertical canvas off ends the vertical picture of the show. Turn it off?', code: 'confirm_required', group: 'verticalEnabled', groups: ['verticalEnabled'] });
+    expect((await settings()).vertical?.enabled).toBe(true); // nothing changed
+    expect((await put(admin, { vertical: { enabled: false }, confirm: false })).statusCode).toBe(409);
+    // Turning it ON is never asked, and neither is anything else that carries no such risk.
+    expect((await put(admin, { vertical: { enabled: true } })).statusCode).toBe(200);
+    // The person said yes: it is switched, with no stop.
+    const res = await put(admin, { vertical: { enabled: false }, confirm: true });
     expect(res.statusCode).toBe(200);
     expect(res.json<VideoSettingsSaved>()).toMatchObject({ groups: ['verticalEnabled'], restartNeeded: false });
     expect(res.json<VideoSettingsSaved>().settings?.vertical?.enabled).toBe(false);
@@ -219,6 +229,12 @@ describe.skipIf(process.platform === 'win32')('GET and PUT /api/system/video', (
     await waitFor(() => obs.status().health?.verticalCanvas === false, 3_000, 'the status to say the canvas is off');
     await put(admin, { vertical: { enabled: true } });
     await stub('health', { outputs: null });
+    await waitFor(() => obs.status().health?.outputs.vertical !== 'live', 15_000, 'nothing being sent');
+    // With nothing being sent there is nothing to ask: one call switches it.
+    expect((await put(admin, { vertical: { enabled: false } })).statusCode).toBe(200);
+    expect((await put(admin, { vertical: { enabled: true } })).statusCode).toBe(200);
+    // `confirm` alone changes nothing and is not a setting.
+    expect((await put(admin, { confirm: true })).statusCode).toBe(400);
   }, 30_000);
 
   // Record on the dashboard (build step 7): POST /api/system/record, for admins and operators.

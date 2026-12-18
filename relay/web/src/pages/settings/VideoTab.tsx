@@ -9,7 +9,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { SERVER_OBS_PATH, SERVER_OBS_PRODUCT, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
-import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings';
+import { VERTICAL_OFF_CONFIRM_CODE, VERTICAL_OFF_QUESTION, type VideoSettings, type VideoSettingsChange, type VideoSettingsSaved } from '@shared/video-settings';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
@@ -24,7 +24,7 @@ import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { Toggle } from '../../components/Toggle';
 import { cx } from '../../components/utils';
-import { errorMessage } from '../../state/errors';
+import { errorMessage, isApiError } from '../../state/errors';
 import {
   bothFormatsWarning,
   outputSending,
@@ -56,8 +56,6 @@ import {
   type VideoForm,
 } from './video-form';
 
-/** The vertical canvas switch, in words: asked before it is turned off while the vertical is being sent. */
-export const VERTICAL_OFF_QUESTION = 'The vertical is being sent. Turning the vertical canvas off ends the vertical picture of the show. Turn it off?';
 export const SOUND_AFTER_RESTART = `The sound change is saved. It applies after Restart ${VIDEO}.`;
 
 export function VideoTab() {
@@ -297,14 +295,17 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
   };
 
   const vertical = settings.vertical;
-  const switchVertical = async (enabled: boolean): Promise<void> => {
+  // `asked`: the person saw the question and said yes. Without it the server asks when the vertical
+  // is being sent, even where this page did not know (a show that started a moment ago).
+  const switchVertical = async (enabled: boolean, asked = false): Promise<void> => {
     setAskOff(false);
     setSwitching(true);
     try {
-      await onSave({ vertical: { enabled } });
+      await onSave({ vertical: { enabled }, ...(asked ? { confirm: true } : {}) });
       toast.success(enabled ? 'The vertical canvas is on.' : 'The vertical canvas is off.');
     } catch (err) {
-      toast.error(errorMessage(err));
+      if (isApiError(err, 409, VERTICAL_OFF_CONFIRM_CODE)) setAskOff(true);
+      else toast.error(errorMessage(err));
       onStale();
     } finally {
       setSwitching(false);
@@ -415,7 +416,7 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
               >
                 <p id="video-vertical-off-question">{VERTICAL_OFF_QUESTION}</p>
                 <div className="row">
-                  <Button size="sm" variant="danger" loading={switching} onClick={() => void switchVertical(false)}>
+                  <Button size="sm" variant="danger" loading={switching} onClick={() => void switchVertical(false, true)}>
                     Turn off
                   </Button>
                   {/* Focus goes to the safe answer: Enter or Space on arrival changes nothing. */}
