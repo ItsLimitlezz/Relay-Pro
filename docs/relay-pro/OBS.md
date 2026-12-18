@@ -60,8 +60,28 @@ extra feed that went away): Relay Pro keeps its words for those, and Relay Max h
 (`wordsFor`, said once at start).
 
 Not yet: what Settings says about an OBS on a person's own computer (the plugin, stream keys,
-pairing) is still there in Relay Max until the step that takes those screens away, and the
-`/obs/` page's own "not running" answer is the next step.
+pairing) is still there in Relay Max until the step that takes those screens away.
+
+## At `/obs/` while the Switcher can't be shown
+
+The Switcher is the engine's own page behind Relay's proxy. While video is switched off, starting
+or not running, a person who opens `/obs/` (or any page under it) gets **Relay's own web UI page
+at that address**, inside Relay's header: "Video is switched off", "Video is starting", "Video is
+not answering" or "Video is not running", the reason in words, and what can be done. An admin
+gets **Restart video** (asked first, with the same question as everywhere) or, when it is off, a
+link to Settings; an operator is told who can. The page reads the engine's status every 5 s and
+opens the Switcher by itself as soon as video runs (a reload of the same address, at most once in
+ten seconds so a page that lands here again does not spin). The address is never rewritten.
+
+How: the proxy answers a page load with the web UI's page as the body of the honest status (503
+`obs_disabled`, 502 `obs_unavailable` with `Retry-After`), keeping the headers every page of
+Relay has (`sendHttp` in `relay/server/src/studio/obs-proxy.ts`; the page comes from
+`http/app.ts`). Scripts, API calls and WebSockets get JSON as before. Someone who may not use the
+Switcher (403), and a Relay that serves no web UI, get the proxy's plain page, which says the
+same in the same words. In the web UI every address under `/obs` is the route `switcher`
+(`relay/web/src/router.tsx`, Relay Max only) and the page is `pages/SwitcherPage.tsx`. Tests:
+`studio/obs-routes.test.ts`, `web/src/pages/switcher-page.test.tsx`, and in Chromium with the
+stand-in engine `http/routes/server-obs.ui.test.ts` (off, stopped, restarted from the page).
 
 ## On and off
 

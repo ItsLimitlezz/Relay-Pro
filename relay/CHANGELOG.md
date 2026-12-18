@@ -7,6 +7,19 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: Relay's own page at `/obs/` while the Switcher can't be shown.** No API revision, no
+database schema change. Relay Pro: nothing changed (it has no `/obs/`).
+
+### Added
+- While video is switched off, starting or not running, `/obs/` shows Relay's own page inside its
+  header: the state in words, **Restart video** for an admin (or a link to Settings when it is
+  off), and it opens the Switcher by itself when video runs. The status code stays the honest one
+  (503 or 502); scripts and WebSockets get JSON as before.
+
+### Changed
+- The proxy's own answers (no access, too large, too many connections, and the plain page for a
+  Relay with no web UI) say the Switcher, video and Relay Max.
+
 **Relay Max: the engine is "the Switcher" and "video" to a person.** No API revision, no database
 schema change. Relay Pro: no text changed.
 

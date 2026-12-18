@@ -25,10 +25,15 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { SESSION_RECHECK_MS, sessionRevalidator } from '../http/auth-plugin.js';
 import type { RouteOptions } from '../http/guards.js';
 import { obsRoleOf } from './identity.js';
-import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy, type ObsProxyOptions } from './obs-proxy.js';
+import { createObsProxy, OBS_MAX_URL_BYTES, sendHttp, sendSocket, unavailableAnswer, type ObsAnswer, type ObsProxy, type ObsProxyOptions, type OwnPage } from './obs-proxy.js';
 import { OBS_PREFIX, obsOf } from './obs.js';
 import { clientScheme, isRelayOrigin } from './proxy.js';
 import { normalizedTarget } from './routes.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { SWITCHER } from '../../../shared/words.js';
+
+/** These routes exist only in Relay Max. */
+const BRAND = PRODUCT_NAMES.max;
 
 let recheckMs = SESSION_RECHECK_MS;
 /** Tests: how often an open /obs/ event stream or WebSocket re-checks its Relay session and role. */
@@ -94,7 +99,7 @@ export function fromRelayPage(req: FastifyRequest, strict: boolean): boolean {
   return isRelayOrigin(origin, clientScheme(req), req.host);
 }
 
-const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
+const obsRoutes: FastifyPluginAsync<RouteOptions & { webPage?: OwnPage }> = async (app, { services, webPage }) => {
   let proxy: ObsProxy | null = null;
   const limits = proxyLimits;
   const proxyFor = (): ObsProxy | null => {
@@ -110,6 +115,7 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
       identity: obs.identity,
       log: services.log.child({ mod: 'obs-proxy' }),
       recheckMs,
+      ownPage: webPage,
       ...limits,
     });
     return proxy;
@@ -137,7 +143,7 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
       reply.hijack();
       const ws = upgradeOf(req);
       const asPage = !ws && isPageLoad(req);
-      const refuse = (a: ObsAnswer): void => (ws ? sendSocket(ws.socket, a) : sendHttp(reply.raw, a, asPage));
+      const refuse = (a: ObsAnswer): void => (ws ? sendSocket(ws.socket, a) : sendHttp(reply.raw, a, asPage, webPage));
 
       const target = obsTarget(req.raw.url ?? '');
       if ('status' in target) return refuse(target);
@@ -149,12 +155,12 @@ const obsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =>
           req.raw.resume();
           return;
         }
-        return refuse({ status: 401, code: 'unauthenticated', title: 'Sign in to CTD Relay', error: 'Not logged in' });
+        return refuse({ status: 401, code: 'unauthenticated', title: `Sign in to ${BRAND}`, error: 'Not logged in' });
       }
       const role = obsRoleOf(user);
-      if (!role) return refuse({ status: 403, code: 'forbidden', title: 'No access to CTD OBS', error: 'Your CTD Relay account has no access to CTD OBS: ask an admin.' });
+      if (!role) return refuse({ status: 403, code: 'forbidden', title: `No access to the ${SWITCHER}`, error: `Your ${BRAND} account has no access to the ${SWITCHER}: ask an admin.` });
       if ((ws || !SAFE_METHODS.has(req.method)) && !fromRelayPage(req, Boolean(ws))) {
-        return refuse({ status: 403, code: 'origin', title: 'Not allowed', error: 'Requests to CTD OBS must come from CTD Relay\'s own pages.' });
+        return refuse({ status: 403, code: 'origin', title: 'Not allowed', error: `Requests to the ${SWITCHER} must come from ${BRAND}'s own pages.` });
       }
       const p = proxyFor();
       if (!p) return refuse(unavailableAnswer(null));

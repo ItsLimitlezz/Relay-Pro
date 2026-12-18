@@ -11,6 +11,7 @@ import ChatPage from './pages/ChatPage';
 import DashboardPage from './pages/DashboardPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
+import { SwitcherPage } from './pages/SwitcherPage';
 import SetupPage from './pages/SetupPage';
 import { Link, navigate, nextFromQuery, useRoute, type RouteName } from './router';
 import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/auth';
@@ -37,6 +38,7 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   settings: SettingsPage,
   profiles: ProfilesPage,
   profile: ProfilePage,
+  switcher: SwitcherPage, // Relay Max: at /obs/ while the Switcher can't be shown
 };
 
 export default function App() {
@@ -80,7 +82,7 @@ function Root() {
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && (route.name === 'login' || route.name === 'setup')) {
       navigate((route.name === 'login' ? nextFromQuery(route.search, location.hash) : null) ?? takeReturnTo(), { replace: true });
-    } else if (status === 'authenticated' && route.pathname !== route.path) {
+    } else if (status === 'authenticated' && route.name !== 'switcher' && route.pathname !== route.path) {
       // Unknown or non-canonical path (e.g. "/Chat/"): show the canonical URL.
       navigate(route.path + route.search, { replace: true });
     }

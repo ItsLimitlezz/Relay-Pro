@@ -150,6 +150,8 @@ interface RelayOptions {
   port?: number;
   alive?: () => boolean;
   role?: () => string;
+  /** Relay's own web UI page, as http/app.ts hands it to these routes (null: this Relay serves no web UI). */
+  webPage?: () => string | null;
 }
 
 /** The session cookie value names the user (the stand-in's "session token"). */
@@ -187,7 +189,12 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
     }
   });
   app.get('/api/own', async () => ({ relay: true }));
-  await app.register(obsRoutes, { services } as never);
+  // As a page of Relay always carries them (helmet, in http/app.ts): they must still be there on Relay's own page at /obs/.
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.raw.setHeader('content-security-policy', "default-src 'self'");
+    reply.raw.setHeader('x-frame-options', 'DENY');
+  });
+  await app.register(obsRoutes, { services, webPage: opts.webPage } as never);
   await app.listen({ host: '127.0.0.1', port: 0 });
   return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, obs, child };
 }
@@ -325,7 +332,9 @@ describe('/obs/ proxy', () => {
     const viewerPage = await raw(url, '/obs/', { headers: { cookie: as(VIEWER), accept: 'text/html' } });
     expect(viewerPage.status).toBe(403);
     expect(viewerPage.headers['content-type']).toContain('text/html');
-    expect(viewerPage.body).toContain('No access to CTD OBS');
+    expect(viewerPage.body).toContain('No access to the Switcher');
+    expect(viewerPage.body).toContain('Back to Relay Max');
+    expect(viewerPage.body).not.toMatch(/CTD OBS|CTD Relay/);
     expect(seen).toHaveLength(0);
   });
 
@@ -878,7 +887,8 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
         const page = await raw(url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
         expect(page.status).toBe(503);
         expect(page.headers['content-type']).toContain('text/html');
-        expect(page.body).toContain('CTD OBS is turned off');
+        expect(page.body).toContain('Video is turned off');
+        expect(page.body).not.toMatch(/CTD OBS|CTD Relay/);
         // CTD OBS is what feeds the show it runs: neither answer says streaming is not affected.
         expect(page.body).not.toMatch(/not affected/i);
         expect(JSON.parse(api.body).error).not.toMatch(/not affected/i);
@@ -914,11 +924,62 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
       // CTD OBS down is the feed down: it says so, and never that streaming is not affected.
       for (const text of [page.body, JSON.parse(api.body).error as string, JSON.parse(dead.body).error as string]) {
         expect(text).not.toMatch(/not affected/i);
-        expect(text).toContain('A show it feeds has no picture from it until it is back; Relay itself keeps running.');
+        expect(text).toContain('A show it feeds has no picture until it is back; Relay itself keeps running.');
+        expect(text).not.toMatch(/CTD OBS|CTD Relay/);
       }
       expect(await wsOpen(`${url.replace('http', 'ws')}/obs/ws`, { cookie: as(OWNER), origin: url })).toMatchObject({ status: 502 });
     } finally {
       await app.close();
+    }
+  });
+
+  it('with Relay\'s web UI: a person loading /obs/ gets Relay\'s own page there, with the honest status and Relay\'s page headers; scripts get JSON as ever', async () => {
+    const WEB = '<!doctype html><html><head><meta name="relay-edition" content="max" /><title>Relay Max</title></head><body><div id="root"></div></body></html>';
+    // Switched off.
+    const off = await relay({ on: false, webPage: () => WEB });
+    try {
+      const page = await raw(off.url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect([page.status, page.body]).toEqual([503, WEB]);
+      expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(page.headers['cache-control']).toBe('no-store');
+      expect(page.headers['content-security-policy']).toBe("default-src 'self'"); // the web UI's own policy, not the bare page's
+      expect(page.headers['x-frame-options']).toBe('DENY');
+      // Any page under /obs/ (a bookmark of the Switcher's own page) is the same.
+      expect((await raw(off.url, '/obs/scenes?x=1', { headers: { cookie: as(OWNER), accept: 'text/html' } })).body).toBe(WEB);
+      const api = await raw(off.url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
+      expect(api.status).toBe(503);
+      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_disabled' });
+      // Who may not use the Switcher never gets the web UI at its address: the plain refusal, as before.
+      const viewer = await raw(off.url, '/obs/', { headers: { cookie: as(VIEWER), accept: 'text/html' } });
+      expect(viewer.status).toBe(403);
+      expect(viewer.body).toContain('No access to the Switcher');
+      expect(viewer.headers['content-security-policy']).toContain("default-src 'none'");
+      // Signed out: to the sign-in page, as ever.
+      expect((await raw(off.url, '/obs/', { headers: { accept: 'text/html' } })).status).toBe(302);
+    } finally {
+      await off.app.close();
+    }
+    // On, but nothing answers: 502 with Retry-After, and the same page.
+    const down = await relay({ port: await freePort(), webPage: () => WEB });
+    try {
+      const page = await raw(down.url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect([page.status, page.body, page.headers['retry-after']]).toEqual([502, WEB, '5']);
+      expect(page.headers['content-security-policy']).toBe("default-src 'self'");
+      const api = await raw(down.url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
+      expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable' });
+      expect(api.headers['content-type']).toContain('application/json');
+    } finally {
+      await down.app.close();
+    }
+    // A Relay that serves no web UI keeps the bare page.
+    const none = await relay({ on: false, webPage: () => null });
+    try {
+      const page = await raw(none.url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect(page.status).toBe(503);
+      expect(page.body).toContain('Video is turned off');
+      expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    } finally {
+      await none.app.close();
     }
   });
 
