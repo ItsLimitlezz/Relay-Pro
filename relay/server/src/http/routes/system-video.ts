@@ -21,11 +21,13 @@ import {
   VIDEO_SIZE_MIN,
   type VideoSettingsSaved,
 } from '../../../../shared/video-settings.js';
+import { RECORD_ACTIONS, type RecordResponse } from '../../../../shared/server-obs.js';
 import { VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import type { AppServices } from '../../services.js';
+import { parseObsRecord } from '../../studio/obs-health.js';
 import { obsOf } from '../../studio/obs.js';
 import { obsCall, obsCallError, type ObsCallResult } from '../../studio/obs-call.js';
-import { audit, requireAdmin, sendError } from '../guards.js';
+import { audit, requireAdmin, requireUser, sendError } from '../guards.js';
 
 /** What the routes answer on a server that has no engine (Relay Pro). */
 const NO_ENGINE = 'This server has no video engine';
@@ -61,7 +63,34 @@ function problemOf(answer: ObsCallResult): string {
   return obsCallError(answer) ?? UNREADABLE;
 }
 
+const recordBody = z.strictObject({ action: z.enum(RECORD_ACTIONS) });
+/** An engine from before it could be asked to record. */
+export const RECORD_TOO_OLD = `This version of ${VIDEO} can't record from here.`;
+
 export function registerVideoSettingsRoutes(app: FastifyInstance, services: AppServices): void {
+  // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording, for
+  // admins and operators (everyone who can run a show). One call to the engine's POST /api/record;
+  // the file goes where the engine keeps its recordings, Relay names no path. Audited.
+  app.post('/api/system/record', { preHandler: requireUser }, async (req, reply) => {
+    const obs = obsOf(services);
+    if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
+    const parsed = recordBody.safeParse(req.body ?? {});
+    if (!parsed.success) return sendError(reply, 400, 'Body must be { "action": "start" | "stop" | "pause" | "resume" }', 'invalid');
+    const answer = await obsCall(obs, req, 'POST', '/api/record', { body: JSON.stringify({ action: parsed.data.action }) });
+    const body = json(answer.body);
+    void reply.header('cache-control', 'no-store');
+    if (answer.status === 200 && body) {
+      audit(services, req, 'obs.record', parsed.data.action);
+      obs.lookSoon(); // the status every page reads has the recording's state within the second
+      const saved: RecordResponse = { record: parseObsRecord(body.record) ?? null };
+      return reply.send(saved);
+    }
+    const error = answer.status === 404 ? RECORD_TOO_OLD : (obsCallError(answer) ?? UNREADABLE);
+    // The engine said no (already recording, not recording, nothing to pause): its words, as they are.
+    if (answer.status === 409) return sendError(reply, 409, error, 'obs_record_refused');
+    return sendError(reply, 503, error, answer.status === 404 ? 'obs_no_record' : 'obs_unavailable');
+  });
+
   app.get('/api/system/video', { preHandler: requireAdmin }, async (req, reply) => {
     const obs = obsOf(services);
     if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });

@@ -83,7 +83,8 @@ const amount = (v: unknown, max: number): number | undefined => (typeof v === 'n
 /** A recording's file NAME: printable, no path in it. */
 const fileName = (v: unknown): string | undefined => (typeof v === 'string' && /^[^\\/\u0000-\u001f\u007f]{1,200}$/.test(v) && v !== '.' && v !== '..' ? v : undefined);
 
-function record(v: unknown): ObsHealth['record'] | undefined {
+/** The engine's word on its recording, read field by field: a file is a name, never a path. */
+export function parseObsRecord(v: unknown): ObsHealth['record'] | undefined {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const r = v as Record<string, unknown>;
   if (typeof r.active !== 'boolean') return undefined;
@@ -121,7 +122,7 @@ export function parseObsHealth(body: unknown, at: string): ObsHealth {
     ...only('renderLagged', amount(b.renderLagged, Number.MAX_SAFE_INTEGER)),
     ...only('encodeLagged', amount(b.encodeLagged, Number.MAX_SAFE_INTEGER)),
     ...only('memoryMb', amount(b.memoryMb, 16_777_216)),
-    ...only('record', record(b.record)),
+    ...only('record', parseObsRecord(b.record)),
     at,
   };
 }

@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: Record on the dashboard.** No API revision (`/api/system/record` is a web-session
+route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Record**, a row under Go live on the dashboard of the profile the Switcher feeds, for admins
+  and operators: start, pause, resume and stop the recording, with its running time, and the last
+  file's name afterwards (`POST /api/system/record`). Each action is in the audit log. Recording
+  never starts or ends a show.
+
 **Relay Max: the feed cards say where their picture comes from; nothing to link.** No API
 revision, no database schema change. Relay Pro: nothing changed.
 

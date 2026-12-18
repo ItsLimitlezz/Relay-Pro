@@ -2028,6 +2028,59 @@ img {
   justify-content: flex-end;
   gap: 8px 12px;
 }
+/* Relay Max: Record, the row under Go live on the dashboard of the profile the Switcher feeds. */
+.status-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.status-record-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.status-record-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.status-record-state {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.status-record-state.is-recording {
+  color: var(--text);
+}
+.status-record-state.is-paused {
+  color: var(--warn);
+}
+.status-record-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.status-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-record-error {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .status-card.is-test {
   border-color: color-mix(in srgb, var(--test) 55%, var(--border));
 }

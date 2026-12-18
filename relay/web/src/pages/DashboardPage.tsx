@@ -14,6 +14,7 @@ import type {
 import { FEEDS } from '@shared/types';
 import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Max
 import { api } from '../api';
+import { RecordControl } from '../components/RecordControl';
 import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
 import { Button, buttonClass } from '../components/Button';
@@ -426,6 +427,8 @@ export function StatusCard({ session }: { session: SessionState | null }) {
           )}
         </div>
       </div>
+      {/* Relay Max, the profile the Switcher feeds: its recording, next to Go live. */}
+      {fed && <RecordControl />}
       <div className="status-auto status-toggles">
         <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive, session.autoGoLiveWaits === true)} inline>
           <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
