@@ -35,6 +35,34 @@ describe('maskLogText', () => {
     expect(maskLogText('invite sent to someone@example.com')).toBe('invite sent to [email]');
   });
 
+  it('a name that ends in key, secret or token is masked whatever stands before it in the name', () => {
+    const SECRET = 'sk_live_9f8e7d6c5b4a3f2e1d0c';
+    for (const line of [
+      `api_key=${SECRET}`,
+      `client_secret=${SECRET} for the app`,
+      `x-api-key: ${SECRET}`,
+      `{"apiKey":"${SECRET}"}`,
+      `auth_token: ${SECRET}`,
+      `refresh_token=${SECRET}&grant_type=refresh`,
+      `stream_key=${SECRET}`,
+      `X-Auth-Token: ${SECRET}`,
+      `obs.ws-password=${SECRET}`,
+    ]) {
+      expect(maskLogText(line), line).not.toContain(SECRET);
+      expect(maskLogText(line), line).toContain('[redacted]');
+    }
+    expect(maskLogText(`api_key=${SECRET}&user=ana`)).toBe('api_key=[redacted]&user=ana');
+    expect(maskLogText(`client_secret: ${SECRET}, retrying`)).toBe('client_secret: [redacted], retrying');
+  });
+
+  it('bearer and basic values in any case', () => {
+    const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.abc.def';
+    for (const line of [`authorization: bearer ${TOKEN}`, `Authorization: Bearer ${TOKEN}`, `AUTHORIZATION: BEARER ${TOKEN}`, `proxy-authorization: basic ${TOKEN}`]) {
+      expect(maskLogText(line), line).not.toContain(TOKEN);
+    }
+    expect(maskLogText(`authorization: bearer ${TOKEN}`)).toBe('authorization: bearer [redacted]');
+  });
+
   it('leaves what is not a secret as it is', () => {
     const plain = 'Landscape feed online: 1920x1080 30 fps h264 6000 kbit/s (profile default)';
     expect(maskLogText(plain)).toBe(plain);

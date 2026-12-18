@@ -87,6 +87,10 @@ describe('dashboard status', () => {
     expect(obsOn).toMatch(/^OBS is streaming/);
     expect(obsOn).toContain('Go live');
     expect(statusSubtitle(session({ autoGoLive: false }))).toBe('Press "Go live" when you are ready.');
+    // Relay Max: the picture is the server's own video, so no line sends a person to an OBS.
+    expect(statusSubtitle(session(), true)).toBe('Waiting for video. The stream starts automatically when video starts being sent.');
+    expect(statusSubtitle(session({ feeds: [feed('landscape', true), feed('vertical', false)] }), true)).toBe('Video is being sent. Press "Go live" to start; auto go-live triggers the next time video starts being sent.');
+    expect(statusSubtitle(session({ autoGoLive: false }), true)).toBe('Press "Go live" when you are ready.');
     expect(statusSubtitle(session({ autoGoLive: false, feeds: [feed('landscape', true)] }))).toBe('Press "Go live" when you are ready.');
   });
 

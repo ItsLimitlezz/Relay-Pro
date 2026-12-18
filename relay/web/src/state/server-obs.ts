@@ -511,6 +511,8 @@ export function feedSource(feed: Feed, status: ServerObsStatus | null | undefine
   const badge = health ? outputBadge(health.outputs[feed]) : null;
   if (badge?.tone === 'danger') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output reports an error.`, tone: 'danger', unlinked: false, waiting };
   if (badge?.tone === 'warn') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output says: ${badge.label.toLowerCase()}.`, tone: 'warn', unlinked: false, waiting };
+  // Stopped by a person in the Switcher: it does not start again by itself, so it is said.
+  if (badge?.label === 'Stopped') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output is stopped.`, tone: 'warn', unlinked: false, waiting: `The ${SWITCHER}’s ${feed} output is stopped.` };
   return { text: FEED_FROM_SWITCHER, tone: 'muted', unlinked: false, waiting };
 }
 
