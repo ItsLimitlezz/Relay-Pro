@@ -1,4 +1,4 @@
-// RELAY PRO MAX WITHOUT A GRAPHICS CARD, END TO END: a real Relay (createServices + buildApp + the
+// RELAY MAX WITHOUT A GRAPHICS CARD, END TO END: a real Relay (createServices + buildApp + the
 // internal link, as main() builds them), a real MediaMTX and FFmpeg, and the stand-in CTD OBS
 // (relay/tools/ctd-obs-stub) in its `--no-gpu` mode: /healthz says software rendering with the
 // vertical canvas off, and it sends landscape only.
@@ -60,7 +60,7 @@ async function until<T>(check: () => T | Promise<T>, ms: number, what: string): 
   }
 }
 
-describe.skipIf(!!skip)('Relay Pro Max without a graphics card: CTD OBS sends landscape, Relay makes vertical', () => {
+describe.skipIf(!!skip)('Relay Max without a graphics card: CTD OBS sends landscape, Relay makes vertical', () => {
   let dir: string;
   let services: AppServices;
   let app: FastifyInstance;

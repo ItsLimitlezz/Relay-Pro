@@ -139,8 +139,8 @@ describe('GET /api/pro/shell', () => {
     });
   });
 
-  // Relay Pro Max: the CTD OBS item, which the Studio's header draws from this answer.
-  describe('the CTD OBS item (Relay Pro Max)', () => {
+  // Relay Max: the CTD OBS item, which the Studio's header draws from this answer.
+  describe('the CTD OBS item (Relay Max)', () => {
     /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
     const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
 

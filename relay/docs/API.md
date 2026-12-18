@@ -260,7 +260,7 @@ event stream.
 - `session.autoGoLive`: whether the profile goes live by itself when OBS starts sending. Read
   only in `/api/v1`: no route of it changes auto go-live, with any token. The web UI's route is
   `PUT /api/session/auto` `{ "autoGoLive": true | false }` (a signed-in person, with the CSRF
-  header; `?profile=<id>`). **Relay Pro Max:** for the profile that CTD OBS on this server feeds
+  header; `?profile=<id>`). **Relay Max:** for the profile that CTD OBS on this server feeds
   (`GET /api/system/obs` → `profileId`, while `enabled`), it is `false` unless someone turned it
   on for that profile, because CTD OBS sends all the time. Turning it on there needs
   `{ "autoGoLive": true, "confirm": true }`; without `confirm: true` the answer is `409`
@@ -273,7 +273,7 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
-- `obs` (v1.23, Relay Pro Max, additive; only while CTD OBS is switched on on this server, absent
+- `obs` (v1.23, Relay Max, additive; only while CTD OBS is switched on on this server, absent
   otherwise): CTD OBS run headless by Relay, the same for every profile:
   `{ enabled, state, since, restarts, crashes, problem, health }`, with `state` one of `starting`,
   `running`, `restarting`, `stopped`; `restarts` every new CTD OBS process since Relay started (an
@@ -2936,8 +2936,8 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
 
 ## 21. CTD OBS on the server (v1.23)
 
-Relay Pro Max runs CTD OBS headless inside the same image ([SRT.md → CTD OBS on the
-server](SRT.md#ctd-obs-on-the-server-relay-pro-max-api-123)). It reads feeds over loopback RTSP and
+Relay Max runs CTD OBS headless inside the same image ([SRT.md → CTD OBS on the
+server](SRT.md#ctd-obs-on-the-server-relay-max-api-123)). It reads feeds over loopback RTSP and
 publishes its landscape and vertical canvases back into the profile's own inputs over loopback SRT.
 Nothing existing changes, and **with CTD OBS switched off nothing here exists**: §21.1 to §21.3
 answer `404 not_found`, like an unknown path, and no answer in §21.4 differs for anyone.
@@ -3005,7 +3005,7 @@ is off they answer `409 obs_disabled`.
 
 ### 21.4 The CTD OBS on the server as an API client (its built-in token)
 
-The CTD OBS inside Relay Pro is not paired. Relay gives it a token of its own, "Relay Pro Max OBS
+The CTD OBS inside Relay Pro is not paired. Relay gives it a token of its own, "Relay Max OBS
 (built in)", in a file, and its API address on loopback ([docs/relay-pro/OBS.md](../../docs/relay-pro/OBS.md)
 → CTD OBS's connection to Relay). The token has `status:read`, `chat:read`, `ingest:read`,
 `apps:read`, `apps:write`, `obs:write`, `show:read`, `show:write`, `show:secrets` and
@@ -3037,11 +3037,11 @@ the revision in `info.version`.
 
 ### v1.23
 
-One revision for Relay Pro Max so far. With CTD OBS switched off (the default), and in a Relay that
+One revision for Relay Max so far. With CTD OBS switched off (the default), and in a Relay that
 is not Relay Pro, every answer is what it was in v1.22, but for the app id `ctd-obs-server`, which
 is reserved everywhere.
 
-- **`GET /status` → `obs` (§4, additive; Relay Pro Max):** CTD OBS run headless by Relay,
+- **`GET /status` → `obs` (§4, additive; Relay Max):** CTD OBS run headless by Relay,
   `{ enabled, state, since, restarts, crashes, problem, health }`, only while it is switched on.
 - **The CTD OBS on the server, and picking an OBS (§12.4, additive; Relay Pro server mode):** while
   server mode is on and CTD OBS runs, `GET /obs/socket` reaches the CTD OBS inside Relay Pro
@@ -3056,7 +3056,7 @@ is reserved everywhere.
   `PUT /apps/ctd-obs-server` and an uplink under that id are `409 app_owned`, in every Relay (the
   built-in token of §21.4 alone registers the id). Admin
   `GET /api/obs-relay`: `via` may be `"local"`, plus `local`, only while server mode is on.
-- **CTD OBS on the server, its media (§21, additive; Relay Pro Max):** `GET /obs/local/media`
+- **CTD OBS on the server, its media (§21, additive; Relay Max):** `GET /obs/local/media`
   (`ingest:read`, loopback peers only) gives the local CTD OBS its feed URLs (loopback RTSP, a
   password per path) and its output URLs (loopback SRT, its own key per input, the SRT passphrase);
   `GET /profiles/{id}/obs/local` (`status:read`) says which inputs it feeds (`fedBy:

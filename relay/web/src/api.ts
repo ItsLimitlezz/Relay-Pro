@@ -10,7 +10,7 @@ import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
-import type { ServerObsStatus } from '@shared/server-obs'; // Relay Pro Max
+import type { ServerObsStatus } from '@shared/server-obs'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -323,12 +323,12 @@ export const api = {
   startSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/start', profileId)),
   stopSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/stop', profileId)),
   setTitle: (title: string, profileId?: string) => put<TitleResponse>(withProfileQuery('/api/session/title', profileId), { title }),
-  // `confirm` (Relay Pro Max): needed to turn it on for the profile CTD OBS on this server feeds,
+  // `confirm` (Relay Max): needed to turn it on for the profile CTD OBS on this server feeds,
   // sent only after the person was asked (409 'confirm_required' without it; shared/server-obs.ts).
   setAutoGoLive: (autoGoLive: boolean, profileId?: string, confirm = false) =>
     put<SessionState>(withProfileQuery('/api/session/auto', profileId), confirm ? { autoGoLive, confirm: true } : { autoGoLive }),
   /**
-   * Relay Pro Max, admin: link an input to CTD OBS on this server or unlink it (PUT /api/obs-local/:profileId).
+   * Relay Max, admin: link an input to CTD OBS on this server or unlink it (PUT /api/obs-local/:profileId).
    * Linking is refused with 409 while the profile is live.
    */
   setServerObsLink: (profileId: string, feed: 'landscape' | 'vertical', linked: boolean) =>
@@ -367,7 +367,7 @@ export const api = {
   putRemoteAccess: (publicAddress: string) => put<RemoteAccessResponse>('/api/remote-access', { publicAddress }),
   putTunnelToken: (token: string) => put<RemoteAccessResponse>('/api/remote-access/token', { token }),
   deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
-  // Relay Pro Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
+  // Relay Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
   // Reading: any signed-in user; the switch and restart: admin.
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
   putServerObs: (enabled: boolean) => put<ServerObsStatus>('/api/system/obs', { enabled }),

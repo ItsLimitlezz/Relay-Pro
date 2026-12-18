@@ -1,11 +1,11 @@
-// CTD OBS on this server (Relay Pro Max, docs/relay-pro/OBS.md): CTD OBS runs headless inside the
+// CTD OBS on this server (Relay Max, docs/relay-pro/OBS.md): CTD OBS runs headless inside the
 // image as a child process Relay supervises (server/src/studio/obs.ts). These are the wire shapes
 // of GET /api/system/obs, PUT /api/system/obs and POST /api/system/obs/restart, for the web UI
 // (Settings → OBS, the dashboard card, the "CTD OBS" nav item). The server's own types must stay
 // assignable to them (checked in system-obs.test.ts).
 
 /** Product name shown where the server-OBS feature appears (working name). */
-export const SERVER_OBS_PRODUCT = 'Relay Pro Max';
+export const SERVER_OBS_PRODUCT = 'Relay Max';
 
 /** Where CTD OBS Web is reached, through Relay's sign-in. */
 export const SERVER_OBS_PATH = '/obs/';

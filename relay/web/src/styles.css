@@ -2128,7 +2128,7 @@ img {
   color: var(--text-muted);
   flex: none;
 }
-/* Relay Pro Max: "Linked to CTD OBS on this server…" and the admin's Unlink / Link button. */
+/* Relay Max: "Linked to CTD OBS on this server…" and the admin's Unlink / Link button. */
 .feed-server-obs {
   display: flex;
   align-items: center;
@@ -2922,7 +2922,7 @@ img {
 .check-delay summary { cursor: pointer; }
 .check-delay p { margin: 4px 0 0; }
 
-/* Relay Pro Max: CTD OBS on this server (dashboard card). */
+/* Relay Max: CTD OBS on this server (dashboard card). */
 .server-obs-health {
   margin: 0;
 }

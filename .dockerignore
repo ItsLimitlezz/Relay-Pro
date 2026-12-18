@@ -14,7 +14,7 @@ data*
 relay/data*
 overlay/data*
 relay/tools/*
-# The stand-in CTD OBS goes into the Relay Pro Max test image (Dockerfile, CTD_OBS=stub); its tests do not.
+# The stand-in CTD OBS goes into the Relay Max test image (Dockerfile, CTD_OBS=stub); its tests do not.
 !relay/tools/ctd-obs-stub
 relay/tools/ctd-obs-stub/test
 **/.env

@@ -45,8 +45,8 @@ import {
 } from './destination-runner.js';
 import { guestRoutesOf } from '../media/guest-routes.js';
 import { verticalCropOf } from '../media/vertical-crop.js';
-import { serverObsFeeds } from '../studio/obs.js'; // Relay Pro Max
-import { inputSourceOf } from '../media/obs-local.js'; // Relay Pro Max: inputs linked to CTD OBS on this server
+import { serverObsFeeds } from '../studio/obs.js'; // Relay Max
+import { inputSourceOf } from '../media/obs-local.js'; // Relay Max: inputs linked to CTD OBS on this server
 import { requiredFeedsOf } from './feeds.js';
 import { TEST_MODE_CHANNEL_TITLE, TEST_MODE_SETTING, testModeLockedError } from './test-mode.js';
 
@@ -66,7 +66,7 @@ export const SESSION_SETTINGS = {
   title: 'session.title',
   autoGoLive: 'session.autoGoLive',
   /**
-   * Relay Pro Max: auto go-live turned on, deliberately, for a profile this server's CTD OBS feeds
+   * Relay Max: auto go-live turned on, deliberately, for a profile this server's CTD OBS feeds
    * (`true`, or no row). The profile's own 'session.autoGoLive' is never written for that.
    */
   autoGoLiveObs: 'session.autoGoLiveObs',
@@ -156,7 +156,7 @@ export class SessionOrchestrator implements Orchestrator {
   /** The profile's own setting ('session.autoGoLive', on unless turned off): what counts while CTD OBS on this server does not feed it. */
   private autoGoLive = true;
   /**
-   * Relay Pro Max (docs/relay-pro/OBS.md → Auto go-live): what counts while this server's CTD OBS
+   * Relay Max (docs/relay-pro/OBS.md → Auto go-live): what counts while this server's CTD OBS
    * feeds this profile. CTD OBS sends all the time, so there auto go-live is off unless someone
    * turned it on for this profile ('session.autoGoLiveObs').
    */

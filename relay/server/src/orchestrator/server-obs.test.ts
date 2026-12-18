@@ -1,4 +1,4 @@
-// Relay Pro Max, the live-safety rule (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this
+// Relay Max, the live-safety rule (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this
 // server sends all the time, so for the profile it feeds auto go-live is OFF unless someone turned
 // it on for that profile. Every profile it does not feed, and every instance without CTD OBS,
 // keeps its own setting (on unless turned off) and behaves as before.

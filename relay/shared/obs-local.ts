@@ -1,4 +1,4 @@
-// CTD OBS on the server (Relay Pro MAX, docs/SRT.md → CTD OBS on the server, API 1.23): CTD OBS runs
+// CTD OBS on the server (Relay Max, docs/SRT.md → CTD OBS on the server, API 1.23): CTD OBS runs
 // headless inside the same image as Relay, as a child Relay Pro supervises. It reads the feeds
 // (cameras, phones, guests coming into MediaMTX) over loopback RTSP (never SRT), and publishes its landscape and
 // vertical outputs back into a profile's own inputs over loopback SRT, so Relay's restreams, alerts,

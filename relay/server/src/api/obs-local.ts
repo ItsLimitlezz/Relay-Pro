@@ -1,4 +1,4 @@
-// The local CTD OBS (RELAY PRO MAX, docs/API.md §12.4): in server mode CTD OBS runs headless inside
+// The local CTD OBS (RELAY MAX, docs/API.md §12.4): in server mode CTD OBS runs headless inside
 // the same image, as a child process Relay Pro's supervisor runs (studio/obs.ts, R1; on with
 // RELAY_PRO_OBS=1 or the Settings toggle). Its obs-websocket listens on loopback only
 // (127.0.0.1:CTD_OBS_WS_PORT, default 4455) with a password the supervisor writes to
@@ -40,7 +40,7 @@ export const LOCAL_OBS_HOST = '127.0.0.1';
  * The name of the built-in token the CTD OBS child calls Relay with (CTD_OBS_RELAY_TOKEN_FILE,
  * docs/relay-pro/MAX-INTEGRATION.md → Names). Issued by studio/obs-link.ts while server mode is on.
  */
-export const LOCAL_OBS_TOKEN_NAME = 'Relay Pro Max OBS (built in)';
+export const LOCAL_OBS_TOKEN_NAME = 'Relay Max OBS (built in)';
 /** Settings key: `{ tokenId }` of that built-in token. No row while server mode is off. */
 export const LOCAL_OBS_TOKEN_SETTING = 'obs.internalToken';
 
@@ -126,7 +126,7 @@ export interface ObsReach {
  *   (or the child was picked). Close code 4101: the phone tries again.
  * - `local-off`: the child was picked while server mode is off. 4100.
  * - `picked-gone`: the picked desktop OBS has no uplink the caller may use. 4100.
- * - `none`: server mode is off and no OBS is set up. 4100, as before Relay Pro Max.
+ * - `none`: server mode is off and no OBS is set up. 4100, as before Relay Max.
  */
 export type ObsChoice = { via: 'local' | 'uplink' | 'dial' } | { via: null; why: 'local-down' | 'local-off' | 'picked-gone' | 'none' };
 
@@ -146,7 +146,7 @@ export function dialIsLocalChild(r: Pick<ObsReach, 'local' | 'dial'>): boolean {
  *    disconnected, it is just not the one chosen while the server's runs);
  * 3. dial-in, but never to the child's own obs-websocket: that port is reached as (1) or not at all,
  *    so the child is only ever dialled while it runs and only with its own password.
- * With server mode off (1) never applies and the answer is what it was before Relay Pro Max.
+ * With server mode off (1) never applies and the answer is what it was before Relay Max.
  */
 export function chooseObs(r: ObsReach): ObsChoice {
   const localUp = r.local.enabled && r.local.running;

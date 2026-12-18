@@ -292,7 +292,7 @@ export interface TitleResponse {
 }
 /**
  * PUT /api/session/auto [user] -> SessionState
- * Relay Pro Max: for the profile this server's CTD OBS feeds, turning it on needs `confirm: true`
+ * Relay Max: for the profile this server's CTD OBS feeds, turning it on needs `confirm: true`
  * (409 code 'confirm_required' without it; shared/server-obs.ts, docs/relay-pro/OBS.md → Auto go-live).
  */
 export interface SetAutoGoLiveRequest {
@@ -556,7 +556,7 @@ export interface ObsRelayStatus {
    * How a phone reaches OBS right now (Relay Pro): 'uplink' = the CTD OBS plugin connected out to
    * Relay (no port opened on the OBS computer; preferred), 'dial' = Relay connects to OBS's address
    * on its network, null = neither is set up (or the plugin says sharing is off).
-   * 'local' (RELAY PRO MAX, API 1.23) = the CTD OBS running inside Relay Pro (server mode), the
+   * 'local' (RELAY MAX, API 1.23) = the CTD OBS running inside Relay Pro (server mode), the
    * default for phones while server mode is on and it runs. Null also while server mode is on, the
    * CTD OBS on the server is not running and no other OBS can be reached (see `local.running`).
    */
@@ -565,7 +565,7 @@ export interface ObsRelayStatus {
   uplinks: ObsUplinkInfo[];
   /**
    * The local CTD OBS (docs/API.md §12.4, API 1.23). Only while server mode is on: with it off the
-   * answer has no `local`, as before Relay Pro Max.
+   * answer has no `local`, as before Relay Max.
    */
   local?: ObsLocalInfo;
 }

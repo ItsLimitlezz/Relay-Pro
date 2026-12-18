@@ -17,7 +17,7 @@ import { lanClientPolicy } from '../../tls/http-listener.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 import { MAX_PROFILE_ID } from '../validation.js';
 import { builtinTokenId } from '../../studio/internal-link.js';
-import { localObsTokenId } from '../../api/obs-local.js'; // Relay Pro Max
+import { localObsTokenId } from '../../api/obs-local.js'; // Relay Max
 
 export const MAX_API_TOKENS = 100;
 export const TOKEN_NAME_MAX = 60;
@@ -114,7 +114,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
 
   app.get('/api/tokens', { preHandler: requireAdmin }, async (req, reply): Promise<ApiTokensResponse> => {
     reply.header('cache-control', 'no-store');
-    // Relay Pro §3: the built-in Studio token is marked (no Revoke in the UI). Relay Pro Max: so is
+    // Relay Pro §3: the built-in Studio token is marked (no Revoke in the UI). Relay Max: so is
     // the built-in token of the CTD OBS on this server, while it exists (server mode on).
     const builtin = new Set([builtinTokenId(repos.settings), localObsTokenId(repos.settings)].filter((id): id is string => id !== null));
     const tokens = repos.apiTokens.list().map((t) => (builtin.has(t.id) ? { ...t, builtIn: true } : t));
@@ -228,7 +228,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     if (token.id === builtinTokenId(repos.settings)) {
       return sendError(reply, 409, 'This token links Relay Pro Studio (the built-in overlays) to Relay, so it can\'t be revoked. To replace it, delete the token file and restart Relay Pro.', 'builtin_token');
     }
-    // Relay Pro Max: the built-in token of the CTD OBS on this server. Revoking it would cut CTD OBS
+    // Relay Max: the built-in token of the CTD OBS on this server. Revoking it would cut CTD OBS
     // off from Relay in the middle of whatever it does. It goes by itself when CTD OBS is switched
     // off. To rotate it: delete DATA_DIR/obs-config/relay-internal.token and restart CTD OBS.
     if (token.id === localObsTokenId(repos.settings)) {

@@ -79,7 +79,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     return reply.header('cache-control', 'no-store').send(status);
   });
 
-  // Relay Pro Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
+  // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
   app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {
     const obs = obsOf(services);
     if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });

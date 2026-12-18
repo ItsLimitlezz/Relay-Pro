@@ -45,10 +45,10 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
-import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Pro Max
+import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
-import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Pro Max: the child's built-in connection
+import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
@@ -83,7 +83,7 @@ function readVersion(): string {
 export const SHUTDOWN_FORCE_EXIT_MS = 28_000;
 
 /**
- * The hard deadline while CTD OBS is switched on (Relay Pro Max). CTD OBS gets up to 30 s to stop
+ * The hard deadline while CTD OBS is switched on (Relay Max). CTD OBS gets up to 30 s to stop
  * (OBS_STOP_TIMEOUT_MS), and it is stopped only after the lives have ended and the pushes have
  * stopped, so its 30 s come on top of that teardown: 28 s + 30 s = 58 s. Keep it under the
  * container's stop grace period, which is 60 s for an image that runs CTD OBS.
@@ -505,10 +505,10 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     }),
   );
   bindStudio(services, studio);
-  // Relay Pro Max: CTD OBS, headless, supervised beside the Studio (docs/relay-pro/OBS.md). Off
+  // Relay Max: CTD OBS, headless, supervised beside the Studio (docs/relay-pro/OBS.md). Off
   // unless RELAY_PRO_OBS=1 or the Settings toggle; never on the streaming path.
   bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
-  // Relay Pro Max: the built-in connection between that child and Relay (studio/obs-link.ts): at
+  // Relay Max: the built-in connection between that child and Relay (studio/obs-link.ts): at
   // each start of the child its token is issued or reused and it is told Relay's loopback address,
   // the token's file and the profile it runs. With CTD OBS off none of it exists.
   const obsLink = createObsLink(services);

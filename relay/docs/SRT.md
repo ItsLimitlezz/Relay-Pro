@@ -171,9 +171,9 @@ off).
 - Never forward 1935 (RTMP). Forward 8890/udp (and 5000/udp for SRTLA) only when someone outside
   your LAN needs it, and only with encryption on.
 
-## CTD OBS on the server (Relay Pro MAX, API 1.23)
+## CTD OBS on the server (Relay Max, API 1.23)
 
-In Relay Pro MAX, CTD OBS runs headless **inside the same image**, as a child Relay Pro supervises.
+In Relay Max, CTD OBS runs headless **inside the same image**, as a child Relay Pro supervises.
 It never streams to a platform itself: its outputs go back into the profile's own inputs, so
 restreams, alerts, reports, transcoding and test mode work exactly as with any OBS. Everything
 stays on the machine (or container): **no new port to map or forward.**

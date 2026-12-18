@@ -1,4 +1,4 @@
-// The OBS child's configuration and state, as Relay Pro Max's seams page asks for them
+// The OBS child's configuration and state, as Relay Max's seams page asks for them
 // (docs/relay-pro/MAX-INTEGRATION.md), each with its own proof. With a stand-in child process (no
 // program is run): off means inert; the environment is an allow-list with a typed way in for other
 // parts; the files under DATA_DIR and their modes; SIGKILL after 30 s for this child while the

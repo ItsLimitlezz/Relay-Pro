@@ -1,4 +1,4 @@
-// Relay Pro Max, the live-safety rule on Relay's real app (createServices + buildApp, as main()
+// Relay Max, the live-safety rule on Relay's real app (createServices + buildApp, as main()
 // builds them; CTD OBS's child is never started here): for the profile this server's CTD OBS
 // feeds, auto go-live is off unless someone turned it on for it, and no client turns it on by
 // accident (docs/relay-pro/OBS.md → Auto go-live). The engine's side: orchestrator/server-obs.test.ts.

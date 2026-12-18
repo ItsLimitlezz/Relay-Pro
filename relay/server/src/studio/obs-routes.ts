@@ -1,4 +1,4 @@
-// /obs/ on Relay's port: CTD OBS Web (RELAY PRO MAX, lane R2), forwarded by obs-proxy.ts to its
+// /obs/ on Relay's port: CTD OBS Web (RELAY MAX, lane R2), forwarded by obs-proxy.ts to its
 // loopback port with the /obs prefix stripped, as for /studio/ (docs/relay-pro/MAX-INTEGRATION.md):
 // /obs/x reaches it as /x with X-Forwarded-Prefix: /obs, and the identity names /x. Registered from each route's
 // onRequest hook, after Relay's own (helmet, the session), so Fastify never parses a body; a

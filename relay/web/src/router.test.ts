@@ -27,7 +27,7 @@ describe('router helpers', () => {
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
     for (const item of SHELL_NAV) {
       if (item.studio || item.obs) {
-        // A Studio page, or CTD OBS Web (Relay Pro Max): served by Relay's server, never a page of this app.
+        // A Studio page, or CTD OBS Web (Relay Max): served by Relay's server, never a page of this app.
         expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
         continue;
       }
@@ -100,7 +100,7 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/chat', '#/overlays')).toBeNull();
   });
 
-  it('CTD OBS Web (/obs/, Relay Pro Max) is a server page too, and a sign-in can go back there', () => {
+  it('CTD OBS Web (/obs/, Relay Max) is a server page too, and a sign-in can go back there', () => {
     expect(isServerPage('/obs')).toBe(true);
     expect(isServerPage('/obs/')).toBe(true);
     expect(isServerPage('/obs/scenes')).toBe(true);
@@ -109,7 +109,7 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
   });
 
-  it('after sign-in, goes back to CTD OBS Web too (Relay Pro Max: /login?next=/obs/…), and nowhere off this origin', () => {
+  it('after sign-in, goes back to CTD OBS Web too (Relay Max: /login?next=/obs/…), and nowhere off this origin', () => {
     expect(isServerPage('/obs')).toBe(true);
     expect(isServerPage('/obs/scenes')).toBe(true);
     expect(isServerPage('/obsx')).toBe(false);

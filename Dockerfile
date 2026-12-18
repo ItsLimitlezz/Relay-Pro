@@ -15,9 +15,9 @@
 ARG NODE_IMAGE=node:24.21.0-bookworm-slim
 # The SRTLA receiver's pinned commit (BELABOX/srtla): built in the srtla stage, recorded in tools/versions.json.
 ARG SRTLA_COMMIT=37862da3d0c13b46956efd3f88877053293d97d6
-# Relay Pro Max (docs/relay-pro/MAX-INTEGRATION.md): which CTD OBS the image holds.
+# Relay Max (docs/relay-pro/MAX-INTEGRATION.md): which CTD OBS the image holds.
 #   none (default)  the normal Relay Pro image: no CTD OBS in it.
-#   stub            the stand-in from relay/tools/ctd-obs-stub, for the max-sha-* TEST images only.
+#   stub            the stand-in from relay/tools/ctd-obs-stub, for the max-stub-sha-* TEST images only.
 # Any other value fails the build ("stage ctd-obs-<value> not found"). The real, headless CTD OBS is
 # built in ItsLimitlezz/ctd-live-server-pro, not here.
 ARG CTD_OBS=none
@@ -106,7 +106,7 @@ COPY relay/tools/ctd-obs-stub/lib /out/opt/ctd-obs/stub/lib
 RUN set -eu; \
     mkdir -p /out/opt/ctd-obs/bin; \
     printf '%s\n' '#!/bin/sh' \
-      '# The stand-in CTD OBS (relay/tools/ctd-obs-stub), not CTD OBS. For Relay Pro Max test images only.' \
+      '# The stand-in CTD OBS (relay/tools/ctd-obs-stub), not CTD OBS. For Relay Max test images only.' \
       'FFMPEG_PATH="${FFMPEG_PATH:-/opt/ctd/tools/ffmpeg}"; export FFMPEG_PATH' \
       'exec node /opt/ctd-obs/stub/ctd-obs-stub.mjs "$@"' > /out/opt/ctd-obs/bin/ctd-obs-server; \
     chmod 0755 /out/opt/ctd-obs/bin/ctd-obs-server; \
@@ -178,7 +178,7 @@ COPY overlay/templates ./overlay/templates
 COPY overlay/scripts ./overlay/scripts
 COPY overlay/docs/standard/schemas ./overlay/docs/standard/schemas
 
-# CTD OBS for Relay Pro Max, when the build asked for one (CTD_OBS): /opt/ctd-obs. Nothing is copied
+# CTD OBS for Relay Max, when the build asked for one (CTD_OBS): /opt/ctd-obs. Nothing is copied
 # for the normal image. It runs only when the person running the container sets RELAY_PRO_OBS=1.
 COPY --from=ctd-obs /out/ /
 

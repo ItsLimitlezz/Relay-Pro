@@ -1,4 +1,4 @@
-// CTD OBS on this server (Relay Pro Max): the dashboard card. Health, fps, CPU, skipped frames,
+// CTD OBS on this server (Relay Max): the dashboard card. Health, fps, CPU, skipped frames,
 // which outputs feed which profile inputs, why auto go-live is off for that profile and how to turn
 // it on, and "Open CTD OBS" (/obs/, through Relay's sign-in). Shown only while server mode is on,
 // which the page knows from the shell's answer (state/shell.ts): with it off, nothing is asked.

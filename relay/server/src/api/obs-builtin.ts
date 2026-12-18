@@ -1,4 +1,4 @@
-// Relay Pro Max: what the CTD OBS on this server gets on the endpoints a PAIRED CTD OBS uses
+// Relay Max: what the CTD OBS on this server gets on the endpoints a PAIRED CTD OBS uses
 // (docs/relay-pro/MAX-INTEGRATION.md → "For Lucia: the built-in connection as built"). The plugin
 // inside the child is the same plugin as on a desktop: it asks GET /profiles/{id}/ingest for where
 // to send, and reads its input feeds from GET /profiles/{id}/guest-feeds and GET /status. For

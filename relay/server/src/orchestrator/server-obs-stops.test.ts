@@ -1,4 +1,4 @@
-// RELAY PRO MAX, A LIVE-SAFETY FACT, STATED SO THAT CHANGING IT IS A DECISION.
+// RELAY MAX, A LIVE-SAFETY FACT, STATED SO THAT CHANGING IT IS A DECISION.
 //
 // In server mode CTD OBS is the feed. When it stops mid-show (a crash, a hang that ends its
 // outputs, an admin's stop), the profile's inputs go offline, Relay waits the disconnect grace

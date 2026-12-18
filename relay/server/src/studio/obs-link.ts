@@ -1,4 +1,4 @@
-// Relay Pro Max: the built-in connection between the CTD OBS child and Relay
+// Relay Max: the built-in connection between the CTD OBS child and Relay
 // (docs/relay-pro/MAX-INTEGRATION.md → "For Lucia: the built-in connection as built"). No pairing:
 // while CTD OBS on this server is on, Relay issues (or reuses) an API token for it, writes the
 // secret to a file only the two processes read, and tells the child where Relay's API is, which
@@ -13,7 +13,7 @@
 // longer runs.
 //
 // The token
-// - Named LOCAL_OBS_TOKEN_NAME ("Relay Pro Max OBS (built in)"), every profile, OBS_LINK_SCOPES.
+// - Named LOCAL_OBS_TOKEN_NAME ("Relay Max OBS (built in)"), every profile, OBS_LINK_SCOPES.
 //   Stored like any token (only its SHA-256 in app.db); its id is in the setting
 //   LOCAL_OBS_TOKEN_SETTING ('obs.internalToken') so Relay knows which one it is.
 // - Bound to the reserved hub app id `ctd-obs-server` both ways: it is the only token that may

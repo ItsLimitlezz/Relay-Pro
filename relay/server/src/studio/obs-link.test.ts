@@ -1,4 +1,4 @@
-// Relay Pro Max: the built-in connection between the CTD OBS child and Relay (obs-link.ts), on a
+// Relay Max: the built-in connection between the CTD OBS child and Relay (obs-link.ts), on a
 // Relay as main() builds it. What the real CTD OBS plugin expects of it, held here:
 // - a built-in token, issued or reused at each start of the child, named and scoped as agreed,
 //   bound to the app id `ctd-obs-server`, not revocable by mistake, valid on the internal link only;
@@ -102,7 +102,7 @@ describe('the built-in token', () => {
     expect(builtin(r)).toBeUndefined(); // on, but nothing has started yet
     const env = r.childStarts();
     const token = builtin(r)!;
-    expect(token).toMatchObject({ name: 'Relay Pro Max OBS (built in)', profileId: null, createdBy: null });
+    expect(token).toMatchObject({ name: 'Relay Max OBS (built in)', profileId: null, createdBy: null });
     // What pairing gives the CTD OBS plugin (status, chat, ingest, the hub, OBS events, show profiles) plus its dock's live preview.
     expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'show:read', 'show:secrets', 'show:write', 'status:read']);
     expect([...OBS_LINK_SCOPES].sort()).toEqual([...token.scopes].sort());

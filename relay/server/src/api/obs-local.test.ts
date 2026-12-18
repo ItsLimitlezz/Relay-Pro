@@ -1,4 +1,4 @@
-// RELAY PRO MAX, R3 (docs/API.md §12.4, API 1.23): phones reach the CTD OBS that runs inside Relay
+// RELAY MAX, R3 (docs/API.md §12.4, API 1.23): phones reach the CTD OBS that runs inside Relay
 // Pro (server mode) on loopback, with the password R1's supervisor writes to its file, and can still
 // pick a desktop CTD OBS connected by uplink.
 //
@@ -164,7 +164,7 @@ describe('chooseObs: which OBS a session reaches, for every combination', () => 
 
   // Every combination of the three things that can be reached, with no pick: 3 × 2 × 4 = 24.
   const TABLE: [LocalKey, boolean, DialKey, string][] = [
-    // Server mode off: what it was before Relay Pro Max (uplink, else dial-in, else nothing).
+    // Server mode off: what it was before Relay Max (uplink, else dial-in, else nothing).
     ['off', false, 'none', 'none'],
     ['off', false, 'lan', 'dial'],
     ['off', false, 'child', 'dial'], // with server mode off there is no child: loopback is dialled as before
@@ -877,7 +877,7 @@ describe('which OBS a phone may pick (profile rules from #49 kept)', () => {
     expect((await phone(clubPhone).closed).code).toBe(OBS_RELAY_CLOSE.notConfigured);
     expect(local.sockets).toHaveLength(before);
 
-    // With its own profile's desktop plugin connected, that is what it reaches, as before Relay Pro Max.
+    // With its own profile's desktop plugin connected, that is what it reaches, as before Relay Max.
     const clubPlugin = t.token(['apps:write', 'obs:write'], 'Club plugin', club.id);
     expect((await register(clubPlugin, 'ctd-obs-plugin-club', 'Club PC')).statusCode).toBe(200);
     await plugin(clubPlugin, 'ctd-obs-plugin-club').welcomed();
@@ -936,7 +936,7 @@ describe('the built-in app id', () => {
 
   it('the seam for the built-in token lets nobody in yet, and its name is the seams page\'s', () => {
     expect(LOCAL_OBS_APP_ID).toBe('ctd-obs-server');
-    expect(LOCAL_OBS_TOKEN_NAME).toBe('Relay Pro Max OBS (built in)');
+    expect(LOCAL_OBS_TOKEN_NAME).toBe('Relay Max OBS (built in)');
     for (const tk of t.repos.apiTokens.list()) expect(mayRegisterLocalObs(tk)).toBe(false);
     // No token of that name exists: this lane issues none.
     expect(t.repos.apiTokens.list().some((tk) => tk.name === LOCAL_OBS_TOKEN_NAME)).toBe(false);

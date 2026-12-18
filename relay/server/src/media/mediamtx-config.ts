@@ -34,7 +34,7 @@ export interface MediaMtxConfigOptions {
    * CTD OBS on the server (docs/SRT.md → CTD OBS on the server): an RTSP listener bound to 127.0.0.1,
    * TCP only (no RTP/RTCP UDP ports), where the local OBS reads feeds as user `ctdobs` with a password
    * per path. Never reachable from outside the machine (or container). null/undefined = no RTSP at
-   * all, and the config is what it was before Relay Pro Max.
+   * all, and the config is what it was before Relay Max.
    */
   obsLocalRtspPort?: number | null;
   /**

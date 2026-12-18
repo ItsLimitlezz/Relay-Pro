@@ -1,4 +1,4 @@
-// CTD OBS on this server (Relay Pro Max): one shared copy of GET /api/system/obs for the dashboard
+// CTD OBS on this server (Relay Max): one shared copy of GET /api/system/obs for the dashboard
 // card and Settings → OBS, plus the pure helpers they render with.
 //
 // What it costs. Whether CTD OBS is on comes with the shell's answer every page already asks for

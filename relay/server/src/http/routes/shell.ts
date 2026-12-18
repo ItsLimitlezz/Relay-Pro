@@ -8,7 +8,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { shellResponse, shellStatus, SHELL_STATUS_PATH } from '../../../../shared/shell.js';
 import { API_REVISION } from '../../api/openapi.js';
 import { studioOf } from '../../studio/index.js';
-import { obsOf } from '../../studio/obs.js'; // Relay Pro Max
+import { obsOf } from '../../studio/obs.js'; // Relay Max
 import { requireUser, sendError, type RouteOptions } from '../guards.js';
 
 const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
@@ -18,7 +18,7 @@ const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     const studioEnabled = studioOf(services)?.config.enabled === true;
     const { version, build } = services.config;
     const running = { version, commit: build?.commit ?? null, buildDate: build?.date ?? null, apiRevision: API_REVISION };
-    // Relay Pro Max: the CTD OBS item (/obs/) while CTD OBS on this server is on.
+    // Relay Max: the CTD OBS item (/obs/) while CTD OBS on this server is on.
     const obsEnabled = obsOf(services)?.status().enabled === true;
     return reply.header('cache-control', 'no-store').send(shellResponse(req.user, studioEnabled, running, obsEnabled));
   });

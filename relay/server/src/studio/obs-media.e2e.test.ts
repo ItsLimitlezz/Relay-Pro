@@ -1,4 +1,4 @@
-// RELAY PRO MAX END TO END: the whole path of the picture through the CTD OBS on the server, with a
+// RELAY MAX END TO END: the whole path of the picture through the CTD OBS on the server, with a
 // real Relay (createServices + buildApp + the internal link, as main() builds them), a real
 // MediaMTX and FFmpeg, and the stand-in CTD OBS (relay/tools/ctd-obs-stub) as the child under R1's
 // supervisor, acting as the real plugin does: it knows three variables and nothing else.
@@ -119,7 +119,7 @@ function reads(args: string[], url: string): Promise<boolean> {
 const isMagenta = ([r, g, b]: [number, number, number]) => r > 180 && g < 90 && b > 180;
 const isGreen = ([r, g, b]: [number, number, number]) => g > 130 && r < 90 && b < 90;
 
-describe.skipIf(!!skip)('Relay Pro Max end to end: camera → extra feed → CTD OBS on the server → the profile\'s inputs', () => {
+describe.skipIf(!!skip)('Relay Max end to end: camera → extra feed → CTD OBS on the server → the profile\'s inputs', () => {
   let dir: string;
   let services: AppServices;
   let app: FastifyInstance;
@@ -155,7 +155,7 @@ describe.skipIf(!!skip)('Relay Pro Max end to end: camera → extra feed → CTD
     rtspPort = await freePort();
     srtPort = await freeUdpPort();
     childWebPort = await freePort();
-    // What the container's environment is for a Relay Pro Max install (R1 reads these itself).
+    // What the container's environment is for a Relay Max install (R1 reads these itself).
     vi.stubEnv('RELAY_PRO_OBS', '1');
     vi.stubEnv('RELAY_PRO_OBS_CMD', STUB);
     vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(childWebPort));

@@ -148,7 +148,7 @@ export function markInternalLinkRequest(req: http.IncomingMessage): void {
 /**
  * Whether this request came in on the loopback internal link: from a process on this machine that
  * was told the link's port, which no other listener can stand in for (the tunnel's and the LAN
- * port's requests are never marked). Relay Pro Max: the built-in token of the CTD OBS on this
+ * port's requests are never marked). Relay Max: the built-in token of the CTD OBS on this
  * server works here and nowhere else (api/obs-builtin.ts).
  */
 export function isInternalLinkRequest(req: http.IncomingMessage | null | undefined): boolean {

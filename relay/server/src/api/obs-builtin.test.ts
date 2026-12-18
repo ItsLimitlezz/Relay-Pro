@@ -1,4 +1,4 @@
-// Relay Pro Max: what the CTD OBS on this server gets on the endpoints a PAIRED CTD OBS uses
+// Relay Max: what the CTD OBS on this server gets on the endpoints a PAIRED CTD OBS uses
 // (api/obs-builtin.ts), on a Relay as main() builds it, asked over the real loopback internal link.
 // And the other half, which matters as much: every other client gets byte for byte what it got
 // before, on either listener, with CTD OBS on or off.
@@ -147,7 +147,7 @@ describe('every other client gets byte for byte what it got before', () => {
   const ROUTES = ['/profiles/default/ingest', '/profiles/default/guest-feeds', '/status'] as const;
 
   it('a paired-style token: the same answers with CTD OBS off and on, on either listener, and none of the built-in token\'s', async () => {
-    const r = await linkRelay(); // CTD OBS off: Relay as it was before Relay Pro Max
+    const r = await linkRelay(); // CTD OBS off: Relay as it was before Relay Max
     const paired = pairedToken(r);
     const guest = await guestFeedsOf(r.services)!.create(DEFAULT_PROFILE_ID, 'Phone cam');
     // As once MediaMTX runs, with or without CTD OBS: SRT listening, its passphrase loaded.

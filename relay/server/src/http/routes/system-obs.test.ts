@@ -1,4 +1,4 @@
-// CTD OBS on Relay's routes (Relay Pro Max, docs/relay-pro/OBS.md): GET /api/system/obs for
+// CTD OBS on Relay's routes (Relay Max, docs/relay-pro/OBS.md): GET /api/system/obs for
 // everyone signed in, PUT /api/system/obs (the Settings toggle) for admins with CSRF, audited;
 // /healthz adds `obs`; GET /api/v1/status gains an additive `obs` block. With a real createObs and a
 // stand-in child process (nothing run).
@@ -121,7 +121,7 @@ describe('/api/system/obs', () => {
   });
 });
 
-// Relay Pro Max R6: the web UI's wire type. What switching CTD OBS on and off means for auto
+// Relay Max R6: the web UI's wire type. What switching CTD OBS on and off means for auto
 // go-live is in session-obs.test.ts (Relay's real app and go-live engines) and
 // orchestrator/server-obs.test.ts: this file's app has stand-in engines.
 describe('/api/system/obs (R6: the web UI\u2019s wire type)', () => {
