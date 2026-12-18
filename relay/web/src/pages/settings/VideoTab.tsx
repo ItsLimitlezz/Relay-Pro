@@ -1,10 +1,10 @@
 // Settings › Video (Relay Max, admins): what a person needs of the video engine's own settings, in
-// Relay. The state and Restart video; the picture size and frame rate, the encoder, the sound and
-// the vertical canvas, read from the engine and saved to it (GET/PUT /api/system/video).
+// Relay. The state and Restart video; the picture size and frame rate, the encoder, the sound, what
+// a recording is written as and the vertical canvas, read from the engine and saved to it
+// (GET/PUT /api/system/video).
 //
-// Nothing here stops a show. A change that needs the show stopped is said before Save, the engine
-// refuses it too (its words are shown as they are), and nothing changes until the show is stopped
-// by a person. The vertical canvas switch applies at once and asks first while the vertical is sent.
+// Nothing here stops a show or a recording. A change that needs one stopped is said before Save, the
+// engine refuses it too (its words are shown as they are), and nothing changes until a person stops it. The vertical canvas switch applies at once and asks first while the vertical is sent.
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { SERVER_OBS_PATH, SERVER_OBS_PRODUCT, type ServerObsStatus } from '@shared/server-obs';
@@ -212,13 +212,17 @@ export interface VideoSettingsCardProps {
   initialForm?: Partial<VideoForm>;
 }
 
-const TITLE = 'Picture, encoder and sound';
+const TITLE = 'Picture, encoder, sound and recording';
+export const RECORDING_NEXT = 'A change applies to the next recording.';
+export const RECORDING_QUALITY_ADVANCED = 'The recording’s quality is set up in Advanced output mode, so it can’t be changed here.';
 
 export function VideoSettingsCard({ status, settings, error, loading, onRetry, onSave, onStale, initialForm }: VideoSettingsCardProps) {
   const [form, setForm] = useState<VideoForm | null>(settings ? { ...videoForm(settings), ...initialForm } : null);
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [askOff, setAskOff] = useState(false);
+  // The question shown before the vertical canvas goes off (null: not asked): the page's own when it
+  // knows the vertical is sent, the server's when the server asked.
+  const [askOff, setAskOff] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // New settings from the engine (first read, a restart, a read after a refused save): the form starts
@@ -255,9 +259,11 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
     );
   }
 
-  // What is being sent, as the status says it now (read every 5 s); else as it was when the settings were read.
-  const outputs = status?.state === 'running' ? status.health?.outputs : undefined;
-  const sending = outputs ? { landscape: outputSending(outputs.landscape), vertical: outputSending(outputs.vertical) } : settings.sending;
+  // What is being sent and recorded, as the status says it now (read every 5 s); else as it was when the settings were read.
+  const live = status?.state === 'running' ? status.health : undefined;
+  const sending = live
+    ? { landscape: outputSending(live.outputs.landscape), vertical: outputSending(live.outputs.vertical), recording: live.record ? live.record.active : settings.sending.recording }
+    : settings.sending;
   const errors = videoFormErrors(form, settings);
   const { change, groups } = videoChange(form, settings);
   const blocked = stopNeeded(groups, settings, sending);
@@ -295,16 +301,17 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
   };
 
   const vertical = settings.vertical;
+  const recording = settings.recording;
   // `asked`: the person saw the question and said yes. Without it the server asks when the vertical
   // is being sent, even where this page did not know (a show that started a moment ago).
   const switchVertical = async (enabled: boolean, asked = false): Promise<void> => {
-    setAskOff(false);
+    setAskOff(null);
     setSwitching(true);
     try {
       await onSave({ vertical: { enabled }, ...(asked ? { confirm: true } : {}) });
       toast.success(enabled ? 'The vertical canvas is on.' : 'The vertical canvas is off.');
     } catch (err) {
-      if (isApiError(err, 409, VERTICAL_OFF_CONFIRM_CODE)) setAskOff(true);
+      if (isApiError(err, 409, VERTICAL_OFF_CONFIRM_CODE)) setAskOff(errorMessage(err) || VERTICAL_OFF_QUESTION);
       else toast.error(errorMessage(err));
       onStale();
     } finally {
@@ -390,12 +397,32 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
           <p className="small muted">A change to the sound applies after Restart {VIDEO}.</p>
         </fieldset>
 
+        {recording && (
+          <fieldset className="stack-sm video-group">
+            <legend>Recording</legend>
+            <div className="video-pair">
+              <Field label="Recording format">
+                <Select options={withCurrent(recording.formats, form.recFormat)} value={form.recFormat} onValueChange={(recFormat) => set({ recFormat })} disabled={saving} />
+              </Field>
+              {recording.quality !== null && (
+                <Field label="Recording quality">
+                  <Select options={withCurrent(recording.qualities, form.recQuality)} value={form.recQuality} onValueChange={(recQuality) => set({ recQuality })} disabled={saving} />
+                </Field>
+              )}
+            </div>
+            <p className="small muted" data-testid="video-recording-note">
+              {RECORDING_NEXT}
+              {recording.quality === null ? ` ${RECORDING_QUALITY_ADVANCED}` : ''}
+            </p>
+          </fieldset>
+        )}
+
         {vertical && (
           <fieldset className="stack-sm video-group">
             <legend>Vertical canvas</legend>
             <Toggle
               checked={vertical.enabled}
-              onChange={(on) => (!on && sending.vertical ? setAskOff(true) : void switchVertical(on))}
+              onChange={(on) => (!on && sending.vertical ? setAskOff(VERTICAL_OFF_QUESTION) : void switchVertical(on))}
               busy={switching}
               disabled={saving}
               label="Vertical canvas"
@@ -411,16 +438,16 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
                 aria-label="Confirm turning off the vertical canvas"
                 aria-describedby="video-vertical-off-question"
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') setAskOff(false);
+                  if (e.key === 'Escape') setAskOff(null);
                 }}
               >
-                <p id="video-vertical-off-question">{VERTICAL_OFF_QUESTION}</p>
+                <p id="video-vertical-off-question">{askOff}</p>
                 <div className="row">
                   <Button size="sm" variant="danger" loading={switching} onClick={() => void switchVertical(false, true)}>
                     Turn off
                   </Button>
                   {/* Focus goes to the safe answer: Enter or Space on arrival changes nothing. */}
-                  <Button size="sm" variant="ghost" autoFocus onClick={() => setAskOff(false)}>
+                  <Button size="sm" variant="ghost" autoFocus onClick={() => setAskOff(null)}>
                     Cancel
                   </Button>
                 </div>
@@ -447,7 +474,7 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
             {blocked.map((line) => (
               <p key={line}>{line}</p>
             ))}
-            <p className="small">Nothing is saved until then, and nothing here stops the show.</p>
+            <p className="small">Nothing is saved until then, and nothing here stops the show or the recording.</p>
           </div>
         )}
         {/* Once the page says itself what needs the show stopped, the refused save has nothing to add. */}

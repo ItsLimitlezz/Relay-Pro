@@ -217,9 +217,10 @@ OBS setup.
 
 - **Video:** the state in words, the profile the Switcher feeds, **Restart video**, and the way to
   the Switcher. There is no switch to run or stop the engine: Relay Max runs it always (below).
-- **Picture, encoder and sound:** the canvas size, the size that is sent and the frame rate; the
-  encoder's name, its bitrate and (x264) its preset, the keyframe interval; the sample rate and
-  channels; the vertical canvas switch with its size. They are the engine's own settings, read and
+- **Picture, encoder, sound and recording:** the canvas size, the size that is sent and the frame
+  rate; the encoder's name, its bitrate and (x264) its preset, the keyframe interval; the sample
+  rate and channels; what a recording is written as (its format and quality); the vertical canvas
+  switch with its size. They are the engine's own settings, read and
   saved through Relay: `GET` and `PUT /api/system/video` (admins; `404` in Relay Pro), which call
   the engine's `GET`/`PUT /api/video` over loopback with the signed identity of whoever asked
   (`relay/server/src/http/routes/system-video.ts`, `shared/video-settings.ts`). Relay keeps
@@ -233,18 +234,30 @@ OBS setup.
   shown as they are, with "Nothing was changed", and what the person typed stays in the form.
 - **The sound** is saved while nothing is sent and applies after Restart video; the page says so
   when it is saved.
+- **The recording's format and quality** are the engine's own choices, shown by the names it
+  gives them ("Matroska (.mkv)", "Same as stream"); Relay keeps no list of its own. A change
+  applies to the next recording. It needs only no recording running: a show being sent does not
+  hold it. While a recording runs the page says so above the form, a change to them is named in
+  words before Save ("Stop the recording to change its format or quality."), and so is a change
+  to the picture ("Stop the recording to change the picture size or frame rate.") or to the
+  bitrate or preset ("Stop the recording to change the encoder or bitrate."): the engine can't
+  reset its picture under any output, and a recording can share the stream's encoder. The sound
+  does not wait for a recording. Where the profile uses Advanced output the format can be changed and the
+  quality is not offered, with a line that says why. An engine from before it had these settings
+  shows no Recording group. Nothing here stops a recording.
 - **The vertical canvas switch** applies at once and needs no stop. Under a show whose vertical
   is being sent it asks first ("Turning the vertical canvas off ends the vertical picture of the
   show"), with Cancel in focus. The server asks too, at the write: `PUT /api/system/video` with
   `vertical.enabled: false` and no `confirm: true` reads what the engine is sending right now and
   answers `409 confirm_required` with the question when the vertical is being sent, so a show
-  that started since the page last looked is not cut by one click. On a server without a graphics card the engine's own warning is
+  that started since the page last looked is not cut by one click. Where Relay can't find out
+  (that read fails, or the engine's answer does not say), it asks all the same, in words that say
+  it couldn't check: the canvas is never switched off on a guess. On a server without a graphics card the engine's own warning is
   next to the switch, or the note about the camera it supports (see Without a graphics card).
   After a save Relay reads the engine's health at once, so its own vertical picture follows
   within the second.
 - **Every change is in the audit log** (`obs.video`, the groups and the values: sizes, rates and
   switches, never an address or a key).
-- **Not there yet:** the recording's format and quality. The engine's call has no group for them.
 - **Hidden in Relay Max, unchanged in Relay Pro:** the tab OBS setup (the server address and
   stream keys to copy into an OBS on a person's own computer, the OBS webhook, the encoder
   table), the card "OBS on your computer" in Settings › API, and the OBS setup links and key
