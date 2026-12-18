@@ -5,7 +5,7 @@
 // (localStorage); every storage access is guarded because it can throw or be unavailable.
 
 import { useSyncExternalStore } from 'react';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from '../edition';
 
 export type NoticeLevel = 'info' | 'warn' | 'error';
 

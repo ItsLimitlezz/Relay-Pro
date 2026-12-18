@@ -18,6 +18,7 @@ import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { FEED_LABEL } from '../destinations/destination-form';
 import { ObsWebhookCard } from './ObsWebhookCard'; // Relay Pro §3
+import { IS_MAX } from '../../edition';
 import { ServerObsSettingsCard } from './ServerObsSettingsCard'; // Relay Max
 import { SrtEncryptionCard } from './SrtEncryptionCard';
 
@@ -78,7 +79,7 @@ export function ObsTab() {
         rotating={rotating}
         onRotate={rotate}
       />
-      <ServerObsSettingsCard />
+      {IS_MAX && <ServerObsSettingsCard />}
       <SrtEncryptionCard />
       <ObsWebhookCard profileId={profileId} profileName={current?.name ?? null} />
       <div className="settings-grid">

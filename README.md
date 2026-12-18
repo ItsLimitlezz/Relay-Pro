@@ -1,4 +1,8 @@
-# Relay Pro
+<p align="center">
+  <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="112" height="112">
+</p>
+
+<h1 align="center">Relay Pro</h1>
 
 CTD Relay and CTD Overlay as one product: stream to every platform, merge the chat, and run the
 show's graphics, from one server, with one sign-in and one connection for CTD OBS and the phone
@@ -22,6 +26,19 @@ and CTD Overlay are the products to use.
   streaming from anything else. The OBS computer never has a port opened: the CTD OBS plugin
   connects out to Relay (the OBS uplink; the plugin side is pending in the CTD OBS repository).
 - **Shows find their stream**: when a profile goes live, the show it belongs to starts by itself.
+
+## Relay, Relay Pro and Relay Max
+
+| | What it is | State |
+| --- | --- | --- |
+| <img src="docs/images/icons/relay.png" alt="CTD Relay icon" width="56" height="56"><br>**[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
+| <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
+| <img src="docs/images/icons/relay-max.png" alt="Relay Max icon" width="56" height="56"><br>**Relay Max** | Relay, Overlay and CTD OBS as **one app** on the server. You run the whole show from Relay in a browser: OBS is built in, not a second app, so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
+
+Relay Max works best on a server with a graphics card. Without one, it streams landscape at
+720p 30 fps, and Relay makes the vertical by cropping the landscape. A 720p camera is the supported
+setup on those servers. Relay Pro and Relay Max ship side by side: Relay Pro stays the lighter choice for anyone who runs
+OBS on their own computer.
 
 ## Run it
 

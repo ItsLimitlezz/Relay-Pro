@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from '../edition';
 import { Card } from './Card';
 
 /** Centered card with the brand, used by the sign-in and setup pages. */

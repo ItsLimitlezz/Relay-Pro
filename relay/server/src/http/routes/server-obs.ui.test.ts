@@ -14,7 +14,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 import type { FastifyInstance } from 'fastify';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -28,33 +27,10 @@ import { studioOf } from '../../studio/index.js';
 import { obsOf, type Obs } from '../../studio/obs.js';
 import { freePort, waitFor } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
+import { bundleWebUi } from './web-ui-test-helpers.js';
 
-const ROOT = path.resolve(import.meta.dirname, '../../../..');
 const STUB = fileURLToPath(new URL('../../../../tools/ctd-obs-stub/ctd-obs-stub.mjs', import.meta.url));
 const OBS_STATUS = '/api/system/obs';
-
-/** Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. */
-async function bundleWebUi(dir: string): Promise<void> {
-  await build({
-    entryPoints: { app: path.join(ROOT, 'web/src/main.tsx') },
-    bundle: true,
-    outdir: dir,
-    format: 'iife',
-    jsx: 'automatic',
-    platform: 'browser',
-    logLevel: 'silent',
-    alias: { '@shared': path.join(ROOT, 'shared') },
-    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
-    external: ['/fonts/*'],
-    loader: { '.svg': 'dataurl', '.png': 'dataurl' },
-  });
-  fs.cpSync(path.join(ROOT, 'web/public/fonts'), path.join(dir, 'fonts'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'web/public/favicon.svg'), path.join(dir, 'favicon.svg'));
-  fs.writeFileSync(
-    path.join(dir, 'index.html'),
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css"><title>Relay Pro</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>',
-  );
-}
 
 describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CTD OBS on this server in the web UI (Chromium)', () => {
   let dir: string;
@@ -79,7 +55,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
     vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(stubPort));
     vi.stubEnv('RELAY_PRO_OBS_WS_PORT', String(await freePort()));
-    services = await createServices(loadConfig({ DATA_DIR: path.join(dir, 'data'), TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
+    services = await createServices(loadConfig({ DATA_DIR: path.join(dir, 'data'), TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
     await services.orchestrators.init();
     app = await buildApp(services, null);
     base = await app.listen({ host: '127.0.0.1', port: 0 });

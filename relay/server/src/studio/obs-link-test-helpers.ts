@@ -52,7 +52,7 @@ let n = 0;
 export async function linkRelay(env: Record<string, string> = {}): Promise<LinkRelay> {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-link-'));
-  const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
+  const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
   const app = await buildApp(services, null);
   await app.ready();
   const internalLink = await startInternalLink(services, app, { port: 0 });

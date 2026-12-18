@@ -132,7 +132,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
   function drawStatus() {
     const f = followedFeed();
     let msg = null;
-    if (!feeds.length) msg = notice(`No OBS reports scenes for this ${what} yet: its connections need ${relayName() === 'CTD Relay' ? 'CTD Relay v1.5' : 'Relay Pro'} and the CTD OBS plugin with scene publishing.`, 'warn');
+    if (!feeds.length) msg = notice(`No OBS reports scenes for this ${what} yet: its connections need ${relayName() === 'CTD Relay' ? 'CTD Relay v1.5' : relayName()} and the CTD OBS plugin with scene publishing.`, 'warn');
     else if (!f) msg = notice(source.value ? 'The OBS picked isn\'t reporting now.' : `Several OBS feed this ${what}: pick the one it follows.`, 'warn');
     else msg = h('p', `Following ${f.name}${f[canvas.value]?.scene ? `: the ${canvas.value} canvas shows "${f[canvas.value].scene}" now` : ''}.`);
     mount(statusBox, msg);

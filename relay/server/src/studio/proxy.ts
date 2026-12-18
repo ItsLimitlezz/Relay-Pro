@@ -175,13 +175,13 @@ function isStudioPageLoad(req: IncomingMessage, prefix: string | null): boolean 
 }
 
 /** The same answer for a person: a page in Relay Pro's name with a way back (unavailable-page.ts). */
-function sendUnavailablePage(res: http.ServerResponse, status: number, why: StudioUnavailable): void {
+function sendUnavailablePage(res: http.ServerResponse, status: number, why: StudioUnavailable, brand?: string): void {
   if (res.headersSent) {
     res.destroy();
     return;
   }
   for (const name of res.getHeaderNames()) res.removeHeader(name);
-  const { html, headers } = studioUnavailablePage(why);
+  const { html, headers } = studioUnavailablePage(why, brand);
   res.writeHead(status, { ...headers, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(html), ...closeIfUnread(res) });
   res.end(html);
 }
@@ -195,6 +195,8 @@ export interface StudioProxyOptions {
   identity?: StudioIdentity | null;
   /** How often an open event stream re-checks that its sender is still signed in (ms). */
   recheckMs?: number;
+  /** The product's name on this server, for the page a person gets when the Studio can't be reached (default: Relay Pro). */
+  brand?: string;
 }
 
 export interface ForwardOptions {
@@ -218,12 +220,12 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
   const unavailable = (res: http.ServerResponse, page: boolean): void => {
     const status = opts.status();
     if (!status) {
-      if (page) sendUnavailablePage(res, 503, 'off');
+      if (page) sendUnavailablePage(res, 503, 'off', opts.brand);
       else sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
       return;
     }
     if (page) {
-      sendUnavailablePage(res, 502, 'down');
+      sendUnavailablePage(res, 502, 'down', opts.brand);
       return;
     }
     const state = status.state === 'running' ? 'not answering' : status.state;

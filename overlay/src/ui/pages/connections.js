@@ -20,7 +20,7 @@
 // fields that are never filled in (the API never sends them); leaving one empty keeps it.
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { relayName } from '../names.js';
+import { productName, relayName } from '../names.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
 
@@ -498,7 +498,7 @@ export async function detail(view, ctx) {
     if (c.builtIn) {
       const every = profilesOf(c);
       parts.push(
-        h('p', ['Built into Relay Pro: linked to it by itself, no code to approve. Follows every profile', every.length ? [': ', h('strong', every.map((x) => x.name).join(', '))] : '', '.']),
+        h('p', [`Built into ${productName()}: linked to it by itself, no code to approve. Follows every profile`, every.length ? [': ', h('strong', every.map((x) => x.name).join(', '))] : '', '.']),
         h('p.small.muted', 'Its overlays, scenes and addresses are shared with CTD OBS through Relay. It can be turned off, but not deleted.'));
       mount(signBox, parts);
       return;

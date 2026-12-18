@@ -3,7 +3,7 @@
 import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtLatencyParam } from '@shared/srt';
 import { codecLabel } from '@shared/feed-codec';
 import { formatKbps, guestOrientation, type GuestFeed, type GuestFeedList, type GuestIngestInfo } from '@shared/guest-feeds';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from '../edition';
 import type { FeedState } from '@shared/types';
 import { guestLiveUrl, guestPreviewUrl } from '../api';
 import type { StreamSource } from './feed-preview';

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
+import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
+import { PRODUCT_NAME } from '../edition';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { isServerPage, Link, useRoute } from '../router';

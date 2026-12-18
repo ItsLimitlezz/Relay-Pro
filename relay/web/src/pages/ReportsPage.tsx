@@ -19,6 +19,7 @@ import { Select } from '../components/Select';
 import { Spinner } from '../components/Spinner';
 import { TextInput } from '../components/TextInput';
 import { toast } from '../components/Toast';
+import { PRODUCT_NAME } from '../edition';
 import { Toggle } from '../components/Toggle';
 import { Link, navigate, setQuery, useQuery } from '../router';
 import { useAuth } from '../state/auth';
@@ -464,7 +465,7 @@ function UserView({ id, profile }: { id: string; profile: string }) {
           </table>
         </div>
       </Card>
-      <p className="muted small">Relay Pro keeps counts and times only, never what was written.</p>
+      <p className="muted small">{PRODUCT_NAME} keeps counts and times only, never what was written.</p>
     </div>
   );
 }
@@ -499,7 +500,7 @@ function ReportSettingsCard({ isAdmin }: { isAdmin: boolean }) {
   const s = state.settings;
   return (
     <Card title="Recording and privacy" subtitle={isAdmin ? undefined : 'Only an admin can change these.'}>
-      {!state.available && <p className="text-danger">The report tables were made by a newer Relay Pro. Update the app to record reports again.</p>}
+      {!state.available && <p className="text-danger">The report tables were made by a newer {PRODUCT_NAME}. Update the app to record reports again.</p>}
       <div className="stack">
         <Field label="Record stream reports" inline help="Viewers, chat counts, feed stats and events of every stream.">
           <Toggle checked={s.recording} disabled={!isAdmin} busy={busy} onChange={(on) => void save({ recording: on })} />

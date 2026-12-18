@@ -7,6 +7,24 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One codebase, two products: Relay Pro and Relay Max (`RELAY_EDITION`).** No API revision
+(`/api/pro/shell` is a web-session route). No database schema change.
+
+### Added
+- **`RELAY_EDITION`** (`pro`, the default, or `max`): which product a server is. The Relay Max image
+  sets it. `GET /api/pro/shell` says it (`edition`, and `brand` is "Relay Pro" or "Relay Max").
+- **Relay Max is named so** on the sign-in page, in the header, the page title, the home-screen
+  name, Settings → About, the web UI's own messages and Overlay's pages. The web UI is built once;
+  Relay Max serves its page and manifest with the name and a `relay-edition` tag.
+
+### Changed
+- **Relay Pro has nothing of CTD OBS on the server.** Until now the same code with the engine
+  switched off showed a (hidden) card and asked for its status once on Settings → OBS, and
+  `RELAY_PRO_OBS=1` could switch it on in any image. Now the supervisor, the built-in connection,
+  `/obs/` and their routes exist only in Relay Max; in Relay Pro `RELAY_PRO_OBS` does nothing (one
+  line in the log says so) and the web UI asks nothing. **An image that carries the engine must
+  set `RELAY_EDITION=max`** or it runs as Relay Pro.
+
 **The product with OBS inside it is named Relay Max (it was Relay Pro Max).** Text only: the
 dashboard card, Settings, messages, the API's descriptions and the docs say Relay Max. No API
 change, no setting renamed (`RELAY_PRO_OBS` and the rest keep their names), no database schema

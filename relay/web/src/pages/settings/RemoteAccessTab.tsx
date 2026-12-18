@@ -13,6 +13,7 @@ import { Field } from '../../components/Field';
 import { Spinner } from '../../components/Spinner';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
+import { PRODUCT_NAME } from '../../edition';
 import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import {
@@ -65,7 +66,7 @@ export function RemoteAccessTab() {
 export function RemoteAccessView({ data, onSaved }: { data: RemoteAccessResponse; onSaved: (res: RemoteAccessResponse) => void }) {
   return (
     <>
-      <Card title="Remote access" subtitle="Optional: reach Relay Pro through a Cloudflare tunnel instead of forwarding ports 443 and 80.">
+      <Card title="Remote access" subtitle={`Optional: reach ${PRODUCT_NAME} through a Cloudflare tunnel instead of forwarding ports 443 and 80.`}>
         <div className="stack">
           <p>
             The usual way in from outside is to forward TCP 443 and 80 to Relay, which gets its own Let's Encrypt certificate

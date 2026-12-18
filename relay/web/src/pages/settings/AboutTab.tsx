@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { TranscodeCapabilities } from '@shared/api';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from '../../edition';
 import { api } from '../../api';
 import { Card } from '../../components/Card';
 import { useApi } from '../../state/hooks';

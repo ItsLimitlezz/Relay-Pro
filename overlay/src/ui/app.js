@@ -281,7 +281,7 @@ async function loadShell() {
   if (shell) document.documentElement.dataset.header = 'pro';
   else delete document.documentElement.dataset.header;
   useIcons(Boolean(shell));
-  setRelayPro(Boolean(shell)); // names.js: the pages' own words name one product
+  setRelayPro(Boolean(shell), shell?.brand); // names.js: the pages' own words name one product
   applyPreferences(lookPrefs); // the accent goes with the header
 }
 

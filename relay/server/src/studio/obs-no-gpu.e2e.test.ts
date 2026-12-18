@@ -91,6 +91,7 @@ describe.skipIf(!!skip)('Relay Max without a graphics card: CTD OBS sends landsc
         DATA_DIR: dir,
         TLS_MODE: 'off',
         LOG_LEVEL: 'fatal',
+        RELAY_EDITION: 'max',
         RTMP_PORT: String(await freePort()),
         SRT_PORT: String(await freeUdpPort()),
         SRTLA_PORT: '0',

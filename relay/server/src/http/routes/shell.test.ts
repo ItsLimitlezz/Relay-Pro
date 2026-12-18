@@ -115,6 +115,7 @@ describe('GET /api/pro/shell', () => {
     expect(res.headers['content-type']).toMatch(/^application\/json/);
     expect(res.json()).toEqual({
       brand: 'Relay Pro',
+      edition: 'pro',
       user: { username: 'alex', role: 'admin' },
       nav: [
         { id: 'dashboard', label: 'Dashboard', href: '/' },
@@ -143,6 +144,27 @@ describe('GET /api/pro/shell', () => {
   describe('the CTD OBS item (Relay Max)', () => {
     /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
     const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
+    beforeEach(() => {
+      (services.config as { edition?: string }).edition = 'max';
+    });
+
+    it('is Relay Max by name, and says so for the Studio\'s header', async () => {
+      const res = (await shell(login('admin'))).json<ShellResponse>();
+      expect(res.brand).toBe('Relay Max');
+      expect(res.edition).toBe('max');
+    });
+
+    it('never appears in Relay Pro, whatever is bound or switched on', async () => {
+      (services.config as { edition?: string }).edition = 'pro';
+      studio(true);
+      const admin = login('admin', 'alex');
+      const before = (await shell(admin)).body;
+      obs({ RELAY_PRO_OBS: '1' });
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
+      expect((await shell(admin)).body).toBe(before);
+      expect(before).not.toMatch(/obs/i);
+      expect(JSON.parse(before)).toMatchObject({ brand: 'Relay Pro', edition: 'pro' });
+    });
 
     it('with CTD OBS off the answer is byte for byte what it is with none on this server', async () => {
       studio(true);
@@ -164,7 +186,7 @@ describe('GET /api/pro/shell', () => {
       expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'CTD OBS', 'Chat', 'Reports', 'Assets', 'Profile']);
       // Nothing else in the answer changes with it.
       const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'live', 'logout', 'studio', 'user', 'version']);
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version']);
     });
 
     it('follows the Settings switch at once, with the Studio on or off', async () => {
@@ -229,7 +251,7 @@ describe('GET /api/pro/shell', () => {
     const session = repos.authSessions.touch(cookieHeader.split('=')[1]!)!;
     expect(res.body).not.toContain(session.csrfToken);
     expect(res.body).not.toContain(cookieHeader.split('=')[1]!);
-    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'live', 'logout', 'nav', 'studio', 'user', 'version']);
+    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'nav', 'studio', 'user', 'version']);
     expect(Object.keys(body.user).sort()).toEqual(['role', 'username']);
   });
 

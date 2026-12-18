@@ -37,7 +37,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-app-'));
 beforeAll(async () => {
   const secretBox = createSecretBox(crypto.randomBytes(32));
   repos = createRepos(openDatabase(':memory:'), secretBox);
-  const config = { tlsMode: 'off', version: '1.2.3', webPort: 8443, httpPort: 8080, trustProxy: false, rtmpPort: 1935 } as AppConfig;
+  const config = { tlsMode: 'off', version: '1.2.3', webPort: 8443, httpPort: 8080, trustProxy: false, rtmpPort: 1935, edition: 'max' } as AppConfig;
   services = {
     config,
     log: silentLog,

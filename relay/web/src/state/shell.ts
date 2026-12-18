@@ -10,6 +10,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { shellHasObs, type ShellResponse } from '@shared/shell';
+import { IS_MAX } from '../edition';
 import { api } from '../api';
 import { useAuth } from './auth';
 
@@ -184,7 +185,9 @@ export function useServerObsOn(): boolean {
   useEffect(() => {
     if (userId) void store.load(userId);
   }, [userId]);
-  return useSyncExternalStore(store.subscribe, store.obs, NO_OBS);
+  const on = useSyncExternalStore(store.subscribe, store.obs, NO_OBS);
+  // Never in Relay Pro, whatever this browser remembers from another server at this address.
+  return IS_MAX && on;
 }
 
 /** This page learned whether CTD OBS on this server is on (state/server-obs.ts): the menu and the dashboard follow at once. */

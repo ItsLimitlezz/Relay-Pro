@@ -767,12 +767,18 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
     const data = new Map(Object.entries(initial));
     return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
   };
-  const answer = (role: Role, studio: boolean, obs: boolean) => shellResponse({ username: 'alex', role }, studio, undefined, obs);
+  const answer = (role: Role, studio: boolean, obs: boolean) => shellResponse({ username: 'alex', role }, studio, undefined, obs, 'max');
 
   it('the answer with CTD OBS off is what it was before: no CTD OBS item, no new field', () => {
     for (const role of ['admin', 'operator'] as const) {
       for (const studio of [true, false]) {
-        expect(answer(role, studio, false)).toEqual(shellResponse({ username: 'alex', role }, studio));
+        expect(answer(role, studio, false)).toEqual(shellResponse({ username: 'alex', role }, studio, undefined, false, 'max'));
+        // Relay Pro has no CTD OBS: the answer is the same whatever is asked for, and it is Relay Pro's.
+        const pro = shellResponse({ username: 'alex', role }, studio, undefined, true);
+        expect(pro).toEqual(shellResponse({ username: 'alex', role }, studio));
+        expect(shellHasObs(pro)).toBe(false);
+        expect([pro.brand, pro.edition]).toEqual(['Relay Pro', 'pro']);
+        expect([answer(role, studio, true).brand, answer(role, studio, true).edition]).toEqual(['Relay Max', 'max']);
         expect(shellHasObs(answer(role, studio, false))).toBe(false);
         expect(shellHasObs(answer(role, studio, true))).toBe(true);
       }
@@ -838,7 +844,7 @@ describe('one menu: the CTD OBS item', () => {
     for (const role of ['admin', 'operator'] as const) {
       const item = { id: 'obs', label: 'CTD OBS', href: '/obs/' };
       expect(shellNav(role, true, true)).toContainEqual(item);
-      expect(shellResponse({ username: 'alex', role }, true, undefined, true).nav).toEqual(shellNav(role, true, true));
+      expect(shellResponse({ username: 'alex', role }, true, undefined, true, 'max').nav).toEqual(shellNav(role, true, true));
       expect(shellNav(role, true, false).map((i) => i.id)).not.toContain('obs');
       expect(shellNav(role, false, true).map((i) => i.id)).toContain('obs'); // with the Studio off too
     }
@@ -848,7 +854,7 @@ describe('one menu: the CTD OBS item', () => {
     expect(SHELL_OBS_ROLES).toEqual(['admin', 'operator']);
     // A role Relay may get later (the proxy answers it 403): no item for a page it can't open.
     expect(shellNav('viewer' as Role, true, true).map((i) => i.id)).not.toContain('obs');
-    expect(shellHasObs(shellResponse({ username: 'v', role: 'viewer' as Role }, true, undefined, true))).toBe(false);
+    expect(shellHasObs(shellResponse({ username: 'v', role: 'viewer' as Role }, true, undefined, true, 'max'))).toBe(false);
   });
 
   it('with CTD OBS off the menu is the one it was: the same items, in the same order, for both roles', () => {

@@ -232,7 +232,7 @@ describe('off means inert: no changed API answer', () => {
     vi.stubEnv('RELAY_PRO_OBS_CMD', '');
     vi.stubEnv('STUDIO', 'off'); // the Studio reads Relay's environment itself; off, so nothing but Relay runs here
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-off-'));
-    const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
+    const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
     const app = await buildApp(services, null);
     try {
       const real = obsOf(services)!;

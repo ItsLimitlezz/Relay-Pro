@@ -9,7 +9,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
-import { overlayName, relayName } from '../names.js';
+import { overlayName, productName, relayName } from '../names.js';
 
 // ---- words -----------------------------------------------------------------------------------
 const ROLES = {
@@ -329,9 +329,9 @@ async function appearanceTab(panel, ctx, life) {
       // Through Relay Pro the page is light or dark as the device is and its accent is Relay
       // Pro's, like Relay's own pages and its header (styles.css, app.js): there is neither to
       // choose. What was chosen on Overlay's own port is kept for there.
-      ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', 'Light or dark follows this device\'s setting, as everywhere in Relay Pro.')) : theme,
+      ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', `Light or dark follows this device's setting, as everywhere in ${productName()}.`)) : theme,
       ctx.proShell
-        ? h('div.field', h('span.label', 'Accent colour'), h('span.hint', 'Relay Pro\'s own, as everywhere in Relay Pro.'))
+        ? h('div.field', h('span.label', 'Accent colour'), h('span.hint', `${productName()}'s own, as everywhere in ${productName()}.`))
         : h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
     ctx.can('system:admin') ? installationCard(ctx, life) : null));
@@ -375,7 +375,7 @@ function installationCard(ctx, life) {
   const body = h('div');
   // Under Relay Pro's header (app.js) the name and logo shown are Relay Pro's.
   const el = card('This installation', h('p.muted', ctx.proShell
-    ? 'The name and logo in the header and the browser tab when overlays and shows are opened at their own address, not through Relay Pro: here the header is Relay Pro\'s.'
+    ? `The name and logo in the header and the browser tab when overlays and shows are opened at their own address, not through ${productName()}: here the header is ${productName()}'s.`
     : 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
   const attempt = async () => {
     mount(body, h('p.loading', 'Loading…'));
@@ -450,14 +450,14 @@ async function accountTab(panel, ctx, life) {
   // two-factor and sessions are Relay Pro's; signing out is too.
   if (session?.via === 'relay') {
     const relayRole = me.role || session.role;
-    mount(panel, h('div.stack', headed('You', h('a.btn', { href: '/' }, 'Open Relay Pro'),
+    mount(panel, h('div.stack', headed('You', h('a.btn', { href: '/' }, `Open ${productName()}`),
       kv([
         ['Username', me.username || 'Unknown'],
         ['Role', [h('strong', roleLabel(relayRole)), ROLES[relayRole] ? [h('br'), h('span.small.muted', ROLES[relayRole].text)] : null]],
       ]),
       h('p.small.muted', ctx.proShell
-        ? 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them there. Log out is in the menu under your name, at the top.'
-        : 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
+        ? `You are signed in through ${productName()}. Your password, two-factor and sessions are ${productName()}'s: change them there. Log out is in the menu under your name, at the top.`
+        : `You are signed in through ${productName()}. Your password, two-factor and sessions are ${productName()}'s: change them, or sign out, there.`))));
     return;
   }
 

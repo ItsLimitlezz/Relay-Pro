@@ -17,6 +17,7 @@ import { SESSION_RECHECK_MS, sessionRevalidator } from '../http/auth-plugin.js';
 import type { RouteOptions } from '../http/guards.js';
 import { STUDIO_PREFIX, STUDIO_ROOT_PATHS } from './config.js';
 import { studioOf } from './index.js';
+import { brandOf } from '../edition.js';
 import { createStudioProxy } from './proxy.js';
 
 let streamRecheckMs = SESSION_RECHECK_MS;
@@ -81,6 +82,7 @@ const studioRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     log: services.log.child({ mod: 'studio-proxy' }),
     identity: studio.identity,
     recheckMs: streamRecheckMs,
+    brand: brandOf(services.config),
   });
   app.addHook('onClose', async () => proxy.close());
 

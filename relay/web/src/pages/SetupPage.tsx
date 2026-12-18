@@ -4,6 +4,7 @@ import { AuthLayout } from '../components/AuthLayout';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
 import { TextInput } from '../components/TextInput';
+import { PRODUCT_NAME } from '../edition';
 import { MIN_PASSWORD, useAuth } from '../state/auth';
 import { isApiError, setupErrorMessage } from '../state/errors';
 
@@ -62,7 +63,7 @@ export default function SetupPage() {
           </p>
           <ol className="auth-steps">
             <li>
-              TrueNAS: <strong>Apps → Relay Pro → Logs</strong>. Docker: <code>docker compose logs</code> (or <code>docker logs &lt;container&gt;</code>).
+              TrueNAS: <strong>Apps → {PRODUCT_NAME} → Logs</strong>. Docker: <code>docker compose logs</code> (or <code>docker logs &lt;container&gt;</code>).
             </li>
             <li>
               Find the line <code>Setup code: XXXX-XXXX-XXXX</code>. A new code is printed each time the app restarts.

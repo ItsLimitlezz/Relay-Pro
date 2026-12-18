@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from './edition';
 import { AppShell } from './components/AppShell';
 import { Button, buttonClass } from './components/Button';
 import { EmptyState } from './components/EmptyState';

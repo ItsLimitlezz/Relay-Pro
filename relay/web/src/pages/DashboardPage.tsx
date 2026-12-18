@@ -24,6 +24,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
 import { ServerObsCard } from '../components/ServerObsCard'; // Relay Max
+import { IS_MAX } from '../edition';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
 import { IssueBadge, IssuesStrip } from '../components/Issues';
 import type { ApiIssue } from '@shared/issues';
@@ -135,7 +136,7 @@ export default function DashboardPage() {
         <IssuesStrip issues={issues} />
         <StatusCard session={session} />
         <FeedsRow feeds={session?.feeds ?? null} issues={issues} linked={session?.linkedToServerObs ?? NO_LINKED} live={!!session && session.status !== 'offline'} />
-        <ServerObsCard />
+        {IS_MAX && <ServerObsCard />}
         <GuestFeedsCard profileId={profileId} isAdmin={isAdmin} />
         <TitleCard session={session} destinations={dests.data ?? []} />
         <DestinationsSection
