@@ -15,6 +15,7 @@ import { GuestRoutes, guestRouteSecretScope } from './guest-routes.js';
 import { feedPath, guestPath, parseFeedPath } from './paths.js';
 import { routeTargetProblem } from './route-target.js';
 import { captureLogger, fakeSpawn, flush } from './test-helpers.js';
+import { wordsFor } from '../../../shared/words.js';
 
 const KEY = 'live_sk_TESTKEY0000000000abcdef';
 const OBS_KEY = 'obs-landscape-key-0000000000';
@@ -260,7 +261,7 @@ describe('GuestRoutes: running with the guest feed', () => {
     await expect(s.routes.start('default', g.slot, r.id)).rejects.toMatchObject({
       statusCode: 409,
       code: 'input_busy',
-      message: 'Relay makes Vertical of "Club" from its landscape input, because this server has no graphics card. Unlink that input from the Switcher on its feed card first, then start the route.',
+      message: 'Relay makes Vertical of "Club" from its landscape input, because this server has no graphics card. To change what the vertical shows, turn on the vertical canvas in Settings › Video: the Switcher then draws the vertical itself, and a guest feed goes in as one of its sources.',
     });
     expect(s.spawn.calls).toHaveLength(0);
   });
@@ -281,6 +282,17 @@ describe('GuestRoutes: running with the guest feed', () => {
     );
     s.obsOnline.add('club|landscape');
     await expect(s.routes.start('default', g1.slot, r1.id)).rejects.toMatchObject({ statusCode: 409, code: 'input_busy', message: expect.stringMatching(/OBS is already sending Landscape to "Club"/) });
+    // Relay Max says it in its own words: there is no OBS to stop, and the way in is the Switcher.
+    wordsFor('max');
+    try {
+      await expect(s.routes.start('default', g1.slot, r1.id)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'input_busy',
+        message: '"Club" already has a landscape picture coming in, and Relay won\'t replace it. In Relay Max a guest feed goes into the picture as a source in the Switcher.',
+      });
+    } finally {
+      wordsFor('pro');
+    }
     expect(s.spawn.calls).toHaveLength(0);
     s.obsOnline.delete('club|landscape');
     await s.routes.start('default', g1.slot, r1.id);

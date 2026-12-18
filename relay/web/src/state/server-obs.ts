@@ -18,12 +18,9 @@ import {
   SERVER_OBS_ENV,
   SERVER_OBS_HELD_PREFIX,
   SERVER_OBS_PRODUCT,
-  VERTICAL_FROM_LANDSCAPE_TEXT,
   type ServerObsHealth,
   type ServerObsOutputHealth,
   type ServerObsStatus,
-  type VerticalFromLandscape,
-  type VerticalFromLandscapeState,
 } from '@shared/server-obs';
 import { api } from '../api';
 import type { Tone } from '../components/utils';
@@ -472,29 +469,55 @@ export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: To
   return { label: 'Idle', tone: 'neutral' };
 }
 
-/** The Vertical output's badge while CTD OBS's vertical canvas is off and Relay is not making the picture either. */
-export const VERTICAL_CANVAS_OFF: { label: string; tone: Tone } = { label: 'Canvas off', tone: 'neutral' };
+// ---------------------------------------------------------------------------
+// The feed cards of the profile the Switcher feeds: where each picture comes from
+// ---------------------------------------------------------------------------
 
-/** The Vertical output's badge while Relay makes that input from landscape: how Relay's own picture is doing. */
-export const VERTICAL_MADE_BADGE: Record<VerticalFromLandscapeState, { label: string; tone: Tone }> = {
-  running: { label: 'Sending', tone: 'live' },
-  starting: { label: 'Starting', tone: 'neutral' },
-  waiting: { label: 'Waiting', tone: 'neutral' },
-  failed: { label: 'Error', tone: 'danger' },
-};
-
+export const FEED_FROM_SWITCHER = `From the ${SWITCHER}.`;
+/** While Relay makes the vertical input itself (a server without a graphics card, the vertical canvas off). */
+export const FEED_MADE_BY_RELAY = 'Made by Relay from the landscape picture (no graphics card).';
+/** The vertical canvas is off and Relay is not making the picture either: where it is turned on. */
+export const FEED_CANVAS_OFF = `From the ${SWITCHER}, whose vertical canvas is off. Turn on the vertical canvas in Settings › ${VIDEO_CAP}.`;
 /**
- * The Vertical output's badge when it is not CTD OBS's own word that counts: Relay's picture while
- * Relay makes the input, "Canvas off" while the vertical canvas is off. Null: use CTD OBS's word.
+ * An input the Switcher was told not to send to (the link an earlier version had on this card, or
+ * the API). Relay Max has nothing to link: this is said so the input is not a riddle, with the way back.
  */
-export function verticalOutputBadge(made: VerticalFromLandscape | undefined, health: Pick<ServerObsHealth, 'verticalCanvas'> | null): { label: string; tone: Tone } | null {
-  if (made) return VERTICAL_MADE_BADGE[made.state];
-  return health?.verticalCanvas === false ? VERTICAL_CANVAS_OFF : null;
+export const FEED_NOT_FROM_SWITCHER = `Not fed by the ${SWITCHER}: this input was unlinked from it.`;
+
+export interface FeedSourceUi {
+  text: string;
+  tone: 'muted' | 'warn' | 'danger';
+  /** The input is not the Switcher's right now: an admin can give it back. */
+  unlinked: boolean;
+  /** What the card says under it while no picture arrives: what it waits for, from this source. */
+  waiting: string;
 }
 
-/** The card's line while Relay makes the vertical input: the CTO's words, then what it waits for or why it fails. */
-export function verticalMadeText(made: VerticalFromLandscape): string {
-  return made.message ? `${VERTICAL_FROM_LANDSCAPE_TEXT}. ${made.message}` : VERTICAL_FROM_LANDSCAPE_TEXT;
+/**
+ * The source line of an input card of the profile the Switcher feeds. What the Switcher says of
+ * its own output is added only when it is neither sending nor idle (an error, reconnecting):
+ * whether a picture arrives is the card's own Online or Offline, which Relay measures.
+ */
+export function feedSource(feed: Feed, status: ServerObsStatus | null | undefined, linked: boolean, now: number = Date.now()): FeedSourceUi {
+  if (!linked) return { text: FEED_NOT_FROM_SWITCHER, tone: 'warn', unlinked: true, waiting: 'Nothing is sending to this input.' };
+  const waiting = feedHint(feed, true);
+  const made = feed === 'vertical' ? status?.verticalFromLandscape : undefined;
+  if (made) {
+    return { text: made.message ? `${FEED_MADE_BY_RELAY} ${made.message}` : FEED_MADE_BY_RELAY, tone: made.state === 'failed' ? 'danger' : 'muted', unlinked: false, waiting: 'Waiting for the vertical picture Relay makes from the landscape.' };
+  }
+  const ui = status ? serverObsUiState(status, now) : null;
+  const health = status && (ui === 'running' || ui === 'problem') ? status.health : null;
+  if (feed === 'vertical' && health?.verticalCanvas === false) return { text: FEED_CANVAS_OFF, tone: 'muted', unlinked: false, waiting: 'No vertical picture while the vertical canvas is off.' };
+  const badge = health ? outputBadge(health.outputs[feed]) : null;
+  if (badge?.tone === 'danger') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output reports an error.`, tone: 'danger', unlinked: false, waiting };
+  if (badge?.tone === 'warn') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output says: ${badge.label.toLowerCase()}.`, tone: 'warn', unlinked: false, waiting };
+  return { text: FEED_FROM_SWITCHER, tone: 'muted', unlinked: false, waiting };
+}
+
+/** What an offline input card says under it. Relay Max: by whether the Switcher feeds this profile. */
+export function feedHint(feed: Feed, fed: boolean): string {
+  if (!fed) return `The ${SWITCHER} does not feed this profile.`;
+  return feed === 'landscape' ? `Waiting for the picture from the ${SWITCHER}.` : `Waiting for the vertical picture from the ${SWITCHER}.`;
 }
 
 /**
@@ -565,9 +588,6 @@ export function repeatedFramesText(r: RepeatedFrames): string {
   return `${VIDEO_CAP} draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
 }
 
-/** The badge for an output while CTD OBS runs but gave no report to read it from: not "Idle", which would be a claim. */
-export const OUTPUT_UNKNOWN: { label: string; tone: Tone } = { label: 'Unknown', tone: 'neutral' };
-
 const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'vertical' };
 
 /**
@@ -577,11 +597,6 @@ const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'ver
  */
 export function profileWords(profileId: string, profileName: (id: string) => string | null): string {
   return profileName(profileId)?.trim() || 'this profile';
-}
-
-/** "Main · landscape input": the profile input an output feeds. */
-export function outputTarget(feed: Feed, profileId: string, profileName: (id: string) => string | null): string {
-  return `${profileWords(profileId, profileName)} · ${FEED_WORD[feed]} input`;
 }
 
 /** "the landscape output feeding Main", for each output that is sending now. */

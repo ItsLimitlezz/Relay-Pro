@@ -62,7 +62,7 @@ import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
 import { useAccountsVersion, useChat, useLiveActions, useOpenIssues, useSession, type LiveActions } from '../state/live';
 import { useProfileContext, useProfileId } from '../state/profile';
-import { autoGoLiveHelp, drawnFrames, repeatedFramesText, repeatedFramesValue, useFedByServerObs, useServerObs, type RepeatedFrames } from '../state/server-obs'; // Relay Max
+import { autoGoLiveHelp, drawnFrames, feedHint, feedSource, repeatedFramesText, repeatedFramesValue, useFedByServerObs, useServerObs, type FeedSourceUi, type RepeatedFrames } from '../state/server-obs'; // Relay Max
 import {
   destinationViewers,
   formatViewers,
@@ -443,23 +443,19 @@ export function StatusCard({ session }: { session: SessionState | null }) {
 // Feeds
 // ---------------------------------------------------------------------------
 
-// Relay Pro: the picture comes from an OBS on the person's own computer. Relay Max: from the Switcher.
-const FEED_HINT: Record<Feed, string> = IS_MAX
-  ? {
-      landscape: `Waiting for the picture from the ${SWITCHER}.`,
-      vertical: `Waiting for the vertical picture from the ${SWITCHER}: its vertical canvas may be off.`,
-    }
-  : {
-      landscape: 'Start streaming in OBS (main output).',
-      vertical: 'Start the vertical stream in CTD OBS.',
-    };
+// Relay Pro: the picture comes from an OBS on the person's own computer. (Relay Max: feedHint, by
+// whether the Switcher feeds the profile on screen.)
+const FEED_HINT: Record<Feed, string> = {
+  landscape: 'Start streaming in OBS (main output).',
+  vertical: 'Start the vertical stream in CTD OBS.',
+};
 
 const NO_LINKED: readonly Feed[] = [];
 
 function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; issues: readonly ApiIssue[]; linked: readonly Feed[]; live: boolean }) {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
-  // Relay Max: this profile is the one CTD OBS on this server feeds (an input of it can be linked or not).
+  // Relay Max: this profile is the one the Switcher feeds. Its input cards say where their picture comes from.
   const fed = useFedByServerObs(profileId);
   // The Switcher draws fewer frames than it sends: said on the landscape card, where the frame rate
   // is read, because the rate Relay measures there still reads full (the frames are sent twice).
@@ -484,23 +480,26 @@ function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; 
   useEffect(() => setWatching(null), [profileId]);
   return (
     <div className="feeds">
-      {FEEDS.map((feed) => (
-        <FeedCard
-          key={feed}
-          feed={feed}
-          state={feeds?.find((f) => f.feed === feed) ?? null}
-          loading={!feeds}
-          profileId={profileId}
-          onWatch={() => setWatching(feed)}
-          routedFrom={routedFrom(routes.data ?? null, feed)}
-          {...(fed || linked.includes(feed)
-            ? { serverObs: { linked: linked.includes(feed), isAdmin, live, busy: linking === feed, onLink: (on: boolean) => void setLink(feed, on) } }
-            : {})}
-          pullLink={{ isAdmin }}
-          issues={feedIssues(issues, feed)}
-          {...(feed === 'landscape' && drawn ? { drawn } : {})}
-        />
-      ))}
+      {FEEDS.map((feed) => {
+        // Relay Max, the profile the Switcher feeds: where this input's picture comes from, and what it waits for.
+        const source = fed ? feedSource(feed, video, linked.includes(feed)) : null;
+        return (
+          <FeedCard
+            key={feed}
+            feed={feed}
+            state={feeds?.find((f) => f.feed === feed) ?? null}
+            loading={!feeds}
+            profileId={profileId}
+            onWatch={() => setWatching(feed)}
+            routedFrom={routedFrom(routes.data ?? null, feed)}
+            {...(source ? { source: { ui: source, isAdmin, live, busy: linking === feed, onRelink: () => void setLink(feed, true) } } : {})}
+            {...(IS_MAX ? { hint: source ? source.waiting : feedHint(feed, false) } : {})}
+            pullLink={{ isAdmin }}
+            issues={feedIssues(issues, feed)}
+            {...(feed === 'landscape' && drawn ? { drawn } : {})}
+          />
+        );
+      })}
       {watching && (
         <LivePlayerModal
           open
@@ -526,35 +525,27 @@ export function routedFrom(routes: ProfileGuestRoutes | null, feed: Feed): strin
   return r ? (r.guestName ?? r.name) : null;
 }
 
-/** The line on an input card of the profile CTD OBS on this server feeds: linked or not, and the admin's button. */
-export interface ServerObsLinkProps {
-  linked: boolean;
+/** The source line on an input card of the profile the Switcher feeds (Relay Max): where its picture comes from. */
+export interface FeedSourceProps {
+  ui: FeedSourceUi;
   isAdmin: boolean;
-  /** A show runs: linking is refused then (unlinking never is). */
+  /** A show runs: an input is not given back to the Switcher then. */
   live: boolean;
   busy: boolean;
-  onLink: (linked: boolean) => void;
+  /** An input that was unlinked from the Switcher: an admin gives it back. */
+  onRelink: () => void;
 }
 
-export const SERVER_OBS_LINKED_TEXT = `Linked to the ${SWITCHER}. Anything else sending with this profile’s stream key is refused here; unlink to send from somewhere else.`;
-export const SERVER_OBS_UNLINKED_TEXT = `Not linked to the ${SWITCHER}: this input takes a sender with the profile’s stream key, and the ${SWITCHER} doesn’t send to it.`;
-export const SERVER_OBS_UNLINK_WARNING = `Unlinking disconnects the ${SWITCHER} from this input at once.`;
-
-export function ServerObsLink({ feed, serverObs }: { feed: Feed; serverObs: ServerObsLinkProps }) {
-  const { linked, isAdmin, live, busy, onLink } = serverObs;
+export function FeedSource({ feed, source }: { feed: Feed; source: FeedSourceProps }) {
+  const { ui, isAdmin, live, busy, onRelink } = source;
   return (
-    <p className="small feed-source feed-server-obs" data-testid={`feed-server-obs-${feed}`}>
-      <span>{linked ? SERVER_OBS_LINKED_TEXT : SERVER_OBS_UNLINKED_TEXT}</span>
-      {isAdmin &&
-        (linked ? (
-          <Button size="sm" variant="secondary" disabled={busy} title={SERVER_OBS_UNLINK_WARNING} onClick={() => onLink(false)}>
-            Unlink
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: link it once the show has ended.' : undefined} onClick={() => onLink(true)}>
-            Link to the {SWITCHER}
-          </Button>
-        ))}
+    <p className={cx('small feed-source feed-from', ui.tone === 'danger' ? 'text-danger' : ui.tone === 'warn' ? 'text-warn' : 'muted')} role={ui.tone === 'muted' ? undefined : 'status'} data-testid={`feed-from-${feed}`}>
+      <span>{ui.text}</span>
+      {ui.unlinked && isAdmin && (
+        <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: once the show has ended.' : undefined} onClick={onRelink}>
+          Feed it from the {SWITCHER}
+        </Button>
+      )}
     </p>
   );
 }
@@ -568,7 +559,8 @@ export function FeedCard({
   routedFrom: source = null,
   pullLink,
   issues = NO_ISSUES,
-  serverObs,
+  source: from,
+  hint,
   drawn = null,
 }: {
   feed: Feed;
@@ -583,8 +575,10 @@ export function FeedCard({
   pullLink?: { isAdmin: boolean };
   /** This feed's open issues (a badge in the header). */
   issues?: readonly ApiIssue[];
-  /** Relay Max: this profile is fed by CTD OBS on this server, and whether this input is linked to it. */
-  serverObs?: ServerObsLinkProps;
+  /** Relay Max: this profile is fed by the Switcher; where this input's picture comes from. */
+  source?: FeedSourceProps;
+  /** What an offline card says under it (default: Relay Pro's words for an OBS on a computer). */
+  hint?: string;
   /** Relay Max: the Switcher draws fewer frames than it sends on this feed (state/server-obs.ts repeatedFrames). */
   drawn?: RepeatedFrames | null;
 }) {
@@ -622,7 +616,7 @@ export function FeedCard({
           <Badge tone="accent">Source: extra feed {source}</Badge>
         </p>
       )}
-      {serverObs && <ServerObsLink feed={feed} serverObs={serverObs} />}
+      {from && <FeedSource feed={feed} source={from} />}
       {profileId && !loading && state && (
         <FeedThumbnail profileId={profileId} feed={feed} state={state} {...(onWatch ? { onWatch } : {})} />
       )}
@@ -668,7 +662,7 @@ export function FeedCard({
         </p>
       )}
       {online && state ? null : (
-        !loading && <p className="muted small" style={{ marginTop: 10 }}>{FEED_HINT[feed]}</p>
+        !loading && <p className="muted small" style={{ marginTop: 10 }}>{hint ?? FEED_HINT[feed]}</p>
       )}
       {profileId && pullLink !== undefined && (
         <PullLinkPanel profileId={profileId} target={{ feed }} label={`${FEED_LABEL[feed]} feed`} isAdmin={pullLink.isAdmin} />

@@ -18,17 +18,12 @@ import {
   formatRenderTime,
   formatMemory,
   autoGoLiveNote,
-  bothFormatsWarning,
   restartsValue,
   SOFTWARE_RENDERING_TEXT,
   softwareRenderingTitle,
-  supportedSetupNote,
   formatCount,
   formatCpu,
   formatFps,
-  OUTPUT_UNKNOWN,
-  outputBadge,
-  outputTarget,
   profileWords,
   refreshServerObs,
   repeatedFrames,
@@ -43,8 +38,6 @@ import {
   serverObsWarning,
   setServerObs,
   useServerObs,
-  verticalMadeText,
-  verticalOutputBadge,
   type ServerObsSnapshot,
 } from '../state/server-obs';
 import { useServerObsOn } from '../state/shell';
@@ -166,8 +159,6 @@ function AutoNoteSpace({ name }: { name: string }) {
   );
 }
 
-const FEEDS = ['landscape', 'vertical'] as const;
-const OUTPUT_LABEL = { landscape: 'Landscape output', vertical: 'Vertical output' } as const;
 
 export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, landscapeFps = null, fedStatus = null, profileMissing = false, onRestart, now = Date.now() }: ServerObsCardViewProps) {
   const status = snap.data;
@@ -217,16 +208,6 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           <dt>Restarts</dt>
           <dd>—</dd>
         </dl>
-        <h3 className="server-obs-subhead">Outputs</h3>
-        <ul className="server-obs-outputs">
-          {FEEDS.map((feed) => (
-            <li key={feed} className="server-obs-output">
-              <span className="server-obs-output-label">{OUTPUT_LABEL[feed]}</span>
-              <span className="server-obs-output-target truncate">—</span>
-              <Badge tone={OUTPUT_UNKNOWN.tone}>{OUTPUT_UNKNOWN.label}</Badge>
-            </li>
-          ))}
-        </ul>
         <AutoNoteSpace name="this profile" />
         {isAdmin && (
           <div className="row server-obs-actions">
@@ -245,13 +226,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   const warning = serverObsWarning(status, now);
   // CTD OBS's own numbers: while it runs and reports (a report that says "not OK" is still its numbers).
   const health = uiState === 'running' || uiState === 'problem' ? status.health : null;
-  // It runs but there is no report to read its outputs from: unknown, not idle.
-  const outputsUnknown = status.state === 'running' && !status.health;
   const auto = autoGoLiveNote(autoGoLive, status.profileId, profileName);
-  // Without a graphics card: Relay makes the vertical input (canvas off), or CTD OBS warns (canvas on).
-  const made = status.verticalFromLandscape;
-  const bothWarning = bothFormatsWarning(health);
-  const setupNote = supportedSetupNote(health);
   // CTD OBS draws fewer frames than it sends: said here, because every frame rate Relay measures still reads full.
   // What it sends is the rate it is set to, when it reports that; else the rate Relay measures on the landscape input.
   const repeats = repeatedFrames(health?.fps, health?.fpsTarget ?? landscapeFps);
@@ -307,33 +282,6 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           </>
         )}
       </dl>
-      <h3 className="server-obs-subhead">Outputs</h3>
-      <ul className="server-obs-outputs">
-        {FEEDS.map((feed) => {
-          const own = feed === 'vertical' ? verticalOutputBadge(made, health) : null;
-          const badge = own ?? (outputsUnknown ? OUTPUT_UNKNOWN : outputBadge(health ? health.outputs[feed] : null));
-          return (
-            <li key={feed} className="server-obs-output">
-              <span className="server-obs-output-label">{OUTPUT_LABEL[feed]}</span>
-              <span className="server-obs-output-target truncate">{outputTarget(feed, status.profileId, profileName)}</span>
-              <Badge tone={badge.tone} dot={badge.tone === 'live'}>
-                {badge.label}
-              </Badge>
-            </li>
-          );
-        })}
-      </ul>
-      {made && (
-        <p className={cx('small server-obs-auto server-obs-vertical-made', made.state === 'failed' ? 'text-danger' : 'muted')} role="status">
-          {verticalMadeText(made)}
-        </p>
-      )}
-      {bothWarning && (
-        <p className="small text-warn server-obs-auto server-obs-both-warning" role="status">
-          {bothWarning}
-        </p>
-      )}
-      {setupNote && <p className="small muted server-obs-auto server-obs-setup-note">{setupNote}</p>}
       {repeats && (
         <p className="small text-warn server-obs-auto server-obs-repeats" role="status">
           {repeatedFramesText(repeats)}
