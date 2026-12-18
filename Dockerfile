@@ -215,7 +215,7 @@ CMD ["node", "dist/server/src/index.js"]
 FROM runtime-base AS edition-none
 
 FROM runtime-base AS edition-stub
-LABEL org.opencontainers.image.title="Relay Max (stand-in engine, test images only)"
+LABEL org.opencontainers.image.title="Relay Max (test image, stand-in CTD OBS)"
 ENV RELAY_EDITION=max
 
 FROM edition-${CTD_OBS} AS runtime
