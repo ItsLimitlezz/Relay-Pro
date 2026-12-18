@@ -159,6 +159,14 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
       await shot(t.page, `pro-${name}-settings-obs`);
 
+      // No Health and logs tab, no Video chip; the tab's address opens Settings as any unknown tab does.
+      expect(await t.page.getByRole('tab', { name: 'Health and logs' }).count()).toBe(0);
+      expect(await t.page.locator('.video-chip').count()).toBe(0);
+      await t.page.goto(`${pro.base}/settings?tab=health`);
+      await t.page.getByRole('tab', { name: 'General' }).waitFor();
+      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      expect(await t.page.locator('.logs-card, .server-obs-card').count()).toBe(0);
+
       // Settings › About carries the product's name.
       await t.page.goto(`${pro.base}/settings?tab=about`);
       await t.page.locator('.card-title:visible', { hasText: 'Relay Pro' }).first().waitFor();
@@ -187,7 +195,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       }
 
       // Not one request for the engine, on any of these pages.
-      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
+      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
       expect([...out.errors, ...t.errors]).toEqual([]);
     }, 60_000);
 
@@ -208,15 +216,26 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
       expect(await t.page.title()).toMatch(/ · Relay Max$/);
-      await t.page.locator('.server-obs-card').waitFor();
       expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, true).map((i) => i.label));
       expect(await t.page.locator('a[href="/obs/"]').count()).toBeGreaterThan(0);
       expect(await words(t.page)).not.toMatch(/Relay Pro/);
       // The engine has no name of its own here: it is the Switcher, and "video" in messages.
       expect(await menu(t.page, phone)).toContain('Switcher');
-      expect(await t.page.locator('#server-obs-card-title').textContent()).toBe('Video');
+      // No card for the engine on the dashboard: the chip in the header and Settings › Health and logs have it.
+      expect(await t.page.locator('.server-obs-card').count()).toBe(0);
       expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
       await shot(t.page, `max-${name}-dashboard`);
+
+      // Settings › Health and logs: Relay Max's tab, with the Video card and the one log view.
+      await t.page.goto(`${max.base}/settings?tab=health`);
+      await t.page.locator('#server-obs-card-title').waitFor();
+      expect(await t.page.locator('#server-obs-card-title').textContent()).toBe('Video');
+      const logs = t.page.locator('section.logs-card');
+      await logs.waitFor();
+      expect(await logs.innerText()).toContain('Addresses, keys and tokens are masked.');
+      expect(await t.page.getByRole('tab', { name: 'Health and logs' }).getAttribute('aria-selected')).toBe('true');
+      expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
+      await shot(t.page, `max-${name}-settings-health`);
 
       // Settings › OBS: the engine's own card says "video" and "the Switcher". (What the tab says
       // about an OBS on a person's own computer goes with the tab, in a later step.)

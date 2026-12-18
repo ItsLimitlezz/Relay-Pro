@@ -956,6 +956,10 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
       expect(viewer.headers['content-security-policy']).toContain("default-src 'none'");
       // Signed out: to the sign-in page, as ever.
       expect((await raw(off.url, '/obs/', { headers: { accept: 'text/html' } })).status).toBe(302);
+      // The Switcher's address is lower case only: /OBS/ is not it (the web UI's router says the same: router.tsx).
+      const upper = await raw(off.url, '/OBS/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
+      expect(upper.status).toBe(404);
+      expect(upper.body).not.toBe(WEB);
     } finally {
       await off.app.close();
     }

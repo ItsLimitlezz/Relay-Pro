@@ -23,7 +23,6 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
-import { ServerObsCard } from '../components/ServerObsCard'; // Relay Max
 import { IS_MAX } from '../edition';
 import { SWITCHER } from '@shared/words';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
@@ -63,7 +62,7 @@ import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
 import { useAccountsVersion, useChat, useLiveActions, useOpenIssues, useSession, type LiveActions } from '../state/live';
 import { useProfileContext, useProfileId } from '../state/profile';
-import { autoGoLiveHelp, useFedByServerObs } from '../state/server-obs'; // Relay Max
+import { autoGoLiveHelp, drawnFrames, repeatedFramesText, repeatedFramesValue, useFedByServerObs, useServerObs, type RepeatedFrames } from '../state/server-obs'; // Relay Max
 import {
   destinationViewers,
   formatViewers,
@@ -137,7 +136,6 @@ export default function DashboardPage() {
         <IssuesStrip issues={issues} />
         <StatusCard session={session} />
         <FeedsRow feeds={session?.feeds ?? null} issues={issues} linked={session?.linkedToServerObs ?? NO_LINKED} live={!!session && session.status !== 'offline'} />
-        {IS_MAX && <ServerObsCard />}
         <GuestFeedsCard profileId={profileId} isAdmin={isAdmin} />
         <TitleCard session={session} destinations={dests.data ?? []} />
         <DestinationsSection
@@ -463,6 +461,10 @@ function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; 
   const { isAdmin } = useAuth();
   // Relay Max: this profile is the one CTD OBS on this server feeds (an input of it can be linked or not).
   const fed = useFedByServerObs(profileId);
+  // The Switcher draws fewer frames than it sends: said on the landscape card, where the frame rate
+  // is read, because the rate Relay measures there still reads full (the frames are sent twice).
+  const video = useServerObs(fed).data;
+  const drawn = fed && video ? drawnFrames(video, feeds?.find((f) => f.feed === 'landscape')?.video?.fps) : null;
   const [linking, setLinking] = useState<Feed | null>(null);
   const setLink = async (feed: Feed, on: boolean) => {
     setLinking(feed);
@@ -496,6 +498,7 @@ function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; 
             : {})}
           pullLink={{ isAdmin }}
           issues={feedIssues(issues, feed)}
+          {...(feed === 'landscape' && drawn ? { drawn } : {})}
         />
       ))}
       {watching && (
@@ -566,6 +569,7 @@ export function FeedCard({
   pullLink,
   issues = NO_ISSUES,
   serverObs,
+  drawn = null,
 }: {
   feed: Feed;
   state: FeedState | null;
@@ -581,6 +585,8 @@ export function FeedCard({
   issues?: readonly ApiIssue[];
   /** Relay Max: this profile is fed by CTD OBS on this server, and whether this input is linked to it. */
   serverObs?: ServerObsLinkProps;
+  /** Relay Max: the Switcher draws fewer frames than it sends on this feed (state/server-obs.ts repeatedFrames). */
+  drawn?: RepeatedFrames | null;
 }) {
   const online = !!state?.online;
   const Icon = feed === 'landscape' ? LandscapeIcon : VerticalIcon;
@@ -625,7 +631,9 @@ export function FeedCard({
           <dt>Resolution</dt>
           <dd>{formatResolution(state.video?.width, state.video?.height)}</dd>
           <dt>Frame rate</dt>
-          <dd>{formatFps(state.video?.fps)}</dd>
+          <dd className={drawn ? 'text-warn' : undefined} title={drawn ? repeatedFramesText(drawn) : undefined} data-testid={drawn ? `feed-drawn-${feed}` : undefined}>
+            {drawn ? repeatedFramesValue(drawn) : formatFps(state.video?.fps)}
+          </dd>
           <dt>Keyframes</dt>
           <dd className={cx(keyframes.warn && 'text-warn')} title={keyframes.warn ? KEYFRAME_HINT : undefined}>
             {keyframes.text}

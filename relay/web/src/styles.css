@@ -1319,6 +1319,49 @@ img {
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
+/* Relay Max: the Video chip (components/VideoChip.tsx). On a wide bar: its dot, "Video" and the
+   state. On a narrow one it steps back while all is well, and is its dot and name when not. */
+.live-pill.video-chip {
+  gap: 6px;
+}
+.live-pill.video-chip .video-chip-name {
+  color: var(--text-muted);
+}
+.live-pill.is-danger {
+  color: var(--danger);
+}
+.live-pill.video-chip.is-warn .video-chip-name,
+.live-pill.video-chip.is-danger .video-chip-name {
+  color: inherit;
+}
+@media (max-width: 900px) {
+  .topbar-inner > .live-pill.video-chip.is-quiet {
+    display: none;
+  }
+  .topbar-inner > .live-pill.video-chip .video-chip-state {
+    display: none;
+  }
+}
+
+/* Relay Max, Settings › Health and logs: the log view. Lines never wrap the page: the box scrolls. */
+.log-view {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.log-view:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* The narrowest phones: the running clock is on the dashboard; the bar keeps "LIVE". */
 @media (max-width: 380px) {
   .topbar-inner > .live-pill .live-elapsed {

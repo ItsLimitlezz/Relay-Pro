@@ -5,7 +5,7 @@ import type { ApiScope, AuditEntry, FieldSpec, TlsMode, TlsStatus } from '@share
 import { API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
-import { PRODUCT_NAME } from '../../edition';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -16,6 +16,7 @@ export const SETTINGS_TABS = [
   { id: 'remote', label: 'Remote access' }, // Relay Pro §5
   { id: 'https', label: 'HTTPS' },
   { id: 'obs', label: 'OBS setup' },
+  { id: 'health', label: 'Health and logs' }, // Relay Max only (settingsTabs)
   { id: 'apps', label: 'Developer apps' },
   { id: 'users', label: 'Users' },
   { id: 'overlay', label: 'Chat overlay' },
@@ -29,9 +30,17 @@ export const SETTINGS_TABS = [
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
 
-/** Tab id from `?tab=` (unknown or missing -> 'general'). */
-export function settingsTab(raw: string | null | undefined): SettingsTabId {
-  const found = SETTINGS_TABS.find((t) => t.id === raw);
+/** The tabs only Relay Max has: Relay Pro neither lists them nor opens them. */
+const MAX_ONLY_TABS: ReadonlySet<string> = new Set(['health']);
+
+/** The tabs this product has, in order. */
+export function settingsTabs(max: boolean = IS_MAX): readonly (typeof SETTINGS_TABS)[number][] {
+  return max ? SETTINGS_TABS : SETTINGS_TABS.filter((t) => !MAX_ONLY_TABS.has(t.id));
+}
+
+/** Tab id from `?tab=` (unknown, missing, or not a tab of this product -> 'general'). */
+export function settingsTab(raw: string | null | undefined, max: boolean = IS_MAX): SettingsTabId {
+  const found = settingsTabs(max).find((t) => t.id === raw);
   return found ? found.id : 'general';
 }
 

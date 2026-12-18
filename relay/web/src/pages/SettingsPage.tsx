@@ -18,9 +18,10 @@ import { DeveloperAppsTab } from './settings/DeveloperAppsTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { HttpsTab } from './settings/HttpsTab';
 import { ObsTab } from './settings/ObsTab';
+import { HealthTab } from './settings/HealthTab';
 import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
-import { SETTINGS_TABS, settingsTab, type SettingsTabId } from './settings/settings-helpers';
+import { settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
 import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
@@ -62,7 +63,7 @@ export default function SettingsPage() {
         <>
           {studio.enabled && <StudioSettingsSection />}
           <Tabs
-            tabs={SETTINGS_TABS}
+            tabs={settingsTabs()}
             value={tab}
             onChange={(id) => setQuery({ tab: id })}
             idPrefix={ID_PREFIX}
@@ -87,6 +88,8 @@ function TabContent({ tab, settings }: { tab: SettingsTabId; settings: ApiResour
       return withSettings(settings, (data) => <HttpsTab tls={data.tls} onRefresh={settings.reload} refreshing={settings.loading} />);
     case 'obs':
       return <ObsTab />;
+    case 'health':
+      return <HealthTab />; // Relay Max only
     case 'apps':
       return <DeveloperAppsTab />;
     case 'users':

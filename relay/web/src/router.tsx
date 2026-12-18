@@ -67,9 +67,11 @@ export function normalizePath(pathname: string): string {
 
 /** Route for a pathname. Unknown paths fall back to the dashboard. */
 export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
-  const path = normalizePath(pathname).toLowerCase();
-  if (max && (path === SWITCHER_ROUTE.path || path.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
-  return BY_PATH.get(path) ?? (BY_NAME.get('dashboard') as RouteDef);
+  const exact = normalizePath(pathname);
+  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of the Switcher's
+  // and must not be taken for one here (a reload would never reach it).
+  if (max && (exact === SWITCHER_ROUTE.path || exact.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
+  return BY_PATH.get(exact.toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
 }
 
 export function routeDef(name: RouteName): RouteDef {

@@ -131,7 +131,7 @@ const settings = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   );
 
 describe('dashboard card: CTD OBS on this server', () => {
-  it('running: health, fps, CPU, skipped frames, outputs → profile inputs, Open the Switcher at /obs/', () => {
+  it('running: health, fps, CPU, skipped frames, outputs → profile inputs, and no button to open the Switcher', () => {
     const out = card(snap(st()));
     expect(out).toContain('Video');
     expect(out).toContain('Relay Max');
@@ -145,8 +145,9 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('Main · vertical input');
     expect(out).toContain('Sending');
     expect(out).toContain('Idle');
-    expect(out).toContain('href="/obs/"');
-    expect(out).toContain('Open the Switcher');
+    // No "Open" button: the menu's Switcher item is the way in.
+    expect(out).not.toContain('href="/obs/"');
+    expect(out).not.toMatch(/<a [^>]*>Open the Switcher/);
     expect(out).toContain('Restart video');
   });
 
@@ -167,7 +168,7 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(waiting).toContain('aria-busy="true"');
     expect(waiting).toContain('>Checking<');
     expect(waiting).toContain('Checking video…');
-    expect(waiting).toContain('href="/obs/"');
+    expect(waiting).not.toContain('href="/obs/"');
     // The same rows as the loaded card, with nothing said about them: no "Running", no "Idle", no "Sending".
     for (const row of ['Frame rate', 'CPU', 'Skipped frames', 'Restarts', 'Landscape output', 'Vertical output']) expect(waiting).toContain(row);
     expect(waiting.match(/>Unknown</g)).toHaveLength(2);

@@ -134,6 +134,23 @@ describe.skipIf(process.platform === 'win32')('GET /api/system/logs', () => {
     expect(status.health).toMatchObject({ renderTimeMs: 6.5, renderLagged: 4, encodeLagged: 1, memoryMb: 640, record: { active: true, paused: false, timecode: '00:00:05.000' } });
   }, 60_000);
 
+  it('an engine that answers in a way Relay can\'t use: the reason in words, never its body', async () => {
+    // A path the stand-in does not have answers 404, as an engine from before the log call would.
+    const { obsCall, obsCallError } = await import('../../studio/obs-call.js');
+    const admin = services.repos.users.create({ username: `admin-call-${n++}`, passwordHash: 'x', role: 'admin' });
+    const session = services.repos.authSessions.create(admin.id, { ip: null, userAgent: null }).record;
+    const req = { user: admin, authSession: session, ip: '127.0.0.1', protocol: 'http', host: 'relay.test' } as never;
+    const missing = await obsCall(obs, req, 'GET', '/api/no-such-call');
+    expect(missing.status).toBe(404);
+    expect(obsCallError(missing)).toBe('not_found'); // the stand-in's own word for it: an `error` the engine sends is passed on
+    expect(obsCallError({ status: 404, contentType: 'text/plain', body: 'Not found', problem: null })).toBe('Video answered 404.');
+    expect(obsCallError({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Stop the show to change the frame rate.' }), problem: null })).toBe('Stop the show to change the frame rate.');
+    expect(obsCallError({ status: 200, contentType: 'text/plain', body: 'x', problem: null })).toBeNull();
+    // Nobody signed in on the request: nothing is signed, nothing is sent.
+    expect((await obsCall(obs, { user: undefined, authSession: undefined, ip: '127.0.0.1', protocol: 'http', host: 'relay.test' } as never, 'GET', '/api/logs')).problem).toBe('Relay could not sign the request.');
+    expect((await obsCall(null, req, 'GET', '/api/logs')).problem).toBe('This server has no video engine.');
+  });
+
   it('video stopped: says so in words, and Relay\'s lines still come', async () => {
     await obs.stopNow();
     const body = (await logs(login('admin'))).json<SystemLogsResponse>();

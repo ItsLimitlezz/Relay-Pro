@@ -16,7 +16,7 @@ import { obsOf, serverObsFeedChanged } from '../../studio/obs.js';
 import { ObsProfileError, obsLinkOf } from '../../studio/obs-link.js';
 import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
-import { SWITCHER, VIDEO_CAP } from '../../../../shared/words.js';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import { SYSTEM_LOGS_MAX_TAIL, SYSTEM_LOGS_TAIL, type SystemLogsResponse } from '../../../../shared/server-obs.js';
 import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
@@ -95,7 +95,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const asked = Number((req.query as { tail?: unknown }).tail);
     const tail = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, SYSTEM_LOGS_MAX_TAIL) : SYSTEM_LOGS_TAIL;
     const answer = await obsCall(obsOf(services), req, 'GET', `/api/logs?tail=${tail}`);
-    const problem = obsCallError(answer);
+    // An engine from before it could be asked for its log answers 404: say that, not a number.
+    const problem = answer.status === 404 ? `This version of ${VIDEO} has no log to read here.` : obsCallError(answer);
     const body: SystemLogsResponse = {
       relay: buffer.tail(tail),
       video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maskLogText(line).slice(0, LOG_LINE_MAX)),

@@ -7,6 +7,24 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the Video chip and Settings › Health and logs.** No API revision (`/api/system/logs`
+is a web-session route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **The Video chip** in the header, on every page, for everyone: Running, Starting, Restarting,
+  Stopped or Problem. For an admin it opens Settings › Health and logs.
+- **Settings › Health and logs** (admins): the Video card with the engine's new numbers (time to
+  draw a frame, frames drawn and encoded late, memory, the recording) and **Logs**, the last lines
+  of Relay's own log and of video, with addresses, keys and tokens masked
+  (`GET /api/system/logs`).
+- The landscape feed card says when fewer frames are drawn than sent.
+
+### Changed
+- **The dashboard has no card for the engine.** Its state is the chip; its numbers, outputs and
+  Restart video are in Settings › Health and logs. The card's button to open the Switcher is gone:
+  the menu's item is the way in.
+- While video is on, every page reads its status every 5 s (the chip), not only the dashboard.
+
 **Relay Max: Relay's own page at `/obs/` while the Switcher can't be shown.** No API revision, no
 database schema change. Relay Pro: nothing changed (it has no `/obs/`).
 

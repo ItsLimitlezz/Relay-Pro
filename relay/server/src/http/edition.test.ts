@@ -208,5 +208,8 @@ describe('Relay Max', () => {
     const page = await r.app.inject({ method: 'GET', url: '/obs/' });
     expect(page.body).not.toBe(webPage(PAGE, 'max', 'Relay Max'));
     expect(page.statusCode).not.toBe(200);
+    // Lower case only: /OBS/ is an unknown page like any other (the web UI's own page, 200), never the engine's.
+    const upper = await r.app.inject({ method: 'GET', url: '/OBS/', headers: admin });
+    expect([upper.statusCode, upper.body]).toEqual([200, webPage(PAGE, 'max', 'Relay Max')]);
   });
 });
