@@ -12,7 +12,37 @@ stops during a show, the auto go-live rule and the web UI (R6). The `/obs/` prox
 ([relay/docs/SRT.md](../../relay/docs/SRT.md) → CTD OBS on the server) are their own parts and
 link here.
 
+## Relay Pro or Relay Max
+
+One codebase makes both products ([ONE-APP.md](ONE-APP.md)). **`RELAY_EDITION`** says which one a
+server is, and nothing else does: not set or `pro` is Relay Pro, `max` is Relay Max. Any other
+value stops Relay at start with the reason. The Relay Max image sets it (the test image with the
+stand-in does too: `Dockerfile`, stage 7); it is not a setting for a person to change, and
+setting it on an image without the engine gives a Relay Max whose engine cannot start.
+
+- **Relay Pro has nothing of CTD OBS**, whatever else its environment says (`RELAY_PRO_OBS=1`
+  included, which gets one line in the log saying it does nothing): no supervisor and no built-in
+  connection are made, `/obs/` is not an address (it answers as any unknown page does),
+  `GET`/`PUT /api/system/obs` and the rest answer `404`, the menu answer has no item and no
+  field for it, `/healthz` has no `obs`, nothing is written under `DATA_DIR`, and the web UI draws
+  no card, no setting and asks nothing for it. The page and the home-screen manifest are the built
+  files, byte for byte. Everything below this section is about Relay Max.
+- **Relay Max** is named so wherever a person reads the product's name: the page title, the
+  sign-in page, the header, the home-screen name, Settings → About, and Overlay's pages (which
+  take the name from `GET /api/pro/shell`: `brand`, with `edition: "max"`). The web UI is built
+  once; Relay Max serves its page with the name changed and a `<meta name="relay-edition"
+  content="max">` tag, which is how the page knows before anyone has signed in
+  (`relay/web/src/edition.ts`). Code: `relay/shared/shell.ts` (`Edition`, `productName`),
+  `relay/server/src/edition.ts` (`isMax`), `relay/server/src/http/app.ts` (`webPage`,
+  `webManifest`).
+
+Proof, both ways: `relay/server/src/http/edition.test.ts` (Relay as `main()` builds it, with every
+engine setting left on) and `relay/server/src/http/routes/edition.ui.test.ts` (the same in
+Chromium at 1280 px and a phone's width, counting the requests).
+
 ## On and off
+
+In Relay Max:
 
 - **Off by default.** It runs when `RELAY_PRO_OBS=1` is set or the Settings toggle is on.
 - The toggle is saved in Relay's settings (`relayPro.obs` → `{ "enabled": true }`), so it stays
@@ -154,6 +184,7 @@ published by the image or the compose files, and no new port is forwarded.
 
 | Variable | Default | What |
 | --- | --- | --- |
+| `RELAY_EDITION` | (empty: Relay Pro) | `max`: this server is Relay Max. Set by the Relay Max image. In Relay Pro the rows below do nothing |
 | `RELAY_PRO_OBS` | (empty: the toggle decides) | `1` forces CTD OBS on |
 | `RELAY_PRO_OBS_CMD` | `/opt/ctd-obs/bin/ctd-obs-server` | The program Relay runs (a bare name is looked up on `PATH`) |
 | `RELAY_PRO_OBS_WEB_PORT` | `4860` | Only for development machines where 4860 is taken |

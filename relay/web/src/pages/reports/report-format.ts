@@ -4,6 +4,7 @@ import type { ChatMinute, LeaderboardKind, ReportEventKind, ReportSessionDetail,
 import { PLATFORM_IDS, type PlatformId } from '@shared/types';
 import type { ChartSeries } from '../../components/ReportCharts';
 import { platformName } from '../../components/PlatformBadge';
+import { PRODUCT_NAME } from '../../edition';
 
 /** One fixed palette slot per platform (--series-1..8 in reports.css): colour follows the platform. */
 export function platformColor(p: PlatformId | string): string {
@@ -109,7 +110,7 @@ export const BOARD_LABEL: Record<LeaderboardKind, string> = {
 export const BOARD_HELP: Record<LeaderboardKind, string> = {
   chatters: 'Most chat messages.',
   loyal: 'Most streams attended: chatted, joined, or in the platform’s viewer list.',
-  watch: 'Only platforms that tell Relay Pro who is watching (Twitch’s chatters list). Others have no watch time.',
+  watch: `Only platforms that tell ${PRODUCT_NAME} who is watching (Twitch’s chatters list). Others have no watch time.`,
   newest: 'First seen in this period and back for at least two streams (for one stream: first-timers).',
 };
 

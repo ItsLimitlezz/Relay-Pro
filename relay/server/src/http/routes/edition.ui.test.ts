@@ -1,0 +1,223 @@
+// Playwright UI test for the two products of one codebase (docs/relay-pro/ONE-APP.md): the same
+// web UI bundle served by two Relays as main() builds them, one Relay Pro and one Relay Max, in
+// Chromium, at 1280 px and at a phone's width.
+//
+// RELAY PRO, with every engine setting of Relay Max left on in its environment: its own name
+// before and after sign-in, the menu it always had, no engine card, no engine settings, no link
+// to /obs/, and not one request for the engine's status on any page.
+// RELAY MAX: its own name before and after sign-in, and the engine's menu item.
+//
+// EDITION_SHOTS_DIR=<folder> also saves a screenshot of each page looked at (for a pull request).
+// Skipped with CI_NO_BROWSER=1. Not on Windows (the launcher is a shell script).
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SESSION_COOKIE } from '../../../../shared/api.js';
+import { EDITION_META, shellNav, type Edition } from '../../../../shared/shell.js';
+import type { Role } from '../../../../shared/types.js';
+import { loadConfig } from '../../config.js';
+import { closeAppDatabase, createServices } from '../../main.js';
+import type { AppServices } from '../../services.js';
+import { studioOf } from '../../studio/index.js';
+import { obsOf } from '../../studio/obs.js';
+import { buildApp } from '../app.js';
+import { bundleWebUi } from './web-ui-test-helpers.js';
+
+const SHOTS = process.env.EDITION_SHOTS_DIR ?? '';
+const WIDTHS = [
+  { name: 'desktop', viewport: { width: 1280, height: 900 } },
+  { name: 'phone', viewport: { width: 390, height: 844 } },
+] as const;
+
+/** What only Relay Max says. ("Advanced Scene Switcher" is an OBS plugin Relay Pro's own help names.) */
+const ENGINE_WORDS = /CTD OBS on this server|Relay Max|(?<!Advanced Scene )Switcher/i;
+
+/** The web UI's pages besides the dashboard and Settings (web/src/router.tsx). */
+const PAGES = ['/chat', '/reports', '/destinations', '/accounts', '/assets', '/profiles', '/profile'];
+
+interface Relay {
+  services: AppServices;
+  app: FastifyInstance;
+  base: string;
+}
+
+describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Relay Pro and Relay Max in the web UI (Chromium)', () => {
+  let dir: string;
+  let browser: Browser;
+  let pro: Relay;
+  let max: Relay;
+  const contexts: BrowserContext[] = [];
+
+  async function relay(edition: Edition): Promise<Relay> {
+    const services = await createServices(
+      loadConfig({ DATA_DIR: path.join(dir, `data-${edition}`), TLS_MODE: 'off', LOG_LEVEL: 'fatal', ...(edition === 'max' ? { RELAY_EDITION: 'max' } : {}) }),
+    );
+    await services.orchestrators.init();
+    const app = await buildApp(services, null);
+    return { services, app, base: await app.listen({ host: '127.0.0.1', port: 0 }) };
+  }
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-edition-ui-'));
+    const webDir = path.join(dir, 'web');
+    await bundleWebUi(webDir);
+    // Everything that switches the engine on in Relay Max, for both: a launcher that exists (it is
+    // never started here) and RELAY_PRO_OBS=1.
+    const launcher = path.join(dir, 'ctd-obs-server');
+    fs.writeFileSync(launcher, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    vi.stubEnv('WEB_DIR', webDir);
+    vi.stubEnv('STUDIO', 'off');
+    vi.stubEnv('RELAY_PRO_OBS', '1');
+    vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
+    pro = await relay('pro');
+    max = await relay('max');
+    browser = await chromium.launch();
+    if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    for (const c of contexts) await c.close().catch(() => undefined);
+    await browser?.close();
+    for (const r of [pro, max]) {
+      await r?.app.close();
+      await r?.services.orchestrators.shutdown();
+      if (r) closeAppDatabase(r.services);
+    }
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }, 60_000);
+
+  let n = 0;
+  async function open(r: Relay, viewport: { width: number; height: number }, role: Role | null) {
+    const context = await browser.newContext({ viewport, colorScheme: 'dark' });
+    contexts.push(context);
+    if (role) {
+      const user = r.services.repos.users.create({ username: `${role}${n++}`, passwordHash: 'x', role });
+      const { token } = r.services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+      await context.addCookies([{ name: SESSION_COOKIE, value: token, url: r.base }]);
+    }
+    const page = await context.newPage();
+    const asked: string[] = [];
+    page.on('request', (req) => {
+      const u = new URL(req.url());
+      if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/obs')) asked.push(`${req.method()} ${u.pathname}`);
+    });
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    return { page, asked, errors };
+  }
+  const shot = async (page: Page, name: string) => {
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+  };
+  const menu = async (page: Page, phone: boolean) => {
+    if (phone) await page.getByRole('button', { name: /menu/i }).first().click();
+    const labels = await page.locator('a.nav-link:visible').allTextContents();
+    if (phone) await page.keyboard.press('Escape');
+    return labels.map((l) => l.trim());
+  };
+  /** Every word a person can read on the page, and what a screen reader is told. */
+  const words = (page: Page) =>
+    page.evaluate(
+      `[document.title, document.body.innerText, ...[...document.querySelectorAll('[aria-label],[title]')].map((e) => (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || ''))].join('\\n')`,
+    ) as Promise<string>;
+
+  for (const { name, viewport } of WIDTHS) {
+    const phone = name === 'phone';
+
+    it(`Relay Pro, ${name}: its own name, the menu it always had, nothing of the engine on any page, nothing asked for it`, async () => {
+      expect(obsOf(pro.services)).toBeNull();
+
+      // Before signing in.
+      const out = await open(pro, viewport, null);
+      await out.page.goto(`${pro.base}/login`);
+      await out.page.locator('.auth-brand-name').waitFor();
+      expect(await out.page.locator('.auth-brand-name').textContent()).toBe('Relay Pro');
+      expect(await out.page.locator(`meta[name="${EDITION_META}"]`).count()).toBe(0);
+      await shot(out.page, `pro-${name}-sign-in`);
+
+      // The dashboard.
+      const t = await open(pro, viewport, 'admin');
+      await t.page.goto(pro.base);
+      await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Pro');
+      expect(await t.page.title()).toMatch(/ · Relay Pro$/);
+      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(pro.services)?.config.enabled === true, false).map((i) => i.label));
+      expect(await t.page.locator('.server-obs-card').count()).toBe(0);
+      expect(await t.page.locator('a[href^="/obs"]').count()).toBe(0);
+      expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
+      await shot(t.page, `pro-${name}-dashboard`);
+
+      // Settings › OBS: the desktop OBS set-up it always was, with no card for an engine here.
+      await t.page.goto(`${pro.base}/settings?tab=obs`);
+      await t.page.getByText('Main output (landscape)').waitFor();
+      expect(await t.page.locator('a[href^="/obs"]').count()).toBe(0);
+      expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
+      await shot(t.page, `pro-${name}-settings-obs`);
+
+      // Settings › About carries the product's name.
+      await t.page.goto(`${pro.base}/settings?tab=about`);
+      await t.page.locator('.card-title:visible', { hasText: 'Relay Pro' }).first().waitFor();
+      expect(await words(t.page)).not.toMatch(/Relay Max/);
+
+      // Every other page of the web UI and every Settings tab: not a word, not a link.
+      const clean = async (where: string) => {
+        await t.page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
+        expect([where, (await words(t.page)).match(ENGINE_WORDS)?.[0] ?? null]).toEqual([where, null]);
+        expect([where, await t.page.locator('a[href^="/obs"]').count()]).toEqual([where, 0]);
+      };
+      for (const address of PAGES) {
+        await t.page.goto(`${pro.base}${address}`);
+        await t.page.locator('.brand-text').first().waitFor({ state: 'attached' });
+        await clean(address);
+      }
+      // The tabs as the page itself lists them, so a tab added later is walked too.
+      await t.page.goto(`${pro.base}/settings`);
+      const tabs = t.page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
+      await tabs.first().waitFor();
+      const names = (await tabs.allTextContents()).map((name) => name.trim());
+      expect(names.length).toBeGreaterThanOrEqual(13);
+      for (const name of names) {
+        await tabs.filter({ hasText: new RegExp(`^${name}$`) }).click();
+        await clean(`Settings › ${name}`);
+      }
+
+      // Not one request for the engine, on any of these pages.
+      expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
+      expect([...out.errors, ...t.errors]).toEqual([]);
+    }, 60_000);
+
+    it(`Relay Max, ${name}: its own name before and after sign-in, and the engine in the menu`, async () => {
+      expect(obsOf(max.services)).not.toBeNull();
+
+      const out = await open(max, viewport, null);
+      await out.page.goto(`${max.base}/login`);
+      await out.page.locator('.auth-brand-name').waitFor();
+      expect(await out.page.locator('.auth-brand-name').textContent()).toBe('Relay Max');
+      expect(await out.page.locator(`meta[name="${EDITION_META}"]`).getAttribute('content')).toBe('max');
+      expect(await out.page.title()).toMatch(/Relay Max$/);
+      expect(await words(out.page)).not.toMatch(/Relay Pro/);
+      await shot(out.page, `max-${name}-sign-in`);
+
+      const t = await open(max, viewport, 'admin');
+      await t.page.goto(max.base);
+      await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
+      expect(await t.page.title()).toMatch(/ · Relay Max$/);
+      await t.page.locator('.server-obs-card').waitFor();
+      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, true).map((i) => i.label));
+      expect(await t.page.locator('a[href="/obs/"]').count()).toBeGreaterThan(0);
+      expect(await words(t.page)).not.toMatch(/Relay Pro/);
+      await shot(t.page, `max-${name}-dashboard`);
+
+      await t.page.goto(`${max.base}/settings?tab=about`);
+      await t.page.locator('.card-title:visible', { hasText: 'Relay Max' }).first().waitFor();
+      expect(await words(t.page)).not.toMatch(/Relay Pro/);
+      await shot(t.page, `max-${name}-settings-about`);
+      expect([...out.errors, ...t.errors]).toEqual([]);
+    }, 60_000);
+  }
+});

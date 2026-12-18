@@ -5,6 +5,7 @@ import type { ApiScope, AuditEntry, FieldSpec, TlsMode, TlsStatus } from '@share
 import { API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
+import { PRODUCT_NAME } from '../../edition';
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -295,7 +296,7 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'apps:write': {
     label: 'Register and message apps',
-    help: 'Register this app and what it offers so other apps can find it, and send messages to other apps through Relay Pro.',
+    help: `Register this app and what it offers so other apps can find it, and send messages to other apps through ${PRODUCT_NAME}.`,
   },
   'obs:write': {
     label: 'Send OBS events',
@@ -303,7 +304,7 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'obs:control': {
     label: 'Control OBS',
-    help: 'Full control of OBS through Relay Pro, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.',
+    help: `Full control of OBS through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.`,
   },
   'show:read': {
     label: 'Load show profiles',

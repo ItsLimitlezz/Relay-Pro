@@ -229,7 +229,7 @@ describe.skipIf(process.platform === 'win32')('/obs/ end to end: Relay\'s app, R
       supervisor: { readyIntervalMs: 50, backoff: { initialMs: 200, maxMs: 1000, resetAfterMs: 60_000 } },
     });
 
-    const config = { tlsMode: 'off', version: '1.2.3', webPort: 8443, httpPort: 8080, trustProxy: false, rtmpPort: 1935, dataDir } as AppConfig;
+    const config = { tlsMode: 'off', version: '1.2.3', webPort: 8443, httpPort: 8080, trustProxy: false, rtmpPort: 1935, dataDir, edition: 'max' } as AppConfig;
     const services = {
       config,
       log: silentLog,

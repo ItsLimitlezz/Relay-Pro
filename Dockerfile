@@ -119,7 +119,7 @@ FROM ctd-obs-${CTD_OBS} AS ctd-obs
 # ---------------------------------------------------------------------------------------------------
 # 6. runtime
 # ---------------------------------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS runtime
+FROM ${NODE_IMAGE} AS runtime-base
 
 LABEL org.opencontainers.image.title="Relay Pro" \
       org.opencontainers.image.description="CTD Relay and CTD Overlay as one server: multistreaming, chat, overlays and shows." \
@@ -179,7 +179,7 @@ COPY overlay/scripts ./overlay/scripts
 COPY overlay/docs/standard/schemas ./overlay/docs/standard/schemas
 
 # CTD OBS for Relay Max, when the build asked for one (CTD_OBS): /opt/ctd-obs. Nothing is copied
-# for the normal image. It runs only when the person running the container sets RELAY_PRO_OBS=1.
+# for the normal image, which is Relay Pro and has nothing of it (stage 7).
 COPY --from=ctd-obs /out/ /
 
 ARG CTD_BUILD_COMMIT=""
@@ -204,3 +204,18 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
 # Plain SIGTERM goes to Node only, which ends lives and stops FFmpeg/MediaMTX/Chromium/Overlay itself.
 ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 CMD ["node", "dist/server/src/index.js"]
+
+# ---------------------------------------------------------------------------------------------------
+# 7. Which product the image is (picked by CTD_OBS, like 5b). The normal image is Relay Pro: it says
+#    nothing, and Relay has no video engine, no page and no setting for one. An image with an engine
+#    under /opt/ctd-obs is Relay Max and says so; RELAY_EDITION is the only thing Relay asks
+#    (relay/server/src/edition.ts). Setting it on an image without an engine gives a Relay Max whose
+#    engine cannot start.
+# ---------------------------------------------------------------------------------------------------
+FROM runtime-base AS edition-none
+
+FROM runtime-base AS edition-stub
+LABEL org.opencontainers.image.title="Relay Max (stand-in engine, test images only)"
+ENV RELAY_EDITION=max
+
+FROM edition-${CTD_OBS} AS runtime

@@ -7,7 +7,8 @@ import type {
   ObsRelayTestResult,
   UpdateObsRelayRequest,
 } from '@shared/api';
-import { PRODUCT_NAME, REPO_URL } from '@shared/shell';
+import { REPO_URL } from '@shared/shell';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
 import type { ApiScope, ApiTokenInfo, ConnectedApp, PairingRequest, ProfileSummary, ScopeUpgradeRequest } from '@shared/types';
 import { API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
 import { api } from '../../api';
@@ -73,6 +74,11 @@ import {
   validateTokenForm,
 } from './settings-helpers';
 import { ScopeUpgradesCard } from './ScopeUpgradesCard';
+
+/** Why a built-in token has no Revoke button. Relay Pro runs one part itself, Relay Max two. */
+export const BUILT_IN_TOKEN_HELP = IS_MAX
+  ? `${PRODUCT_NAME} issues this token for a part it runs itself: the Studio's built-in overlays and shows, or CTD OBS on this server. It can't be revoked here.`
+  : `${PRODUCT_NAME} issues this token for its built-in overlays and shows. It can't be revoked here.`;
 
 export const API_DOCS_URL = `${REPO_URL}/blob/main/relay/docs/API.md`;
 
@@ -663,7 +669,7 @@ function TokenRow({
           <div className="item-title">
             <span>{t.name}</span>
             {t.builtIn ? (
-              <Badge tone="neutral" title="Relay Pro issues this token for a part it runs itself: the Studio's built-in overlays and shows, or CTD OBS on this server. It can't be revoked here.">
+              <Badge tone="neutral" title={BUILT_IN_TOKEN_HELP}>
                 built in
               </Badge>
             ) : null}

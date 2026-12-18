@@ -12,6 +12,7 @@ import { DEFAULT_SRT_PORT } from '../../shared/srt.js';
 import { DEFAULT_OBS_LOCAL_RTSP_PORT } from '../../shared/obs-local.js';
 import { DEFAULT_SRTLA_MAX_GROUPS, DEFAULT_SRTLA_PORT } from '../../shared/srtla.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
+import type { Edition } from '../../shared/shell.js';
 import type { TlsMode } from '../../shared/types.js';
 
 const bool = z
@@ -26,6 +27,17 @@ const optionalString = z
 
 const EnvSchema = z.object({
   DATA_DIR: z.string().default('./data'),
+  /**
+   * Which product this server is: `pro` (Relay Pro, the default) or `max` (Relay Max: the video
+   * engine is in the image). The Relay Max image sets it; nothing else should.
+   * A value that is neither stops the server at start, so a typing mistake can't quietly make a
+   * Relay Max into a Relay Pro.
+   */
+  RELAY_EDITION: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? '').trim().toLowerCase() || 'pro')
+    .pipe(z.enum(['pro', 'max'], { message: 'RELAY_EDITION must be "pro" or "max"' })),
   /** Port the web UI listens on inside the container (HTTPS unless TLS_MODE=off). */
   WEB_PORT: z.coerce.number().int().default(8443),
   /** Plain-HTTP port for Let's Encrypt HTTP-01 challenges + redirect to HTTPS. 0 disables. */
@@ -156,6 +168,8 @@ export interface AppConfig {
   browserHeadless: boolean;
   trustProxy: boolean;
   logLevel: string;
+  /** Which product this server is (RELAY_EDITION). Missing in hand-built test configs (= Relay Pro). */
+  edition?: Edition;
   version: string;
   /** Missing in hand-built test configs. */
   build?: BuildInfo;
@@ -217,6 +231,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '0.0.
     browserHeadless: e.BROWSER_HEADLESS,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
+    edition: e.RELAY_EDITION,
     version,
     build: buildInfo(e.CTD_BUILD_COMMIT, e.CTD_BUILD_DATE),
     assetLimits: e.ASSETS_QUOTA_BYTES ? { quotaBytes: e.ASSETS_QUOTA_BYTES } : {},

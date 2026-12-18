@@ -210,6 +210,9 @@ from Relay.
 Relay's side:
 
 1. The brand and the "is this Max" answer (item C), because every row above depends on it.
+   **Built:** `RELAY_EDITION` ([OBS.md](OBS.md) → Relay Pro or Relay Max). Relay Pro has nothing of
+   the engine; Relay Max is named so on every page. The engine's own on/off switch is still there
+   in Max until step 5 takes it away.
 2. Wording: no "CTD OBS" anywhere a person reads, in Max.
 3. The Switcher item and the proxy's own "video is not running" page.
 4. The Video chip and Settings › Health and logs (first with today's `/healthz`, then the new

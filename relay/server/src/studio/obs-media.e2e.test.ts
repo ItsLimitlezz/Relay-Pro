@@ -171,6 +171,7 @@ describe.skipIf(!!skip)('Relay Max end to end: camera → extra feed → CTD OBS
         DATA_DIR: dir,
         TLS_MODE: 'off',
         LOG_LEVEL: 'fatal',
+        RELAY_EDITION: 'max',
         RTMP_PORT: String(rtmpPort),
         SRT_PORT: String(srtPort),
         SRTLA_PORT: '0',

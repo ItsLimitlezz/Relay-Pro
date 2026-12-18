@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
-import { overlayName, relayName, setRelayPro } from '../src/ui/names.js';
+import { overlayName, productName, relayName, setRelayPro } from '../src/ui/names.js';
 import { currentItem, currentProfileId, formatDuration, liveProfilesText, pairingText, pendingPairings, readShell, readStatus, REPO_URL, routeOf, safePath, showLiveSummary, signInAddress, versionLabel } from '../src/ui/pro-shell.js';
 import { profileWords } from '../src/ui/streams.js';
 import { browserSkip, launchBrowser } from './cdp.js';
@@ -223,6 +223,26 @@ test('the names in the pages\' own words: CTD Overlay fed by CTD Relay on its ow
   }
   assert.equal(profileWords('missing'), 'Not in CTD Relay any more');
   assert.equal(profileWords('live'), 'Live');
+});
+
+test('the product has two editions: the pages say the name the header\'s answer gave, Relay Pro or Relay Max', () => {
+  assert.equal(productName(), 'Relay Pro');
+  setRelayPro(true, 'Relay Max');
+  try {
+    assert.deepEqual([relayName(), overlayName(), productName()], ['Relay Max', 'Relay Max', 'Relay Max']);
+    assert.equal(profileWords('missing'), 'Not in Relay Max any more');
+    // What readShell hands on is what is said: an answer with no usable name is Relay Pro's.
+    setRelayPro(true, readShell({ ...SHELL, brand: 'Relay Max' }).brand);
+    assert.equal(productName(), 'Relay Max');
+    setRelayPro(true, readShell({ ...SHELL, brand: '  ' }).brand);
+    assert.equal(productName(), 'Relay Pro');
+    setRelayPro(true);
+    assert.deepEqual([relayName(), productName()], ['Relay Pro', 'Relay Pro']);
+  } finally {
+    setRelayPro(false);
+  }
+  // On its own, at its own address, the names are its own again and the product it can be built into is Relay Pro.
+  assert.deepEqual([relayName(), overlayName(), productName()], ['CTD Relay', 'CTD Overlay', 'Relay Pro']);
 });
 
 test('safePath: only a path of this origin', () => {

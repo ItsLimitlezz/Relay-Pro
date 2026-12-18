@@ -14,6 +14,7 @@
 // and set through the CSSOM, and the one link that leaves the origin (the footer's build) is this
 // file's own address with the answer's commit, hex digits only, after it.
 import { h, mount } from './dom.js';
+import { productName } from './names.js';
 
 export const SHELL_PATH = '/api/pro/shell';
 // What isn't in the shell's answer: Relay's home page and its icons, at the origin's root.
@@ -265,7 +266,7 @@ export function currentItem(nav, route, pathname) {
 // then the sign-out with it and the session cookie. Signed out already counts as done. Rejects
 // with an Error in words when Relay didn't do it.
 export async function signOut(logout) {
-  const failed = () => new Error('Relay Pro could not sign you out. Check the connection and try again.');
+  const failed = () => new Error(`${productName()} could not sign you out. Check the connection and try again.`);
   const headers = { accept: 'application/json' };
   try {
     if (logout.csrf) {

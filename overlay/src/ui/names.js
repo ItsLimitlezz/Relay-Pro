@@ -4,9 +4,20 @@
 // Names that are data stay as they are: a connection's name (the built-in one is made as "Relay
 // Pro (built in)": connectors/builtin-relay.js), a connector's ("CTD Relay" is still what a
 // connection to another Relay server connects to), another app's own labels.
+//
+// The one product has two editions with their own names, Relay Pro and Relay Max. Which one this
+// is comes with the header (the shell answer's "brand": pro-shell.js); until it is known, and at
+// the Studio's own address, it is Relay Pro.
 let relayPro = false;
-export const setRelayPro = (on) => { relayPro = Boolean(on); };
+let product = 'Relay Pro';
+export const setRelayPro = (on, brand) => {
+  relayPro = Boolean(on);
+  const name = typeof brand === 'string' ? brand.trim() : '';
+  product = relayPro && name ? name : 'Relay Pro';
+};
+// The product the Studio is built into: "Relay Pro" or "Relay Max".
+export const productName = () => product;
 // The app the streams and their profiles are in.
-export const relayName = () => (relayPro ? 'Relay Pro' : 'CTD Relay');
+export const relayName = () => (relayPro ? product : 'CTD Relay');
 // This app.
-export const overlayName = () => (relayPro ? 'Relay Pro' : 'CTD Overlay');
+export const overlayName = () => (relayPro ? product : 'CTD Overlay');

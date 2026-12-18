@@ -48,6 +48,8 @@ import { bindStudio, createStudio, describeStudio, studioOf } from './studio/ind
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { isMax } from './edition.js';
+import { obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
@@ -505,15 +507,26 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     }),
   );
   bindStudio(services, studio);
-  // Relay Max: CTD OBS, headless, supervised beside the Studio (docs/relay-pro/OBS.md). Off
-  // unless RELAY_PRO_OBS=1 or the Settings toggle; never on the streaming path.
-  bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
-  // Relay Max: the built-in connection between that child and Relay (studio/obs-link.ts): at
-  // each start of the child its token is issued or reused and it is told Relay's loopback address,
-  // the token's file and the profile it runs. With CTD OBS off none of it exists.
-  const obsLink = createObsLink(services);
-  bindObsLink(services, obsLink);
-  obsOf(services)?.addChildEnv(obsLink.childEnv);
+  // Relay Max only (config.edition, RELAY_EDITION=max): the video engine, CTD OBS, headless and
+  // supervised beside the Studio (docs/relay-pro/OBS.md), and the built-in connection between
+  // that child and Relay (studio/obs-link.ts). In Relay Pro neither is made: obsOf(services) and
+  // obsLinkOf(services) are null, every part below that asks them finds nothing, and the engine's
+  // routes are not registered (http/app.ts). Never on the streaming path.
+  if (isMax(config)) {
+    bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
+    // RELAY_EDITION=max on an image without the engine: still Relay Max by name, and said at once
+    // (the supervisor says it again each time it is asked to start).
+    const engine = obsOf(services)?.config.command ?? '';
+    const missing = obsCommandProblem(engine);
+    if (missing) log.child({ mod: 'obs' }).warn({ command: engine }, `This is Relay Max (RELAY_EDITION=max), but its video engine is not in this image: ${missing}`);
+    // At each start of the child its token is issued or reused and it is told Relay's loopback
+    // address, the token's file and the profile it runs. With CTD OBS off none of it exists.
+    const obsLink = createObsLink(services);
+    bindObsLink(services, obsLink);
+    obsOf(services)?.addChildEnv(obsLink.childEnv);
+  } else if ((process.env.RELAY_PRO_OBS ?? '').trim() !== '') {
+    log.child({ mod: 'obs' }).info('RELAY_PRO_OBS is set, but this is Relay Pro: it has no video engine, so the setting does nothing');
+  }
   // A hung CTD OBS is restarted only while nothing of it arrives in Relay (studio/obs.ts).
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // Its status says when Relay makes the vertical input from landscape, and how that is going.

@@ -31,6 +31,11 @@ product names and stay as they are.
   built (R4)", "For Lucia: the built-in connection as built", "The web UI, as built (R6)", "Auto
   go-live and the profile CTD OBS feeds, as built" and "The stand-in CTD OBS, as merged (R5)".
   Where a lane chose another name than this page first had, the page now has the lane's.
+- **One codebase, two products (phase 2, item C).** All of the above exists only in Relay Max:
+  a server is Relay Max when its environment says `RELAY_EDITION=max`, which **the image that
+  carries the engine must set** (`ENV RELAY_EDITION=max` beside `/opt/ctd-obs`); without it the
+  same code is Relay Pro, with no supervisor, no `/obs/`, no built-in connection and nothing of
+  them on any page, whatever `RELAY_PRO_OBS` says. [OBS.md](OBS.md) → Relay Pro or Relay Max.
 - **Nothing is to come.** Every lane of the build contract is merged. What is open is listed under
   "Open after R4".
 

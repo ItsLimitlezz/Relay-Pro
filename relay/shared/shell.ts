@@ -6,8 +6,32 @@
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
 
+/**
+ * Which product this server is. One codebase, two images: **Relay Pro** (Relay and Overlay; OBS
+ * runs on the customer's own computer) and **Relay Max** (the same with the video engine inside
+ * it, run from the browser). The server decides once, at start (`RELAY_EDITION`, set by the Max
+ * image: server/src/config.ts), and everything a person sees of the video engine exists only in
+ * `max`.
+ */
+export type Edition = 'pro' | 'max';
+
 /** The product's name, wherever a person sees one: the top bar, the tab title, sign-in, the footer. */
-export const PRODUCT_NAME = 'Relay Pro';
+export const PRODUCT_NAMES: Readonly<Record<Edition, string>> = { pro: 'Relay Pro', max: 'Relay Max' };
+export function productName(edition: Edition | null | undefined): string {
+  return PRODUCT_NAMES[edition === 'max' ? 'max' : 'pro'];
+}
+/** Relay Pro's name: what a server that says nothing of its edition is. */
+export const PRODUCT_NAME = PRODUCT_NAMES.pro;
+
+/**
+ * How the web page learns the edition before anyone has signed in: the server writes it into the
+ * page it serves (`<meta name="relay-edition" content="max">`, and the title). Anything else,
+ * or no such tag (the development server), is Relay Pro.
+ */
+export const EDITION_META = 'relay-edition';
+export function editionOf(value: unknown): Edition {
+  return value === 'max' ? 'max' : 'pro';
+}
 
 /** Relay Pro's repository: a build's commit (the footer) and the API guide (Settings → API) are there. */
 export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
@@ -152,7 +176,10 @@ export interface ShellLive {
 
 /** GET /api/pro/shell [user]: what a page needs to draw Relay Pro's header and footer. `cache-control: no-store`. */
 export interface ShellResponse {
-  brand: typeof PRODUCT_NAME;
+  /** The product's name for this server: "Relay Pro" or "Relay Max". */
+  brand: string;
+  /** Which product this server is. A page draws nothing of the video engine unless it is `max`. */
+  edition: Edition;
   user: { username: string; role: Role };
   /** Already filtered for this person's role and the Studio's state; every href is a same-origin absolute path. */
   nav: ShellNavItem[];
@@ -167,10 +194,19 @@ export interface ShellResponse {
 
 const UNKNOWN_BUILD: VersionResponse = { version: '', commit: null, buildDate: null, apiRevision: '' };
 
-export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean, version: VersionResponse = UNKNOWN_BUILD, obsEnabled = false): ShellResponse {
+export function shellResponse(
+  user: { username: string; role: Role },
+  studioEnabled: boolean,
+  version: VersionResponse = UNKNOWN_BUILD,
+  obsEnabled = false,
+  edition: Edition = 'pro',
+): ShellResponse {
   const admin = user.role === 'admin';
+  // The video engine's item is never in Relay Pro's menu, whatever else says it is on.
+  obsEnabled = obsEnabled && edition === 'max';
   return {
-    brand: PRODUCT_NAME,
+    brand: productName(edition),
+    edition,
     user: { username: user.username, role: user.role },
     nav: shellNav(user.role, studioEnabled, obsEnabled),
     account: shellAccountLinks(user.role, studioEnabled),
