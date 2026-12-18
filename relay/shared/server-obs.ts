@@ -105,6 +105,14 @@ export interface VerticalFromLandscape {
   message: string | null;
 }
 
+/** What a person can do with the engine's recording (POST /api/system/record). */
+export const RECORD_ACTIONS = ['start', 'stop', 'pause', 'resume'] as const;
+export type RecordAction = (typeof RECORD_ACTIONS)[number];
+/** 200 from POST /api/system/record: the recording as the engine says it is now (null when it did not say). */
+export interface RecordResponse {
+  record: NonNullable<ServerObsHealth['record']> | null;
+}
+
 /** What the card says while Relay makes the Vertical input (the CTO's words, 2026-12-16). */
 export const VERTICAL_FROM_LANDSCAPE_TEXT = 'Vertical made by Relay from landscape (no graphics card)';
 

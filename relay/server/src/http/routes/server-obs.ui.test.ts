@@ -325,6 +325,61 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.errors).toEqual([]);
   }, 120_000);
 
+  // docs/relay-pro/ONE-APP.md, build step 7: Record, next to Go live, for admins and operators.
+  it('Record on the dashboard: an operator starts, pauses, resumes and stops the recording, with its running time; a phone fits it', async () => {
+    const row = (page: Page) => page.locator('[data-testid="record-control"]');
+    const said = async (page: Page) => (await row(page).locator('.status-record-state').innerText()).trim();
+    // (An earlier test told the stand-in what to report of its recording: from here on it says its own.)
+    await stub('health', { record: null });
+    await waitFor(() => obs.status().health?.record?.active === false, 20_000, 'the engine to report its recording');
+    const t = await signedIn('operator');
+    await dashboard(t);
+    await expect.poll(() => said(t.page), { timeout: 20_000 }).toBe('Not recording.');
+    // In the stream status card, under Go live.
+    expect(await t.page.locator('.status-card [data-testid="record-control"]').count()).toBe(1);
+    expect(await row(t.page).getByRole('button').allTextContents()).toEqual(['Record']);
+
+    await row(t.page).getByRole('button', { name: 'Record' }).click();
+    await expect.poll(() => said(t.page)).toMatch(/^00:00:0\d$/); // after the row's label "Recording": the running time
+    expect(await row(t.page).getAttribute('data-state')).toBe('recording');
+    await waitFor(() => obs.status().health?.record?.active === true, 5_000, 'the status to say it records');
+    expect(await row(t.page).getByRole('button').allTextContents()).toEqual(['Pause', 'Stop recording']);
+    // Its time runs: read again from the engine at the page's next look.
+    await new Promise((r) => setTimeout(r, 1500));
+    await t.pass(5000);
+    await expect.poll(() => said(t.page)).toMatch(/^00:00:0[1-9]$/);
+    await shot(t.page, 'max-desktop-dashboard-recording');
+    // The same dashboard on a phone, while it records: inside the screen. An admin sees the same row.
+    const phone = await signedIn('admin', { width: 390, height: 844 });
+    await dashboard(phone);
+    await expect.poll(() => said(phone.page), { timeout: 20_000 }).toMatch(/^00:00:\d\d$/);
+    expect(await phone.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
+    await shot(phone.page, 'max-phone-dashboard-recording', true);
+    expect(phone.errors).toEqual([]);
+    // The chip's page says it too: the Video card's Recording row.
+    await healthTab(phone);
+    await expect.poll(async () => (await card(phone.page).textContent()) ?? '', { timeout: 20_000 }).toMatch(/RecordingRecording 00:00:\d\d/);
+
+    await row(t.page).getByRole('button', { name: 'Pause' }).click();
+    await expect.poll(() => said(t.page)).toMatch(/^Paused at 00:00:\d\d$/);
+    expect(await row(t.page).getByRole('button').allTextContents()).toEqual(['Resume', 'Stop recording']);
+    await row(t.page).getByRole('button', { name: 'Resume' }).click();
+    await expect.poll(() => row(t.page).getAttribute('data-state')).toBe('recording');
+    // Stop asks once more (a second tap), so a slip does not cut a recording in two.
+    const stop = row(t.page).getByRole('button', { name: 'Stop recording' });
+    await stop.click();
+    expect(obs.status().health?.record?.active).toBe(true);
+    await row(t.page).getByRole('button', { name: 'Tap again to stop recording' }).click();
+    await expect.poll(() => said(t.page)).toMatch(/^Not recording\. Last recording: stub-\d+\.mkv$/);
+    expect(await row(t.page).getByRole('button').allTextContents()).toEqual(['Record']);
+    expect(await row(t.page).innerText()).not.toMatch(/\/recordings|CTD OBS/);
+    // No show was started or ended by any of it.
+    expect(defaultSession().status).toBe('offline');
+    const done = services.repos.audit.list({ limit: 20 }).filter((e) => e.action === 'obs.record').map((e) => e.detail);
+    expect(done.reverse()).toEqual(['start', 'pause', 'resume', 'stop']);
+    expect(t.errors).toEqual([]);
+  }, 120_000);
+
   it('where the page does not know CTD OBS feeds the profile, the server asks: the same question, nothing changed before it', async () => {
     const t = await signedIn('operator');
     // The status of CTD OBS can't be read in this browser: the page can't tell which profile it feeds.

@@ -359,7 +359,7 @@ describe.skipIf(process.platform === 'win32')('CTD OBS end to end: Relay with th
   it('Relay\'s status shows the child\'s health report: ok, then unhealthy (its 503), then nothing while it does not answer', async () => {
     await waitFor(() => obs.status().health?.ok === true, 5000, 'the ok report');
     const ok = await status();
-    expect(ok.health).toEqual({ ok: true, obs: 'running', outputs: { landscape: 'off', vertical: 'off' }, fps: 30, cpu: 3.2, skippedFrames: 0, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
+    expect(ok.health).toEqual({ ok: true, obs: 'running', outputs: { landscape: 'off', vertical: 'off' }, fps: 30, cpu: 3.2, skippedFrames: 0, record: { active: false, paused: false, timecode: '00:00:00.000' }, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
 
     // Unhealthy: the stand-in answers 503 now. The process runs on; the status says what is wrong.
     await stub('health', { unhealthy: ['no-outputs', 'high-cpu'] });
