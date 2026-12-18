@@ -227,7 +227,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(said).toContain('Run video on this server');
       expect(said).toContain('in the Switcher');
       expect(said).not.toMatch(/CTD OBS/);
-      await shot(t.page, `max-${name}-settings-video-card`);
+      if (SHOTS) await engine.screenshot({ path: path.join(SHOTS, `max-${name}-settings-video-card.png`) });
 
       await t.page.goto(`${max.base}/settings?tab=about`);
       await t.page.locator('.card-title:visible', { hasText: 'Relay Max' }).first().waitFor();
