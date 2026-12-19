@@ -24,6 +24,7 @@ import { loadConfig } from '../../config.js';
 import { closeAppDatabase, createServices } from '../../main.js';
 import type { AppServices } from '../../services.js';
 import { studioOf } from '../../studio/index.js';
+import { obsLocalOf } from '../../media/obs-local.js';
 import { obsOf, type Obs } from '../../studio/obs.js';
 import { freePort, waitFor } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
@@ -239,7 +240,25 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await dashboard(t);
     expect(await card(t.page).count()).toBe(0);
     await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
+    // Each input card of the profile says where its picture comes from. Nothing to link or unlink.
+    const from = (page: Page, feed: 'landscape' | 'vertical') => page.locator(`[data-testid="feed-from-${feed}"]`);
+    await from(t.page, 'landscape').waitFor();
+    expect(await from(t.page, 'landscape').innerText()).toBe('From the Switcher.');
+    expect(await from(t.page, 'vertical').innerText()).toBe('From the Switcher.');
+    expect(await t.page.getByRole('button', { name: /Unlink|Link to/ }).count()).toBe(0);
+    expect(await t.page.locator('.feeds').innerText()).not.toMatch(/Linked to|stream key/);
+    // The vertical is offline here: it says what it waits for, in Relay Max's words.
+    expect(await t.page.locator('.feed-card').nth(1).innerText()).toContain('Waiting for the vertical picture from the Switcher.');
     await shot(t.page, 'max-desktop-dashboard-video-chip');
+    // An input that was unlinked (an earlier version's button, or the API) says so, and an admin gives it back.
+    await obsLocalOf(services)!.setMarked('default', { landscape: false });
+    await expect.poll(() => from(t.page, 'landscape').innerText()).toContain('Not fed by the Switcher: this input was unlinked from it.');
+    expect(await t.page.locator('.feed-card').nth(0).innerText()).toContain('Nothing is sending to this input.');
+    expect(await t.page.locator('.feed-card').nth(0).innerText()).not.toContain('Waiting for the picture from the Switcher.');
+    await shot(t.page, 'max-desktop-dashboard-input-unlinked');
+    await from(t.page, 'landscape').getByRole('button', { name: 'Feed it from the Switcher' }).click();
+    await expect.poll(() => from(t.page, 'landscape').innerText()).toBe('From the Switcher.');
+    expect(services.orchestrators.get('default').state().linkedToServerObs).toEqual(expect.arrayContaining(['landscape', 'vertical']));
     await chip(t.page).click();
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     expect(new URL(t.page.url()).search).toContain('tab=health');
@@ -253,8 +272,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(text).toContain('Relay Max');
     expect(text).toContain('Running');
     expect(text).toContain('41%');
-    expect(text).toMatch(/Landscape output.*landscape input.*Sending/);
-    expect(text).toMatch(/Vertical output.*vertical input.*Idle/);
+    // The outputs are not listed on this card any more: the feed cards say their source.
+    expect(text).not.toMatch(/Outputs|Landscape output|Vertical output/);
     // Why it is off, and how to turn it on: on the card and under the switch.
     expect(text).toContain('Auto go-live is off for');
     expect(text).toContain('Video is sent all the time, so Relay doesn’t go live by itself');
@@ -478,7 +497,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(colours[0]).not.toBe(colours[1]); // Night and Paper are not the same card
   }, 120_000);
 
-  it('a phone, no graphics card: "Vertical made by Relay from landscape (no graphics card)" is on the card in full, and CTD OBS’s warning when both canvases are on', async () => {
+  it('a phone, no graphics card: the vertical feed card says "Made by Relay from the landscape picture (no graphics card)." in full; the camera notes are at the vertical switch in Settings › Video', async () => {
     const t = await signedIn('admin', { width: 390, height: 844 });
     // What the status says on a server without a graphics card (the stand-in here has one): the same answer, with those fields.
     let noGpu: Record<string, unknown> = { verticalCanvas: false };
@@ -498,26 +517,35 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(defaultSession().autoGoLive).toBe(false);
     const offline = services.media.feed('default', 'landscape');
     services.bus.emit('feed', { ...offline, online: true, since: new Date().toISOString(), video: { codec: 'h264', width: 1280, height: 720, fps: 30 }, audio: { codec: 'aac' } });
-    await healthTab(t);
-    const line = card(t.page).locator('.server-obs-vertical-made');
-    await line.waitFor({ timeout: 20_000 });
-    expect(await line.textContent()).toBe('Vertical made by Relay from landscape (no graphics card)');
     const fit = () =>
       t.js<{ sideways: boolean; outside: string[]; cut: boolean }>(`(() => {
         const wide = [...document.querySelectorAll('.card, .card *')].filter((el) => {
           const b = el.getBoundingClientRect();
           return b.width > 0 && (b.right > innerWidth + 1 || b.left < -1);
         });
-        const notes = [...document.querySelectorAll('.server-obs-vertical-made, .server-obs-both-warning, .server-obs-setup-note, .server-obs-repeats, .server-obs-stats dd')];
+        const notes = [...document.querySelectorAll('.feed-from, [data-testid="video-vertical-note"], .server-obs-repeats, .server-obs-stats dd')];
         return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)), cut: notes.some((el) => el.scrollWidth > el.clientWidth + 1) };
       })()`);
+    const from = (feed: 'landscape' | 'vertical') => t.page.locator(`[data-testid="feed-from-${feed}"]`);
+    const note = t.page.locator('[data-testid="video-vertical-note"]');
+    // The dashboard: where each picture comes from. The vertical is Relay's own, said in full.
+    await dashboard(t);
+    await expect.poll(() => from('vertical').innerText(), { timeout: 20_000 }).toBe('Made by Relay from the landscape picture (no graphics card).');
+    expect(await from('landscape').innerText()).toBe('From the Switcher.');
+    // No vertical picture arrives in this test: the card waits for Relay's, not the Switcher's.
+    expect(await t.page.locator('.feed-card').nth(1).innerText()).toContain('Waiting for the vertical picture Relay makes from the landscape.');
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
-    // The Vertical output reads Relay's picture, not CTD OBS's "off".
-    const badges = await card(t.page).locator('.server-obs-output').allTextContents();
-    expect(badges[1]).toContain('Sending');
-    expect(await card(t.page).locator('.server-obs-both-warning').count()).toBe(0);
-    // The camera this server supports, said once.
-    expect(await card(t.page).locator('.server-obs-setup-note').textContent()).toBe('A 720p camera is the supported setup without a graphics card.');
+    await shot(t.page, 'max-phone-dashboard-no-graphics-card', true);
+    // The camera this server supports, said once, next to the vertical switch.
+    await t.page.goto(`${base}/settings?tab=video`);
+    await note.waitFor({ timeout: 20_000 });
+    expect(await note.innerText()).toBe('A 720p camera is the supported setup without a graphics card.');
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    // The Video card of Health and logs keeps "Software rendering" and has neither outputs nor these notes.
+    await healthTab(t);
+    await card(t.page).getByText('Software rendering (no GPU)').waitFor({ timeout: 20_000 });
+    expect(await card(t.page).innerText()).not.toMatch(/Outputs|made by Relay|720p camera/i);
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
 
     // Video draws fewer frames than it sends: said only where Relay has measured what arrives.
     drawnFps = 26.3;
@@ -537,15 +565,19 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     services.bus.emit('feed', { ...offline });
     expect(defaultSession().status).toBe('offline'); // the feed coming and going started no show
 
-    // Someone turned the vertical canvas on: Relay's line goes, CTD OBS's warning is there, in full.
+    // Someone turned the vertical canvas on: the vertical is the Switcher's again, and its own warning is at the switch, in full.
     noGpu = { verticalCanvas: true };
     made = null;
-    await t.pass(5000);
-    const warning = card(t.page).locator('.server-obs-both-warning');
-    await warning.waitFor({ timeout: 20_000 });
-    expect(await warning.textContent()).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
-    expect(await line.count()).toBe(0);
-    expect(await card(t.page).locator('.server-obs-setup-note').count()).toBe(0); // the warning says the supported camera itself
+    await dashboard(t);
+    await expect.poll(() => from('vertical').innerText(), { timeout: 20_000 }).toBe('From the Switcher.');
+    await t.page.goto(`${base}/settings?tab=video`);
+    await note.waitFor({ timeout: 20_000 });
+    expect(await note.innerText()).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
+    expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
+    // The canvas off with nobody making the vertical: the card says so and where it is turned on.
+    noGpu = { verticalCanvas: false };
+    await dashboard(t);
+    await expect.poll(() => from('vertical').innerText(), { timeout: 20_000 }).toBe('From the Switcher, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video.');
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });
     expect(t.errors).toEqual([]);
   }, 120_000);

@@ -7,6 +7,22 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the feed cards say where their picture comes from; nothing to link.** No API
+revision, no database schema change. Relay Pro: nothing changed.
+
+### Changed
+- **The input cards of the profile the Switcher feeds** say their source: "From the Switcher.",
+  or "Made by Relay from the landscape picture (no graphics card)." with what it waits for or why
+  it fails. The line "Linked to the Switcher…" with **Unlink** / **Link to the Switcher** is gone:
+  the Switcher feeds the profile's inputs. An input that was unlinked before says so, and an admin
+  can give it back.
+- An offline input card says what it waits for from its source; on a profile the Switcher does not
+  feed it says that.
+- **The Video card** (Settings › Health and logs) no longer lists the outputs, and the notes for a
+  server without a graphics card are only at the vertical switch in Settings › Video.
+- A guest route refused because the input already has a picture says so in Relay Max's words, and
+  where Relay makes the vertical itself it points at the vertical switch, not at Unlink.
+
 **Relay Max: Settings › Video, and video is always on.** No API revision (`/api/system/video` is a
 web-session route). No database schema change. Relay Pro: nothing changed.
 

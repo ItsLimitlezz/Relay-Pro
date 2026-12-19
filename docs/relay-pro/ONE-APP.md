@@ -231,6 +231,10 @@ Relay's side:
    (the engine's call has no group for them). The notes for a server without a graphics card are
    next to the vertical switch; they leave the Video card of Health and logs with step 6.
 6. Feed cards: the source lines; the link lines go.
+   **Built:** [OBS.md](OBS.md) → The feed cards of the profile the Switcher feeds. The outputs and
+   the no-graphics-card notes have left the Video card of Health and logs. One thing kept: an
+   input that was unlinked before (or over the API) says so, with a button for an admin to give
+   it back to the Switcher, so no server is left with an input nobody can get back.
 7. Record on the dashboard, when `POST /api/record` exists.
 8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
 
