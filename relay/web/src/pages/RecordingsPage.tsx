@@ -122,54 +122,57 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
               <Spinner size="sm" /> Reading the recordings…
             </div>
           )
-        ) : list.recordings.length === 0 ? (
-          <EmptyState title="No recordings yet" description={`Press Record on the dashboard to record what the ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
         ) : (
           <>
+            {/* The last list, empty or not, is said to be the last one: "No recordings yet" alone would claim it is current. */}
             {error && (
-              <p className="small text-warn recordings-stale" role="status">
-                Couldn’t refresh: {error}. Showing the last list.
+              <p className="small text-warn recordings-stale" role="status" data-testid="recordings-stale">
+                Couldn’t refresh: {error.replace(/\.$/, '')}. Showing the last list.
               </p>
             )}
-            <ul className="item-list recordings-list" aria-label="Recordings">
-              {list.recordings.map((r) => (
-                <li key={r.name} className="item-row recording-row" data-testid="recording-row">
-                  <div className="item-main">
-                    <div className="item-text">
-                      <div className="item-title">
-                        <span className="recording-name">{r.name}</span>
-                        {r.recording && (
-                          <Badge tone="live" dot pulse>
-                            Recording
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="item-sub">
-                        <span>{formatDateTime(r.created, 'Date unknown')}</span>
-                        <span>{recordingLength(r)}</span>
-                        <span>{formatBytes(r.size)}</span>
+            {list.recordings.length === 0 ? (
+              <EmptyState title="No recordings yet" description={`Press Record on the dashboard to record what the ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
+            ) : (
+              <ul className="item-list recordings-list" aria-label="Recordings">
+                {list.recordings.map((r) => (
+                  <li key={r.name} className="item-row recording-row" data-testid="recording-row">
+                    <div className="item-main">
+                      <div className="item-text">
+                        <div className="item-title">
+                          <span className="recording-name">{r.name}</span>
+                          {r.recording && (
+                            <Badge tone="live" dot pulse>
+                              Recording
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="item-sub">
+                          <span>{formatDateTime(r.created, 'Date unknown')}</span>
+                          <span>{recordingLength(r)}</span>
+                          <span>{formatBytes(r.size)}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="item-actions">
-                    {r.recording ? (
-                      <span className="small muted">Stop the recording to download it.</span>
-                    ) : (
-                      <>
-                        <a className={buttonClass('secondary', 'sm')} href={recordingHref(r.name)} download={r.name}>
-                          Download
-                        </a>
-                        {isAdmin && (
-                          <ConfirmButton size="sm" variant="danger" confirmLabel={DELETE_QUESTION} loading={deleting === r.name} disabled={deleting !== null && deleting !== r.name} onConfirm={() => onDelete(r.name)}>
-                            Delete
-                          </ConfirmButton>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    <div className="item-actions">
+                      {r.recording ? (
+                        <span className="small muted">Stop the recording to download it.</span>
+                      ) : (
+                        <>
+                          <a className={buttonClass('secondary', 'sm')} href={recordingHref(r.name)} download={r.name}>
+                            Download
+                          </a>
+                          {isAdmin && (
+                            <ConfirmButton size="sm" variant="danger" confirmLabel={DELETE_QUESTION} loading={deleting === r.name} disabled={deleting !== null && deleting !== r.name} onConfirm={() => onDelete(r.name)}>
+                              Delete
+                            </ConfirmButton>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </Card>

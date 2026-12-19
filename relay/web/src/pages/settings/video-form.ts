@@ -8,9 +8,8 @@ import {
   VIDEO_CHANNELS,
   VIDEO_SIZE_MAX,
   VIDEO_SIZE_MIN,
-  VIDEO_STOP_WORDS,
   VIDEO_X264_PRESETS,
-  videoGroupBlocked,
+  videoGroupStopWords,
   type VideoGroup,
   type VideoSettings,
   type VideoSettingsChange,
@@ -28,6 +27,9 @@ export interface VideoForm {
   preset: string;
   sampleRate: string;
   channels: string;
+  /** The recording's format and quality, as the engine's own values ('' where it has none). */
+  recFormat: string;
+  recQuality: string;
   verticalWidth: string;
   verticalHeight: string;
 }
@@ -93,6 +95,8 @@ export function videoForm(s: VideoSettings): VideoForm {
     preset: s.encoder.preset ?? '',
     sampleRate: text(s.audio.sampleRate),
     channels: text(s.audio.channels),
+    recFormat: s.recording?.format ?? '',
+    recQuality: s.recording?.quality ?? '',
     verticalWidth: text(s.vertical?.width ?? null),
     verticalHeight: text(s.vertical?.height ?? null),
   };
@@ -154,6 +158,13 @@ export function videoChange(form: VideoForm, s: VideoSettings): { change: VideoS
     change.audio = audio;
     groups.push('audio');
   }
+  const recording: NonNullable<VideoSettingsChange['recording']> = {};
+  if (s.recording && form.recFormat !== was.recFormat && form.recFormat !== '') recording.format = form.recFormat;
+  if (s.recording && form.recQuality !== was.recQuality && form.recQuality !== '') recording.quality = form.recQuality;
+  if (Object.keys(recording).length > 0) {
+    change.recording = recording;
+    groups.push('recording');
+  }
   if (s.vertical && (form.verticalWidth !== was.verticalWidth || form.verticalHeight !== was.verticalHeight)) {
     change.vertical = { width: Number(form.verticalWidth), height: Number(form.verticalHeight) };
     groups.push('verticalSize');
@@ -162,16 +173,20 @@ export function videoChange(form: VideoForm, s: VideoSettings): { change: VideoS
 }
 
 /**
- * Why these changes can't be saved right now, one sentence for each group that needs the show (or
- * the vertical) stopped first. Empty: they can be saved. Relay never stops anything for it.
+ * Why these changes can't be saved right now, one sentence for each group that needs the show, the
+ * vertical or the recording stopped first. Empty: they can be saved. Relay never stops anything for it.
  */
 export function stopNeeded(groups: readonly VideoGroup[], s: VideoSettings, sending: VideoSettings['sending']): string[] {
-  return groups.flatMap((g) => (g !== 'verticalEnabled' && videoGroupBlocked(g, s, sending) ? [VIDEO_STOP_WORDS[g]] : []));
+  return groups.flatMap((g) => videoGroupStopWords(g, s, sending) ?? []);
 }
 
-/** The settings whose fields can't be edited at all right now, because a show is on (said once, above the form). */
+/** What can't be changed at all right now, because a show is on or a recording runs (said once, above the form). */
 export function lockedNote(s: VideoSettings, sending: VideoSettings['sending']): string | null {
-  if (!sending.landscape && !sending.vertical) return null;
+  const live = sending.landscape || sending.vertical;
+  const recording = sending.recording && s.recording !== null;
+  if (!live && !sending.recording) return null;
+  if (!live) return `A recording is running. The picture${recording ? ', the encoder and the recording’s format and quality' : ' and the encoder'} can be changed once it is stopped; nothing here stops it.`;
   const what = sending.landscape && sending.vertical ? 'The landscape and the vertical are' : sending.landscape ? 'The landscape is' : 'The vertical is';
-  return `${what} being sent. The picture, the encoder and the sound can be changed once the show is stopped; nothing here stops it.`;
+  const show = `${what} being sent. The picture, the encoder and the sound can be changed once the show is stopped; nothing here stops it.`;
+  return recording ? `${show} A recording is running too: its format and quality can be changed once it is stopped.` : show;
 }

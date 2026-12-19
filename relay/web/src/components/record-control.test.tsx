@@ -28,6 +28,11 @@ const st = (record?: Rec, more: Partial<ServerObsStatus> = {}): ServerObsStatus 
     health: { ok: true, obs: 'running', outputs: { landscape: 'live', vertical: 'off' }, fps: 30, cpu: 10, skippedFrames: 0, at: AT, ...(record ? { record } : {}) },
     ...more,
   }) as unknown as ServerObsStatus;
+/** The engine's web server answers, OBS inside it is still starting: its health says so, and not OK. */
+const engineStarting = (): ServerObsStatus => {
+  const base = st({ active: false, paused: false, timecode: '00:00:00.000' });
+  return { ...base, health: { ...base.health!, ok: false, obs: 'starting' } };
+};
 const view = (status: ServerObsStatus | null, o: { busy?: 'start' | 'stop' | 'pause' | 'resume' | null; error?: string | null } = {}) =>
   renderToStaticMarkup(<RecordControlView ui={recordUi(status, NOW)} busy={o.busy ?? null} error={o.error ?? null} onAction={noop} />);
 
@@ -97,6 +102,8 @@ describe('what the row says, and what can be pressed', () => {
       [st(undefined, { state: 'stopped', health: null, problem: 'x' }), 'down', 'Video is not running.'],
       [st(undefined, { health: null }), 'down', 'Video is not answering.'],
       [st(), 'none', 'This version of video can’t record from here.'],
+      // The engine answers while OBS inside it is still coming up; it refuses to record until it is.
+      [engineStarting(), 'down', 'Video is starting.'],
     ];
     for (const [status, state, text] of cases) {
       const ui = recordUi(status, NOW);

@@ -7,6 +7,26 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the recording's format and quality in Settings › Video.** No API revision
+(`/api/system/video` is a web-session route). No database schema change. Relay Pro: nothing
+changed.
+
+### Added
+- **Settings › Video has a Recording group:** what the next recording is written as (its format
+  and quality), with the video engine's own choices by their names. It needs only no recording
+  running; a show being sent does not hold it.
+- While a recording runs, the page says so, and a change to the recording's format or quality, to
+  the picture, or to the bitrate or preset is named in words before Save. Nothing stops the
+  recording.
+
+### Fixed
+- **The vertical canvas is never switched off on a guess:** where Relay can't find out whether the
+  vertical is being sent, it asks first, in words that say it couldn't check.
+- **Recordings: a refresh that failed is said on an empty list too,** not hidden behind "No
+  recordings yet".
+- **Record waits for video to be up:** while the engine is still starting, the dashboard's row
+  says "Video is starting." and has nothing to press.
+
 **Relay Max: the Recordings page.** No API revision (`/api/system/recordings` are web-session
 routes). No database schema change. Relay Pro: nothing changed.
 
