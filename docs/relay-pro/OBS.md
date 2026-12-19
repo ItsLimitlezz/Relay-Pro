@@ -89,7 +89,9 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
 ([ONE-APP.md](ONE-APP.md), build step 4).
 
 - **The Video chip** is in Relay's header on every page, for everyone: Running, Starting,
-  Restarting, Stopped or Problem. For an admin it opens Settings › Health and logs; for an
+  Restarting, Stopped or Problem. While the engine answers and OBS inside it is still loading
+  (its health says `obs: "starting"`), the chip and the card's badge say Starting for up to three
+  minutes after start, not Problem; after that it is a problem. For an admin it opens Settings › Health and logs; for an
   operator it is a status. Nothing is shown while video is switched off. On a narrow screen it
   steps back while all is well and is its dot and name when something is not. It reads the shared
   status (`GET /api/system/obs`, one request each 5 s for the whole page, none while the tab is
@@ -101,7 +103,8 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
   switch: The feed cards, below.) The numbers after "skipped frames"
   come from the engine's `/healthz` (`renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`,
   `record`) and show a dash until it reports them; their rows are always there, so the card keeps
-  its height. Under it, **Logs**: the last 500 lines of Relay's own log or of video, one at a
+  its height. An engine that reports none of them (one from before it had them) gets one line
+  under the numbers that says so, so the dashes are not read as broken. Under it, **Logs**: the last 500 lines of Relay's own log or of video, one at a
   time, in a box that scrolls.
 - **`GET /api/system/logs?tail=N`** (admins; `404` in Relay Pro) answers `{ relay: [line],
   video: [line] | null, videoError: text | null }`, oldest first, at most 2,000 lines of each.
@@ -112,7 +115,9 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
   **Masked** (`relay/server/src/log-view.ts`): any address with a scheme, down to the scheme;
   `key=`, `passphrase=`, `token=` style values, and names that end in such a word (`api_key=`,
   `client_secret:`, `x-api-key:`); bearer and basic values in any case; IPv4 and bracketed IPv6 addresses except
-  loopback; e-mail addresses; API tokens and bearer values.
+  loopback; e-mail addresses; API tokens and bearer values; the first-run setup code (in the
+  banner, in its `setupCode` field, and its shape anywhere); the IDs of API tokens (`tokenId`,
+  `token_id`, `fromTokenId`), such as the two built-in tokens Relay issues at first start.
 - **The landscape feed card** on the dashboard says when the Switcher draws fewer frames than it
   sends ("26.3 fps drawn, 30 fps sent"), where the frame rate is read.
 

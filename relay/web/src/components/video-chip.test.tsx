@@ -9,7 +9,7 @@ import type { FeedState } from '@shared/types';
 import { FeedCard } from '../pages/DashboardPage';
 import { LOGS_MASKED_NOTE, LogsCardView, logText } from '../pages/settings/HealthTab';
 import { settingsTab, settingsTabs } from '../pages/settings/settings-helpers';
-import { drawnFrames, formatMemory, formatRenderTime, recordingValue, videoChip, type ServerObsSnapshot } from '../state/server-obs';
+import { drawnFrames, formatMemory, formatRenderTime, OLDER_VIDEO_NUMBERS, olderVideoNumbers, recordingValue, serverObsLoading, videoChip, type ServerObsSnapshot } from '../state/server-obs';
 import { ServerObsCardView } from './ServerObsCard';
 import { VIDEO_CHIP_TO, VideoChipView } from './VideoChip';
 
@@ -29,6 +29,15 @@ describe('the Video chip', () => {
     expect(word(st({ state: 'stopped', health: null, problem: 'The video engine was not found' }))).toBe('Problem');
     expect(word(st({ health: { ...health, ok: false, obs: 'crashed' } }))).toBe('Problem');
     expect(word(st({ health: { ...health, ok: false } }))).toBe('Problem');
+    // The engine answers and OBS inside it is still loading: a normal start, for the first minutes.
+    const loading = st({ since: '2026-12-16T00:00:00.000Z', health: { ...health, ok: false, obs: 'starting' } });
+    expect(serverObsLoading(loading, Date.parse('2026-12-16T00:00:40.000Z'))).toBe(true);
+    expect(videoChip(loading, Date.parse('2026-12-16T00:00:40.000Z'))).toMatchObject({ label: 'Starting', pulse: true, quiet: false });
+    // Still loading after three minutes: that is a problem, and the chip says so.
+    expect(serverObsLoading(loading, Date.parse('2026-12-16T00:03:01.000Z'))).toBe(false);
+    expect(videoChip(loading, Date.parse('2026-12-16T00:03:01.000Z'))?.label).toBe('Problem');
+    expect(serverObsLoading(st(), NOW)).toBe(false);
+    expect(serverObsLoading(st({ state: 'starting', health: null }), NOW)).toBe(false);
     expect(word(st({ health: null }))).toBe('Problem'); // runs, but has not answered for a minute
     expect(word(st({ enabled: false, state: 'disabled', health: null }))).toBeNull();
     expect(word(null)).toBeNull();
@@ -72,6 +81,15 @@ describe('the engine\'s new numbers on the Video card', () => {
   it('the rows are always there, with a dash until the engine says them, so the card keeps its height', () => {
     const out = card(st());
     for (const label of ['Time to draw a frame', 'Frames drawn late', 'Frames encoded late', 'Memory', 'Recording']) expect(out).toContain(`<dt>${label}</dt><dd>—</dd>`);
+    // An engine that reports, but none of these: said once, so the dashes are not read as broken or "not yet".
+    expect(out).toContain('data-testid="server-obs-older-numbers"');
+    expect(OLDER_VIDEO_NUMBERS).toBe('This version of video doesn’t report the time to draw a frame, late frames, memory or the recording. They show once video is updated.');
+    expect(olderVideoNumbers(health)).toBe(true);
+    // One of them reported is enough to say nothing: an engine that has them, with the rest still on the way.
+    expect(olderVideoNumbers({ ...health, memoryMb: 900 })).toBe(false);
+    expect(olderVideoNumbers({ ...health, record: { active: false, paused: false, timecode: '00:00:00.000' } })).toBe(false);
+    expect(olderVideoNumbers(null)).toBe(false);
+    expect(card(st({ health: { ...health, renderTimeMs: 4.2 } }))).not.toContain('server-obs-older-numbers');
     // Before the status is read too: the same rows, the same dashes.
     const waiting = renderToStaticMarkup(<ServerObsCardView on snap={{ data: null, available: true, error: null, loading: true }} isAdmin profileName={() => 'Main'} autoGoLive={false} onRestart={noop} now={NOW} />);
     for (const label of ['Time to draw a frame', 'Frames drawn late', 'Frames encoded late', 'Memory', 'Recording']) expect(waiting).toContain(`<dt>${label}</dt><dd>—</dd>`);

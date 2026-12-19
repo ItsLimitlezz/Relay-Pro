@@ -4,6 +4,12 @@
 // (GET /api/recordings, GET and DELETE /api/recordings/<name>, loopback only, signed identity)
 // and keeps no copy and no index.
 
+import { VIDEO } from './words.js';
+
+/** An engine from before it could list its recordings: said as a fact, with what comes next. */
+export const RECORDINGS_TOO_OLD = `This version of ${VIDEO} has no recordings to list here.`;
+export const RECORDINGS_LATER = `What Record records is listed here once ${VIDEO} is updated.`;
+
 export interface Recording {
   /** The file's name. Never a path: a name with a slash, a backslash or a control character is not one. */
   name: string;

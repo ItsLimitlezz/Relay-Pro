@@ -23,6 +23,7 @@ import {
   VIDEO_BITRATE_MAX,
   VIDEO_BITRATE_MIN,
   VIDEO_SIZE_MAX,
+  VIDEO_SETTINGS_TOO_OLD,
   VIDEO_SIZE_MIN,
   type VideoSettingsSaved,
 } from '../../../../shared/video-settings.js';
@@ -36,8 +37,8 @@ import { audit, requireAdmin, requireUser, sendError } from '../guards.js';
 
 /** What the routes answer on a server that has no engine (Relay Pro). */
 const NO_ENGINE = 'This server has no video engine';
-/** An engine from before it could be asked for its settings. */
-export const VIDEO_SETTINGS_TOO_OLD = `This version of ${VIDEO} has no settings to read here.`;
+/** An engine from before it could be asked for its settings (shared: the page knows the sentence). */
+export { VIDEO_SETTINGS_TOO_OLD };
 
 const UNREADABLE = `${VIDEO_CAP} answered with something Relay can't read.`;
 

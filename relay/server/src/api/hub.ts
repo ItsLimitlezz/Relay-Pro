@@ -482,7 +482,7 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
         if (!canTakeOver(token, takenOver, reg)) {
           throw new ApiProblem(409, 'app_owned', `"${reg.id}" was registered by another token; pick another app id.`);
         }
-        log.info({ appId: reg.id, kind: reg.kind, from: takenOver.tokenId, tokenId: token.id }, 'hub: app re-registered by a newer token');
+        log.info({ appId: reg.id, kind: reg.kind, fromTokenId: takenOver.tokenId, tokenId: token.id }, 'hub: app re-registered by a newer token');
       }
       // Taken over: counts as a new registration for this token's limits.
       const existing = found && found.tokenId === token.id ? found : null;

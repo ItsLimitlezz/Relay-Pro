@@ -6,6 +6,15 @@
 // The engine never stops a show or a recording to apply a change, and neither does Relay: a change
 // that needs one stopped is refused (409) with the reason in words, and nothing changes.
 
+import { VIDEO } from './words.js';
+
+/**
+ * An engine from before it had these settings (its own call answers 404): the server's 503 says
+ * this, and the page says it as a fact with what comes next, not as a read that failed.
+ */
+export const VIDEO_SETTINGS_TOO_OLD = `This version of ${VIDEO} has no settings to read here.`;
+export const VIDEO_SETTINGS_LATER = `They can be changed here once ${VIDEO} is updated.`;
+
 /** The parts of the settings that change together, as the engine names them. */
 export const VIDEO_GROUPS = ['video', 'encoder', 'audio', 'recording', 'verticalSize', 'verticalEnabled'] as const;
 export type VideoGroup = (typeof VIDEO_GROUPS)[number];

@@ -3,7 +3,7 @@
 // show is on or a recording runs); and the card as it is drawn, with the words a person reads.
 
 import type { ServerObsStatus } from '@shared/server-obs';
-import { readVideoSettings, VERTICAL_OFF_QUESTION, VERTICAL_OFF_UNKNOWN_QUESTION, type VideoSettings } from '@shared/video-settings';
+import { readVideoSettings, VERTICAL_OFF_QUESTION, VERTICAL_OFF_UNKNOWN_QUESTION, VIDEO_SETTINGS_TOO_OLD, type VideoSettings } from '@shared/video-settings';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_INTRO } from '../SettingsPage';
@@ -278,9 +278,16 @@ describe('the card', () => {
     const stopped = card({ settings: null, status: { ...status(), state: 'stopped', health: null } as ServerObsStatus });
     expect(stopped).toContain('These settings are read from video while it runs. Video is not running.');
     expect(card({ settings: null, status: { ...status(), state: 'starting', health: null } as ServerObsStatus })).toContain('Video is starting.');
-    const failed = card({ settings: null, error: 'This version of video has no settings to read here.' });
-    expect(failed).toContain('Couldn’t read the video settings: This version of video has no settings to read here.');
+    const failed = card({ settings: null, error: 'Video answered with something Relay can\'t read.' });
+    expect(failed).toContain('Couldn’t read the video settings: Video answered with something Relay can');
     expect(failed).toContain('Try again');
+    // An engine from before these settings (the image with an older video): a fact with what comes next, no Try again.
+    const old = card({ settings: null, error: VIDEO_SETTINGS_TOO_OLD });
+    expect(old).toContain('data-testid="video-settings-too-old"');
+    expect(old).toContain('This version of video has no settings to read here. They can be changed here once video is updated.');
+    expect(old).not.toContain('Couldn’t read');
+    expect(old).not.toContain('Try again');
+    expect(old).not.toContain('<form');
     expect(card({ settings: null })).toContain('Reading the video settings…');
     for (const out of [stopped, failed]) expect(out).not.toContain('<form');
   });
