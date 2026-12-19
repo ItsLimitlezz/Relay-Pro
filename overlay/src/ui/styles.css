@@ -1380,10 +1380,37 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
     padding: 0 6px 0 9px;
   }
   .pro-test-pill-long { display: none; }
+  /* As in Relay's top bar: with "LIVE 01:23:45" there was no room on a phone, the profile's box
+     was squeezed to nothing and its button stuck out over the TEST pill. The pills are tighter, the
+     profile keeps room for its arrow and gives way first, and the TEST pill gives up its word
+     before its flask. */
+  .pro-profile-switcher {
+    min-width: 40px;
+    flex-shrink: 100;
+  }
+  .pro-topbar-inner > .pro-live-pill {
+    gap: 5px;
+    padding: 0 8px;
+    letter-spacing: 0.08em;
+  }
+  .pro-topbar-inner > .pro-live-pill.is-test {
+    flex: 0 1 auto;
+    min-width: 30px;
+    overflow: hidden;
+  }
+  .pro-topbar-inner > .pro-live-pill.is-test > svg { flex: none; }
+  .pro-topbar-inner > .pro-live-pill.is-test > span {
+    min-width: 0;
+    overflow: hidden;
+  }
   /* The page starts 14 px under the header there, in Relay and here. */
   .pro-banners {
     margin-bottom: -14px;
     padding-top: 14px;
   }
+}
+/* The narrowest phones: the running clock is on Relay's dashboard; the bar keeps "LIVE". */
+@media (max-width: 380px) {
+  .pro-topbar-inner > .pro-live-pill .pro-live-elapsed { display: none; }
 }
 /* ==== RELAY PRO HEADER: END ==================================================================== */

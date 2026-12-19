@@ -115,5 +115,11 @@ export function createApiTokensRepo(stmt: Stmt, now: () => number = Date.now): A
       if (added.length > 0) stmt('UPDATE api_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify([...kept, ...added]), id);
       return get(id);
     },
+
+    setScopes(id, scopes) {
+      if (!stmt('SELECT id FROM api_tokens WHERE id = ?').get(id)) return null;
+      stmt('UPDATE api_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify(API_SCOPES.filter((s) => scopes.includes(s))), id);
+      return get(id);
+    },
   };
 }

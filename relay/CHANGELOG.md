@@ -7,6 +7,203 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: what the gate of build steps 4 to 7 found.** No API revision, no database schema
+change. Relay Pro: the log view is Relay Max's only; nothing else changed.
+
+### Fixed
+- **Settings › Health and logs masks the first-run setup code and the IDs of API tokens.** The
+  page said keys and tokens are masked, but the setup code banner (whoever reads it can create the
+  first admin) and the two built-in tokens' IDs showed as written.
+- **The Video chip says Starting while OBS inside the engine is still loading,** not Problem, for
+  up to three minutes after start.
+- **An engine from before Settings › Video, the Recordings page or the newer health numbers** is
+  said as a fact with what comes next, not as a read that failed with a Try again that changes
+  nothing.
+
+**Relay Max: the recording's format and quality in Settings › Video.** No API revision
+(`/api/system/video` is a web-session route). No database schema change. Relay Pro: nothing
+changed.
+
+### Added
+- **Settings › Video has a Recording group:** what the next recording is written as (its format
+  and quality), with the video engine's own choices by their names. It needs only no recording
+  running; a show being sent does not hold it.
+- While a recording runs, the page says so, and a change to the recording's format or quality, to
+  the picture, or to the bitrate or preset is named in words before Save. Nothing stops the
+  recording.
+
+### Fixed
+- **The vertical canvas is never switched off on a guess:** where Relay can't find out whether the
+  vertical is being sent, it asks first, in words that say it couldn't check.
+- **Recordings: a refresh that failed is said on an empty list too,** not hidden behind "No
+  recordings yet".
+- **Record waits for video to be up:** while the engine is still starting, the dashboard's row
+  says "Video is starting." and has nothing to press.
+
+**Relay Max: the Recordings page.** No API revision (`/api/system/recordings` are web-session
+routes). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Recordings** (`/recordings`), for admins and operators: what Record has recorded, with each
+  file's name, date, length and size, and **Download**. Admins also **Delete** (a second tap).
+  The disk's free space is on top, with a warning when it runs low. Reached from the dashboard's
+  Recording row and the account menu.
+- A download goes from the video engine to the browser a chunk at a time and is never held in
+  Relay's memory; it can be resumed (byte ranges).
+
+**Relay Max: the walkthrough, and what it and the reviews found.** No API revision, no database
+schema change. Relay Pro: nothing changed.
+
+### Added
+- A walkthrough test in Chromium at desktop and phone width, from the sign-in page to a test-mode
+  live and back (`walkthrough.ui.test.ts`).
+
+### Fixed
+- **The log view masks more:** names that end in key, secret or token whatever stands before them
+  (`api_key=`, `client_secret:`, `x-api-key:`), and bearer or basic values in any case.
+- **Turning the vertical canvas off is asked at the write.** If a show started since the page last
+  looked, the server answers with the question instead of switching (`409 confirm_required`).
+- A feed card says when the Switcher's output was stopped by a person.
+- Under the stream status, with auto go-live on, Relay Max said "Waiting for OBS". It says
+  "Waiting for video" now.
+
+**Relay Max: Record on the dashboard.** No API revision (`/api/system/record` is a web-session
+route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Record**, a row under Go live on the dashboard of the profile the Switcher feeds, for admins
+  and operators: start, pause, resume and stop the recording, with its running time, and the last
+  file's name afterwards (`POST /api/system/record`). Each action is in the audit log. Recording
+  never starts or ends a show.
+
+**Relay Max: the feed cards say where their picture comes from; nothing to link.** No API
+revision, no database schema change. Relay Pro: nothing changed.
+
+### Changed
+- **The input cards of the profile the Switcher feeds** say their source: "From the Switcher.",
+  or "Made by Relay from the landscape picture (no graphics card)." with what it waits for or why
+  it fails. The line "Linked to the Switcher…" with **Unlink** / **Link to the Switcher** is gone:
+  the Switcher feeds the profile's inputs. An input that was unlinked before says so, and an admin
+  can give it back.
+- An offline input card says what it waits for from its source; on a profile the Switcher does not
+  feed it says that.
+- **The Video card** (Settings › Health and logs) no longer lists the outputs, and the notes for a
+  server without a graphics card are only at the vertical switch in Settings › Video.
+- A guest route refused because the input already has a picture says so in Relay Max's words, and
+  where Relay makes the vertical itself it points at the vertical switch, not at Unlink.
+
+**Relay Max: Settings › Video, and video is always on.** No API revision (`/api/system/video` is a
+web-session route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Settings › Video** (admins), in the place where Relay Pro has OBS setup: the state, the
+  profile the Switcher feeds and Restart video; the picture size and frame rate, the encoder's
+  bitrate and preset, the sound, and the vertical canvas switch with its size, read from the video
+  engine and saved to it (`GET`/`PUT /api/system/video`). Every change is in the audit log.
+- A change that needs the show stopped is named in words before Save and is refused by the engine
+  too; nothing changes, and nothing is ever stopped to apply a change. The vertical canvas switch
+  applies at once and asks first while the vertical is being sent.
+
+### Changed
+- **Relay Max runs video always.** There is no switch for it in the web UI. `RELAY_PRO_OBS` no
+  longer needs to be set; `RELAY_PRO_OBS=0` is for a server that must run without video (it then
+  follows the saved switch of earlier versions, off unless it was turned on).
+- **Hidden in Relay Max** (unchanged in Relay Pro): the OBS setup tab with its server address,
+  stream keys, OBS webhook and encoder table; the card "OBS on your computer" in Settings › API;
+  the OBS setup links and key hints on the Profiles page. SRT encryption is on Settings › Remote
+  access in Relay Max.
+- While video is switched off the web UI says why (`RELAY_PRO_OBS=0`) and the way back, where it
+  used to point at a switch in Settings.
+
+### Removed
+- The card with the switch "Run video on this server" (Settings › OBS, Relay Max).
+
+**Relay Max: the Video chip and Settings › Health and logs.** No API revision (`/api/system/logs`
+is a web-session route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **The Video chip** in the header, on every page, for everyone: Running, Starting, Restarting,
+  Stopped or Problem. For an admin it opens Settings › Health and logs.
+- **Settings › Health and logs** (admins): the Video card with the engine's new numbers (time to
+  draw a frame, frames drawn and encoded late, memory, the recording) and **Logs**, the last lines
+  of Relay's own log and of video, with addresses, keys and tokens masked
+  (`GET /api/system/logs`).
+- The landscape feed card says when fewer frames are drawn than sent.
+
+### Changed
+- **The dashboard has no card for the engine.** Its state is the chip; its numbers, outputs and
+  Restart video are in Settings › Health and logs. The card's button to open the Switcher is gone:
+  the menu's item is the way in.
+- While video is on, every page reads its status every 5 s (the chip), not only the dashboard.
+
+**Relay Max: Relay's own page at `/obs/` while the Switcher can't be shown.** No API revision, no
+database schema change. Relay Pro: nothing changed (it has no `/obs/`).
+
+### Added
+- While video is switched off, starting or not running, `/obs/` shows Relay's own page inside its
+  header: the state in words, **Restart video** for an admin (or a link to Settings when it is
+  off), and it opens the Switcher by itself when video runs. The status code stays the honest one
+  (503 or 502); scripts and WebSockets get JSON as before.
+
+### Changed
+- The proxy's own answers (no access, too large, too many connections, and the plain page for a
+  Relay with no web UI) say the Switcher, video and Relay Max.
+
+**Relay Max: the engine is "the Switcher" and "video" to a person.** No API revision, no database
+schema change. Relay Pro: no text changed.
+
+### Changed
+- **The menu item is Switcher** (it was CTD OBS; the address is still `/obs/`), and every sentence
+  Relay Max wrote about "CTD OBS on this server" says video or the Switcher: the dashboard card,
+  the settings card, the feed cards' link lines, auto go-live, the server's messages and audit
+  entries. The two words are written once (`shared/words.ts`); `GET /api/pro/shell` carries them
+  in Relay Max (`words`), and Overlay's pages use them.
+- **Two names that are data:** the server's engine in `GET /api/v1/obs/targets` is named
+  "Switcher" (it was "CTD OBS (server)"; `appId` is still `ctd-obs-server`), and a built-in token
+  issued from now on is "Relay Max video (built in)" (an existing one keeps its name until it is
+  issued again).
+- Messages written in code both products run (a feed that is not H.264 or AAC, an extra feed that
+  went away) have Relay Max words of their own; Relay Pro's are unchanged.
+
+**One codebase, two products: Relay Pro and Relay Max (`RELAY_EDITION`).** No API revision
+(`/api/pro/shell` is a web-session route). No database schema change.
+
+### Added
+- **`RELAY_EDITION`** (`pro`, the default, or `max`): which product a server is. The Relay Max image
+  sets it. `GET /api/pro/shell` says it (`edition`, and `brand` is "Relay Pro" or "Relay Max").
+- **Relay Max is named so** on the sign-in page, in the header, the page title, the home-screen
+  name, Settings → About, the web UI's own messages and Overlay's pages. The web UI is built once;
+  Relay Max serves its page and manifest with the name and a `relay-edition` tag.
+
+### Changed
+- **Relay Pro has nothing of CTD OBS on the server.** Until now the same code with the engine
+  switched off showed a (hidden) card and asked for its status once on Settings → OBS, and
+  `RELAY_PRO_OBS=1` could switch it on in any image. Now the supervisor, the built-in connection,
+  `/obs/` and their routes exist only in Relay Max; in Relay Pro `RELAY_PRO_OBS` does nothing (one
+  line in the log says so) and the web UI asks nothing. **An image that carries the engine must
+  set `RELAY_EDITION=max`** or it runs as Relay Pro.
+
+**The product with OBS inside it is named Relay Max (it was Relay Pro Max).** Text only: the
+dashboard card, Settings, messages, the API's descriptions and the docs say Relay Max. No API
+change, no setting renamed (`RELAY_PRO_OBS` and the rest keep their names), no database schema
+change. Entries below this one keep the name they were written under.
+
+**RELAY PRO MAX R3: OBS control to the CTD OBS on the server (API 1.23).** No database schema change.
+API 1.23 is the one revision for Relay Pro Max so far (it also covers `obs` in `GET /api/v1/status`).
+
+### Added
+- **Server mode:** while Relay runs CTD OBS (`RELAY_PRO_OBS=1` or the Settings toggle) and it is
+  running, phones on `/api/v1/obs/socket` reach it (obs-websocket on `127.0.0.1:CTD_OBS_WS_PORT`,
+  with the password from the supervisor's 0600 file, read per session), a built-in target with the
+  reserved app id `ctd-obs-server` (`api/obs-local.ts`, through R1's `obsOf(services)`). The order
+  is: the server's CTD OBS while it runs, then the OBS uplink, then dialling; one function decides
+  (`chooseObs`). A desktop CTD OBS keeps its uplink. While the server's is not running and nothing
+  else can be reached, phones get 4101 and try again. With CTD OBS off nothing changes.
+- **Picking an OBS:** `GET /api/v1/apps/{appId}/obs/socket` reaches exactly the OBS picked (the
+  server's, or a desktop CTD OBS's uplink under the #49 profile rules); `GET /api/v1/obs/targets`
+  lists them and the default. A picked OBS that isn't connected is 4100 (4101 for the server's
+  while it isn't running), never a stand-in.
+
 **One interface (docs/PLAN.md §9).** No external API revision (`/api/pro/shell` is a web-session
 route). No database change.
 

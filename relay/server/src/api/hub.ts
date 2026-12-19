@@ -17,6 +17,7 @@ import type { EventBus } from '../events.js';
 import type { AppRegistry, Repos } from '../services.js';
 import { ApiProblem } from './http.js';
 import { isBuiltinToken } from '../studio/internal-link.js';
+import { LOCAL_OBS_NAME, isLocalObsToken, LOCAL_OBS_APP_ID, mayRegisterLocalObs } from './obs-local.js';
 import { CONTROL_RE, deepEqual, jsonBytes } from './json.js';
 import type { ApiConnectedApp, ApiOverlay } from './types.js';
 
@@ -340,7 +341,8 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
     const old = tokenById(oldTokenId);
     if (!old || oldTokenId === token.id || !covers(token, old)) return;
     // Relay Pro §3: the built-in Studio token is never superseded (another app pairing as CTD Overlay can't revoke it).
-    if (repos.settings && isBuiltinToken(repos.settings, oldTokenId)) return;
+    // Nor is the built-in token of the CTD OBS on this server (Relay Max): a paired CTD OBS can't revoke it.
+    if (repos.settings && (isBuiltinToken(repos.settings, oldTokenId) || isLocalObsToken(repos.settings, oldTokenId))) return;
     if (!superseded.has(oldTokenId)) superseded.set(oldTokenId, { by: token.id, at: now(), appId });
   };
 
@@ -438,7 +440,20 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
     },
 
     register(token, input) {
-      const parsed = parseAppRegistration(input.id, input);
+      const asked = parseAppRegistration(input.id, input);
+      // The server's own engine is named by Relay, whatever it calls itself: a person reads this
+      // name (Settings → API, the list of OBS a phone can pick).
+      const parsed = asked.id === LOCAL_OBS_APP_ID ? { ...asked, name: LOCAL_OBS_NAME } : asked;
+      // The built-in local CTD OBS's id (obs-local.ts, docs/API.md §12.4): only the built-in token
+      // Relay issues for the child registers it (mayRegisterLocalObs: that token's id and no
+      // other), so no app can pose as the server's OBS or take the id over.
+      if (parsed.id === LOCAL_OBS_APP_ID && !mayRegisterLocalObs(token, repos.settings)) {
+        throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
+      }
+      // And the other way round: that token is for the server's OBS and registers nothing else.
+      if (parsed.id !== LOCAL_OBS_APP_ID && isLocalObsToken(repos.settings, token.id)) {
+        throw new ApiProblem(409, 'app_owned', `This token is Relay Pro's own, for the CTD OBS it runs: it registers "${LOCAL_OBS_APP_ID}" and no other app id.`);
+      }
       const tokenProfile = token.profileId ?? null;
       let known: Set<string> | null = null;
       const dropped: string[] = [];
@@ -467,7 +482,7 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
         if (!canTakeOver(token, takenOver, reg)) {
           throw new ApiProblem(409, 'app_owned', `"${reg.id}" was registered by another token; pick another app id.`);
         }
-        log.info({ appId: reg.id, kind: reg.kind, from: takenOver.tokenId, tokenId: token.id }, 'hub: app re-registered by a newer token');
+        log.info({ appId: reg.id, kind: reg.kind, fromTokenId: takenOver.tokenId, tokenId: token.id }, 'hub: app re-registered by a newer token');
       }
       // Taken over: counts as a new registration for this token's limits.
       const existing = found && found.tokenId === token.id ? found : null;

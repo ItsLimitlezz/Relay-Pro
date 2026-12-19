@@ -5,6 +5,20 @@
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ◀──uplink── CTD OBS plugin ──▶ OBS 127.0.0.1:4455
 //   dial-in (fallback, OBS on Relay's LAN):
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
+//   local (RELAY MAX, server mode; obs-local.ts, docs/API.md §12.4):
+//   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + the password file──▶ CTD OBS 127.0.0.1:4455 (same image)
+//
+// Which OBS (API 1.23): the one the phone picked by app id (GET /api/v1/apps/{appId}/obs/socket:
+// the local CTD OBS, or a desktop CTD OBS's uplink under the same profile rules as pick()), and only
+// that one. No pick: the local CTD OBS while server mode is on and it is running; else the uplink,
+// else dialling, as before (docs/relay-pro/MAX-INTEGRATION.md → OBS control). One function decides:
+// chooseObs in obs-local.ts. This file gathers what can be reached (decide) and acts on the answer.
+//
+// The local CTD OBS is connected to only while R1's supervisor says the child is `running`, only on
+// loopback (assertLoopback, checked where the socket is made) and only with the password R1's
+// service reads from its file for that connection. When the child restarts, its sessions end with
+// 4103 like any OBS that went away, and a new one is refused at once with 4101 and a reason (no
+// waiting: phones already try again on 4101, and the child may be 30 s away).
 //
 // The phone signs in with its token (scope obs:control) before the upgrade. When the CTD OBS plugin
 // keeps an uplink open, Relay opens a session over it and the plugin answers OBS's challenge on the
@@ -19,7 +33,10 @@ import WebSocket, { type RawData } from 'ws';
 import type { ObsRelayStatus, ObsRelayTestResult } from '../../../shared/api.js';
 import { DEFAULT_PROFILE_ID, type ApiTokenInfo } from '../../../shared/types.js';
 import type { AppServices } from '../services.js';
-import { ObsUplinks, type ObsUplink } from './obs-uplink.js';
+import { obsOf } from '../studio/obs.js';
+import { assertLoopback, chooseObs, dialIsLocalChild, LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, type ObsChoice } from './obs-local.js';
+import { screenLocalFrame } from './obs-local-requests.js';
+import { ObsUplinks, uplinkServes, type ObsUplink } from './obs-uplink.js';
 
 export const OBS_SUBPROTOCOL = 'obswebsocket.json';
 export const DEFAULT_OBS_PORT = 4455;
@@ -67,6 +84,13 @@ const IDENTIFY_TIMEOUT_TEXT = "OBS didn't answer CTD Relay in time.";
 const REVOKED_TEXT = 'This phone was disconnected in CTD Relay. Scan a new code.';
 const UPLINK_AUTH_FAILED_TEXT = "OBS rejected the CTD OBS plugin's sign-in: check OBS's WebSocket password, then restart OBS.";
 const RESTARTING_TEXT = 'CTD Relay is restarting.';
+// The local CTD OBS's own reasons. "Unreachable" is the dial-in's text adapted: no address in it
+// (it is always this server), and what to do is wait, not look for OBS.
+export const LOCAL_UNREACHABLE_TEXT = "CTD OBS on the server isn't answering (starting or restarting): try again in a moment.";
+export const LOCAL_AUTH_FAILED_TEXT = 'CTD OBS on the server rejected its WebSocket password: restart CTD OBS in Settings.';
+export const LOCAL_NO_PASSWORD_TEXT = "CTD OBS on the server has no usable WebSocket password file: restart CTD OBS in Settings.";
+const LOCAL_OFF_TEXT = "CTD OBS isn't running on the server (server mode is off): pick another OBS.";
+const PICKED_GONE_TEXT = "That OBS isn't connected to CTD Relay right now: open OBS with the CTD OBS plugin, or pick another OBS.";
 
 const OP = { hello: 0, identify: 1, identified: 2, request: 6, requestResponse: 7 } as const;
 
@@ -138,8 +162,22 @@ export interface ObsSocket {
   off(event: string, listener: (...args: any[]) => void): unknown;
 }
 
-/** How a session reaches OBS: over the plugin's uplink, or by dialling OBS's address. */
-export type ObsRoute = { via: 'uplink'; uplink: ObsUplink } | { via: 'dial'; target: ObsTarget };
+/** How a session reaches OBS: the local CTD OBS (server mode), over a plugin's uplink, or by dialling OBS's address. */
+export type ObsRoute = { via: 'local'; local: LocalObs } | { via: 'uplink'; uplink: ObsUplink } | { via: 'dial'; target: ObsTarget };
+
+/** An OBS a phone can reach (GET /api/v1/obs/targets, API 1.23). */
+export interface ObsTargetInfo {
+  /** Pick it with GET /api/v1/apps/{appId}/obs/socket. */
+  appId: string;
+  name: string;
+  /** 'server': the CTD OBS inside Relay Pro; 'desktop': a CTD OBS plugin connected by uplink. */
+  kind: 'server' | 'desktop';
+  /** The plugin token's profile (null = every profile; always null for the server's). */
+  profileId: string | null;
+  obsVersion: string | null;
+  /** /obs/socket reaches this one when the phone doesn't pick. */
+  default: boolean;
+}
 
 export class ObsRelayError extends Error {
   constructor(
@@ -192,12 +230,12 @@ function str(v: unknown): string | null {
 }
 
 /** The Identify OBS gets: the phone's (or Relay's own), with OBS's challenge answered. */
-function identifyFor(hello: ObsMessage, password: string | null, d: Record<string, unknown>): string {
+function identifyFor(hello: ObsMessage, password: string | null, d: Record<string, unknown>, via: ObsRoute['via'] | null = null): string {
   const out: Record<string, unknown> = { ...d };
   delete out.authentication;
   const auth = hello.d.authentication as { challenge?: unknown; salt?: unknown } | undefined;
   if (auth && typeof auth === 'object') {
-    if (!password) throw new ObsRelayError(OBS_RELAY_CLOSE.authFailed, NEEDS_PASSWORD_TEXT);
+    if (!password) throw new ObsRelayError(OBS_RELAY_CLOSE.authFailed, via === 'local' ? LOCAL_NO_PASSWORD_TEXT : NEEDS_PASSWORD_TEXT);
     out.authentication = obsAuthString(password, String(auth.salt ?? ''), String(auth.challenge ?? ''));
   }
   return JSON.stringify({ op: OP.identify, d: out });
@@ -258,6 +296,15 @@ export interface ObsRelayDeps {
   uplinkPingIntervalMs?: number;
   uplinkTimeoutMs?: number;
   uplinkHelloTimeoutMs?: number;
+  /**
+   * The local CTD OBS (server mode). Default, and the only one the app uses: R1's service bound to
+   * these services (studio/obs.ts obsOf). Tests of the local link's own rules pass another.
+   */
+  local?: LocalObs;
+}
+
+function authFailedText(via: ObsRoute['via'] | null): string {
+  return via === 'local' ? LOCAL_AUTH_FAILED_TEXT : via === 'uplink' ? UPLINK_AUTH_FAILED_TEXT : AUTH_FAILED_TEXT;
 }
 
 /** An error carrying a close code (ObsRelayError, or the uplink's channel errors). */
@@ -269,6 +316,8 @@ function asRelayError(err: unknown): ObsRelayError | null {
 
 interface Session {
   tokenId: string;
+  /** How it reaches OBS, once known. */
+  via: ObsRoute['via'] | null;
   phone: WebSocket;
   obs: ObsSocket | null;
   phoneSeenAt: number;
@@ -286,6 +335,8 @@ export class ObsRelay {
   private readonly timer: NodeJS.Timeout;
   /** The CTD OBS plugins' uplinks (obs-uplink.ts): preferred over dialling OBS. */
   readonly uplinks: ObsUplinks;
+  /** The CTD OBS inside Relay Pro (obs-local.ts): the default while server mode is on. */
+  readonly local: LocalObs;
 
   /** OBS connections (profile:feed:since) whose publisher address was already looked up. */
   private readonly seenFeeds = new Set<string>();
@@ -301,6 +352,7 @@ export class ObsRelay {
     this.idleTimeoutMs = deps.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
     this.timer = setInterval(() => this.maintain(), deps.maintenanceIntervalMs ?? MAINTENANCE_INTERVAL_MS);
     this.timer.unref();
+    this.local = deps.local ?? new LocalObs(() => obsOf(services));
     this.uplinks = new ObsUplinks({
       log: this.log.child({ part: 'uplink' }),
       now: this.now,
@@ -391,9 +443,16 @@ export class ObsRelay {
     const plugin = this.activePlugin(s);
     let via: ObsRelayStatus['via'] = null;
     try {
-      via = (await this.route(null))?.via ?? null;
+      via = (await this.decide(null, null)).choice.via; // null also while the server's CTD OBS is down
     } catch {
       via = null; // the plugin says sharing is off
+    }
+    // Off means inert: with server mode off the answer has no `local`, as before Relay Max.
+    let local: ObsRelayStatus['local'];
+    if (this.local.enabled) {
+      let localSessions = 0;
+      for (const x of this.sessions) if (x.via === 'local') localSessions++;
+      local = this.local.info(localSessions);
     }
     return {
       host: s.host,
@@ -405,6 +464,7 @@ export class ObsRelay {
       serverEnabled: plugin ? plugin.enabled : null,
       via,
       uplinks: this.uplinks.list().map((u) => u.info()),
+      ...(local ? { local } : {}),
     };
   }
 
@@ -509,18 +569,95 @@ export class ObsRelay {
   }
 
   /**
-   * How a session for `profileId` reaches OBS: the CTD OBS plugin's uplink when one is connected
-   * (it wins over any address, typed or detected), else dialling OBS (target()). Null = neither.
+   * What a session for `profileId` could reach, and which of it chooseObs (obs-local.ts) picks.
+   * `pick`: the app id the phone asked for, or null. Nothing is connected here.
    */
-  async route(profileId: string | null): Promise<ObsRoute | null> {
-    const uplink = this.uplinks.pick(profileId);
-    if (uplink) return { via: 'uplink', uplink };
-    const target = await this.target(profileId);
-    return target ? { via: 'dial', target } : null;
+  private async decide(profileId: string | null, pick: string | null): Promise<{ choice: ObsChoice; uplink: ObsUplink | null; target: ObsTarget | null }> {
+    // A phone limited to another profile than the one the server's CTD OBS runs has no local CTD
+    // OBS: for it the answer is what it would be with server mode off.
+    const real = this.local.reach();
+    const local = this.local.serves(profileId) ? real : { ...real, enabled: false, running: false };
+    const kind = pick === null ? null : pick === LOCAL_OBS_APP_ID ? ('local' as const) : ('uplink' as const);
+    // A picked desktop OBS must be one the caller may use (the profile rules of pick(), #49).
+    const picked = kind === 'uplink' ? this.uplinks.get(pick!) : null;
+    const uplink = kind === null ? this.uplinks.pick(profileId) : picked && uplinkServes(picked.owner.profileId, profileId) ? picked : null;
+    const reach = { local, uplink: uplink !== null, pick: kind };
+    const first = chooseObs({ ...reach, dial: null });
+    // Dial-in is last in the order, and a pick never dials. Its address is looked up only when
+    // nothing before it was chosen (as before Relay Max: the lookup reads settings, may ask the
+    // media server, and refuses while the plugin says sharing is off).
+    if (first.via !== null || kind !== null) return { choice: first, uplink, target: null };
+    let target: ObsTarget | null;
+    try {
+      target = await this.target(profileId);
+    } catch (err) {
+      // Server mode on: "sharing is off" on a desktop does not hide that the server's own CTD OBS
+      // is the one that is down. Server mode off: as before.
+      if (!local.enabled) throw err;
+      target = null;
+    }
+    // Whoever asks, the child's own obs-websocket is never dial-in's (chooseObs rule 3, by the real state).
+    if (target && dialIsLocalChild({ local: real, dial: target })) target = null;
+    return { choice: chooseObs({ ...reach, dial: target }), uplink, target };
+  }
+
+  /**
+   * How a session for `profileId` reaches OBS (chooseObs, obs-local.ts): the OBS the phone picked by
+   * app id and only that one; else the CTD OBS on this server while server mode is on and it runs;
+   * else the CTD OBS plugin's uplink when one is connected (it wins over any address, typed or
+   * detected); else dialling OBS (target()). Null: server mode is off and no OBS is set up. Throws
+   * an ObsRelayError when the OBS that would be the one cannot be reached (4101 while the server's
+   * is down, 4100 for a picked OBS that is not there).
+   */
+  async route(profileId: string | null, pick: string | null = null): Promise<ObsRoute | null> {
+    const { choice, uplink, target } = await this.decide(profileId, pick);
+    if (choice.via === null) {
+      if (choice.why === 'local-down') throw new ObsRelayError(OBS_RELAY_CLOSE.unreachable, LOCAL_UNREACHABLE_TEXT);
+      if (choice.why === 'local-off') throw new ObsRelayError(OBS_RELAY_CLOSE.notConfigured, LOCAL_OFF_TEXT);
+      if (choice.why === 'picked-gone') throw new ObsRelayError(OBS_RELAY_CLOSE.notConfigured, PICKED_GONE_TEXT);
+      return null;
+    }
+    if (choice.via === 'local') return { via: 'local', local: this.local };
+    if (choice.via === 'uplink' && uplink) return { via: 'uplink', uplink };
+    if (choice.via === 'dial' && target) return { via: 'dial', target };
+    throw new Error(`OBS relay: no route for the choice "${choice.via}"`); // chooseObs chose what decide() did not offer: a bug
+  }
+
+  /** The OBSes a phone limited to `profileId` can reach, and which one /obs/socket picks (API 1.23). */
+  targets(profileId: string | null): ObsTargetInfo[] {
+    const out: ObsTargetInfo[] = [];
+    const byUplink = this.uplinks.pick(profileId);
+    // The default is chooseObs's answer too (dial-in is not a target a phone can pick, so it is left out).
+    const mine = this.local.serves(profileId); // never listed for a phone limited to another profile
+    const first = chooseObs({ local: mine ? this.local.reach() : { enabled: false, running: false, port: 0 }, uplink: byUplink !== null, dial: null, pick: null }).via;
+    const def = first === 'local' ? LOCAL_OBS_APP_ID : first === 'uplink' ? byUplink!.owner.appId : null;
+    if (this.local.enabled && mine) out.push({ appId: LOCAL_OBS_APP_ID, name: LOCAL_OBS_NAME, kind: 'server', profileId: null, obsVersion: null, default: def === LOCAL_OBS_APP_ID });
+    for (const u of this.uplinks.usableBy(profileId)) {
+      out.push({ appId: u.owner.appId, name: u.owner.name, kind: 'desktop', profileId: u.owner.profileId, obsVersion: u.obsVersion, default: u.owner.appId === def });
+    }
+    return out;
   }
 
   /** Open OBS for a session along `route`: OBS's socket (or the uplink channel) and its Hello. */
   private async open(route: ObsRoute): Promise<{ socket: ObsSocket; hello: ObsMessage; password: string | null }> {
+    if (route.via === 'local') {
+      // The state may have changed since the route was chosen: checked again where the dial is made.
+      if (!route.local.running) throw new ObsRelayError(OBS_RELAY_CLOSE.unreachable, LOCAL_UNREACHABLE_TEXT);
+      // Read for this connection (the file can change). A supervised CTD OBS always asks for it, so
+      // without one nothing is dialled.
+      const password = route.local.password();
+      if (!password) throw new ObsRelayError(OBS_RELAY_CLOSE.authFailed, LOCAL_NO_PASSWORD_TEXT);
+      const target = route.local.target();
+      assertLoopback(target); // loopback or nothing, whatever gave the target
+      try {
+        const opened = await openObs({ ...target, password }, this.create, this.timeoutMs);
+        return { ...opened, password };
+      } catch (err) {
+        const e = asRelayError(err);
+        if (e?.closeCode === OBS_RELAY_CLOSE.unreachable) throw new ObsRelayError(OBS_RELAY_CLOSE.unreachable, LOCAL_UNREACHABLE_TEXT);
+        throw err;
+      }
+    }
     if (route.via === 'uplink') {
       try {
         const opened = await route.uplink.openChannel(this.timeoutMs);
@@ -541,13 +678,18 @@ export class ObsRelay {
     try {
       route = await this.route(null);
     } catch (err) {
-      return { ok: false, via: null, host: null, port, error: err instanceof Error ? err.message : String(err) };
+      const error = err instanceof Error ? err.message : String(err);
+      // The server's CTD OBS is the one that would be reached, and it is down: say which OBS failed.
+      if (asRelayError(err)?.closeCode === OBS_RELAY_CLOSE.unreachable && this.local.enabled) return { ok: false, via: 'local', ...this.local.target(), error };
+      return { ok: false, via: null, host: null, port, error };
     }
     if (!route) return { ok: false, via: null, host: null, port, error: NOT_CONFIGURED_TEXT };
     const where =
       route.via === 'uplink'
         ? { via: 'uplink' as const, host: null, port: null, uplink: { appId: route.uplink.owner.appId, name: route.uplink.owner.name } }
-        : { via: 'dial' as const, host: route.target.host, port: route.target.port, uplink: null };
+        : route.via === 'local'
+          ? { via: 'local' as const, ...route.local.target(), uplink: null }
+          : { via: 'dial' as const, host: route.target.host, port: route.target.port, uplink: null };
     let socket: ObsSocket | null = null;
     try {
       const opened = await this.open(route);
@@ -585,14 +727,14 @@ export class ObsRelay {
         }
       };
       const onClose = (code: number, reason?: Buffer) => {
-        const text = code === 4009 ? (via === 'uplink' ? UPLINK_AUTH_FAILED_TEXT : AUTH_FAILED_TEXT) : reason?.toString('utf8') || OBS_CLOSED_TEXT;
+        const text = code === 4009 ? authFailedText(via) : reason?.toString('utf8') || OBS_CLOSED_TEXT;
         done(new ObsRelayError(code, text));
       };
       const timer = setTimeout(() => done(new ObsRelayError(OBS_RELAY_CLOSE.unreachable, IDENTIFY_TIMEOUT_TEXT)), this.timeoutMs);
       socket.on('message', onMessage);
       socket.on('close', onClose);
       try {
-        socket.send(identifyFor(hello, password, { rpcVersion: 1, eventSubscriptions: 0 }));
+        socket.send(identifyFor(hello, password, { rpcVersion: 1, eventSubscriptions: 0 }, via));
       } catch (err) {
         done(err instanceof Error ? err : new Error(String(err)));
       }
@@ -620,9 +762,12 @@ export class ObsRelay {
     this.uplinks.closeAll();
   }
 
-  /** A phone opened /obs/socket with a valid token (checked by the route). */
-  accept(phone: WebSocket, token: ApiTokenInfo, ip: string | null): void {
-    const log = this.log.child({ tokenId: token.id, ip });
+  /**
+   * A phone opened /obs/socket with a valid token (checked by the route). `pick`: the app id it
+   * asked for on /apps/{appId}/obs/socket (API 1.23), null for the default OBS.
+   */
+  accept(phone: WebSocket, token: ApiTokenInfo, ip: string | null, pick: string | null = null): void {
+    const log = this.log.child({ tokenId: token.id, ip, ...(pick ? { pick } : {}) });
     // connecting: reaching OBS · hello: the phone has OBS's Hello · identifying: Identify sent to OBS · open: relaying
     let phase: 'connecting' | 'hello' | 'identifying' | 'open' | 'closed' = 'connecting';
     let via: ObsRoute['via'] | null = null;
@@ -632,6 +777,7 @@ export class ObsRelay {
 
     const session: Session = {
       tokenId: token.id,
+      via: null,
       phone,
       obs: null,
       phoneSeenAt: this.now(),
@@ -670,6 +816,16 @@ export class ObsRelay {
       session.phoneSeenAt = this.now();
       const obs = session.obs;
       if (phase === 'open' && obs) {
+        if (via === 'local') {
+          // The CTD OBS on this server never gets a phone's frame unscreened (obs-local-requests.ts).
+          const verdict = screenLocalFrame(isBinary ? null : rawText(data));
+          if (verdict.act === 'close') session.finish(verdict.code, verdict.reason);
+          else if (verdict.act === 'answer') {
+            log.warn({ refused: verdict.refused }, 'a request for the CTD OBS on this server was not passed on');
+            toPhone(Buffer.from(verdict.text), false);
+          } else if (obs.readyState === WebSocket.OPEN) obs.send(verdict.text);
+          return;
+        }
         if (obs.readyState === WebSocket.OPEN) obs.send(data, { binary: isBinary });
         return;
       }
@@ -684,7 +840,7 @@ export class ObsRelay {
       }
       let identify: string;
       try {
-        identify = identifyFor(hello, password, msg.d);
+        identify = identifyFor(hello, password, msg.d, via);
       } catch (err) {
         const e = err instanceof ObsRelayError ? err : new ObsRelayError(1011, 'Internal error');
         session.finish(e.closeCode, e.message);
@@ -717,7 +873,7 @@ export class ObsRelay {
       });
       obs.on('close', (code: number, reasonBuf: Buffer) => {
         if (phase === 'identifying' && code === 4009) {
-          session.finish(OBS_RELAY_CLOSE.authFailed, via === 'uplink' ? UPLINK_AUTH_FAILED_TEXT : AUTH_FAILED_TEXT);
+          session.finish(OBS_RELAY_CLOSE.authFailed, authFailedText(via));
           return;
         }
         const reason = reasonBuf.toString('utf8');
@@ -729,13 +885,14 @@ export class ObsRelay {
     // A function, not `phase === 'closed'` inline: the phone can leave while we await.
     const closed = (): boolean => phase === 'closed';
     void (async () => {
-      const route = await this.route(token.profileId ?? null);
+      const route = await this.route(token.profileId ?? null, pick);
       if (closed()) return;
       if (!route) {
         session.finish(OBS_RELAY_CLOSE.notConfigured, NOT_CONFIGURED_TEXT);
         return;
       }
       via = route.via;
+      session.via = route.via;
       const opened = await this.open(route);
       if (closed()) {
         opened.socket.terminate();

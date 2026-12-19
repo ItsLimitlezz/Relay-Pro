@@ -5,9 +5,34 @@
 
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
+import { SWITCHER, VIDEO } from './words.js';
+
+/**
+ * Which product this server is. One codebase, two images: **Relay Pro** (Relay and Overlay; OBS
+ * runs on the customer's own computer) and **Relay Max** (the same with the video engine inside
+ * it, run from the browser). The server decides once, at start (`RELAY_EDITION`, set by the Max
+ * image: server/src/config.ts), and everything a person sees of the video engine exists only in
+ * `max`.
+ */
+export type Edition = 'pro' | 'max';
 
 /** The product's name, wherever a person sees one: the top bar, the tab title, sign-in, the footer. */
-export const PRODUCT_NAME = 'Relay Pro';
+export const PRODUCT_NAMES: Readonly<Record<Edition, string>> = { pro: 'Relay Pro', max: 'Relay Max' };
+export function productName(edition: Edition | null | undefined): string {
+  return PRODUCT_NAMES[edition === 'max' ? 'max' : 'pro'];
+}
+/** Relay Pro's name: what a server that says nothing of its edition is. */
+export const PRODUCT_NAME = PRODUCT_NAMES.pro;
+
+/**
+ * How the web page learns the edition before anyone has signed in: the server writes it into the
+ * page it serves (`<meta name="relay-edition" content="max">`, and the title). Anything else,
+ * or no such tag (the development server), is Relay Pro.
+ */
+export const EDITION_META = 'relay-edition';
+export function editionOf(value: unknown): Edition {
+  return value === 'max' ? 'max' : 'pro';
+}
 
 /** Relay Pro's repository: a build's commit (the footer) and the API guide (Settings → API) are there. */
 export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
@@ -23,7 +48,30 @@ export interface ShellNavDef {
   adminOnly: boolean;
   /** A Studio page (CTD Overlay's admin UI): shown only while the Studio is on. */
   studio: boolean;
+  /**
+   * CTD OBS Web on this server (Relay Max, /obs/): shown only while CTD OBS on this server is
+   * on, to the roles its proxy lets in (SHELL_OBS_ROLES).
+   */
+  obs?: boolean;
 }
+
+/** The id of the CTD OBS item (Relay Max). A page knows CTD OBS on this server is on by its menu having it (shellHasObs). */
+export const SHELL_OBS_ID = 'obs';
+/**
+ * The Recordings page (Relay Max): its address in Relay's web UI, and its link in the account menu
+ * (shellAccountLinks). Not an item of the main menu: with the Studio on, an admin's menu fills its
+ * one row at 1280 px, and the page is also one tap from where recordings are made (the dashboard's
+ * Recording row).
+ */
+export const SHELL_RECORDINGS_ID = 'recordings';
+export const SHELL_RECORDINGS_PATH = '/recordings';
+
+/**
+ * Who may open /obs/: admins and operators, as its proxy decides (server/src/studio/identity.ts:
+ * obsRoleOf). Relay has no other role today; one added later gets no item for a page that would
+ * answer 403.
+ */
+export const SHELL_OBS_ROLES: readonly Role[] = ['admin', 'operator'];
 
 const relay = (id: string, label: string, href: string, adminOnly = false): ShellNavDef => ({ id, label, href, adminOnly, studio: false });
 // Studio items are for every signed-in user: Overlay enforces its own permissions.
@@ -37,6 +85,10 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   studio('overlays', 'Overlays'),
   studio('templates', 'Templates'),
   studio('media', 'Media'),
+  // Relay Max: CTD OBS Web, a full page load like the Studio's pages (the product name in full).
+  // After the Studio's pages and before Relay's own: with them it is what makes the picture, and
+  // like them it is another program's page behind Relay's sign-in.
+  { id: SHELL_OBS_ID, label: SWITCHER, href: '/obs/', adminOnly: false, studio: false, obs: true },
   relay('chat', 'Chat', '/chat'),
   relay('reports', 'Reports', '/reports'),
   relay('destinations', 'Destinations', '/destinations', true),
@@ -62,9 +114,11 @@ export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: 
  * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
  * and Connections pages from, so while the Studio is on they are linked here for them.
  */
-export function shellAccountLinks(role: Role, studioEnabled: boolean): ShellNavItem[] {
-  if (!studioEnabled || role === 'admin') return [];
-  return STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }));
+export function shellAccountLinks(role: Role, studioEnabled: boolean, obs = false): ShellNavItem[] {
+  // Relay Max, while video is on: what Record has recorded, for everyone who can record.
+  const recordings: ShellNavItem[] = obs && SHELL_OBS_ROLES.includes(role) ? [{ id: SHELL_RECORDINGS_ID, label: 'Recordings', href: SHELL_RECORDINGS_PATH }] : [];
+  if (!studioEnabled || role === 'admin') return recordings;
+  return [...recordings, ...STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }))];
 }
 
 /** A menu item as it is served and shown. */
@@ -74,9 +128,22 @@ export interface ShellNavItem {
   href: string;
 }
 
-/** The menu for one person: admin-only items for admins, Studio items while the Studio is on. */
-export function shellNav(role: Role, studioEnabled: boolean): ShellNavItem[] {
-  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled)).map(({ id, label, href }) => ({ id, label, href }));
+/**
+ * The menu for one person: admin-only items for admins, Studio items while the Studio is on, the
+ * CTD OBS item while CTD OBS on this server is on (Relay Max).
+ */
+export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false): ShellNavItem[] {
+  const obs = obsEnabled && SHELL_OBS_ROLES.includes(role);
+  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obs)).map(({ id, label, href }) => ({ id, label, href }));
+}
+
+/**
+ * Whether a shell answer says CTD OBS on this server is on (for this person): its menu has the
+ * CTD OBS item. With CTD OBS off the answer is what it was before Relay Max, so there is no
+ * field for it: the menu is the answer.
+ */
+export function shellHasObs(shell: { nav?: readonly { id: string }[] } | null | undefined): boolean {
+  return Array.isArray(shell?.nav) && shell.nav.some((item) => item?.id === SHELL_OBS_ID);
 }
 
 /**
@@ -120,7 +187,16 @@ export interface ShellLive {
 
 /** GET /api/pro/shell [user]: what a page needs to draw Relay Pro's header and footer. `cache-control: no-store`. */
 export interface ShellResponse {
-  brand: typeof PRODUCT_NAME;
+  /** The product's name for this server: "Relay Pro" or "Relay Max". */
+  brand: string;
+  /** Which product this server is. A page draws nothing of the video engine unless it is `max`. */
+  edition: Edition;
+  /**
+   * Relay Max only: its two words for the video engine (shared/words.ts), for the pages of the
+   * same origin that are not built from this code (the Studio, the Switcher's own page). Relay
+   * Pro's answer has no such field.
+   */
+  words?: { switcher: string; video: string };
   user: { username: string; role: Role };
   /** Already filtered for this person's role and the Studio's state; every href is a same-origin absolute path. */
   nav: ShellNavItem[];
@@ -135,13 +211,23 @@ export interface ShellResponse {
 
 const UNKNOWN_BUILD: VersionResponse = { version: '', commit: null, buildDate: null, apiRevision: '' };
 
-export function shellResponse(user: { username: string; role: Role }, studioEnabled: boolean, version: VersionResponse = UNKNOWN_BUILD): ShellResponse {
+export function shellResponse(
+  user: { username: string; role: Role },
+  studioEnabled: boolean,
+  version: VersionResponse = UNKNOWN_BUILD,
+  obsEnabled = false,
+  edition: Edition = 'pro',
+): ShellResponse {
   const admin = user.role === 'admin';
+  // The video engine's item is never in Relay Pro's menu, whatever else says it is on.
+  obsEnabled = obsEnabled && edition === 'max';
   return {
-    brand: PRODUCT_NAME,
+    brand: productName(edition),
+    edition,
+    ...(edition === 'max' ? { words: { switcher: SWITCHER, video: VIDEO } } : {}),
     user: { username: user.username, role: user.role },
-    nav: shellNav(user.role, studioEnabled),
-    account: shellAccountLinks(user.role, studioEnabled),
+    nav: shellNav(user.role, studioEnabled, obsEnabled),
+    account: shellAccountLinks(user.role, studioEnabled, obsEnabled),
     logout: SHELL_LOGOUT,
     studio: { enabled: studioEnabled },
     live: {

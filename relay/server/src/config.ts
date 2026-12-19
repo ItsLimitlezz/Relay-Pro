@@ -9,8 +9,10 @@ import {
 } from '../../shared/guest-feeds.js';
 import { DEFAULT_PULL_LINK_MAX_READERS } from '../../shared/pull-links.js';
 import { DEFAULT_SRT_PORT } from '../../shared/srt.js';
+import { DEFAULT_OBS_LOCAL_RTSP_PORT } from '../../shared/obs-local.js';
 import { DEFAULT_SRTLA_MAX_GROUPS, DEFAULT_SRTLA_PORT } from '../../shared/srtla.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
+import type { Edition } from '../../shared/shell.js';
 import type { TlsMode } from '../../shared/types.js';
 
 const bool = z
@@ -25,6 +27,17 @@ const optionalString = z
 
 const EnvSchema = z.object({
   DATA_DIR: z.string().default('./data'),
+  /**
+   * Which product this server is: `pro` (Relay Pro, the default) or `max` (Relay Max: the video
+   * engine is in the image). The Relay Max image sets it; nothing else should.
+   * A value that is neither stops the server at start, so a typing mistake can't quietly make a
+   * Relay Max into a Relay Pro.
+   */
+  RELAY_EDITION: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? '').trim().toLowerCase() || 'pro')
+    .pipe(z.enum(['pro', 'max'], { message: 'RELAY_EDITION must be "pro" or "max"' })),
   /** Port the web UI listens on inside the container (HTTPS unless TLS_MODE=off). */
   WEB_PORT: z.coerce.number().int().default(8443),
   /** Plain-HTTP port for Let's Encrypt HTTP-01 challenges + redirect to HTTPS. 0 disables. */
@@ -35,6 +48,11 @@ const EnvSchema = z.object({
   SRT_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_SRT_PORT),
   /** SRTLA (bonded SRT, BELABOX/Moblin; docs/SRTLA.md) UDP port of srtla_rec. 0 turns SRTLA off. Needs SRT on. */
   SRTLA_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_SRTLA_PORT),
+  /**
+   * CTD OBS on the server (docs/SRT.md → CTD OBS on the server): TCP port of MediaMTX's RTSP listener,
+   * bound to 127.0.0.1 only, where the local OBS reads feeds. Never forward or map it. 0 turns it off.
+   */
+  OBS_LOCAL_RTSP_PORT: z.coerce.number().int().min(0).max(65535).default(DEFAULT_OBS_LOCAL_RTSP_PORT),
   /** SRTLA: bonded senders publishing at once (Relay refuses the next one). */
   SRTLA_MAX_GROUPS: z.coerce.number().int().min(1).max(64).default(DEFAULT_SRTLA_MAX_GROUPS),
   /** MediaMTX control API port (bound to 127.0.0.1). */
@@ -121,6 +139,8 @@ export interface AppConfig {
   srtlaMaxGroups?: number;
   /** srtla_rec binary. Missing in test configs (= ./tools/srtla_rec). */
   srtlaBin?: string;
+  /** Loopback RTSP port for CTD OBS on the server (docs/SRT.md); 0 = off. Missing in hand-built test configs (= off). */
+  obsLocalRtspPort?: number;
   mediamtxApiPort: number;
   /** MediaMTX LL-HLS port (127.0.0.1), for the live preview. Missing in hand-built test configs (= off). */
   mediamtxHlsPort?: number;
@@ -148,6 +168,8 @@ export interface AppConfig {
   browserHeadless: boolean;
   trustProxy: boolean;
   logLevel: string;
+  /** Which product this server is (RELAY_EDITION). Missing in hand-built test configs (= Relay Pro). */
+  edition?: Edition;
   version: string;
   /** Missing in hand-built test configs. */
   build?: BuildInfo;
@@ -182,6 +204,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '0.0.
     srtlaPort: e.SRTLA_PORT,
     srtlaMaxGroups: e.SRTLA_MAX_GROUPS,
     srtlaBin: toolPath(e.SRTLA_BIN, 'srtla_rec'),
+    obsLocalRtspPort: e.OBS_LOCAL_RTSP_PORT,
     mediamtxApiPort: e.MEDIAMTX_API_PORT,
     mediamtxHlsPort: e.MEDIAMTX_HLS_PORT,
     livePreviewMaxViewers: e.LIVE_PREVIEW_MAX_VIEWERS,
@@ -208,6 +231,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '0.0.
     browserHeadless: e.BROWSER_HEADLESS,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
+    edition: e.RELAY_EDITION,
     version,
     build: buildInfo(e.CTD_BUILD_COMMIT, e.CTD_BUILD_DATE),
     assetLimits: e.ASSETS_QUOTA_BYTES ? { quotaBytes: e.ASSETS_QUOTA_BYTES } : {},

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SHELL_NAV, STUDIO_SETTINGS_LINKS } from '@shared/shell';
-import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, ROUTES, safeReturnPath, withStickyParams } from './router';
+import { SHELL_NAV, shellAccountLinks, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
 
 describe('router helpers', () => {
   it('matches known routes and falls back to the dashboard', () => {
@@ -24,10 +24,26 @@ describe('router helpers', () => {
     expect(ROUTES.find((r) => r.name === 'profiles')?.nav).toBe(false);
   });
 
+  it('Relay Max has the Recordings page at /recordings, outside the main menu; in Relay Pro that address is an unknown one', () => {
+    expect(matchRoute('/recordings', true)).toBe(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings/', true)).toBe(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings', false).name).toBe('dashboard');
+    expect(matchRoute('/recordings/x', true).name).toBe('dashboard');
+    expect(RECORDINGS_ROUTE.nav).toBe(false);
+    expect(SHELL_NAV.map((i) => i.href)).not.toContain(RECORDINGS_ROUTE.path);
+    // Its link is in the account menu while video is on, for admins and operators.
+    for (const role of ['admin', 'operator'] as const) {
+      expect(shellAccountLinks(role, false, true)).toEqual([{ id: 'recordings', label: 'Recordings', href: '/recordings' }]);
+      expect(shellAccountLinks(role, false, false)).toEqual([]);
+    }
+    expect(shellAccountLinks('operator', true, true).map((i) => i.id)).toEqual(['recordings', 'studio-settings', 'studio-connections']);
+    expect(isServerPage(RECORDINGS_ROUTE.path)).toBe(false);
+  });
+
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
     for (const item of SHELL_NAV) {
-      if (item.studio) {
-        // A Studio page: served by Relay's server, never a page of this app.
+      if (item.studio || item.obs) {
+        // A Studio page, or CTD OBS Web (Relay Max): served by Relay's server, never a page of this app.
         expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
         continue;
       }
@@ -38,7 +54,7 @@ describe('router helpers', () => {
       expect(page?.nav).toBe(true);
     }
     // In the menu's order, and nothing in the menu the definition doesn't have.
-    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio).map((i) => i.href));
+    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio && !i.obs).map((i) => i.href));
     for (const link of STUDIO_SETTINGS_LINKS) expect(isServerPage(link.href.split('#')[0] ?? '')).toBe(true);
   });
 
@@ -98,5 +114,29 @@ describe('router helpers', () => {
     expect(nextFromQuery('?next=/studio/', '#top')).toBe('/studio/'); // not a Studio page
     expect(nextFromQuery('?next=/studio/', '#/a\\b')).toBe('/studio/');
     expect(nextFromQuery('?next=/chat', '#/overlays')).toBeNull();
+  });
+
+  it('CTD OBS Web (/obs/, Relay Max) is a server page too, and a sign-in can go back there', () => {
+    expect(isServerPage('/obs')).toBe(true);
+    expect(isServerPage('/obs/')).toBe(true);
+    expect(isServerPage('/obs/scenes')).toBe(true);
+    expect(isServerPage('/obstacles')).toBe(false);
+    expect(nextFromQuery('?next=/obs/')).toBe('/obs/');
+    expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
+  });
+
+  it('after sign-in, goes back to CTD OBS Web too (Relay Max: /login?next=/obs/…), and nowhere off this origin', () => {
+    expect(isServerPage('/obs')).toBe(true);
+    expect(isServerPage('/obs/scenes')).toBe(true);
+    expect(isServerPage('/obsx')).toBe(false);
+    expect(isServerPage('/observe')).toBe(false);
+    // As Relay's /obs/ proxy sends a signed-out page load: /login?next=<the path asked for>.
+    expect(nextFromQuery(`?next=${encodeURIComponent('/obs/scenes?tab=1')}`)).toBe('/obs/scenes?tab=1');
+    expect(nextFromQuery('?next=/obs/')).toBe('/obs/');
+    expect(nextFromQuery('?next=//evil.example/obs/')).toBeNull();
+    expect(nextFromQuery('?next=https://evil.example/obs/')).toBeNull();
+    expect(nextFromQuery('?next=/obs/%5C..')).toBeNull(); // a backslash, decoded
+    expect(nextFromQuery('?next=/obs\\evil')).toBeNull();
+    expect(nextFromQuery('?next=/obsolete')).toBeNull();
   });
 });

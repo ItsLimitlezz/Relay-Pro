@@ -23,7 +23,8 @@ import type { AppServices, AuthSessionRecord } from '../services.js';
 import { createStudioIdentity, IDENTITY_HEADER, type IdentityClaims } from './identity.js';
 import { bindStudio, type Studio } from './index.js';
 import { markTunnelRequest } from '../tunnel/trust.js';
-import { connectionMayDrop, isRelayOrigin, upstreamHeaders, withoutRelayCookie } from './proxy.js';
+import { isRelaySetCookie as obsIsRelaySetCookie } from './obs-proxy.js';
+import { connectionMayDrop, isRelayOrigin, isRelaySetCookie, upstreamHeaders, withoutRelayCookie } from './proxy.js';
 import studioRoutes, { carriesOverlayToken, normalizedTarget, setStudioStreamRecheckMs, tokenMayReach } from './routes.js';
 import type { StudioStatus } from './supervisor.js';
 import { freePort, waitFor } from './test-helpers.js';
@@ -41,10 +42,26 @@ const seen: Seen[] = [];
 let sseClosed = false;
 let releaseSse: (() => void) | null = null;
 
+// Overlay's own cookies, as it builds them (overlay/src/auth/index.js: a session over HTTP and over
+// HTTPS, and the two it clears on sign-out), and a cookie that is another part's business.
+const OVERLAY_COOKIES = [
+  'skp_session=abc; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000',
+  '__Host-skp_session=abc; HttpOnly; SameSite=Lax; Path=/; Secure',
+  'skp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+  '__Host-skp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure',
+  'other=1; Path=/',
+  'CTD_SESSION=another-name',
+  'xctd_session=also-another',
+];
+// What an Overlay with a bug (or one taken over) might set: Relay's own session cookie, spelled
+// every way a browser would still store under that name.
+const RELAY_COOKIES = ['ctd_session=evil; Path=/', ' ctd_session = evil2; Path=/studio; HttpOnly', 'ctd_session=; Max-Age=0; Path=/', '=ctd_session=nameless'];
+
 beforeAll(async () => {
   upstream = http.createServer((req, res) => {
     if (req.url === '/api/v1/events') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+      // An event stream's headers go out the same way: Relay's cookie is not among them either.
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'set-cookie': [RELAY_COOKIES[0]!, 'stream=1; Path=/'] });
       res.write('event: hello\ndata: one\n\n');
       req.on('close', () => {
         sseClosed = true;
@@ -61,11 +78,16 @@ beforeAll(async () => {
     });
     req.on('end', () => {
       seen.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, bytes });
-      res.writeHead(req.url?.startsWith('/missing') ? 404 : 200, {
+      const cookies = req.url?.includes('cookies=mixed')
+        ? [RELAY_COOKIES[0]!, OVERLAY_COOKIES[0]!, RELAY_COOKIES[1]!, ...OVERLAY_COOKIES.slice(1), ...RELAY_COOKIES.slice(2)]
+        : req.url?.includes('cookies=relay')
+          ? RELAY_COOKIES
+          : ['skp_session=abc; HttpOnly; Path=/', 'other=1; Path=/'];
+      res.writeHead(req.url?.startsWith('/missing') ? 404 : req.url?.includes('status=401') ? 401 : 200, {
         'content-type': 'application/json',
         'content-security-policy': "sandbox allow-scripts; default-src 'self'",
         'access-control-allow-origin': '*',
-        'set-cookie': ['skp_session=abc; HttpOnly; Path=/', 'other=1; Path=/'],
+        'set-cookie': cookies,
       });
       res.end(JSON.stringify({ url: req.url, bytes }));
     });
@@ -302,6 +324,26 @@ describe('studio proxy', () => {
     expect(seen.at(-1)!.headers.origin).toBe('https://evil.example');
   });
 
+  it('Overlay cannot set, replace or clear Relay\'s session cookie; its own cookies pass exactly as it sent them', async () => {
+    // The one check both proxies use.
+    expect(obsIsRelaySetCookie).toBe(isRelaySetCookie);
+    for (const line of RELAY_COOKIES) expect(isRelaySetCookie(line), line).toBe(true);
+    for (const line of OVERLAY_COOKIES) expect(isRelaySetCookie(line), line).toBe(false);
+
+    // On /studio/ and on /o/, on a 200 and on Overlay's own refusal, in the order Overlay sent them.
+    for (const p of ['/studio/api/v1/auth/login?cookies=mixed', '/o/diag?cookies=mixed', '/studio/api/v1/auth/session?cookies=mixed&status=401']) {
+      const res = await raw(url, p, { method: p.includes('login') ? 'POST' : 'GET', headers: { cookie: 'ctd_session=the-person; skp_session=overlay', 'content-type': 'application/json' }, body: p.includes('login') ? '{}' : undefined });
+      expect(res.status, p).toBe(p.includes('status=401') ? 401 : 200);
+      expect(res.headers['set-cookie'], p).toEqual(OVERLAY_COOKIES);
+    }
+    // Nothing but Relay's cookie: no Set-Cookie header at all, and the answer is otherwise Overlay's.
+    const only = await raw(url, '/studio/api/v1/x?cookies=relay');
+    expect(only.status).toBe(200);
+    expect(only.headers['set-cookie']).toBeUndefined();
+    expect(only.headers['content-security-policy']).toBe("sandbox allow-scripts; default-src 'self'");
+    expect(JSON.parse(only.body)).toMatchObject({ url: '/api/v1/x?cookies=relay' });
+  });
+
   it('answers with Overlay\'s own headers, not Relay\'s helmet ones', async () => {
     const res = await raw(url, '/o/diag');
     expect(res.headers['content-security-policy']).toBe("sandbox allow-scripts; default-src 'self'");
@@ -341,6 +383,7 @@ describe('studio proxy', () => {
     const ctrl = new AbortController();
     const res = await fetch(`${url}/studio/api/v1/events`, { signal: ctrl.signal });
     expect(res.headers.get('content-type')).toBe('text/event-stream');
+    expect(res.headers.getSetCookie()).toEqual(['stream=1; Path=/']); // Relay's session cookie is not Overlay's to set on a stream either
     const reader = res.body!.getReader();
     const first = await reader.read();
     expect(new TextDecoder().decode(first.value)).toBe('event: hello\ndata: one\n\n');

@@ -1,7 +1,9 @@
 // Tiny pushState router (no dependency): navigate(), useRoute(), useQuery(), <Link>.
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
-import { SHELL_NAV } from '@shared/shell';
+import { SHELL_NAV, SHELL_RECORDINGS_PATH } from '@shared/shell';
+import { SWITCHER } from '@shared/words';
+import { IS_MAX } from './edition';
 
 export type RouteName =
   | 'dashboard'
@@ -13,6 +15,8 @@ export type RouteName =
   | 'settings'
   | 'profiles'
   | 'profile'
+  | 'switcher'
+  | 'recordings'
   | 'login'
   | 'setup';
 
@@ -44,8 +48,24 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
 
 export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: IN_MENU.has(page.path) }));
 
+/**
+ * Relay Max only: Relay's own page at the Switcher's address, shown while the Switcher itself (the
+ * video engine's page, behind Relay's proxy) can't be: the server answers /obs/ with this app
+ * then (pages/SwitcherPage.tsx). Every address under /obs is this page; none is rewritten, because
+ * the same address is the Switcher again once video runs. Not in ROUTES: it is not a page of the
+ * menu's making, and Relay Pro has no such address.
+ */
+export const SWITCHER_ROUTE: RouteDef = { name: 'switcher', path: '/obs', label: SWITCHER, adminOnly: false, nav: false };
+
+/**
+ * Relay Max only: the Recordings page (what Record on the dashboard has recorded). Reached from the
+ * dashboard's Recording row and the account menu (shared/shell.ts: shellAccountLinks), not the main
+ * menu. Relay Pro has no such address: there it is an unknown one.
+ */
+export const RECORDINGS_ROUTE: RouteDef = { name: 'recordings', path: SHELL_RECORDINGS_PATH, label: 'Recordings', adminOnly: false, nav: false };
+
 const BY_PATH = new Map(ROUTES.map((r) => [r.path, r]));
-const BY_NAME = new Map(ROUTES.map((r) => [r.name, r]));
+const BY_NAME = new Map([...ROUTES, SWITCHER_ROUTE, RECORDINGS_ROUTE].map((r) => [r.name, r]));
 
 /** Normalize a pathname: collapse duplicate slashes, drop a trailing slash. */
 export function normalizePath(pathname: string): string {
@@ -54,8 +74,13 @@ export function normalizePath(pathname: string): string {
 }
 
 /** Route for a pathname. Unknown paths fall back to the dashboard. */
-export function matchRoute(pathname: string): RouteDef {
-  return BY_PATH.get(normalizePath(pathname).toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
+export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
+  const exact = normalizePath(pathname);
+  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of the Switcher's
+  // and must not be taken for one here (a reload would never reach it).
+  if (max && (exact === SWITCHER_ROUTE.path || exact.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
+  if (max && exact.toLowerCase() === RECORDINGS_ROUTE.path) return RECORDINGS_ROUTE;
+  return BY_PATH.get(exact.toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
 }
 
 export function routeDef(name: RouteName): RouteDef {
@@ -142,14 +167,18 @@ export interface NavigateOptions {
   sticky?: boolean;
 }
 
-/** Pages Relay's server serves itself, outside this app (Relay Pro's Studio): reached with a full page load. */
+/**
+ * Pages Relay's server serves itself, outside this app: Relay Pro's Studio (/studio/) and Relay Pro
+ * Max's CTD OBS Web (/obs/). Reached with a full page load.
+ */
+const SERVER_PAGES = ['/studio', '/obs'];
 export function isServerPage(pathname: string): boolean {
-  return pathname === '/studio' || pathname.startsWith('/studio/');
+  return SERVER_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 /**
  * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
- * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ * origin (the Studio and CTD OBS Web send people here when they aren't signed in), else null.
  * `hash` is the sign-in page's own fragment: the Studio's pages are fragments (/studio/#/overlays),
  * which the server never sees, and the browser carries one over the redirect to here. It is put
  * back when `next` has none of its own, so the person lands on the page they asked for.

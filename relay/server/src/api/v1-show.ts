@@ -19,6 +19,8 @@ import { ConcurrencyLimiter, PROBLEM_CONTENT_TYPE, params, problem, query, sendP
 import { CONTROL_RE, jsonBytes } from './json.js';
 import type { ApiLibraryAsset, ApiShowProfile, ApiShowRevision, ApiShowSecret, ApiShowSummary } from './types.js';
 import type { V1Context } from './v1.js';
+import { isObsBuiltinToken } from './obs-builtin.js'; // Relay Max
+import { serverObsFeeds } from '../studio/obs.js'; // Relay Max
 
 /** Manifest schema versions this server accepts. */
 export const SHOW_MANIFEST_SCHEMAS: readonly number[] = [1];
@@ -315,6 +317,11 @@ export function registerShowRoutes(app: FastifyInstance, ctx: V1Context): void {
   app.get('/profiles/:id/show/revisions/:rev/secrets', { preHandler: requireToken('show:secrets') }, async (req, reply) => {
     const found = loadRevision(req, reply);
     if (!found) return reply;
+    // Relay Max: the CTD OBS on this server holds an every-profile token, but runs ONE profile's
+    // show; it gets the secrets of that one only.
+    if (isObsBuiltinToken(services, authOf(req).token) && serverObsFeeds(services, found.profileId) !== true) {
+      return sendProblem(reply, 403, 'profile_forbidden', 'The CTD OBS on this server reads the secrets of the profile it runs only.');
+    }
     const items = (await repos.secrets.scoped(showSecretScope(found.showProfileId)).getJson<ApiShowSecret[]>(`rev:${found.rev.revision}`)) ?? [];
     const { token } = authOf(req);
     services.repos.audit.log({

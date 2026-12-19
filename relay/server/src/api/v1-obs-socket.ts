@@ -5,6 +5,9 @@
 // - GET /api/v1/apps/{appId}/obs/uplink (WebSocket, obs:write; Relay Pro): the OBS uplink the CTD
 //   OBS plugin dials out to and keeps open (obs-uplink.ts, docs/API.md §12.3). Relay reaches OBS
 //   through it first, and never connects to the OBS computer.
+// - GET /api/v1/apps/{appId}/obs/socket (WebSocket, obs:control; API 1.23, RELAY MAX): the same
+//   relay, to the OBS the phone picked: the CTD OBS inside Relay Pro (`ctd-obs-server`, server mode)
+//   or a desktop CTD OBS's uplink. GET /api/v1/obs/targets lists what a phone may pick.
 
 import net from 'node:net';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -13,7 +16,8 @@ import { classifyIp, normalizeIp } from '../tls/public-ip.js';
 import { params, sendProblem } from './http.js';
 import { APP_ID_RE } from './hub.js';
 import { MAX_SOCKETS_PER_TOKEN, obsRelayFor } from './obs-relay.js';
-import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_UPLINKS } from './obs-uplink.js';
+import { LOCAL_OBS_APP_ID } from './obs-local.js';
+import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_UPLINKS, uplinkServes } from './obs-uplink.js';
 import type { V1Context } from './v1.js';
 
 const ObsWebSocketBody = z.strictObject({
@@ -52,12 +56,45 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     relay.accept(socket, ctx.authOf(req).token, req.ip ?? null);
   });
 
+  // API 1.23: which OBSes this phone may pick, and the one /obs/socket reaches by default.
+  app.get('/obs/targets', { preHandler: ctx.requireToken('obs:control') }, async (req, reply) => {
+    const { token } = ctx.authOf(req);
+    return reply.header('cache-control', 'no-store').send({ items: relay.targets(token.profileId ?? null) });
+  });
+
+  // API 1.23: a picked OBS must be one the phone may use. Refused before the upgrade when the id is
+  // malformed (400), unknown or the local CTD OBS is off (404), or another profile's (403); one that
+  // is registered but not connected is accepted and closed with 4100, like /obs/socket with no OBS.
+  const pickable = async (req: FastifyRequest, reply: FastifyReply) => {
+    const { token } = ctx.authOf(req);
+    const id = params(req).appId;
+    if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
+    if (id === LOCAL_OBS_APP_ID) {
+      if (!relay.local.enabled) return sendProblem(reply, 404, 'not_found', 'CTD OBS isn\'t running on this server (server mode is off).');
+      if (!relay.local.serves(token.profileId ?? null)) return sendProblem(reply, 403, 'profile_forbidden', `"${id}" runs another profile's show.`);
+      return;
+    }
+    const appRecord = services.apps.get(id);
+    if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}".`);
+    if (!uplinkServes(appRecord.profileId ?? null, token.profileId ?? null)) {
+      return sendProblem(reply, 403, 'profile_forbidden', `"${id}" serves another profile.`);
+    }
+  };
+
+  app.get('/apps/:appId/obs/socket', { websocket: true, preHandler: [ctx.requireToken('obs:control'), pickable, socketSlot] }, (socket, req) => {
+    relay.accept(socket, ctx.authOf(req).token, req.ip ?? null, String(params(req).appId));
+  });
+
   // The plugin's own app, registered by this very token (like PUT …/obs-websocket and POST …/events).
   // Only the token decides: where the request comes from (LAN, loopback, the tunnel) grants nothing.
   const ownApp = async (req: FastifyRequest, reply: FastifyReply) => {
     const { token } = ctx.authOf(req);
     const id = params(req).appId;
     if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
+    // The server's own CTD OBS is reached on loopback, never by uplink: no uplink under its id, also
+    // not for an app that registered the id before it was reserved (it would be a second OBS with
+    // the reserved id in GET /obs/targets).
+    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
     const appRecord = services.apps.get(id);
     if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}": register it first (PUT /api/v1/apps/${id}).`);
     if (appRecord.tokenId !== token.id) return sendProblem(reply, 409, 'app_owned', `"${id}" was registered by another token.`);

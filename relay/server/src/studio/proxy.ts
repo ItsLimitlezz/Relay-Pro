@@ -11,7 +11,9 @@
 // the Cloudflare tunnel (cloudflared speaks plain HTTP to Relay's tunnel listener) (Overlay trusts
 // them from loopback: SKP_TRUST_PROXY); X-Forwarded-Prefix for /studio; then
 // studioRequestHeaders() (identity.ts): Relay's signed identity header on /studio/ (Relay Pro §2).
-// What the client gets: Overlay's answer as it is, with its own security headers instead of Relay's.
+// What the client gets: Overlay's answer as it is, with its own security headers instead of Relay's,
+// minus any Set-Cookie that names Relay's own session cookie (isRelaySetCookie). Overlay's own
+// cookies (skp_session, __Host-skp_session, anything else it sets) pass as they are.
 
 import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -81,6 +83,22 @@ export function withoutRelayCookie(cookie: string | string[] | undefined): strin
     .map((p) => p.trim())
     .filter((p) => p && p.split('=')[0]!.trim() !== SESSION_COOKIE);
   return pairs.length ? pairs.join('; ') : undefined;
+}
+
+/**
+ * Whether a Set-Cookie line from a child (Overlay here, CTD OBS Web in obs-proxy.ts) names Relay's
+ * own session cookie. Both are served on Relay's origin, so a cookie one of them sets is a cookie
+ * of Relay's: a child with a bug (or one taken over) could otherwise sign a person out, or put
+ * their browser in a session of its choosing. The name is read as a browser reads it (up to the
+ * first "=", spaces trimmed), and a cookie with no name whose value begins with the name counts
+ * too: browsers send that one back as "name=…".
+ */
+export function isRelaySetCookie(line: string): boolean {
+  const pair = line.split(';')[0]!;
+  const eq = pair.indexOf('=');
+  const name = eq < 0 ? '' : pair.slice(0, eq).trim();
+  if (name) return name === SESSION_COOKIE;
+  return (eq < 0 ? pair : pair.slice(eq + 1)).split('=')[0]!.trim() === SESSION_COOKIE;
 }
 
 export interface UpstreamTarget {
@@ -157,13 +175,13 @@ function isStudioPageLoad(req: IncomingMessage, prefix: string | null): boolean 
 }
 
 /** The same answer for a person: a page in Relay Pro's name with a way back (unavailable-page.ts). */
-function sendUnavailablePage(res: http.ServerResponse, status: number, why: StudioUnavailable): void {
+function sendUnavailablePage(res: http.ServerResponse, status: number, why: StudioUnavailable, brand?: string): void {
   if (res.headersSent) {
     res.destroy();
     return;
   }
   for (const name of res.getHeaderNames()) res.removeHeader(name);
-  const { html, headers } = studioUnavailablePage(why);
+  const { html, headers } = studioUnavailablePage(why, brand);
   res.writeHead(status, { ...headers, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(html), ...closeIfUnread(res) });
   res.end(html);
 }
@@ -177,6 +195,8 @@ export interface StudioProxyOptions {
   identity?: StudioIdentity | null;
   /** How often an open event stream re-checks that its sender is still signed in (ms). */
   recheckMs?: number;
+  /** The product's name on this server, for the page a person gets when the Studio can't be reached (default: Relay Pro). */
+  brand?: string;
 }
 
 export interface ForwardOptions {
@@ -200,12 +220,12 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
   const unavailable = (res: http.ServerResponse, page: boolean): void => {
     const status = opts.status();
     if (!status) {
-      if (page) sendUnavailablePage(res, 503, 'off');
+      if (page) sendUnavailablePage(res, 503, 'off', opts.brand);
       else sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
       return;
     }
     if (page) {
-      sendUnavailablePage(res, 502, 'down');
+      sendUnavailablePage(res, 502, 'down', opts.brand);
       return;
     }
     const state = status.state === 'running' ? 'not answering' : status.state;
@@ -257,6 +277,10 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         for (const [name, value] of Object.entries(up.headers)) {
           if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
         }
+        // Relay's session cookie is Relay's to set and to clear, never Overlay's (isRelaySetCookie).
+        const cookies = (up.headers['set-cookie'] ?? []).filter((line) => !isRelaySetCookie(line));
+        if (cookies.length) out['set-cookie'] = cookies;
+        else delete out['set-cookie'];
         res.writeHead(up.statusCode ?? 502, up.statusMessage, { ...out, ...closeIfUnread(res) });
         // Server-Sent Events: headers now, each event as it comes.
         if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {

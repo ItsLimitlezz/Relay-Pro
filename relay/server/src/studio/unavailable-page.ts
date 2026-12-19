@@ -21,27 +21,27 @@ const CSP = `default-src 'none'; style-src 'sha256-${crypto.createHash('sha256')
 
 export type StudioUnavailable = 'off' | 'down';
 
-const WORDS: Record<StudioUnavailable, { title: string; text: string; retry: boolean }> = {
+const words = (brand: string): Record<StudioUnavailable, { title: string; text: string; retry: boolean }> => ({
   down: {
     title: `${STUDIO_SETTINGS_TITLE} can't be reached right now`,
-    text: `This part of ${PRODUCT_NAME} is starting again by itself. Streaming is not affected. This page tries again every few seconds.`,
+    text: `This part of ${brand} is starting again by itself. Streaming is not affected. This page tries again every few seconds.`,
     retry: true,
   },
   off: {
     title: `${STUDIO_SETTINGS_TITLE} are turned off on this server`,
-    text: `An administrator turned this part of ${PRODUCT_NAME} off (STUDIO=off). Streaming is not affected.`,
+    text: `An administrator turned this part of ${brand} off (STUDIO=off). Streaming is not affected.`,
     retry: false,
   },
-};
+});
 
-/** The page and the headers that go with it. */
-export function studioUnavailablePage(why: StudioUnavailable): { html: string; headers: Record<string, string> } {
-  const { title, text, retry } = WORDS[why];
+/** The page and the headers that go with it. `brand`: the product's name on this server (Relay Pro or Relay Max). */
+export function studioUnavailablePage(why: StudioUnavailable, brand: string = PRODUCT_NAME): { html: string; headers: Record<string, string> } {
+  const { title, text, retry } = words(brand)[why];
   const html =
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<meta name="color-scheme" content="dark light">${retry ? '<meta http-equiv="refresh" content="5">' : ''}<title>${title} · ${PRODUCT_NAME}</title>` +
+    `<meta name="color-scheme" content="dark light">${retry ? '<meta http-equiv="refresh" content="5">' : ''}<title>${title} · ${brand}</title>` +
     `<link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${STYLE}</style></head>` +
-    `<body><main><p class="brand">${PRODUCT_NAME}</p><h1>${title}</h1><p>${text}</p><p><a href="/">Back to the dashboard</a></p></main></body></html>`;
+    `<body><main><p class="brand">${brand}</p><h1>${title}</h1><p>${text}</p><p><a href="/">Back to the dashboard</a></p></main></body></html>`;
   return {
     html,
     headers: {

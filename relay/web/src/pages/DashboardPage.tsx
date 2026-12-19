@@ -12,7 +12,9 @@ import type {
   TitleResult,
 } from '@shared/types';
 import { FEEDS } from '@shared/types';
+import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Max
 import { api } from '../api';
+import { RecordControl } from '../components/RecordControl';
 import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
 import { Button, buttonClass } from '../components/Button';
@@ -22,6 +24,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
+import { IS_MAX } from '../edition';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
 import { IssueBadge, IssuesStrip } from '../components/Issues';
 import type { ApiIssue } from '@shared/issues';
@@ -54,11 +58,12 @@ import { cx, safeHttpUrl, type Tone } from '../components/utils';
 import { Link } from '../router';
 import { useAuth } from '../state/auth';
 import { PullLinkPanel } from '../components/PullLink';
-import { errorMessage } from '../state/errors';
+import { errorMessage, isApiError } from '../state/errors';
 import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
 import { useAccountsVersion, useChat, useLiveActions, useOpenIssues, useSession, type LiveActions } from '../state/live';
-import { useProfileId } from '../state/profile';
+import { useProfileContext, useProfileId } from '../state/profile';
+import { autoGoLiveHelp, drawnFrames, feedHint, feedSource, repeatedFramesText, repeatedFramesValue, useFedByServerObs, useServerObs, type FeedSourceUi, type RepeatedFrames } from '../state/server-obs'; // Relay Max
 import {
   destinationViewers,
   formatViewers,
@@ -131,7 +136,7 @@ export default function DashboardPage() {
         {testMode && <TestModeBanner plan={plan} running={running} loadError={dests.data ? null : dests.error} />}
         <IssuesStrip issues={issues} />
         <StatusCard session={session} />
-        <FeedsRow feeds={session?.feeds ?? null} issues={issues} />
+        <FeedsRow feeds={session?.feeds ?? null} issues={issues} linked={session?.linkedToServerObs ?? NO_LINKED} live={!!session && session.status !== 'offline'} />
         <GuestFeedsCard profileId={profileId} isAdmin={isAdmin} />
         <TitleCard session={session} destinations={dests.data ?? []} />
         <DestinationsSection
@@ -235,7 +240,8 @@ const STATUS_TEXT: Record<SessionState['status'], { label: string; tone: Tone; p
   stopping: { label: 'Stopping…', tone: 'warn', pulse: true },
 };
 
-export function statusSubtitle(session: SessionState): string {
+/** `max`: Relay Max, where the picture comes from the server's own video, not from an OBS on a computer. */
+export function statusSubtitle(session: SessionState, max: boolean = IS_MAX): string {
   const active = session.destinations.filter((d) => !INACTIVE_PHASES.has(d.phase));
   const live = active.filter((d) => d.phase === 'live').length;
   // A destination being recovered after a takedown is active but not live yet.
@@ -246,6 +252,11 @@ export function statusSubtitle(session: SessionState): string {
       if (!session.autoGoLive) return 'Press "Go live" when you are ready.';
       // Auto go-live only reacts to a feed coming online, so after a manual stop with OBS still
       // streaming nothing starts by itself.
+      if (max) {
+        return session.feeds.some((f) => f.online)
+          ? `${VIDEO_CAP} is being sent. Press "Go live" to start; auto go-live triggers the next time ${VIDEO} starts being sent.`
+          : `Waiting for ${VIDEO}. The stream starts automatically when ${VIDEO} starts being sent.`;
+      }
       return session.feeds.some((f) => f.online)
         ? 'OBS is streaming. Press "Go live" to start; auto go-live triggers the next time OBS starts streaming.'
         : 'Waiting for OBS. The stream starts automatically when OBS starts streaming.';
@@ -276,6 +287,39 @@ export function applySessionResult(
   else actions.applySession(res);
 }
 
+/**
+ * Relay Max: the question before auto go-live is turned on for the profile CTD OBS on this
+ * server feeds (docs/relay-pro/OBS.md → Auto go-live). It says what it means; the answer that
+ * changes nothing has the focus.
+ */
+export function AutoGoLiveConfirm({ name, busy, onConfirm, onCancel }: { name: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const id = useId();
+  return (
+    <div
+      className="alert alert-warn status-auto-confirm"
+      role="alertdialog"
+      aria-labelledby={`${id}-q`}
+      aria-describedby={`${id}-what`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel();
+      }}
+    >
+      <p id={`${id}-q`}>
+        <strong>Turn on auto go-live for {name}?</strong>
+      </p>
+      <p id={`${id}-what`}>{AUTO_GO_LIVE_CONFIRM_MEANING}</p>
+      <div className="row">
+        <Button size="sm" variant="danger" loading={busy} onClick={onConfirm}>
+          Turn on auto go-live
+        </Button>
+        <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function StatusCard({ session }: { session: SessionState | null }) {
   const actions = useLiveActions();
   const profileId = useProfileId();
@@ -283,6 +327,13 @@ export function StatusCard({ session }: { session: SessionState | null }) {
   const live = session?.status === 'live';
   const now = useNow(live ? 1000 : null);
   const testId = useId();
+  // Relay Max: for the profile CTD OBS on this server feeds, auto go-live is off unless turned
+  // on for it, and turning it on asks first. The status is shared with the card below (no request
+  // of its own), and only asked for while the shell says CTD OBS is on.
+  const fed = useFedByServerObs(profileId);
+  const profileName = useProfileContext().current?.name ?? 'this profile';
+  const [askAuto, setAskAuto] = useState(false);
+  useEffect(() => setAskAuto(false), [profileId]);
 
   if (!session) {
     return (
@@ -298,11 +349,19 @@ export function StatusCard({ session }: { session: SessionState | null }) {
     setBusy(kind);
     try {
       applySessionResult(kind, await fn(), actions);
+      if (kind === 'auto') setAskAuto(false);
     } catch (err) {
-      toast.error(errorMessage(err));
+      // The server asks for the confirmation where this page did not know to (the status of CTD
+      // OBS not read yet): the question is asked now, nothing was changed.
+      if (kind === 'auto' && isApiError(err, 409, AUTO_GO_LIVE_CONFIRM_CODE)) setAskAuto(true);
+      else toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
+  };
+  const setAuto = (on: boolean) => {
+    if (on && fed) setAskAuto(true);
+    else void run('auto', () => api.setAutoGoLive(on, profileId));
   };
 
   const ui = STATUS_TEXT[session.status];
@@ -374,16 +433,17 @@ export function StatusCard({ session }: { session: SessionState | null }) {
           )}
         </div>
       </div>
+      {/* Relay Max, the profile the Switcher feeds: its recording, next to Go live. */}
+      {fed && <RecordControl />}
       <div className="status-auto status-toggles">
-        <Field label="Auto go-live" help="Start automatically when OBS starts streaming" inline>
-          <Toggle
-            checked={session.autoGoLive}
-            busy={busy === 'auto'}
-            onChange={(v) => void run('auto', () => api.setAutoGoLive(v, profileId))}
-          />
+        <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive, session.autoGoLiveWaits === true)} inline>
+          <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
         </Field>
         <AlertToggle help="Sound + notification in this browser when a platform ends the live" />
       </div>
+      {askAuto && !session.autoGoLive && (
+        <AutoGoLiveConfirm name={profileName} busy={busy === 'auto'} onConfirm={() => void run('auto', () => api.setAutoGoLive(true, profileId, true))} onCancel={() => setAskAuto(false)} />
+      )}
     </Card>
   );
 }
@@ -392,14 +452,35 @@ export function StatusCard({ session }: { session: SessionState | null }) {
 // Feeds
 // ---------------------------------------------------------------------------
 
+// Relay Pro: the picture comes from an OBS on the person's own computer. (Relay Max: feedHint, by
+// whether the Switcher feeds the profile on screen.)
 const FEED_HINT: Record<Feed, string> = {
   landscape: 'Start streaming in OBS (main output).',
   vertical: 'Start the vertical stream in CTD OBS.',
 };
 
-function FeedsRow({ feeds, issues }: { feeds: FeedState[] | null; issues: readonly ApiIssue[] }) {
+const NO_LINKED: readonly Feed[] = [];
+
+function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; issues: readonly ApiIssue[]; linked: readonly Feed[]; live: boolean }) {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
+  // Relay Max: this profile is the one the Switcher feeds. Its input cards say where their picture comes from.
+  const fed = useFedByServerObs(profileId);
+  // The Switcher draws fewer frames than it sends: said on the landscape card, where the frame rate
+  // is read, because the rate Relay measures there still reads full (the frames are sent twice).
+  const video = useServerObs(fed).data;
+  const drawn = fed && video ? drawnFrames(video, feeds?.find((f) => f.feed === 'landscape')?.video?.fps) : null;
+  const [linking, setLinking] = useState<Feed | null>(null);
+  const setLink = async (feed: Feed, on: boolean) => {
+    setLinking(feed);
+    try {
+      await api.setServerObsLink(profileId, feed, on);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setLinking(null);
+    }
+  };
   const [watching, setWatching] = useState<Feed | null>(null);
   // Guest feeds routed into this profile's inputs (docs/GUEST-FEEDS.md → Routing).
   const routes = useApi(() => api.profileGuestRoutes(profileId).catch(() => null), [profileId]);
@@ -408,19 +489,26 @@ function FeedsRow({ feeds, issues }: { feeds: FeedState[] | null; issues: readon
   useEffect(() => setWatching(null), [profileId]);
   return (
     <div className="feeds">
-      {FEEDS.map((feed) => (
-        <FeedCard
-          key={feed}
-          feed={feed}
-          state={feeds?.find((f) => f.feed === feed) ?? null}
-          loading={!feeds}
-          profileId={profileId}
-          onWatch={() => setWatching(feed)}
-          routedFrom={routedFrom(routes.data ?? null, feed)}
-          pullLink={{ isAdmin }}
-          issues={feedIssues(issues, feed)}
-        />
-      ))}
+      {FEEDS.map((feed) => {
+        // Relay Max, the profile the Switcher feeds: where this input's picture comes from, and what it waits for.
+        const source = fed ? feedSource(feed, video, linked.includes(feed)) : null;
+        return (
+          <FeedCard
+            key={feed}
+            feed={feed}
+            state={feeds?.find((f) => f.feed === feed) ?? null}
+            loading={!feeds}
+            profileId={profileId}
+            onWatch={() => setWatching(feed)}
+            routedFrom={routedFrom(routes.data ?? null, feed)}
+            {...(source ? { source: { ui: source, isAdmin, live, busy: linking === feed, onRelink: () => void setLink(feed, true) } } : {})}
+            {...(IS_MAX ? { hint: source ? source.waiting : feedHint(feed, false) } : {})}
+            pullLink={{ isAdmin }}
+            issues={feedIssues(issues, feed)}
+            {...(feed === 'landscape' && drawn ? { drawn } : {})}
+          />
+        );
+      })}
       {watching && (
         <LivePlayerModal
           open
@@ -446,6 +534,31 @@ export function routedFrom(routes: ProfileGuestRoutes | null, feed: Feed): strin
   return r ? (r.guestName ?? r.name) : null;
 }
 
+/** The source line on an input card of the profile the Switcher feeds (Relay Max): where its picture comes from. */
+export interface FeedSourceProps {
+  ui: FeedSourceUi;
+  isAdmin: boolean;
+  /** A show runs: an input is not given back to the Switcher then. */
+  live: boolean;
+  busy: boolean;
+  /** An input that was unlinked from the Switcher: an admin gives it back. */
+  onRelink: () => void;
+}
+
+export function FeedSource({ feed, source }: { feed: Feed; source: FeedSourceProps }) {
+  const { ui, isAdmin, live, busy, onRelink } = source;
+  return (
+    <p className={cx('small feed-source feed-from', ui.tone === 'danger' ? 'text-danger' : ui.tone === 'warn' ? 'text-warn' : 'muted')} role={ui.tone === 'muted' ? undefined : 'status'} data-testid={`feed-from-${feed}`}>
+      <span>{ui.text}</span>
+      {ui.unlinked && isAdmin && (
+        <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: once the show has ended.' : undefined} onClick={onRelink}>
+          Feed it from the {SWITCHER}
+        </Button>
+      )}
+    </p>
+  );
+}
+
 export function FeedCard({
   feed,
   state,
@@ -455,6 +568,9 @@ export function FeedCard({
   routedFrom: source = null,
   pullLink,
   issues = NO_ISSUES,
+  source: from,
+  hint,
+  drawn = null,
 }: {
   feed: Feed;
   state: FeedState | null;
@@ -468,6 +584,12 @@ export function FeedCard({
   pullLink?: { isAdmin: boolean };
   /** This feed's open issues (a badge in the header). */
   issues?: readonly ApiIssue[];
+  /** Relay Max: this profile is fed by the Switcher; where this input's picture comes from. */
+  source?: FeedSourceProps;
+  /** What an offline card says under it (default: Relay Pro's words for an OBS on a computer). */
+  hint?: string;
+  /** Relay Max: the Switcher draws fewer frames than it sends on this feed (state/server-obs.ts repeatedFrames). */
+  drawn?: RepeatedFrames | null;
 }) {
   const online = !!state?.online;
   const Icon = feed === 'landscape' ? LandscapeIcon : VerticalIcon;
@@ -503,6 +625,7 @@ export function FeedCard({
           <Badge tone="accent">Source: extra feed {source}</Badge>
         </p>
       )}
+      {from && <FeedSource feed={feed} source={from} />}
       {profileId && !loading && state && (
         <FeedThumbnail profileId={profileId} feed={feed} state={state} {...(onWatch ? { onWatch } : {})} />
       )}
@@ -511,7 +634,9 @@ export function FeedCard({
           <dt>Resolution</dt>
           <dd>{formatResolution(state.video?.width, state.video?.height)}</dd>
           <dt>Frame rate</dt>
-          <dd>{formatFps(state.video?.fps)}</dd>
+          <dd className={drawn ? 'text-warn' : undefined} title={drawn ? repeatedFramesText(drawn) : undefined} data-testid={drawn ? `feed-drawn-${feed}` : undefined}>
+            {drawn ? repeatedFramesValue(drawn) : formatFps(state.video?.fps)}
+          </dd>
           <dt>Keyframes</dt>
           <dd className={cx(keyframes.warn && 'text-warn')} title={keyframes.warn ? KEYFRAME_HINT : undefined}>
             {keyframes.text}
@@ -546,7 +671,7 @@ export function FeedCard({
         </p>
       )}
       {online && state ? null : (
-        !loading && <p className="muted small" style={{ marginTop: 10 }}>{FEED_HINT[feed]}</p>
+        !loading && <p className="muted small" style={{ marginTop: 10 }}>{hint ?? FEED_HINT[feed]}</p>
       )}
       {profileId && pullLink !== undefined && (
         <PullLinkPanel profileId={profileId} target={{ feed }} label={`${FEED_LABEL[feed]} feed`} isAdmin={pullLink.isAdmin} />

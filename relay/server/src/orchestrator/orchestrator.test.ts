@@ -4,6 +4,7 @@ import { normalizeFields } from '../http/validation.js';
 import { DriverError, type ChatMessageInput, type PreparedLive } from '../platforms/types.js';
 import { advance, dest, driver, flush, goLive, harness, PLAN, prepared, STATS } from './test-helpers.js';
 import { bindGuestRoutes, type GuestRoutes } from '../media/guest-routes.js';
+import { bindVerticalCrop, type VerticalCrop } from '../media/vertical-crop.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
@@ -70,6 +71,20 @@ describe('go live', () => {
     expect(prepare).not.toHaveBeenCalled();
     // OBS's own vertical feed comes online: that one does start it.
     h.media.set('vertical', true);
+    await flush();
+    expect(h.orch.state().status).toBe('live');
+  });
+
+  it('a vertical input Relay makes itself from landscape never starts Go live either: it follows OBS, it is not OBS', async () => {
+    const prepare = vi.fn(async () => prepared());
+    const h = harness({ dests: [dest('d1')], drivers: [driver('custom', { prepare })] });
+    bindVerticalCrop(h.services, { makes: (_p: string, feed: string) => feed === 'vertical' } as unknown as VerticalCrop);
+    await h.orch.init();
+    h.media.set('vertical', true);
+    await flush();
+    expect(h.orch.state().status).toBe('offline');
+    expect(prepare).not.toHaveBeenCalled();
+    h.media.set('landscape', true);
     await flush();
     expect(h.orch.state().status).toBe('live');
   });

@@ -36,6 +36,13 @@ export interface GuestFeed {
   problem: FeedProblem | null;
   /** When Relay last disconnected this guest for going over `maxKbps` (kept 10 minutes), else null. */
   limitedAt: string | null;
+  /**
+   * Relay Max (API 1.23, additive): `rtsp://ctdobs:<password>@127.0.0.1:<port>/guest/<slot>`,
+   * where the CTD OBS on this server reads the feed (loopback RTSP over TCP, read only, that path's
+   * own password; a secret). Only in the answer to that OBS's built-in token on Relay's internal
+   * link, and only while the loopback RTSP listener is on: absent (never null) everywhere else.
+   */
+  rtspReadUrl?: string;
 }
 
 /** GET /api/v1/profiles/{id}/guest-feeds, GET /api/profiles/:id/guest-feeds, guest.feeds.changed (§18.2). */

@@ -30,6 +30,21 @@ export interface MediaMtxConfigOptions {
    * file is written 0600 and never logged.
    */
   srtPassphrase?: string | null;
+  /**
+   * CTD OBS on the server (docs/SRT.md → CTD OBS on the server): an RTSP listener bound to 127.0.0.1,
+   * TCP only (no RTP/RTCP UDP ports), where the local OBS reads feeds as user `ctdobs` with a password
+   * per path. Never reachable from outside the machine (or container). null/undefined = no RTSP at
+   * all, and the config is what it was before Relay Max.
+   */
+  obsLocalRtspPort?: number | null;
+  /**
+   * Whether that listener is on (default true). False while server mode is off: `rtsp: false`, so
+   * MediaMTX listens on nothing, with the listener's settings already in place. That is what lets
+   * Relay switch it on later with `rtsp: true` alone (PATCH /v3/config/global/patch), which starts
+   * the RTSP server and touches nothing else; setting the address at runtime would make MediaMTX
+   * close RTMP and every publisher with it.
+   */
+  obsLocalRtspOn?: boolean;
   logLevel?: 'error' | 'warn' | 'info' | 'debug';
 }
 
@@ -48,6 +63,7 @@ export function buildMediaMtxConfig(opts: MediaMtxConfigOptions): string {
   const authPort = port(opts.authPort, 'authPort');
   const hlsPort = opts.hlsPort === null || opts.hlsPort === undefined ? null : port(opts.hlsPort, 'hlsPort');
   const srtPort = opts.srtPort === null || opts.srtPort === undefined ? null : port(opts.srtPort, 'srtPort');
+  const rtspPort = opts.obsLocalRtspPort === null || opts.obsLocalRtspPort === undefined ? null : port(opts.obsLocalRtspPort, 'obsLocalRtspPort');
   const srtPassphrase = srtPort !== null && opts.srtPassphrase ? srtPassphraseValue(opts.srtPassphrase) : null;
 
   const lines = [
@@ -76,7 +92,7 @@ export function buildMediaMtxConfig(opts: MediaMtxConfigOptions): string {
     'rtmpEncryption: "no"',
     `rtmpAddress: ${q(`:${rtmpPort}`)}`,
     '',
-    'rtsp: false',
+    ...rtspLines(rtspPort, opts.obsLocalRtspOn !== false),
     ...hlsLines(hlsPort),
     'webrtc: false',
     ...srtLines(srtPort),
@@ -127,6 +143,23 @@ function hlsLines(hlsPort: number | null): string[] {
     'hlsSegmentMaxSize: 50M',
     'hlsDirectory: ""',
     `hlsMuxerCloseAfter: ${HLS_MUXER_CLOSE_AFTER_SEC}s`,
+  ];
+}
+
+/**
+ * The local OBS's read path (docs/SRT.md → CTD OBS on the server). Loopback only and TCP only:
+ * `rtspTransports: [tcp]` opens no RTP/RTCP/multicast UDP listener, so this adds no port anyone could
+ * forward. Basic auth carries `ctdobs:<password of the path>` to the auth hook. With `on` false the
+ * listener's settings are written but `rtsp: false` keeps MediaMTX from listening at all.
+ */
+function rtspLines(rtspPort: number | null, on: boolean): string[] {
+  if (rtspPort === null) return ['rtsp: false'];
+  return [
+    `rtsp: ${on ? 'true' : 'false'}`,
+    'rtspTransports: [tcp]',
+    'rtspEncryption: "no"',
+    `rtspAddress: ${q(`127.0.0.1:${rtspPort}`)}`,
+    'rtspAuthMethods: [basic]',
   ];
 }
 

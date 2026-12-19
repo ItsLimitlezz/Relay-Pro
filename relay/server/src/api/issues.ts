@@ -25,6 +25,7 @@ import type {
   IssueResolution,
   IssueSeverity,
 } from './types.js';
+import { SWITCHER, wordsAreMax } from '../../../shared/words.js';
 
 export const ISSUE_HOLDS = {
   /** feed.offline: long enough for the plugin's clean-stop report to arrive first. */
@@ -393,7 +394,7 @@ export class IssueTracker {
       rule: null,
       severity: 'warning',
       title: text(`Extra feed "${g.name}" lost`, TITLE_MAX) ?? 'Extra feed lost',
-      message: 'Nothing is being sent to this extra feed any more. CTD OBS shows its source as lost until it is sent again.',
+      message: `Nothing is being sent to this extra feed any more. ${wordsAreMax() ? `The ${SWITCHER}` : 'CTD OBS'} shows its source as lost until it is sent again.`,
       subject: { type: 'guest.feed', slot, name: g.name },
       onProgram: null,
       scene: null,

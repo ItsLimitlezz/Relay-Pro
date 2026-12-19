@@ -12,6 +12,7 @@
 // the reader can take. Nothing here blocks on a codec that isn't known yet.
 
 import type { DestinationBlock, Feed, FeedState } from './types.js';
+import { SWITCHER, wordsAreMax } from './words.js';
 
 /** The video codec every push needs on the feeds it reads. */
 export const SENDABLE_VIDEO_CODEC = 'h264';
@@ -106,9 +107,13 @@ export function sameBlock(a: DestinationBlock | null | undefined, b: Destination
   return a.reason === b.reason && a.feed === b.feed && a.codec === b.codec;
 }
 
-const FIX_VIDEO = 'In CTD OBS: Relay dock → Send stream (switches to H.264), or Settings → Output → Video encoder: H.264.';
-const FIX_VIDEO_VERTICAL = 'In CTD OBS: Relay dock → Send stream (switches to H.264), or the vertical stream\'s settings → Video encoder: H.264.';
-const FIX_AUDIO = 'In OBS: Settings → Output → Audio encoder: AAC.';
+// How to put it right. Relay Pro: in the OBS on the person's computer. Relay Max: in the Switcher,
+// whose two pictures share one encoder.
+const fixVideo = (): string =>
+  wordsAreMax() ? `Set the ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or Settings → Output → Video encoder: H.264.';
+const fixVideoVertical = (): string =>
+  wordsAreMax() ? `Set the ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or the vertical stream\'s settings → Video encoder: H.264.';
+const fixAudio = (): string => (wordsAreMax() ? `Set the ${SWITCHER}'s audio encoder to AAC.` : 'In OBS: Settings → Output → Audio encoder: AAC.');
 
 export interface BlockMessageOptions {
   /** The platform the message is for ("YouTube"); default: platforms in general. */
@@ -134,13 +139,13 @@ export function blockMessage(block: DestinationBlock, opts: BlockMessageOptions 
       : who
         ? `${who} gets the stream unchanged and needs H.264.`
         : 'Twitch, YouTube, Kick and the other platforms get the stream unchanged and need H.264.';
-    const fix = block.feed === 'vertical' ? FIX_VIDEO_VERTICAL : FIX_VIDEO;
+    const fix = block.feed === 'vertical' ? fixVideoVertical() : fixVideo();
     return [what, why, fix, ...(opts.noResume ? [] : ['It starts by itself once the feed is H.264.'])].join(' ');
   }
   const what =
     block.reason === 'feed-audio-missing' ? `${feed} feed has no audio.` : `${feed} feed audio is ${codecLabel(block.codec ?? 'unknown')}.`;
   const why = opts.encodes ? `${who ?? 'Twitch Dual Format'} needs AAC audio on it.` : `${who ?? 'Platforms'} need${who ? 's' : ''} AAC audio.`;
-  return [what, why, FIX_AUDIO, ...(opts.noResume ? [] : ['It starts by itself once the feed has AAC audio.'])].join(' ');
+  return [what, why, fixAudio(), ...(opts.noResume ? [] : ['It starts by itself once the feed has AAC audio.'])].join(' ');
 }
 
 /** What is wrong with a feed on its own, whoever uses it (dashboard feed card, GET /status → feeds[].problem). */
@@ -172,7 +177,7 @@ export function feedProblem(feed: FeedTracks | null | undefined): FeedProblem | 
       codec: audio.codec,
       blocking: false,
       label,
-      message: `${FEED_NAMES[audio.feed]} feed audio is ${label}. Platforms need AAC audio, so they get this feed without sound. ${FIX_AUDIO}`,
+      message: `${FEED_NAMES[audio.feed]} feed audio is ${label}. Platforms need AAC audio, so they get this feed without sound. ${fixAudio()}`,
     };
   }
   return null;
@@ -214,7 +219,7 @@ export function explainNoStreamError(
   // Tracks known and fine: not a codec problem, leave FFmpeg's own line.
   if (needs.video.every((f) => feeds.find((x) => x.feed === f)?.video)) return null;
   const names = needs.video.map((f) => FEED_NAMES[f].toLowerCase()).join(' and ');
-  return `Relay found no video it can send in the ${names} feed${needs.video.length > 1 ? 's' : ''}. Feeds must be H.264 video with AAC audio. ${FIX_VIDEO}`;
+  return `Relay found no video it can send in the ${names} feed${needs.video.length > 1 ? 's' : ''}. Feeds must be H.264 video with AAC audio. ${fixVideo()}`;
 }
 
 const FIX_GUEST_VIDEO = 'Ask the guest to set their video encoder to H.264 (x264 or a hardware H.264 encoder).';
@@ -236,7 +241,7 @@ export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'aud
       codec: video,
       blocking: true,
       label,
-      message: `${who} is ${label}. Relay passes guest feeds to CTD OBS unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
+      message: `${who} is ${label}. Relay passes guest feeds to ${wordsAreMax() ? `the ${SWITCHER}` : 'CTD OBS'} unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
     };
   }
   const audio = feed.audio?.codec?.toLowerCase();

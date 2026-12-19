@@ -1,12 +1,15 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { TitleResponse } from '../../../../shared/api.js';
+import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '../../../../shared/server-obs.js';
 import { DEFAULT_PROFILE_ID } from '../../../../shared/types.js';
 import { textLength } from '../../orchestrator/async-utils.js';
 import { MAX_TITLE_LENGTH } from '../../orchestrator/orchestrator.js';
 import { isUnknownProfileError, profileParam } from '../../orchestrator/registry.js';
 import type { AppServices, Orchestrator } from '../../services.js';
+import { serverObsFeeds } from '../../studio/obs.js'; // Relay Max
 import { audit, requireUser, sendError, type RouteOptions } from '../guards.js';
+import { SWITCHER } from '../../../../shared/words.js';
 
 const TitleBody = z.object({
   title: z
@@ -16,7 +19,8 @@ const TitleBody = z.object({
     .refine((s) => textLength(s) <= MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`),
 });
 
-const AutoBody = z.object({ autoGoLive: z.boolean() });
+// `confirm` (Relay Max, additive): needed only to turn auto go-live on for the profile this server's CTD OBS feeds.
+const AutoBody = z.object({ autoGoLive: z.boolean(), confirm: z.boolean().optional() });
 const TestModeBody = z.object({ testMode: z.boolean() });
 
 function issues(err: z.ZodError): string {
@@ -95,8 +99,18 @@ const sessionRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
     if (!orch) return reply;
     const parsed = AutoBody.safeParse(req.body);
     if (!parsed.success) return sendError(reply, 400, issues(parsed.error), 'invalid');
+    // Relay Max (docs/relay-pro/OBS.md → Auto go-live): CTD OBS on this server sends all the
+    // time, so for the profile it feeds auto go-live means "live the next time CTD OBS starts
+    // sending". No client turns that on by accident: it has to say `confirm: true`, and turning
+    // it on never starts a show by itself (orchestrator: autoWaitsForNextSend). Turning it off,
+    // and every profile CTD OBS does not feed, is as it always was.
+    const fedByServerObs = serverObsFeeds(services, orch.profileId) === true;
+    if (parsed.data.autoGoLive && fedByServerObs && parsed.data.confirm !== true) {
+      return sendError(reply, 409, `${AUTO_GO_LIVE_CONFIRM_MEANING} To turn it on, send { "autoGoLive": true, "confirm": true }.`, AUTO_GO_LIVE_CONFIRM_CODE);
+    }
     orch.setAutoGoLive(parsed.data.autoGoLive);
-    audit(services, req, 'session.auto', auditDetail(services, orch, parsed.data.autoGoLive ? 'on' : 'off'));
+    const how = parsed.data.autoGoLive ? (fedByServerObs ? `on (confirmed: the ${SWITCHER} feeds this profile)` : 'on') : 'off';
+    audit(services, req, 'session.auto', auditDetail(services, orch, how));
     return orch.state();
   });
 

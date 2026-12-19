@@ -3,7 +3,8 @@
 In Relay Pro, CTD Overlay (the **Studio**: overlays, templates, shows, the Live console) runs as a
 child process of CTD Relay, the way Relay already runs MediaMTX and FFmpeg. One container, one
 address to open; Overlay's code is the same as in `overlay/`. Plan: [docs/PLAN.md](../PLAN.md)
-section 1. Code: `relay/server/src/studio/`.
+section 1. Code: `relay/server/src/studio/`. Relay Max runs CTD OBS the same way, beside it:
+[OBS.md](OBS.md).
 
 "The Studio" is this document's name for that half. People see one product, **Relay Pro**, with
 one header and one menu on every page of both halves: [One interface](#one-interface) below.
@@ -61,6 +62,11 @@ What the proxy does (`studio/proxy.ts`):
 - Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's. Overlay picks its
   admin headers or an overlay page's on the path as it routes it (`/o/%2e%2e/` is the admin UI, with
   its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
+- One thing is taken out of Overlay's answer: a `Set-Cookie` that names Relay's own session cookie
+  (`ctd_session`; `isRelaySetCookie`, the same check the `/obs/` proxy uses). Overlay's pages are
+  on Relay's origin, so an Overlay with a bug, or one taken over, could otherwise sign a person out
+  of Relay or put their browser in another session. Overlay's own cookies (`skp_session`,
+  `__Host-skp_session`, anything else it sets) pass exactly as sent.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
   prefix after `..` is resolved: **404**. A person's browser loading a page under `/studio/` (a
@@ -84,6 +90,74 @@ alike. Overlay sees the real client address, so its LAN-only rules hold: with
 except on a request Relay signed for a signed-in person (section 2: Relay has authenticated them,
 through its tunnel too).
 
+## CTD OBS Web under `/obs/` (RELAY MAX)
+
+RELAY MAX runs CTD OBS headless in the same image, as a second child Relay supervises (lane
+R1). Its web UI, **CTD OBS Web**, is served on Relay's port under `/obs/` only. The proxy is
+`studio/obs-routes.ts` and `studio/obs-proxy.ts`. It finds CTD OBS through R1's supervisor
+(`obsOf(services)`, `studio/obs.ts`, [OBS.md](OBS.md)): its web port, its status, and its
+signer (`obs.identity`, audience `ctd-obs`).
+
+The contract with CTD OBS Web:
+
+- It listens on loopback (`127.0.0.1`) on `CTD_OBS_WEB_PORT` (default **4860**, Relay's
+  `RELAY_PRO_OBS_WEB_PORT`), with base path
+  `CTD_OBS_WEB_BASE_PATH=/obs` (for the links it builds). Relay forwards `/obs/…` with **the
+  prefix stripped**, as for `/studio/` ([MAX-INTEGRATION.md](MAX-INTEGRATION.md)): `/obs/x` arrives
+  as `/x` with `X-Forwarded-Prefix: /obs`, and the page's WebSocket `/obs/ws` as `/ws`. `/obs`
+  redirects to `/obs/`.
+- It answers `GET /healthz` on that port. That is the supervisor's readiness check, which Relay
+  reads straight from the port. Through the proxy `/obs/healthz` is a path like any other: for
+  signed-in admins and operators only.
+- It trusts only Relay's signed `x-relaypro-identity` header for audience `ctd-obs`, with the secret
+  in the file `CTD_OBS_IDENTITY_FILE` names: `$DATA_DIR/obs-config/relay-identity.key`
+  ([SIGN-IN.md](SIGN-IN.md) → CTD OBS).
+
+What the proxy does:
+
+- Connects to `127.0.0.1:<the web port>` only, and only while the supervisor says its own child is
+  there (state `starting` or `running`). While CTD OBS is stopped or between restarts nothing is
+  connected, so whatever else might hold that port gets no request and no signed header.
+- Forwards plain HTTP, **Server-Sent Events** (each event as it comes) and **WebSockets** (the
+  upgrade, a GET with no body, goes upstream on a connection of its own with its own identity
+  header, then bytes flow both ways). Bodies stream up to **8 MiB** (`OBS_MAX_BODY_BYTES`). It
+  does not use Relay's 1 MiB body limit.
+- Strips hop-by-hop headers, the client's `X-Forwarded-*`/`Forwarded`/`X-Real-IP`/`Via` and
+  Cloudflare's visitor headers (`CF-Connecting-IP`, `True-Client-IP`), every `x-relaypro-*` and
+  `x-ctd-*`, `Authorization`, and Relay's session cookie. It sets `Host`, `Origin` (when it was
+  Relay's own), `X-Forwarded-For/-Proto/-Host/-Prefix`, and a fresh identity header for this one
+  request. Nothing is forwarded without one.
+- Answers with CTD OBS Web's own headers, except a `Set-Cookie` for Relay's own session cookie
+  (`ctd_session`), which is dropped: the page is on Relay's origin, and its child never gets to
+  sign anyone out of Relay or into another session.
+- Gives CTD OBS Web **30 s** to begin an answer (`OBS_RESPONSE_TIMEOUT_MS`) and **10 s** to answer
+  a WebSocket upgrade (`OBS_WS_HANDSHAKE_TIMEOUT_MS`). An answer that has begun is not timed.
+- Keeps at most **256** WebSockets open at once (`OBS_MAX_TUNNELS`).
+- An event stream or WebSocket ends within 30 s once the person signs out of Relay, is removed, or
+  their role changes, and at once when Relay shuts down.
+
+| Request | Answer |
+| --- | --- |
+| Signed out, a page load | 302 to `/login?next=/obs/…` |
+| Signed out, anything else (a bearer token included) | 401 `unauthenticated` |
+| Signed in, a role without CTD OBS (see SIGN-IN.md) | 403 `forbidden` |
+| A change (not GET/HEAD/OPTIONS), or any WebSocket, from a foreign `Origin` or `Sec-Fetch-Site: cross-site`; a WebSocket with no `Origin` | 403 `origin` |
+| A path that leaves `/obs/` after `..` (`%2e%2e` too) | 404 `not_found` |
+| An encoded `/`, `\` or NUL (`%2f`, `%5c`, `%00`), a `\`, or an empty segment (`//`) in the path | 400 `bad_path` |
+| A request target over 2 KiB / a body over 8 MiB / headers over Node's 16 KiB | 414 / 413 `too_large` / 431 |
+| A WebSocket upgrade that is not a GET / that says it carries a body | 405 `method_not_allowed` / 400 `bad_request` |
+| CTD OBS off (Relay Max runs it always; `RELAY_PRO_OBS=0` with the saved switch off is the one way), or not bound | **503** `obs_disabled` |
+| CTD OBS on, but not running (restarting, stopped), not reachable, or not answering in time | **502** `obs_unavailable`, `Retry-After: 5`, `{ obs: { state, restarts } }` |
+| A request whose body stops coming for 30 s | 408 `request_timeout` |
+| One WebSocket more than 256 | 503 `obs_busy`, `Retry-After: 5` |
+
+Every refusal and error is JSON (`{ error, code }`), except for a browser loading a page, which
+gets a short HTML page saying the same thing. A WebSocket's refusal is written on its socket
+before the upgrade.
+
+Settings: CTD OBS's own (`RELAY_PRO_OBS`, `RELAY_PRO_OBS_WEB_PORT`, the Settings toggle) are the
+supervisor's: [OBS.md](OBS.md). The proxy adds none.
+
 ## One interface
 
 Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page of Relay's web UI
@@ -99,10 +173,24 @@ page loads; `web/src/state/shell.ts` asks whether the Studio is on and remembers
 browser). The Studio gets it from Relay:
 
 `GET /api/pro/shell` (Relay's session cookie; `401` signed out; `cache-control: no-store`) →
-`{ brand, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
+`{ brand, edition, words?, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
 logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
 everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
 apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
+`edition` is `"pro"` or `"max"` and `brand` is that product's name, "Relay Pro" or "Relay Max"
+([OBS.md](OBS.md) → Relay Pro or Relay Max); the Studio's pages write the name they were given
+(`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
+answer also has `words: { switcher, video }`, its two words for the video engine
+([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
+**Relay Max only:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
+`{ "id": "obs", "label": "Switcher", "href": "/obs/" }`, after Media and before Chat: with the
+Studio's pages it is what makes the picture, and like them it is another program's page behind
+Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
+`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
+off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
+on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
+down to 1101 px, where the menu goes behind its button, in both halves
+(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
 `account` is more links of the account menu for this person. `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.
@@ -233,8 +321,9 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 
 | Port | What |
 | --- | --- |
-| 8443 | Relay's web UI and API; the Studio under `/studio/`; `/o/`, `/sdk/`, `/media/` |
+| 8443 | Relay's web UI and API; the Studio under `/studio/`; `/o/`, `/sdk/`, `/media/`; CTD OBS Web under `/obs/` |
 | 4848 | Overlay's own port, published for OBS on the LAN (`OVERLAY_PORT`). Never forwarded on the router |
+| 4860 | CTD OBS Web (`RELAY_PRO_OBS_WEB_PORT`): loopback inside the container only, reached through `/obs/` on 8443. Never published |
 | `RELAY_INTERNAL_PORT` | Loopback inside the container only (the internal link); never published |
 
 ## Running it
@@ -251,6 +340,14 @@ Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
 
 - `relay/server/src/studio/*.test.ts` (Vitest): the supervisor with a stand-in child, the
   proxy, the settings.
+- `relay/server/src/studio/obs-routes.test.ts` (Vitest): the `/obs/` proxy against a stand-in CTD OBS
+  Web that checks the identity header as CTD OBS must, and against the real stub (R5). It covers roles, header stripping, replay,
+  audience mix-up (against Overlay's own verifier too), path traversal, oversized requests,
+  cross-site requests, SSE and WebSockets (both ended with the session, and with Relay), the
+  child's cookies, the timeouts and limits, and the 503 and 502.
+- `relay/server/src/studio/obs-proxy.e2e.test.ts`: Relay's app with the real stand-in CTD OBS
+  started by its supervisor, on Relay's own port, the LAN port, the tunnel's listener and the
+  internal link (a few seconds).
 - `relay/server/src/studio/studio.e2e.test.ts`: Relay's app with the real Overlay (a few
   seconds). `SKIP_STUDIO_E2E=1` skips it.
 - One interface: `relay/server/src/http/routes/shell.test.ts` (`GET /api/pro/shell`: signed out,

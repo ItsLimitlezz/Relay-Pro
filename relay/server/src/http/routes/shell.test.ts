@@ -18,6 +18,7 @@ import { createRepos } from '../../db/repos.js';
 import { createSecretBox } from '../../security/secretbox.js';
 import type { AppServices, Repos } from '../../services.js';
 import { bindStudio, type Studio } from '../../studio/index.js';
+import { bindObs, createObs, OBS_SETTINGS_KEY } from '../../studio/obs.js';
 import authPlugin from '../auth-plugin.js';
 import authRoutes from './auth.js';
 import shellRoutes from './shell.js';
@@ -114,6 +115,7 @@ describe('GET /api/pro/shell', () => {
     expect(res.headers['content-type']).toMatch(/^application\/json/);
     expect(res.json()).toEqual({
       brand: 'Relay Pro',
+      edition: 'pro',
       user: { username: 'alex', role: 'admin' },
       nav: [
         { id: 'dashboard', label: 'Dashboard', href: '/' },
@@ -135,6 +137,74 @@ describe('GET /api/pro/shell', () => {
       studio: { enabled: true },
       live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' },
       version: { version: 'test', commit: null, buildDate: null, apiRevision: API_REVISION },
+    });
+  });
+
+  // Relay Max: the CTD OBS item, which the Studio's header draws from this answer.
+  describe('the CTD OBS item (Relay Max)', () => {
+    /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
+    const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
+    beforeEach(() => {
+      (services.config as { edition?: string }).edition = 'max';
+    });
+
+    it('is Relay Max by name, and says so for the Studio\'s header', async () => {
+      const res = (await shell(login('admin'))).json<ShellResponse>();
+      expect(res.brand).toBe('Relay Max');
+      expect(res.edition).toBe('max');
+      // Its two words for the engine, for the Studio and the Switcher's own page to write.
+      expect(res.words).toEqual({ switcher: 'Switcher', video: 'video' });
+    });
+
+    it('never appears in Relay Pro, whatever is bound or switched on', async () => {
+      (services.config as { edition?: string }).edition = 'pro';
+      studio(true);
+      const admin = login('admin', 'alex');
+      const before = (await shell(admin)).body;
+      obs({ RELAY_PRO_OBS: '1' });
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
+      expect((await shell(admin)).body).toBe(before);
+      expect(before).not.toMatch(/obs/i);
+      expect(JSON.parse(before)).toMatchObject({ brand: 'Relay Pro', edition: 'pro' });
+    });
+
+    it('with CTD OBS off the answer is byte for byte what it is with none on this server', async () => {
+      studio(true);
+      const admin = login('admin', 'alex');
+      const op = login('operator');
+      const before = [(await shell(admin)).body, (await shell(op)).body];
+      obs(); // bound, switched off
+      expect([(await shell(admin)).body, (await shell(op)).body]).toEqual(before);
+      expect(before.join()).not.toMatch(/obs/i);
+    });
+
+    it('while it is on (RELAY_PRO_OBS=1 or the Settings switch), admins and operators get it: after Media, before Chat, a page at /obs/', async () => {
+      studio(true);
+      obs({ RELAY_PRO_OBS: '1' });
+      const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
+      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
+      // With video on, the account menu has what Record has recorded, for both roles. It is not an
+      // item of the main menu, which fills its row at 1280 px as it is.
+      expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
+      expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
+      const operator = (await shell(login('operator'))).json<ShellResponse>();
+      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'Profile']);
+      expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
+      // Nothing else in the answer changes with it.
+      const { nav: _nav, ...rest } = admin;
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'words']);
+    });
+
+    it('follows the Settings switch at once, with the Studio on or off', async () => {
+      obs();
+      const admin = login('admin');
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
+      expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
+      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
     });
   });
 
@@ -189,7 +259,7 @@ describe('GET /api/pro/shell', () => {
     const session = repos.authSessions.touch(cookieHeader.split('=')[1]!)!;
     expect(res.body).not.toContain(session.csrfToken);
     expect(res.body).not.toContain(cookieHeader.split('=')[1]!);
-    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'live', 'logout', 'nav', 'studio', 'user', 'version']);
+    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'nav', 'studio', 'user', 'version']);
     expect(Object.keys(body.user).sort()).toEqual(['role', 'username']);
   });
 

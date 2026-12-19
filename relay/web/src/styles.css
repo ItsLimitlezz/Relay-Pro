@@ -497,6 +497,21 @@ img {
 .card-body {
   padding: 16px 18px 18px;
 }
+/* A phone: a long action beside the heading (Extra feeds: "How to send video to an extra feed") left
+   the heading no room and the two overlapped. The action goes under the heading when both don't fit. */
+@media (max-width: 560px) {
+  .card-header {
+    flex-wrap: wrap;
+  }
+  .card-header-text {
+    flex: 1 1 11rem;
+  }
+  .card-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
 .card-body.is-flush {
   padding: 0;
 }
@@ -1304,6 +1319,80 @@ img {
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
+/* Relay Max: the Video chip (components/VideoChip.tsx). On a wide bar: its dot, "Video" and the
+   state. On a narrow one it steps back while all is well, and is its dot and name when not. */
+.live-pill.video-chip {
+  gap: 6px;
+}
+.live-pill.video-chip .video-chip-name {
+  color: var(--text-muted);
+}
+.live-pill.is-danger {
+  color: var(--danger);
+}
+.live-pill.video-chip.is-warn .video-chip-name,
+.live-pill.video-chip.is-danger .video-chip-name {
+  color: inherit;
+}
+@media (max-width: 900px) {
+  .topbar-inner > .live-pill.video-chip.is-quiet {
+    display: none;
+  }
+  .topbar-inner > .live-pill.video-chip .video-chip-state {
+    display: none;
+  }
+}
+
+/* Settings › Video (Relay Max): the engine's settings in groups, two fields side by side where they
+   belong together (a width and its height). On a narrow screen each field takes the row. */
+.video-group {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 12px 0 0;
+  min-width: 0;
+}
+.video-group > legend {
+  padding: 0 8px 0 0;
+  font-weight: 600;
+}
+.video-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .video-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Relay Max, Settings › Health and logs: the log view. Lines never wrap the page: the box scrolls. */
+.log-view {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.log-view:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The narrowest phones: the running clock is on the dashboard; the bar keeps "LIVE". */
+@media (max-width: 380px) {
+  .topbar-inner > .live-pill .live-elapsed {
+    display: none;
+  }
+}
 
 .user-menu {
   position: relative;
@@ -1720,6 +1809,31 @@ img {
   .test-pill-long {
     display: none;
   }
+  /* A phone's top bar holds the menu button, the profile, TEST, the status pill and the account.
+     With "LIVE 01:23:45" there was no room: the profile's box was squeezed to nothing and its
+     button stuck out over the TEST pill. Now the pills are tighter, the profile keeps room for its
+     arrow and gives way first, and the TEST pill gives up its word before its flask. */
+  .profile-switcher {
+    min-width: 40px;
+    flex-shrink: 100;
+  }
+  .topbar-inner > .live-pill {
+    gap: 5px;
+    padding: 0 8px;
+    letter-spacing: 0.08em;
+  }
+  .topbar-inner > .live-pill.is-test {
+    flex: 0 1 auto;
+    min-width: 30px;
+    overflow: hidden;
+  }
+  .topbar-inner > .live-pill.is-test > svg {
+    flex: none;
+  }
+  .topbar-inner > .live-pill.is-test > span {
+    min-width: 0;
+    overflow: hidden;
+  }
   .main {
     padding-top: 14px;
   }
@@ -1914,6 +2028,69 @@ img {
   justify-content: flex-end;
   gap: 8px 12px;
 }
+/* Relay Max: the Recordings page. A file's name can be long: it wraps inside its row. */
+.recordings-list .recording-name {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.recordings-stale {
+  margin: 0;
+  padding: 10px 16px 0;
+}
+/* Relay Max: Record, the row under Go live on the dashboard of the profile the Switcher feeds. */
+.status-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.status-record-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.status-record-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.status-record-state {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.status-record-state.is-recording {
+  color: var(--text);
+}
+.status-record-state.is-paused {
+  color: var(--warn);
+}
+.status-record-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.status-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-record-error {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .status-card.is-test {
   border-color: color-mix(in srgb, var(--test) 55%, var(--border));
 }
@@ -2081,6 +2258,18 @@ img {
 .feed-icon {
   color: var(--text-muted);
   flex: none;
+}
+/* Relay Max: where the picture of an input comes from ("From the Switcher."), and for an input
+   that was unlinked, the admin's button to give it back. Its colour is the tone's own class. */
+.feed-from {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+.feed-from > span {
+  flex: 1 1 14rem;
 }
 .feed-icon svg {
   display: block;
@@ -2863,3 +3052,41 @@ img {
 .media-source-list dd { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .check-delay summary { cursor: pointer; }
 .check-delay p { margin: 4px 0 0; }
+
+/* Relay Max: CTD OBS on this server (dashboard card). */
+.server-obs-health {
+  margin: 0;
+}
+.server-obs-auto {
+  margin: 14px 0 0;
+}
+/* The room a line will take once it is known: there, not seen (ServerObsCard.tsx: AutoNoteSpace). */
+.server-obs-reserve {
+  visibility: hidden;
+}
+.server-obs-actions {
+  margin-top: 16px;
+}
+/* The question before auto go-live is turned on for the profile CTD OBS on this server feeds. */
+.status-auto-confirm {
+  margin-top: 14px;
+}
+.status-auto-confirm p {
+  margin: 0 0 8px;
+}
+/* Phone: the card's badge and "Open CTD OBS" go on their own row under the title. */
+@media (max-width: 560px) {
+  .server-obs-card > .card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* This header is a column: the room the general phone rule keeps for a heading beside its
+     action (a flex-basis) would be HEIGHT here, an empty gap under the subtitle. */
+  .server-obs-card > .card-header > .card-header-text {
+    flex: 0 0 auto;
+  }
+  .server-obs-card > .card-header .card-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}

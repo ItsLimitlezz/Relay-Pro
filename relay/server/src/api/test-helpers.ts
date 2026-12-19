@@ -183,7 +183,14 @@ export function memoryConnectedAppsRepo(now: () => number = Date.now): Connected
 /** Orchestrator registry stand-in: one state per profile (`states`), summaries computed like the engine's. */
 export function fakeOrchestrators(repos: Repos, stateOf: (profileId: string) => SessionState): OrchestratorRegistry {
   const unknown = () => Object.assign(new Error('Unknown profile'), { statusCode: 404, code: 'unknown_profile' });
-  const orchestrator = (profileId: string) => ({ profileId, state: () => stateOf(profileId) }) as unknown as Orchestrator;
+  const orchestrator = (profileId: string) =>
+    ({
+      profileId,
+      state: () => stateOf(profileId),
+      setAutoGoLive: (value: boolean) => {
+        stateOf(profileId).autoGoLive = value;
+      },
+    }) as unknown as Orchestrator;
   return {
     get(profileId) {
       if (!repos.profiles.get(profileId)) throw unknown();

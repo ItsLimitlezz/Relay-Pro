@@ -290,9 +290,15 @@ export interface TitleResponse {
   title: string;
   results: TitleResult[];
 }
-/** PUT /api/session/auto [user] -> SessionState */
+/**
+ * PUT /api/session/auto [user] -> SessionState
+ * Relay Max: for the profile this server's CTD OBS feeds, turning it on needs `confirm: true`
+ * (409 code 'confirm_required' without it; shared/server-obs.ts, docs/relay-pro/OBS.md → Auto go-live).
+ */
 export interface SetAutoGoLiveRequest {
   autoGoLive: boolean;
+  /** "I know the show goes live the next time CTD OBS starts sending." Only looked at where it is needed. */
+  confirm?: boolean;
 }
 /** PUT /api/session/test-mode [user] -> SessionState. 409 code 'session_live' while a session runs. */
 export interface SetTestModeRequest {
@@ -550,10 +556,32 @@ export interface ObsRelayStatus {
    * How a phone reaches OBS right now (Relay Pro): 'uplink' = the CTD OBS plugin connected out to
    * Relay (no port opened on the OBS computer; preferred), 'dial' = Relay connects to OBS's address
    * on its network, null = neither is set up (or the plugin says sharing is off).
+   * 'local' (RELAY MAX, API 1.23) = the CTD OBS running inside Relay Pro (server mode), the
+   * default for phones while server mode is on and it runs. Null also while server mode is on, the
+   * CTD OBS on the server is not running and no other OBS can be reached (see `local.running`).
    */
-  via: 'uplink' | 'dial' | null;
+  via: 'local' | 'uplink' | 'dial' | null;
   /** CTD OBS plugins connected through the OBS uplink (docs/API.md §12.3), newest first. */
   uplinks: ObsUplinkInfo[];
+  /**
+   * The local CTD OBS (docs/API.md §12.4, API 1.23). Only while server mode is on: with it off the
+   * answer has no `local`, as before Relay Max.
+   */
+  local?: ObsLocalInfo;
+}
+/** The CTD OBS that runs inside Relay Pro in server mode (docs/API.md §12.4, API 1.23). */
+export interface ObsLocalInfo {
+  /** Its reserved app id, `ctd-obs-server`. */
+  appId: string;
+  name: string;
+  /** Server mode is on (RELAY_PRO_OBS=1 or the Settings toggle): phones can pick this OBS. Always true where `local` is present. */
+  enabled: boolean;
+  /** On and running (the supervisor's state is `running`): phones reach this OBS unless they pick a desktop one. */
+  running: boolean;
+  /** Its obs-websocket port on 127.0.0.1. */
+  port: number;
+  /** Phone sessions on it now. */
+  sessions: number;
 }
 /** A CTD OBS plugin's OBS uplink (GET /api/v1/apps/{appId}/obs/uplink), as Settings → API shows it. */
 export interface ObsUplinkInfo {
@@ -573,18 +601,18 @@ export interface UpdateObsRelayRequest {
   /** Omitted = keep the saved one; '' or null = none (OBS's "Enable Authentication" is off). */
   password?: string | null;
 }
-/** `via`/`uplink`: the way the test reached OBS (host and port are null over the uplink). */
+/** `via`/`uplink`: the way the test reached OBS (host and port are null over the uplink; 127.0.0.1 for 'local'). */
 export type ObsRelayTestResult =
   | {
       ok: true;
-      via: 'uplink' | 'dial';
+      via: 'local' | 'uplink' | 'dial';
       host: string | null;
       port: number | null;
       uplink: { appId: string; name: string } | null;
       obsVersion: string | null;
       obsWebSocketVersion: string | null;
     }
-  | { ok: false; via: 'uplink' | 'dial' | null; host: string | null; port: number; error: string };
+  | { ok: false; via: 'local' | 'uplink' | 'dial' | null; host: string | null; port: number; error: string };
 
 // ---------------------------------------------------------------------------
 // Spotify (now playing + chat song requests), per profile [admin]

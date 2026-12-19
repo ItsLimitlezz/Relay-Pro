@@ -43,6 +43,7 @@ import { offlineFeedState } from './feed-state.js';
 import { feedPath } from './paths.js';
 import { redactFragments, redactSecretsInText } from './redact.js';
 import { routeTargetProblem, type HostLookup } from './route-target.js';
+import { SWITCHER, VIDEO_CAP, wordsAreMax } from '../../../shared/words.js';
 
 export const GUEST_ROUTE_SETTINGS_KEY = 'guestRoutes';
 
@@ -92,6 +93,8 @@ export interface GuestRoutesOptions {
   log: Logger;
   /** Is this profile's session starting, live or stopping? (profile routes can't change then) */
   isLive?: (profileId: string) => boolean;
+  /** Is this profile input one Relay makes itself right now (media/vertical-crop.ts)? Only for the words of a refusal. */
+  madeByRelay?: (profileId: string, feed: Feed) => boolean;
   /** Host names this Relay is reached at (loop protection). */
   selfHosts?: () => string[];
   lookup?: HostLookup;
@@ -433,10 +436,18 @@ export class GuestRoutes {
     } catch {
       online = false;
     }
+    if (online && holder !== run.row.id && this.opts.madeByRelay?.(pid, feed)) {
+      return {
+        code: 'input_busy',
+        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because this server has no graphics card. To change what the vertical shows, turn on the vertical canvas in Settings › ${VIDEO_CAP}: the ${SWITCHER} then draws the vertical itself, and a guest feed goes in as one of its sources.`,
+      };
+    }
     if (online && holder !== run.row.id) {
       return {
         code: 'input_busy',
-        message: `OBS is already sending ${feedLabel(feed)} to "${profile.name}". Relay won't replace OBS's own feed: stop that output in OBS first, then start the route.`,
+        message: wordsAreMax()
+          ? `"${profile.name}" already has a ${feedLabel(feed).toLowerCase()} picture coming in, and Relay won't replace it. In Relay Max a guest feed goes into the picture as a source in the ${SWITCHER}.`
+          : `OBS is already sending ${feedLabel(feed)} to "${profile.name}". Relay won't replace OBS's own feed: stop that output in OBS first, then start the route.`,
       };
     }
     return null;

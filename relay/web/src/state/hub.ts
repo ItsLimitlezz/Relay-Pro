@@ -2,7 +2,7 @@
 // connected apps and their resources, and profile pickers for tokens (Settings → API).
 
 import type { ApiScope, AppResource, ConnectedApp, PairingRequest, Profile, ScopeUpgradeRequest } from '@shared/types';
-import { PRODUCT_NAME } from '@shared/shell';
+import { PRODUCT_NAME } from '../edition';
 import { ADMIN_ONLY_SCOPES, API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
 import { formatAgo, plural } from '../components/format';
 import { findProfile, profileLabel, sortProfiles } from './profiles';

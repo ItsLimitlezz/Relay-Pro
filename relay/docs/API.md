@@ -60,11 +60,11 @@ Authorization: Bearer ctd_pat_3fK9wQ1v…
 |---|---|
 | `chat:read` | `GET /chat`, `chat.*` and `alert.*` events |
 | `status:read` | `GET /status`, `GET /profiles`, `stream.*`, `feed.*`, `destination.*`, `issue.*` (v1.16), `profile.status`, `profiles.changed`, `system.notice` events; guest feed lists, previews and `guest.*` events (§18, v1.17); guest feed routes and their state, without keys (§18.8) |
-| `ingest:read` | `GET /profiles/{id}/ingest`: OBS server URL and **stream keys** (only for apps that configure OBS) |
+| `ingest:read` | `GET /profiles/{id}/ingest`: OBS server URL and **stream keys** (only for apps that configure OBS); `GET /obs/local/media`, from loopback only, while CTD OBS on the server is on: its feed and output URLs (v1.23, §21) |
 | `apps:read` | `GET /apps`, `GET /profiles/{id}/overlays`, `GET /profiles/{id}/overlay-summary` (§9.5), `apps.changed` and `app.message` events |
 | `apps:write` | `PUT`/`DELETE /apps/{id}`, `POST /apps/{id}/heartbeat`, `POST /messages` |
 | `obs:write` | `POST /apps/{id}/events`: OBS events into the hub (the CTD OBS plugin; v1.4, §10); `PUT /apps/{id}/obs-websocket` (v1.6, §12.1) and the OBS uplink `GET /apps/{id}/obs/uplink` (v1.21, §12.3), only for the app the token registered |
-| `obs:control` | `GET /obs/socket`: control OBS through Relay's OBS socket relay (CTD Live mobile; v1.6, §12) |
+| `obs:control` | `GET /obs/socket`: control OBS through Relay's OBS socket relay (CTD Live mobile; v1.6, §12); `GET /apps/{id}/obs/socket` (a picked OBS) and `GET /obs/targets` (v1.23, §12.4) |
 | `show:read` | Show profiles (§14): `GET /profiles/{id}/show…` (manifests, bundles), `GET /blobs/{sha256}`, `GET /library`, `show.changed` and `library.changed` events (v1.9) |
 | `show:write` | `POST /profiles/{id}/show/revisions`, `POST /blobs/check`, `PUT /blobs/{sha256}`: save revisions and upload files (v1.9) |
 | `show:secrets` | `GET /profiles/{id}/show/revisions/{rev}/secrets`: third-party secrets (URL keys, passwords) saved with a show profile. Grant it per trusted machine only (v1.9) |
@@ -114,7 +114,8 @@ counts as none).
 | 404 | `unknown_route` | No route with that id on that guest feed (v1.17, §18.8) |
 | 400 | `invalid_target` | A route's custom server URL is refused (scheme, loopback/link-local, this Relay, LAN off) (v1.17, §18.8) |
 | 409 | `input_busy` | OBS's own feed, or another route, is on the profile input a route wants (v1.17, §18.8) |
-| 409 | `session_live` | A profile route can't be started, stopped or removed while that profile is live (v1.17, §18.8) |
+| 409 | `session_live` | A profile route can't be started, stopped or removed while that profile is live (v1.17, §18.8); an input can't be marked as fed by CTD OBS (server) while its profile is live (v1.23, §21.3) |
+| 403 | `internal_only` | The built-in token of the CTD OBS on the server, used anywhere but Relay's loopback internal link (v1.23, §21.4) |
 | 409 | `route_active` | Stop the route before changing its server or key (v1.17, §18.8) |
 | 409 | `exists` | This guest feed already feeds that profile input (v1.17, §18.8) |
 | 409 | `app_owned` | The app id was registered by another token (`PUT /apps/{id}` takes the id over when that token is revoked, or when yours is newer, the app is of the same kind and it is offline (v1.6) or has the same `name` and your token covers that token's profile (the same app paired again; see §9.3)) |
@@ -256,6 +257,15 @@ event stream.
   `message: "Skipped — Kick has no test mode"`, never `down`. Test mode never changes a channel
   title (Twitch, Kick), which is public even during a bandwidth test; `session.title` is applied
   when the stream goes live outside test mode.
+- `session.autoGoLive`: whether the profile goes live by itself when OBS starts sending. Read
+  only in `/api/v1`: no route of it changes auto go-live, with any token. The web UI's route is
+  `PUT /api/session/auto` `{ "autoGoLive": true | false }` (a signed-in person, with the CSRF
+  header; `?profile=<id>`). **With a video engine on this server:** for the profile it feeds
+  (`GET /api/system/obs` → `profileId`, while `enabled`), it is `false` unless someone turned it
+  on for that profile, because CTD OBS sends all the time. Turning it on there needs
+  `{ "autoGoLive": true, "confirm": true }`; without `confirm: true` the answer is `409`
+  `{ "error": "…", "code": "confirm_required" }` and nothing changes. `confirm` is ignored where it
+  is not needed, and turning it off never needs it. docs/relay-pro/OBS.md → Auto go-live.
 - `viewers`: current viewers while live, as the platform reports them: Twitch, Kick and Facebook Page
   (polled every 30 s), YouTube (every 60 s), Instagram and TikTok (read from the live page). `null`
   when unknown: not live, not reported yet, hidden by the platform, or never reported (X, custom
@@ -263,6 +273,18 @@ event stream.
 - `platforms[]`: per-platform rollup. `live` if any of its destinations is live; `viewers` is the sum
   of known counts (null if none known); `error` is the message of the first down destination that
   has one (`null` if none does; check `destinations[].down` for the down state itself).
+- `obs` (v1.23, additive; only while the video engine on this server is switched on, absent
+  otherwise): CTD OBS run headless by Relay, the same for every profile:
+  `{ enabled, state, since, restarts, crashes, problem, health }`, with `state` one of `starting`,
+  `running`, `restarting`, `stopped`; `restarts` every new CTD OBS process since Relay started (an
+  admin's Restart counts) and `crashes` how often CTD OBS ended badly (it exited by itself, hung and
+  was killed, or crashed while being stopped); and `health` CTD OBS's own report
+  `{ ok, obs, outputs: { landscape, vertical }, fps, cpu, skippedFrames, at }`, plus `renderer`
+  (`"software"`: no GPU, or `"gpu"`), `rendererName`, `verticalCanvas` (`false`: CTD OBS sends
+  landscape only; absent means on) and `fpsTarget` (the frame rate it is set to send; `fps` is what
+  it really draws) only when CTD OBS reports them (`obs` is `running`,
+  `starting`, `crashed` or `unknown`; `ok: false` is a report too), or `null` while it isn't running
+  or didn't answer. docs/relay-pro/OBS.md in Relay Pro.
 
 ### `GET /api/v1/clock?t0=<your time>&profile=<id>` — `status:read` (v1.3)
 
@@ -1270,13 +1292,16 @@ so the same token works on both.
 
 CTD Live mobile drives OBS with obs-websocket 5. On mobile data it can't reach OBS on your LAN (and
 OBS's WebSocket port should never be forwarded to the internet), so it connects to Relay instead and
-Relay relays the session to OBS. Relay reaches OBS one of two ways:
+Relay relays the session to OBS. Relay reaches OBS one of two ways (three in Relay Pro's server
+mode, §12.4):
 
 ```
 uplink (v1.21, preferred):
 phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ◀──wss …/apps/{appId}/obs/uplink── CTD OBS plugin ──ws──▶ OBS 127.0.0.1:4455
 dial-in (fallback):
 phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
+local (v1.23, Relay Pro server mode, §12.4):
+phone ──wss://<public address>/api/v1/obs/socket + token──▶ Relay Pro ──ws 127.0.0.1 + password file──▶ CTD OBS (same server)
 ```
 
 - **The OBS uplink (§12.3):** the CTD OBS plugin connects *out* to Relay and keeps that connection
@@ -1345,9 +1370,9 @@ Relay's own close codes (the reason is a sentence to show people):
 | Code | Meaning |
 |---|---|
 | 4100 | No uplink is connected and OBS's address isn't known yet (no address set, OBS never streamed to Relay), or the CTD OBS plugin says OBS isn't shared |
-| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep), the plugin can't reach OBS on its computer, or OBS didn't answer in time; retry with backoff |
-| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved); over the uplink: OBS rejected the plugin's sign-in |
-| 4103 | OBS went away mid-session, or the plugin's uplink dropped; reconnect with backoff |
+| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep), the plugin can't reach OBS on its computer, or OBS didn't answer in time; in server mode (§12.4), the CTD OBS on the server isn't running; retry with backoff |
+| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved); over the uplink: OBS rejected the plugin's sign-in; in server mode (§12.4): the CTD OBS on the server rejected its password, or its password file is no use |
+| 4103 | OBS went away mid-session, the plugin's uplink dropped, or (server mode) the CTD OBS on the server restarted; reconnect with backoff |
 | 4011 | The token was revoked: connect again with a new QR code |
 | 4007 | Something other than `Identify` was sent after `Hello` |
 | 1001 | Relay is restarting |
@@ -1357,7 +1382,9 @@ silent for 60 s. **Which OBS:** with dial-in there is one OBS per Relay, and a t
 profile reaches the same OBS. With uplinks, each plugin serves its token's profile: a phone limited
 to a profile uses an uplink of that profile, else one serving every profile, else dials (never
 another profile's plugin); an every-profile phone (and Relay's Test connection) uses an every-profile
-plugin, else the default profile's, else dials (never a plugin limited to another profile). Integration guide for the app:
+plugin, else the default profile's, else dials (never a plugin limited to another profile). With
+Relay Pro's server mode on (v1.23), the CTD OBS on the server comes before all of these, unless the
+phone picks another OBS (§12.4). Integration guide for the app:
 [`LIVE-MOBILE-INTEGRATION.md`](LIVE-MOBILE-INTEGRATION.md).
 
 ### 12.3 `GET /api/v1/apps/{appId}/obs/uplink` — `obs:write` (WebSocket, v1.21, Relay Pro)
@@ -1513,6 +1540,163 @@ Example (`→` plugin to Relay, `←` Relay to plugin):
   no port opened anywhere but Relay's.
 - Relay's tests: `server/src/api/obs-uplink.test.ts` (a fake plugin and a fake OBS: round trip,
   two sessions, the uplink dropping, refusals, fallback, preference, the tunnel listener).
+
+### 12.4 The CTD OBS on the server, and picking an OBS (v1.23, Relay Pro server mode)
+
+In **server mode** CTD OBS runs headless inside the Relay Pro image, as a child process Relay Pro
+supervises. Phones control it through the same OBS socket relay: obs-websocket 5, a Hello without
+`authentication`, the same close codes. Two things differ from a desktop OBS, because this one runs
+on the server as the same user as Relay: **which requests pass** and **whose phones reach it** (both
+below).
+
+```
+phone ──/api/v1/obs/socket──────────────────────▶ Relay Pro ──ws 127.0.0.1:4455──▶ CTD OBS (server, default)
+phone ──/api/v1/apps/{desktop app id}/obs/socket──▶ Relay Pro ◀──uplink (§12.3)── CTD OBS plugin (desktop)
+```
+
+**How Relay reaches it.** CTD OBS's obs-websocket listens on loopback only: `127.0.0.1`, port
+`CTD_OBS_WS_PORT` (default 4455), never published from the container. Its password is in the file
+`CTD_OBS_WS_PASSWORD_FILE` (mode 0600), written by Relay Pro's supervisor. Relay reads it through
+the supervisor for every new session and answers CTD OBS's challenge with it, as it does for a
+dialled OBS (§12.2); the password never reaches a phone, the API, the logs or the database, and a
+new password applies to the next session. Three rules hold for this link and no other:
+
+- **Only while it runs.** Relay connects to it only while the supervisor's state is `running`
+  (checked when the OBS is chosen and again when the connection is made). `starting`, `restarting`
+  and `stopped` are not `running`.
+- **Loopback only.** The connection goes to `127.0.0.1` and nowhere else; any other address is
+  refused in code before a socket is made.
+- **Never without the password.** If the supervisor has no usable password (the file is missing, or
+  is not one Relay wrote), nothing is connected and the phone gets 4102 with a reason.
+
+**Which requests pass.** A desktop OBS gets every frame unchanged. The CTD OBS on the server gets
+only request types on Relay's allow-list (`relay/server/src/api/obs-local-requests.ts`): what
+running a show takes.
+
+| Passed | Never passed (answered by Relay, see below) |
+| --- | --- |
+| `GetVersion`, `GetStats`, `GetVideoSettings`, the scene collection and profile lists | Anything that takes settings, a file path or a URL: `CreateInput`, `SetInputSettings`, `GetInputSettings`, filter and transition settings, `SetStreamServiceSettings`, `GetStreamServiceSettings`, `SetRecordDirectory`, `SaveSourceScreenshot`, `SetPersistentData`, `SetProfileParameter` |
+| Scenes: lists, program and preview scene (get and set) | Creating, removing or renaming scenes, inputs, items and filters |
+| Scene items: lists, enabled, locked, index, transform | Outputs: `StartStream`, `StopStream`, `StartRecord`, `StartOutput`, `SetOutputSettings` and the like (Relay starts and ends the show; a recording would fill the server's disk) |
+| Audio: mute, volume, balance, sync offset; monitor type and tracks (read) | `TriggerHotkeyByName`, `TriggerHotkeyByKeySequence` |
+| Transitions: lists, current transition and its duration, T-bar, `TriggerStudioModeTransition` | `CallVendorRequest` other than the listed pairs (below), `BroadcastCustomEvent` |
+| Filters: `GetSourceFilterList`, `SetSourceFilterEnabled` | Projectors and dialogs |
+| `GetSourceActive`, `GetSourceScreenshot` | |
+| Status: `GetStreamStatus`, `GetRecordStatus`, `GetVirtualCamStatus`, `GetReplayBufferStatus` | |
+| Media inputs: status, cursor, `TriggerMediaInputAction` | |
+| Studio mode: get and set | |
+
+A request that is not passed never reaches CTD OBS. Relay answers it itself with a normal
+`RequestResponse` (op 7): `requestStatus: { result: false, code: 703, comment: "<a sentence to show>" }`.
+A `RequestBatch` (op 8, at most 100 requests) runs whole or not at all: with one request that is
+not passed, every result of the batch is that refusal. `Reidentify` passes. Any other frame (not
+JSON, binary, not a client op) closes the socket with 4002. Events from CTD OBS are not filtered.
+Scenes and sources are set up by an admin in Relay Pro, under CTD OBS.
+
+`CallVendorRequest` passes only for an exact `vendorName` and `requestType` pair on Relay's list
+(`LOCAL_ALLOWED_VENDOR_REQUESTS` in the same file); every other vendor request is answered 703.
+The list is what CTD Live needs to show the vertical canvas and its multiview:
+
+| `vendorName` | `requestType` |
+| --- | --- |
+| `ctd` | `GetProgramScenes`, `GetKeepScenesLive` (read); `KeepScenesLive`, `ReleaseScenesLive` (a lease that keeps multiview scenes rendering: at most 30 s, 16 scenes per client, 12 in all; it costs CPU on the server while held and saves nothing) |
+| `aitum-vertical-canvas` | `get_scenes`, `current_scene`, `status`, `version` (read) |
+
+Not on it, among others: `switch_scene`, starting or stopping the canvas's stream, recording,
+backtrack or virtual camera, `update_stream_key`, `update_stream_server`. The pictures are
+`GetSourceScreenshot` (by `sourceUuid`, returned in the response), which is on the main list.
+
+**Whose phones reach it.** The CTD OBS on the server runs one profile's show. A token limited to
+another profile does not see it in `GET /obs/targets`, is never routed to it by `GET /obs/socket`
+(for that token the answer is what it would be with server mode off), and gets `403
+profile_forbidden` when it picks `ctd-obs-server`. That profile's tokens and every-profile tokens
+reach it.
+
+**Server mode** is on while Relay runs CTD OBS: `RELAY_PRO_OBS=1` or the Settings toggle
+([relay-pro/OBS.md](../../docs/relay-pro/OBS.md)); Relay follows the supervisor's state as it
+changes.
+
+**A built-in target.** The CTD OBS on the server has the reserved app id **`ctd-obs-server`**, like
+the built-in "Relay Pro Studio" token (§20.2): no token of yours can register that id (`PUT
+/apps/ctd-obs-server` answers `409 app_owned`), and no token at all can open an OBS uplink under it
+(`409 app_owned`), so no app can pose as it or take it over. The one token that registers it is the
+built-in one Relay issues for that CTD OBS itself (§21.4): while CTD OBS on the server runs it is in
+`GET /apps` as `ctd-obs-server`, kind `ctd-obs-plugin`, like a desktop CTD OBS, and it leaves the
+list when CTD OBS is switched off. `GET /obs/targets` lists it as kind `server` either way.
+
+**Which OBS a phone reaches** when more than one can be reached:
+
+1. The phone picked one: `GET /api/v1/apps/{appId}/obs/socket` reaches that OBS and **only** that
+   one. `ctd-obs-server` is the CTD OBS on the server; any other id is a desktop CTD OBS plugin
+   connected by uplink (§12.3). If a picked desktop OBS isn't connected, the socket closes with
+   **4100** and a reason; if the picked CTD OBS on the server isn't running, with **4101**. Relay
+   never puts another OBS in its place (controlling the wrong OBS live is worse than none).
+2. No pick (`GET /api/v1/obs/socket`), server mode on and CTD OBS **running**: the **CTD OBS on the
+   server**.
+3. No pick otherwise (server mode off, or CTD OBS starting, restarting or stopped): as before
+   (§12.2): the uplink, else dialling. A desktop CTD OBS keeps its uplink in server mode (it is not
+   disconnected, it is just not the one chosen while the server's runs).
+4. Server mode on, CTD OBS not running and no other OBS to reach: **4101** "CTD OBS on the server
+   isn't answering (starting or restarting): try again in a moment." Nothing is connected and Relay
+   does not wait: try again with backoff, as for every 4101. Dialling never stands in for the
+   server's own CTD OBS: its obs-websocket port on loopback is reached as (2) or not at all.
+
+With server mode off, rules 2 and 4 never apply and every answer is what it was before v1.23.
+
+**When CTD OBS on the server restarts** (a crash, an admin's restart or stop, server mode switched
+off), every session through it closes with **4103**, like any OBS that went away. A phone that
+connects before it runs again gets rule 3 or 4.
+
+The profile rules of §12.2 (#49) still decide which **desktop** OBS a phone may use, picked or not:
+a phone limited to a profile, that profile's plugins and every-profile ones; an every-profile phone,
+every-profile plugins and the default profile's; never a plugin limited to another profile. The CTD
+OBS on the server serves every profile, like a dialled OBS (one per server). Relay's own **Test
+connection** follows rules 2 to 4. A server and a desktop OBS on one show is allowed; Relay doesn't
+fail over between them inside a session.
+
+#### `GET /api/v1/apps/{appId}/obs/socket` — `obs:control` (WebSocket)
+
+Exactly §12.2 (subprotocol `obswebsocket.json`, `Authorization: Bearer`, the same Hello, frames and
+close codes), to the OBS `appId` names. The 4-sockets-per-token limit counts both routes together.
+Refused before the upgrade with `400 invalid` (bad app id), `401`, `403 missing_scope`, `403
+profile_forbidden` (a desktop plugin serving another profile), `404 not_found` (no app with that id,
+or `ctd-obs-server` while server mode is off) or `429 rate_limited`. On the LAN,
+`ws://<NAS-IP>:30080/api/v1/apps/{appId}/obs/socket` works too (§1).
+
+Close reasons specific to the CTD OBS on the server: 4101 "CTD OBS on the server isn't answering
+(starting or restarting): try again in a moment." (retry with backoff); 4102 "CTD OBS on the server
+rejected its WebSocket password: restart CTD OBS in Settings." or "CTD OBS on the server has no
+usable WebSocket password file: restart CTD OBS in Settings."; 4103 when it went away mid-session.
+
+#### `GET /api/v1/obs/targets` — `obs:control`
+
+The OBSes this token can control, for a picker:
+
+```json
+{ "items": [
+  { "appId": "ctd-obs-server", "name": "Switcher", "kind": "server", "profileId": null, "obsVersion": null, "default": true },
+  { "appId": "ctd-obs-plugin-studio", "name": "Studio PC", "kind": "desktop", "profileId": null, "obsVersion": "31.1.2", "default": false } ] }
+```
+
+- `kind`: `server` (the CTD OBS in Relay Pro, listed first while server mode is on) or `desktop` (a
+  CTD OBS plugin connected by uplink that this token may use, newest first).
+- `default: true` marks the one `GET /obs/socket` reaches; none when only dialling (or nothing) is
+  set up. The server's CTD OBS is listed while server mode is on, and is the default only while it
+  runs.
+- Poll it when the picker opens, or on `apps.changed`; it holds no secrets.
+
+Settings → API (`GET /api/obs-relay`, admin), only while server mode is on: `via` may be `"local"`
+(null while the CTD OBS on the server is down and nothing else can be reached), and the answer has
+`local: { appId, name, enabled, running, port, sessions }`. With server mode off there is no `local`
+and the answer is what it was. Test connection (`POST /api/obs-relay/test`) answers `via: "local"`
+with `host: "127.0.0.1"` and the port, also when it fails because the CTD OBS on the server is down.
+
+Relay's tests: `server/src/api/obs-local.test.ts` (the supervisor's own service with a fake
+obs-websocket on its port, and another behind a fake CTD OBS plugin's uplink: every combination of
+what can be reached, loopback only, only while running, picking, profile rules, a new password,
+refusals, server mode off) and `server/src/api/obs-local.e2e.test.ts` (a phone through
+`GET /obs/socket` to the real stand-in CTD OBS under the real supervisor). Fakes:
+`server/src/api/obs-fake/test-helpers.ts`.
 
 ## 13. Spotify: now playing and song requests (v1.8)
 
@@ -2750,11 +2934,141 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
   every profile; it registers as `ctd-overlay` (§9.2) and sends its summary (§9.5) like a paired
   Overlay, so CTD OBS needs no change. It re-reads the file when Relay answers 401.
 
+## 21. CTD OBS on the server (v1.23)
+
+Relay Max runs CTD OBS headless inside the same image ([SRT.md → CTD OBS on the
+server](SRT.md#ctd-obs-on-the-server-relay-max-api-123)). It reads feeds over loopback RTSP and
+publishes its landscape and vertical canvases back into the profile's own inputs over loopback SRT.
+Nothing existing changes, and **with CTD OBS switched off nothing here exists**: §21.1 to §21.3
+answer `404 not_found`, like an unknown path, and no answer in §21.4 differs for anyone.
+
+### 21.1 `GET /api/v1/obs/local/media?profile=<id>` — `ingest:read`, loopback only
+
+Everything the CTD OBS on this machine reads and sends, in one answer (the stand-in and tests use
+it; the CTD OBS plugin uses §21.4). Anything but a loopback peer that did not come through the
+tunnel gets **`404 not_found`**, like an unknown path. `profile`: as everywhere (default: the
+token's profile, else the default profile). Secrets: `Cache-Control: no-store`; never log it.
+
+```json
+{
+  "profileId": "default",
+  "revision": "q3F8wQ1vJ0aZ7cXy",
+  "rtsp": { "enabled": true, "port": 8554, "reason": null },
+  "srt": { "enabled": true, "port": 8890, "encrypted": true, "latencyMs": 20, "reason": null },
+  "feeds": [
+    { "kind": "guest", "feed": null, "slot": "q7m2x9k4tb", "name": "Phone cam", "path": "guest/q7m2x9k4tb",
+      "online": true, "url": "rtsp://ctdobs:<password>@127.0.0.1:8554/guest/q7m2x9k4tb" }
+  ],
+  "outputs": {
+    "landscape": { "feed": "landscape", "path": "live/landscape", "marked": true, "publishing": true,
+      "url": "srt://127.0.0.1:8890?streamid=publish:live/landscape:key=<key>&latency=20000&passphrase=<p>" },
+    "vertical": { "feed": "vertical", "path": "live/vertical", "marked": false, "publishing": false, "url": null }
+  }
+}
+```
+
+- `feeds`: the profile's guest feeds, and, for a profile CTD OBS does **not** run, its inputs that
+  aren't marked as fed by CTD OBS (`kind: "feed"`). Never an input of the profile it runs: those
+  are its outputs. `url`: RTSP over TCP, user `ctdobs`, a password for **that path only**, read
+  only, accepted from loopback only. Null while the RTSP listener is off (`rtsp.reason` says why).
+  There is no read over SRT.
+- `outputs`: where to publish each canvas, MPEG-TS over SRT to 127.0.0.1 with CTD OBS's **own key**
+  for that input (never the profile's OBS key), with the passphrase while SRT encryption is on. Null
+  while the input isn't marked or SRT is off. Accepted only over SRT from a loopback address.
+- `revision` changes whenever any URL would (an input marked or unmarked, the passphrase
+  regenerated, encryption turned on/off, a guest feed added or removed): fetch again then.
+  `online` and `publishing` are informational and don't change it.
+
+### 21.2 `GET /api/v1/profiles/{id}/obs/local` — `status:read`
+
+Which inputs CTD OBS (server) feeds, for dashboards and reports. No secrets.
+
+```json
+{ "profileId": "default", "inputs": {
+  "landscape": { "feed": "landscape", "fedBy": "ctd-obs-server", "publishing": true, "since": "2026-12-16T10:00:00.000Z" },
+  "vertical": { "feed": "vertical", "fedBy": null, "publishing": false, "since": null } } }
+```
+
+`fedBy` is `"ctd-obs-server"` on a marked input, else `null` (new values may come: treat unknown ones
+as "something else feeds it"). `publishing`: CTD OBS is let in on it with its own key and the input
+is online.
+
+### 21.3 `PUT /api/v1/profiles/{id}/obs/local` — `system:admin` (a token for every profile)
+
+Body `{ "landscape"?: boolean, "vertical"?: boolean }`; answers with §21.2's object. Marking an input
+lets CTD OBS publish into it; unmarking one it is publishing into disconnects it. **Marking is
+refused while the profile is live** (`409 session_live`, nothing of the call is applied); unmarking
+is always allowed. Audited (`obs_local.inputs`). Both inputs of the profile CTD OBS runs are marked
+by Relay when CTD OBS is switched on for it. The web UI's admin routes are `GET`/`PUT
+/api/obs-local/{profileId}` (session, CSRF-checked), with the same body and answer; while CTD OBS
+is off they answer `409 obs_disabled`.
+
+### 21.4 The CTD OBS on the server as an API client (its built-in token)
+
+The CTD OBS inside Relay Pro is not paired. Relay gives it a token of its own, "Relay Max video
+(built in)", in a file, and its API address on loopback ([docs/relay-pro/OBS.md](../../docs/relay-pro/OBS.md)
+→ CTD OBS's connection to Relay). The token has `status:read`, `chat:read`, `ingest:read`,
+`apps:read`, `apps:write`, `obs:write`, `show:read`, `show:write`, `show:secrets` and
+`feeds:watch`, and:
+
+- it works on Relay's loopback internal link only. Anywhere else (Relay's own port, the LAN port,
+  the tunnel): **`403 internal_only`**;
+- it registers the app id `ctd-obs-server` (§12.4) and no other (`409 app_owned`);
+- Settings → API shows it as built in; it can't be revoked there (`409 builtin_token`), and it is
+  removed when CTD OBS is switched off.
+
+For requests with that token on that link, three answers carry loopback addresses. **Every other
+client gets exactly what it got before**, also on the internal link.
+
+| Endpoint | For the built-in token |
+|---|---|
+| `GET /profiles/{id}/ingest` (§9.1) | `feeds[].srtUrl`: `srt://127.0.0.1:<port>?streamid=publish:<path>:key=<CTD OBS's own key>&latency=20000[&passphrase=<p>]`, loopback SRT into the profile's own input; `null` while the input isn't marked as fed by CTD OBS (server) or SRT is off, with `feeds[].srtUrlReason` (a sentence to show, `null` when there is an address). `serverUrl`, `feeds[].streamKey` and `feeds[].fullUrl` are empty strings and `feeds[].srtla` is `null`: never an RTMP address, never the profile's own OBS key |
+| `GET /profiles/{id}/guest-feeds` (§18.2) | each feed has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/guest/<slot>` |
+| `GET /status` (§4) | each item of `feeds[]` it may read has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/live/[<slug>/]<feed>`. Never an input of the profile it runs (its own outputs), never an input marked as fed by it |
+
+`rtspReadUrl` is absent, not `null`, while the loopback RTSP listener is off. Read it over TCP. No
+event carries one, and there is no `srtReadUrl`.
+
 ## Changelog
 
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.23
+
+One revision for the video engine on the server so far. With CTD OBS switched off (the default), and in a Relay that
+is not Relay Pro, every answer is what it was in v1.22, but for the app id `ctd-obs-server`, which
+is reserved everywhere.
+
+- **`GET /status` → `obs` (§4, additive):** the video engine on this server, when there is one, run headless by Relay,
+  `{ enabled, state, since, restarts, crashes, problem, health }`, only while it is switched on.
+- **The CTD OBS on the server, and picking an OBS (§12.4, additive; Relay Pro server mode):** while
+  server mode is on and CTD OBS runs, `GET /obs/socket` reaches the video engine on this server
+  (reserved app id `ctd-obs-server`; its obs-websocket on loopback, with the supervisor's password),
+  unless the phone picks another OBS with the new `GET /apps/{appId}/obs/socket` (`obs:control`,
+  WebSocket; a desktop CTD OBS plugin's uplink under the §12.2 profile rules). The order is: the
+  server's while it runs, then the uplink, then dialling. While server mode is on, the server's is
+  not running and nothing else can be reached, the socket closes with 4101 (not 4100). New
+  `GET /obs/targets` (`obs:control`) lists what a phone may pick and the default. The CTD OBS on
+  the server gets allow-listed request types only (others are answered `703` by Relay), and only
+  from tokens of the profile it runs or every-profile tokens.
+  `PUT /apps/ctd-obs-server` and an uplink under that id are `409 app_owned`, in every Relay (the
+  built-in token of §21.4 alone registers the id). Admin
+  `GET /api/obs-relay`: `via` may be `"local"`, plus `local`, only while server mode is on.
+- **The video engine on this server, its media (§21, additive):** `GET /obs/local/media`
+  (`ingest:read`, loopback peers only) gives the local CTD OBS its feed URLs (loopback RTSP, a
+  password per path) and its output URLs (loopback SRT, its own key per input, the SRT passphrase);
+  `GET /profiles/{id}/obs/local` (`status:read`) says which inputs it feeds (`fedBy:
+  "ctd-obs-server"`) and whether it is publishing; `PUT /profiles/{id}/obs/local` (`system:admin`)
+  marks them (`409 session_live` while the profile is live). All three are `404 not_found` while
+  CTD OBS is switched off.
+- **The built-in token of the CTD OBS on the server (§21.4, additive):** for that token, on Relay's
+  loopback internal link, `GET /profiles/{id}/ingest` gives `feeds[].srtUrl` as loopback SRT with
+  its own key (or `null` with the new `feeds[].srtUrlReason`), and feed objects in
+  `GET /profiles/{id}/guest-feeds` and `GET /status` carry the new optional `rtspReadUrl`. No other
+  client's answer changes. The token is refused off that link with the new problem code
+  `internal_only` (403), and is the one token that registers `ctd-obs-server`.
 
 ### v1.22
 

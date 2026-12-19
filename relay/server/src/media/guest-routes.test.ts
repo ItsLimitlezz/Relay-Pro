@@ -15,12 +15,13 @@ import { GuestRoutes, guestRouteSecretScope } from './guest-routes.js';
 import { feedPath, guestPath, parseFeedPath } from './paths.js';
 import { routeTargetProblem } from './route-target.js';
 import { captureLogger, fakeSpawn, flush } from './test-helpers.js';
+import { wordsFor } from '../../../shared/words.js';
 
 const KEY = 'live_sk_TESTKEY0000000000abcdef';
 const OBS_KEY = 'obs-landscape-key-0000000000';
 const LAN_SELF = '192.168.1.10';
 
-function setup(opts: { live?: boolean; lookup?: Record<string, string[]> } = {}) {
+function setup(opts: { live?: boolean; lookup?: Record<string, string[]>; madeByRelay?: (profileId: string, feed: Feed) => boolean } = {}) {
   const db = openDatabase(':memory:');
   const repos = createRepos(db, createSecretBox(crypto.randomBytes(32)));
   db.prepare("INSERT INTO profiles (id, name, slug, color, created_at, updated_at) VALUES ('club', 'Club', 'club', NULL, 'x', 'x')").run();
@@ -41,6 +42,7 @@ function setup(opts: { live?: boolean; lookup?: Record<string, string[]> } = {})
     bus,
     log: cap.log,
     isLive: () => live.value,
+    madeByRelay: opts.madeByRelay,
     selfHosts: () => ['relay.example.com'],
     lookup: async (host) => opts.lookup?.[host] ?? ['203.0.113.50'],
     localAddresses: () => ['127.0.0.1', LAN_SELF],
@@ -250,6 +252,20 @@ describe('GuestRoutes: running with the guest feed', () => {
     expect(s.routes.isRouted('default', 'landscape')).toBe(false);
   });
 
+  it('an input Relay makes itself (vertical from landscape, no graphics card) is refused with what to do about it', async () => {
+    const s = setup({ madeByRelay: (profileId, feed) => profileId === 'club' && feed === 'vertical' });
+    const g = await s.guests.create('default', 'Cam 1');
+    const r = await s.routes.create('default', g.slot, { kind: 'profile', profileId: 'club', feed: 'vertical' });
+    s.send(g.slot, true);
+    s.obsOnline.add('club|vertical');
+    await expect(s.routes.start('default', g.slot, r.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'input_busy',
+      message: 'Relay makes Vertical of "Club" from its landscape input, because this server has no graphics card. To change what the vertical shows, turn on the vertical canvas in Settings › Video: the Switcher then draws the vertical itself, and a guest feed goes in as one of its sources.',
+    });
+    expect(s.spawn.calls).toHaveLength(0);
+  });
+
   it("refuses to take an input OBS is sending, or one another route holds; OBS coming back stops the route", async () => {
     const s = setup();
     const g1 = await s.guests.create('default', 'Cam 1');
@@ -266,6 +282,17 @@ describe('GuestRoutes: running with the guest feed', () => {
     );
     s.obsOnline.add('club|landscape');
     await expect(s.routes.start('default', g1.slot, r1.id)).rejects.toMatchObject({ statusCode: 409, code: 'input_busy', message: expect.stringMatching(/OBS is already sending Landscape to "Club"/) });
+    // Relay Max says it in its own words: there is no OBS to stop, and the way in is the Switcher.
+    wordsFor('max');
+    try {
+      await expect(s.routes.start('default', g1.slot, r1.id)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'input_busy',
+        message: '"Club" already has a landscape picture coming in, and Relay won\'t replace it. In Relay Max a guest feed goes into the picture as a source in the Switcher.',
+      });
+    } finally {
+      wordsFor('pro');
+    }
     expect(s.spawn.calls).toHaveLength(0);
     s.obsOnline.delete('club|landscape');
     await s.routes.start('default', g1.slot, r1.id);

@@ -10,6 +10,9 @@ import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
+import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
+import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
+import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -322,8 +325,16 @@ export const api = {
   startSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/start', profileId)),
   stopSession: (profileId?: string) => post<SessionState>(withProfileQuery('/api/session/stop', profileId)),
   setTitle: (title: string, profileId?: string) => put<TitleResponse>(withProfileQuery('/api/session/title', profileId), { title }),
-  setAutoGoLive: (autoGoLive: boolean, profileId?: string) =>
-    put<SessionState>(withProfileQuery('/api/session/auto', profileId), { autoGoLive }),
+  // `confirm` (Relay Max): needed to turn it on for the profile CTD OBS on this server feeds,
+  // sent only after the person was asked (409 'confirm_required' without it; shared/server-obs.ts).
+  setAutoGoLive: (autoGoLive: boolean, profileId?: string, confirm = false) =>
+    put<SessionState>(withProfileQuery('/api/session/auto', profileId), confirm ? { autoGoLive, confirm: true } : { autoGoLive }),
+  /**
+   * Relay Max, admin: link an input to CTD OBS on this server or unlink it (PUT /api/obs-local/:profileId).
+   * Linking is refused with 409 while the profile is live.
+   */
+  setServerObsLink: (profileId: string, feed: 'landscape' | 'vertical', linked: boolean) =>
+    put<unknown>(`/api/obs-local/${encodeURIComponent(profileId)}`, { [feed]: linked }),
   /** 409 code 'session_live' while a session runs (test mode only changes while offline). */
   setTestMode: (testMode: boolean, profileId?: string) =>
     put<SessionState>(withProfileQuery('/api/session/test-mode', profileId), { testMode }),
@@ -358,6 +369,20 @@ export const api = {
   putRemoteAccess: (publicAddress: string) => put<RemoteAccessResponse>('/api/remote-access', { publicAddress }),
   putTunnelToken: (token: string) => put<RemoteAccessResponse>('/api/remote-access/token', { token }),
   deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
+  // Relay Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
+  // Reading: any signed-in user; the switch and restart: admin.
+  serverObs: () => get<ServerObsStatus>('/api/system/obs'),
+  restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
+  // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
+  // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).
+  record: (action: RecordAction) => post<RecordResponse>('/api/system/record', { action }),
+  // Relay Max, the Recordings page: what the engine has recorded. A download is a plain link (pages/RecordingsPage.tsx).
+  recordings: () => get<RecordingsResponse>('/api/system/recordings'),
+  deleteRecording: (name: string) => del<{ deleted: true }>(`/api/system/recordings/${encodeURIComponent(name)}`),
+  // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
+  videoSettings: () => get<VideoSettings>('/api/system/video'),
+  putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),
+  systemLogs: (tail?: number) => get<SystemLogsResponse>(`/api/system/logs${tail ? `?tail=${tail}` : ''}`),
   // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
   srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),
   putSrtEncryption: (body: SrtEncryptionUpdate) => put<SrtEncryptionResponse>('/api/srt/encryption', body),

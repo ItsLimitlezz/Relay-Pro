@@ -1,6 +1,7 @@
 node_modules/
 dist/
-tools/
+tools/*
+!tools/ctd-obs-stub/
 data/
 data-dev/
 coverage/

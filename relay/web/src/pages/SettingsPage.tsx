@@ -18,9 +18,12 @@ import { DeveloperAppsTab } from './settings/DeveloperAppsTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { HttpsTab } from './settings/HttpsTab';
 import { ObsTab } from './settings/ObsTab';
+import { HealthTab } from './settings/HealthTab';
+import { VideoTab } from './settings/VideoTab';
+import { IS_MAX } from '../edition';
 import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
-import { SETTINGS_TABS, settingsTab, type SettingsTabId } from './settings/settings-helpers';
+import { settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
 import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
@@ -28,6 +31,12 @@ import { UsersTab } from './settings/UsersTab';
 import './settings/admin.css';
 
 const ID_PREFIX = 'settings';
+
+/** The line under the title. Relay Max has no OBS to set up: its video is the server's own. */
+export const SETTINGS_INTRO = {
+  pro: 'Server, security, OBS and API configuration. OBS setup, the chat overlay and Spotify are per profile; the rest is shared.',
+  max: 'Server, security, video and API configuration. The chat overlay and Spotify are per profile; the rest is shared.',
+} as const;
 
 export default function SettingsPage() {
   const query = useQuery();
@@ -46,7 +55,7 @@ export default function SettingsPage() {
       <div className="page-header">
         <div>
           <h1>Settings</h1>
-          <p>Server, security, OBS and API configuration. OBS setup, the chat overlay and Spotify are per profile; the rest is shared.</p>
+          <p>{SETTINGS_INTRO[IS_MAX ? 'max' : 'pro']}</p>
         </div>
         <Link to="/profiles" className={buttonClass('secondary', 'sm')}>
           <LayersIcon width={16} height={16} /> Streaming profiles
@@ -62,7 +71,7 @@ export default function SettingsPage() {
         <>
           {studio.enabled && <StudioSettingsSection />}
           <Tabs
-            tabs={SETTINGS_TABS}
+            tabs={settingsTabs()}
             value={tab}
             onChange={(id) => setQuery({ tab: id })}
             idPrefix={ID_PREFIX}
@@ -87,6 +96,10 @@ function TabContent({ tab, settings }: { tab: SettingsTabId; settings: ApiResour
       return withSettings(settings, (data) => <HttpsTab tls={data.tls} onRefresh={settings.reload} refreshing={settings.loading} />);
     case 'obs':
       return <ObsTab />;
+    case 'video':
+      return <VideoTab />; // Relay Max only
+    case 'health':
+      return <HealthTab />; // Relay Max only
     case 'apps':
       return <DeveloperAppsTab />;
     case 'users':

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
+import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
+import { IS_MAX, PRODUCT_NAME } from '../edition';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
-import { isServerPage, Link, useRoute } from '../router';
+import { isServerPage, Link, normalizePath, useRoute } from '../router';
 import { useAuth } from '../state/auth';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
-import { useStudioState } from '../state/shell';
+import { useServerObsOn, useStudioState } from '../state/shell';
 import { Button } from './Button';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
@@ -18,6 +19,7 @@ import { ScopeUpgradeBanner } from './ScopeUpgradeBanner';
 import { LiveProfilesIndicator, ProfileSwitcher } from './ProfileSwitcher';
 import { StatusDot } from './StatusDot';
 import { cx, type Tone } from './utils';
+import { VideoChip } from './VideoChip';
 
 /**
  * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
@@ -52,7 +54,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
   // there with nothing in it, so the menu is drawn once, complete.
-  const items = studio.known ? shellNav(user?.role ?? 'operator', studio.enabled) : [];
+  // Relay Max: a "CTD OBS" item (/obs/, CTD OBS Web behind Relay's sign-in) while CTD OBS on
+  // this server is on. It comes with the same answer as the Studio's (and is remembered with it),
+  // so the menu is still drawn once, and a server with CTD OBS off is asked nothing more.
+  const obsOn = useServerObsOn();
+  const items = studio.known ? shellNav(user?.role ?? 'operator', studio.enabled, obsOn) : [];
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -76,8 +82,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="spacer" />
           <LiveProfilesIndicator />
           <TestModeIndicator />
+          {IS_MAX && <VideoChip />}
           <LiveIndicator />
-          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled)} onLogout={() => void logout()} />}
+          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled, obsOn)} onLogout={() => void logout()} />}
         </div>
         <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
           {user && (
@@ -113,7 +120,9 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
       <div className="nav-inner">
         {items.map((item) =>
           isServerPage(item.href) ? (
-            <a key={item.id} href={item.href} className="nav-link">
+            // A server page is the page shown only when Relay's own page stands in at its address
+            // (the Switcher's, while video is off or not running: pages/SwitcherPage.tsx).
+            <a key={item.id} href={item.href} className="nav-link" aria-current={normalizePath(item.href) === currentPath ? 'page' : undefined}>
               {item.label}
             </a>
           ) : (

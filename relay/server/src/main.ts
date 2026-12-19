@@ -20,17 +20,18 @@ import { createRepos } from './db/repos.js';
 import { EventBus } from './events.js';
 import { buildApp } from './http/app.js';
 import { createPushSupervisor } from './media/ffmpeg-supervisor.js';
-import { createMediaServer } from './media/mediamtx.js';
+import { createMediaServer, type RouteAuth } from './media/mediamtx.js';
 import { GuestFeeds } from './media/guest-feeds.js';
 import { createGuestFeedsRepo } from './db/guest-feeds-repo.js';
 import { bindGuestFeeds } from './api/guest-feeds.js';
 import { DEFAULT_GUEST_LIMITS } from './media/guest-feeds.js';
 import { bindGuestRoutes, GuestRoutes, guestRoutesOf } from './media/guest-routes.js';
+import { bindVerticalCrop, VerticalCrop, verticalCropOf, watchForCanvasOff } from './media/vertical-crop.js';
 import { createGuestRoutesRepo } from './db/guest-routes-repo.js';
 import { PullLinks } from './media/pull-links.js';
 import { bindPullLinks } from './api/pull-links.js';
 import { DEFAULT_PULL_LINK_MAX_READERS } from '../../shared/pull-links.js';
-import { DEFAULT_PROFILE_ID } from '../../shared/types.js';
+import { DEFAULT_PROFILE_ID, type Feed } from '../../shared/types.js';
 import { transcodeCapabilitiesFor } from './media/transcode-capabilities.js';
 import { createTranscodeRuntime } from './media/transcode-settings.js';
 import { errorMessage, redactText } from './orchestrator/async-utils.js';
@@ -44,14 +45,21 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
+import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { editionOf, isMax } from './edition.js';
+import { bindLogBuffer, createLogBuffer } from './log-view.js';
+import { wordsFor } from '../../shared/words.js';
+import { alwaysOnEnv, obsCommandProblem } from './studio/obs-config.js';
+import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
 import { publicBaseUrlFn } from './tunnel/public-url.js';
 import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
 import { bindSrtEncryption, SrtEncryption, SRT_SECRET_SCOPE } from './media/srt-encryption.js';
+import { bindObsLocal, ObsLocal, OBS_LOCAL_SECRET_SCOPE } from './media/obs-local.js';
 import { INTERNAL_READER_KEY, isValidKey } from './media/authorize.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 
@@ -77,6 +85,76 @@ function readVersion(): string {
  * leaving the rest for the browser session save and closing the listeners.
  */
 export const SHUTDOWN_FORCE_EXIT_MS = 28_000;
+
+/**
+ * The hard deadline while CTD OBS is switched on (Relay Max). CTD OBS gets up to 30 s to stop
+ * (OBS_STOP_TIMEOUT_MS), and it is stopped only after the lives have ended and the pushes have
+ * stopped, so its 30 s come on top of that teardown: 28 s + 30 s = 58 s. Keep it under the
+ * container's stop grace period, which is 60 s for an image that runs CTD OBS.
+ */
+export const SHUTDOWN_FORCE_EXIT_WITH_OBS_MS = SHUTDOWN_FORCE_EXIT_MS + OBS_STOP_TIMEOUT_MS;
+
+/** The forced-exit limit for this shutdown: SHUTDOWN_FORCE_EXIT_MS, as ever, unless CTD OBS is switched on. */
+export function shutdownForceExitMs(obs: Pick<Obs, 'status'> | null): number {
+  try {
+    return obs?.status().enabled ? SHUTDOWN_FORCE_EXIT_WITH_OBS_MS : SHUTDOWN_FORCE_EXIT_MS;
+  } catch {
+    return SHUTDOWN_FORCE_EXIT_MS;
+  }
+}
+
+/** What main() hands to stopServices(). */
+export interface ShutdownParts {
+  services: AppServices;
+  studio: { stop(): Promise<void> } | null;
+  obs: { stop(): Promise<void> } | null;
+  internalLink: { close(): Promise<unknown> } | null;
+  app: { close(): Promise<unknown> };
+  /** The background parts with nothing to wait for (music, reports, blob GC, …), closed last. */
+  closeRest: () => void;
+}
+
+/**
+ * Relay's shutdown, in order: the lives end, the pushes stop, then the children. The Studio is told
+ * to stop at once, beside the rest, as it always was (SIGTERM, SIGKILL after 10 s): no stream goes
+ * through it. CTD OBS is where the picture comes from when it runs here, so it is told to stop only
+ * once the lives have ended and the pushes have stopped (SIGTERM, SIGKILL after 30 s); the rest of
+ * the teardown goes on beside it. Never throws.
+ */
+export async function stopServices(parts: ShutdownParts): Promise<void> {
+  const { services } = parts;
+  const { log } = services;
+  // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
+  const studioStopped = parts.studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
+  let obsStopped: Promise<unknown> | undefined;
+  const stopObs = (): Promise<unknown> | undefined => (obsStopped ??= parts.obs?.stop().catch((err: unknown) => log.warn({ err }, 'stopping CTD OBS failed')));
+  try {
+    // Save browser sessions up front (storage state only, contexts stay open for end()), so a
+    // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
+    const earlySave = saveBrowserSessions(services);
+    // Every profile's session ends in parallel, within the same budget.
+    await services.orchestrators.shutdown();
+    await earlySave;
+    await services.pushes.stopAll();
+    await guestRoutesOf(services)?.stopAll();
+    await verticalCropOf(services)?.stop();
+    // Nothing is being sent any more: now CTD OBS, while the rest closes.
+    void stopObs();
+    await services.browser.shutdown();
+    await services.media.stop();
+    await remoteAccessOf(services)?.stop(); // Relay Pro §5
+    await services.tls.stop();
+    await studioStopped;
+    await stopObs();
+    await parts.internalLink?.close(); // Relay Pro §3
+    await parts.app.close();
+    parts.closeRest();
+  } catch (err) {
+    log.error({ err }, 'error during shutdown');
+  }
+  // A teardown that failed half way still stops CTD OBS before Relay exits.
+  await stopObs();
+}
 
 async function saveBrowserSessions(services: AppServices): Promise<void> {
   let accounts: { id: string }[];
@@ -183,14 +261,22 @@ export const PRIVATE_UMASK = 0o077;
 
 export async function createServices(config: AppConfig): Promise<AppServices> {
   fs.mkdirSync(config.dataDir, { recursive: true });
+  // Which product's words the messages written in shared code use (shared/words.ts). Words only.
+  wordsFor(editionOf(config));
 
-  const log = pino({
+  const logOptions = {
     level: config.logLevel,
     redact: {
       paths: ['*.password', '*.passphrase', '*.streamKey', '*.accessToken', '*.refreshToken', '*.token', '*.url', 'req.headers.cookie'],
       censor: '[redacted]',
     },
-  });
+  };
+  // Relay Max: a copy of each line is kept, masked, for Settings › Health and logs (log-view.ts).
+  // The container's output is written as ever. Relay Pro has no such view and no copy.
+  const logBuffer = isMax(config) ? createLogBuffer() : null;
+  const log = logBuffer
+    ? pino(logOptions, pino.multistream([{ level: config.logLevel, stream: pino.destination(1) }, { level: config.logLevel, stream: logBuffer.stream }]))
+    : pino(logOptions);
   const bus = new EventBus();
   const masterKey = loadMasterKey(config);
   const secretBox = createSecretBox(masterKey);
@@ -233,6 +319,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     log: log.child({ mod: 'guest-routes' }),
     isLive: (profileId) => liveCheck(profileId),
     selfHosts: () => selfHosts(),
+    madeByRelay: (profileId, feed) => verticalCrop.makes(profileId, feed),
   });
   // Pull links (docs/GUEST-FEEDS.md → Pull link): OBS Media Source / VLC read a guest feed (or a
   // profile's own feed) straight from MediaMTX with a per-feed read key. Off by default.
@@ -263,7 +350,47 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     log: log.child({ mod: 'srt' }),
     existingInstall: async () => isValidKey(await repos.secrets.scoped(profileSecretScope(DEFAULT_PROFILE_ID, 'ingest')).get(INTERNAL_READER_KEY)),
   });
-  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption });
+  // CTD OBS on the server (docs/SRT.md → CTD OBS on the server): loopback read credentials and the
+  // publish keys of the inputs it feeds. Whether server mode is on, and which profile CTD OBS runs,
+  // it asks R1's service at every call (obsOf(services), bound below): with it off there is no
+  // secret, no credential and no RTSP listener.
+  const obsLocal = new ObsLocal({
+    secrets: repos.secrets.scoped(OBS_LOCAL_SECRET_SCOPE),
+    settings: repos.settings,
+    log: log.child({ mod: 'obs-local' }),
+    server: () => {
+      const status = obsOf(services)?.status();
+      return status ? { enabled: status.enabled, profileId: status.profileId } : null;
+    },
+    isLive: (profileId) => liveCheck(profileId),
+  });
+  // Without a graphics card CTD OBS sends landscape only and Relay makes the vertical input from it
+  // (media/vertical-crop.ts): its own FFmpeg, its own one-time key, and only while CTD OBS's last
+  // health report said software rendering with the vertical canvas off.
+  const verticalCrop: VerticalCrop = new VerticalCrop({
+    config,
+    log: log.child({ mod: 'vertical-crop' }),
+    obs: () => obsOf(services)?.status() ?? null,
+    linked: (profileId) => obsLocal.isMarked(profileId, 'vertical'),
+    obsSends: (profileId) => obsLocal.isPublishing(profileId, 'vertical'),
+    routed: (profileId) => guestRoutes.isRouted(profileId, 'vertical'),
+    slugOf: (profileId) => (profileId === DEFAULT_PROFILE_ID ? null : repos.profiles.get(profileId)?.slug),
+    feed: (profileId, feed) => media.feed(profileId, feed),
+    readUrl: (profileId) => media.readUrl(profileId, 'landscape'),
+  });
+  // The auth hook asks both: a guest route's key, else the key of Relay's own vertical picture.
+  // OBS let in on an input stands both down (OBS's own feed always wins).
+  const routeAuth: RouteAuth = {
+    routeKey: (profileId: string, feed: Feed) => guestRoutes.routeKey(profileId, feed) ?? verticalCrop.routeKey(profileId, feed),
+    obsPublished: (profileId: string, feed: Feed) => {
+      guestRoutes.obsPublished(profileId, feed);
+      verticalCrop.obsPublished(profileId, feed);
+    },
+  };
+  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth, pull, srtEncryption, obsLocal });
+  // A feed coming or going, or an input linked or unlinked, is acted on at once (it also looks every 2 s).
+  bus.on('feed', () => verticalCrop.check());
+  obsLocal.onLinksChange(() => verticalCrop.check());
   guestRoutes.attachMedia(media);
   void guestRoutes.load();
   // Push ids are destination ids; the supervisor reads the destination's profile to pick its feeds.
@@ -331,8 +458,10 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindGuestFeeds(services, guests);
   bindRemoteAccess(services, remoteAccess);
   bindGuestRoutes(services, guestRoutes);
+  bindVerticalCrop(services, verticalCrop);
   bindPullLinks(services, pull);
   bindSrtEncryption(services, srtEncryption);
+  bindObsLocal(services, obsLocal);
   liveCheck = (profileId) => {
     try {
       return services.orchestrators.get(profileId).state().status !== 'offline';
@@ -388,6 +517,56 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     }),
   );
   bindStudio(services, studio);
+  // Relay Max only (config.edition, RELAY_EDITION=max): the video engine, CTD OBS, headless and
+  // supervised beside the Studio (docs/relay-pro/OBS.md), and the built-in connection between
+  // that child and Relay (studio/obs-link.ts). In Relay Pro neither is made: obsOf(services) and
+  // obsLinkOf(services) are null, every part below that asks them finds nothing, and the engine's
+  // routes are not registered (http/app.ts). Never on the streaming path.
+  if (logBuffer) bindLogBuffer(services, logBuffer);
+  if (isMax(config)) {
+    // Always on in Relay Max (alwaysOnEnv): there is no switch for it in the web UI.
+    bindObs(services, createObs({ config, env: alwaysOnEnv(process.env), log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
+    // RELAY_EDITION=max on an image without the engine: still Relay Max by name, and said at once
+    // (the supervisor says it again each time it is asked to start).
+    const engine = obsOf(services)?.config.command ?? '';
+    const missing = obsCommandProblem(engine);
+    if (missing) log.child({ mod: 'obs' }).warn({ command: engine }, `This is Relay Max (RELAY_EDITION=max), but its video engine is not in this image: ${missing}`);
+    // At each start of the child its token is issued or reused and it is told Relay's loopback
+    // address, the token's file and the profile it runs. With CTD OBS off none of it exists.
+    const obsLink = createObsLink(services);
+    bindObsLink(services, obsLink);
+    obsOf(services)?.addChildEnv(obsLink.childEnv);
+  } else if ((process.env.RELAY_PRO_OBS ?? '').trim() !== '') {
+    log.child({ mod: 'obs' }).info('RELAY_PRO_OBS is set, but this is Relay Pro: it has no video engine, so the setting does nothing');
+  }
+  // A hung CTD OBS is restarted only while nothing of it arrives in Relay (studio/obs.ts).
+  obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
+  // Its status says when Relay makes the vertical input from landscape, and how that is going.
+  obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
+  // Relay's vertical picture follows what CTD OBS reports at once, not at its own next look…
+  obsOf(services)?.onHealth(() => verticalCrop.check());
+  // …and when the vertical input of the profile CTD OBS feeds goes offline while CTD OBS runs (its
+  // vertical canvas was switched off, most likely), its health is read again within the second
+  // instead of at the next 5 s read: Relay's own vertical picture starts that much sooner.
+  bus.on('feed', (f) => {
+    const obs = obsOf(services);
+    if (obs && !f.online && f.feed === 'vertical' && obs.feedsProfile(f.profileId ?? DEFAULT_PROFILE_ID)) obs.lookSoon();
+  });
+  // …and while CTD OBS draws in software and sends the vertical input itself, its canvas can be
+  // switched off at any moment: it reports that at once, its output takes seconds more to close,
+  // and Relay's picture takes over on the report. So its health is read every half second then,
+  // and also while it sends the vertical input and has not yet said how it draws (just started).
+  obsOf(services)?.setWatchClosely(() => {
+    const status = obsOf(services)?.status();
+    return !!status && watchForCanvasOff(status.health, obsLocal.isPublishing(status.profileId, 'vertical'));
+  });
+  // An input linked to or unlinked from CTD OBS on this server: the dashboards are told (the session says which are).
+  obsLocal.onChange(() => serverObsFeedChanged({ orchestrators: services.orchestrators }));
+  // …and CTD OBS itself is told, or a relinked input stays silent: its plugin asks for its addresses
+  // when it starts and on `guest.feeds.changed`, and nothing else said that /ingest now has (or no
+  // longer has) an address for that input. What it may read changes with the links too (it never
+  // reads an input it feeds), so that event is the true one to send.
+  obsLocal.onLinksChange((profileId) => bus.emit('guest-feeds-changed', { profileId, removed: [], rekeyed: [] }));
   appDatabases.set(services, db);
   return services;
 }
@@ -430,6 +609,7 @@ export async function main(): Promise<void> {
   else if (chatPackStore.state().source === 'override') log.info({ version: chatPackStore.active().version }, 'Instagram chat selector pack: operator override active');
 
   await services.media.start();
+  verticalCropOf(services)?.start();
   await services.orchestrators.init();
   // Stream reports (docs/REPORTS.md): listens to the event bus; never in the go-live path.
   const reports = reportsFor(services);
@@ -471,45 +651,43 @@ export async function main(): Promise<void> {
     log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
     studio.start();
   }
+  // CTD OBS (when it is on) starts once Relay serves too, and restarts by itself if it exits.
+  const obs = obsOf(services);
+  if (obs) {
+    log.info({ obs: describeObs(obs) }, 'CTD OBS');
+    // Its built-in connection first: with CTD OBS off, whatever an earlier run left (a token, its
+    // file) is removed; with it on, the inputs it feeds are marked before the child asks.
+    await obsLinkOf(services)?.sync();
+    obs.start();
+  }
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
     log.info({ signal }, 'shutting down');
+    // 28 s as ever; 58 s while CTD OBS is switched on (it gets 30 s to stop, after the pushes).
     const force = setTimeout(() => {
       log.warn('shutdown took too long; exiting');
       process.exit(1);
-    }, SHUTDOWN_FORCE_EXIT_MS);
+    }, shutdownForceExitMs(obs));
     force.unref();
-    // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
-    const studioStopped = studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
-    try {
-      // Save browser sessions up front (storage state only, contexts stay open for end()), so a
-      // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
-      const earlySave = saveBrowserSessions(services);
-      // Every profile's session ends in parallel, within the same budget.
-      await services.orchestrators.shutdown();
-      await earlySave;
-      await services.pushes.stopAll();
-      await guestRoutesOf(services)?.stopAll();
-      await services.browser.shutdown();
-      await services.media.stop();
-      await remoteAccessOf(services)?.stop(); // Relay Pro §5
-      await services.tls.stop();
-      await studioStopped;
-      await internalLink?.close(); // Relay Pro §3
-      await app.close();
-      music.close();
-      reports.close();
-      stopBlobGc();
-      transcodeCaps.close();
-      issueHistory?.close();
-      apiEvents.close();
-      closeHub(services);
-    } catch (err) {
-      log.error({ err }, 'error during shutdown');
-    }
+    await stopServices({
+      services,
+      studio,
+      obs,
+      internalLink,
+      app,
+      closeRest: () => {
+        music.close();
+        reports.close();
+        stopBlobGc();
+        transcodeCaps.close();
+        issueHistory?.close();
+        apiEvents.close();
+        closeHub(services);
+      },
+    });
     // Last, once nothing writes: app.db checkpointed and closed (no -wal left after a clean stop).
     closeAppDatabase(services);
     log.info('stopped');

@@ -35,7 +35,8 @@ export type ProblemCode =
   | 'session_live'
   | 'invalid_target'
   | 'route_active'
-  | 'exists';
+  | 'exists'
+  | 'internal_only';
 
 const TITLES: Record<ProblemCode, string> = {
   unauthenticated: 'Unauthenticated',
@@ -67,6 +68,7 @@ const TITLES: Record<ProblemCode, string> = {
   viewer_cap: 'Too many viewers',
   live_off: 'Live preview off',
   live_ended: 'Live preview ended',
+  internal_only: "Relay's internal link only",
 };
 
 export const PROBLEM_CODES = Object.keys(TITLES) as ProblemCode[];

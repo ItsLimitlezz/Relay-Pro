@@ -4,9 +4,31 @@
 // Names that are data stay as they are: a connection's name (the built-in one is made as "Relay
 // Pro (built in)": connectors/builtin-relay.js), a connector's ("CTD Relay" is still what a
 // connection to another Relay server connects to), another app's own labels.
+//
+// The one product has two editions with their own names, Relay Pro and Relay Max. Which one this
+// is comes with the header (the shell answer's "brand": pro-shell.js); until it is known, and at
+// the Studio's own address, it is Relay Pro.
+//
+// In Relay Max the picture is put together on the server, in a page Relay calls by one word (the
+// Switcher), and no OBS on a person's own computer is part of it. Relay sends that word with the
+// header's answer ("words.switcher", Relay Max only: it is written once, in Relay). switcherName()
+// is that word, or null in Relay Pro and on its own: a sentence about "the CTD OBS plugin" asks it
+// and says "the Switcher" instead when there is one.
 let relayPro = false;
-export const setRelayPro = (on) => { relayPro = Boolean(on); };
+let product = 'Relay Pro';
+let switcher = null;
+export const setRelayPro = (on, brand, words) => {
+  relayPro = Boolean(on);
+  const name = typeof brand === 'string' ? brand.trim() : '';
+  product = relayPro && name ? name : 'Relay Pro';
+  const word = typeof words?.switcher === 'string' ? words.switcher.trim() : '';
+  switcher = relayPro && word ? word : null;
+};
+// Relay Max's word for the page where the picture is put together; null when this is not Relay Max.
+export const switcherName = () => switcher;
+// The product the Studio is built into: "Relay Pro" or "Relay Max".
+export const productName = () => product;
 // The app the streams and their profiles are in.
-export const relayName = () => (relayPro ? 'Relay Pro' : 'CTD Relay');
+export const relayName = () => (relayPro ? product : 'CTD Relay');
 // This app.
-export const overlayName = () => (relayPro ? 'Relay Pro' : 'CTD Overlay');
+export const overlayName = () => (relayPro ? product : 'CTD Overlay');

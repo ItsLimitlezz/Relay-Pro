@@ -34,6 +34,8 @@ services:
     # Chromium (browser-driven platforms) needs more shared memory than Docker's 64 MB default.
     shm_size: 1gb
     # Time to end lives cleanly on every platform when the app stops.
+    # With CTD OBS on this server switched on (RELAY_PRO_OBS=1 or Settings, Relay Max) this must be
+    # 60s: CTD OBS gets up to 30 s to quit after the lives have ended, and with 30s it is killed first.
     stop_grace_period: 30s
     ports:
       # TrueNAS's own web UI uses 80/443, so the app uses 30443/30080 on the NAS (as CTD Relay did).

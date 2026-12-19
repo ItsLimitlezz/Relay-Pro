@@ -13,6 +13,8 @@ import { Field } from '../../components/Field';
 import { Spinner } from '../../components/Spinner';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
+import { SrtEncryptionCard } from './SrtEncryptionCard';
 import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import {
@@ -58,14 +60,20 @@ export function RemoteAccessTab() {
       </Card>
     );
   }
-  return <RemoteAccessView data={remote.data} onSaved={(res) => remote.setData(res)} />;
+  return (
+    <>
+      <RemoteAccessView data={remote.data} onSaved={(res) => remote.setData(res)} />
+      {/* In Relay Pro this card is on OBS setup, a tab Relay Max doesn't have: what comes in over SRT from outside (guests, bonded senders) is still encrypted here. */}
+      {IS_MAX && <SrtEncryptionCard />}
+    </>
+  );
 }
 
 /** The tab once loaded (exported for tests). */
 export function RemoteAccessView({ data, onSaved }: { data: RemoteAccessResponse; onSaved: (res: RemoteAccessResponse) => void }) {
   return (
     <>
-      <Card title="Remote access" subtitle="Optional: reach Relay Pro through a Cloudflare tunnel instead of forwarding ports 443 and 80.">
+      <Card title="Remote access" subtitle={`Optional: reach ${PRODUCT_NAME} through a Cloudflare tunnel instead of forwarding ports 443 and 80.`}>
         <div className="stack">
           <p>
             The usual way in from outside is to forward TCP 443 and 80 to Relay, which gets its own Let's Encrypt certificate

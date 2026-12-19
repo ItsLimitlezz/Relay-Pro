@@ -215,6 +215,11 @@ export interface ApiTokensRepo {
    * the same. Returns the updated token, or null if it no longer exists.
    */
   addScopes(id: string, scopes: readonly ApiScope[]): ApiTokenInfo | null;
+  /**
+   * Make a token's scopes exactly these (Relay Pro's own tokens, whose list is fixed: anything
+   * added since is taken away again). Returns the updated token, or null if it no longer exists.
+   */
+  setScopes(id: string, scopes: readonly ApiScope[]): ApiTokenInfo | null;
 }
 
 /** A show profile: the versioned OBS/overlay bundle of one Relay profile (exactly one per profile). */

@@ -13,6 +13,10 @@ import type { FeedState, PlatformId, TranscodeProfile, VideoCodec } from '../../
 /** Input read timeout, as for copy pushes: FFmpeg exits (and is retried) when the feed stalls 15 s. */
 const RW_TIMEOUT_US = '15000000';
 
+/** `quickStart`: how long (µs) and how much (bytes) of the input FFmpeg reads before it starts. Both tracks were found with a fifth of this. */
+const QUICK_START_PROBE_US = '1000000';
+const QUICK_START_PROBE_BYTES = '1000000';
+
 /** Software encoder presets: the same as the capability test, so its speed figure stays meaningful. */
 export const SOFTWARE_PRESETS: Record<string, string> = { libx264: 'veryfast', libx265: 'ultrafast', libsvtav1: '10' };
 
@@ -34,6 +38,20 @@ export interface TranscodeJob {
   bframes: number;
   /** 'copy' only when the feed's audio is AAC; otherwise AAC at this bitrate. */
   audio: 'copy' | { bitrateKbps: number };
+  /**
+   * How a feed of another shape fills the frame. Absent: scaled to fit and padded (every
+   * destination's encode). 'crop': the centre of the feed in the frame's shape, nothing padded
+   * (media/vertical-crop.ts: a vertical picture out of a landscape one).
+   */
+  fit?: 'crop';
+  /**
+   * Start as fast as the encode can, and add no delay of its own (media/vertical-crop.ts: an input
+   * that is dark until this is online, and that should stay in step with the one it is cut from):
+   * the input is probed for 1 s at most (FFmpeg's default is 5 s), and x264 runs with
+   * `-tune zerolatency` (no lookahead, so the first frame leaves at once). Measured on a test
+   * picture: the same CPU time and the same SSIM as without. Software x264 only; absent everywhere else.
+   */
+  quickStart?: true;
 }
 
 export type ResolvedTranscode = { ok: true; job: TranscodeJob } | { ok: false; reason: string };
@@ -85,16 +103,25 @@ export function resolveTranscodeJob(
   };
 }
 
-/** Video filter chain: fps (drop first: cheaper), fit inside the frame, pad, pixel format / upload. */
+/**
+ * Video filter chain: fps (drop first: cheaper), fit inside the frame and pad (or, for `fit:
+ * 'crop'`, cut the centre out in the frame's shape and scale that), pixel format / upload.
+ */
 export function videoFilter(job: TranscodeJob): string {
   const { width: w, height: h } = job;
   const parts: string[] = [];
   if (job.fps !== null) parts.push(`fps=${job.fps}`);
-  parts.push(
-    `scale=${w}:${h}:flags=bicubic:force_original_aspect_ratio=decrease:force_divisible_by=2`,
-    `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,
-    'setsar=1',
-  );
+  if (job.fit === 'crop') {
+    // Cropped before it is scaled, so only the kept part is scaled. Even sizes; the crop is centred
+    // by default. A feed already narrower (or flatter) than the frame keeps its full width (height).
+    parts.push(`crop='min(iw,trunc(ih*${w}/${h}/2)*2)':'min(ih,trunc(iw*${h}/${w}/2)*2)'`, `scale=${w}:${h}:flags=bicubic`, 'setsar=1');
+  } else {
+    parts.push(
+      `scale=${w}:${h}:flags=bicubic:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+      `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,
+      'setsar=1',
+    );
+  }
   switch (job.encoder.backend) {
     case 'software':
       parts.push('format=yuv420p');
@@ -121,7 +148,7 @@ export function encoderArgs(job: TranscodeJob): string[] {
     case 'software':
       if (encoder === 'libx264') {
         return [
-          '-c:v', 'libx264', '-preset', SOFTWARE_PRESETS.libx264!, '-profile:v', 'high',
+          '-c:v', 'libx264', '-preset', SOFTWARE_PRESETS.libx264!, ...(job.quickStart ? ['-tune', 'zerolatency'] : []), '-profile:v', 'high',
           '-b:v', rate, '-minrate', rate, '-maxrate', rate, '-bufsize', rate,
           ...gopArgs, '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
         ];
@@ -165,6 +192,7 @@ export function buildTranscodePushArgs(inputUrl: string, outputUrl: string, job:
   return [
     ...head,
     ...device,
+    ...(job.quickStart ? ['-analyzeduration', QUICK_START_PROBE_US, '-probesize', QUICK_START_PROBE_BYTES] : []),
     '-rw_timeout', RW_TIMEOUT_US,
     '-i', inputUrl,
     '-map', '0:v:0',

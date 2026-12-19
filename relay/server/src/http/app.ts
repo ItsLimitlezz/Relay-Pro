@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -10,11 +10,14 @@ import { ZodError } from 'zod';
 import dockRoutes from '../api/dock.js';
 import { lanHttpPlugin } from '../api/lan.js';
 import v1Routes, { API_PREFIX } from '../api/v1.js';
+import { EDITION_META, PRODUCT_NAME, type Edition } from '../../../shared/shell.js';
 import overlayModeration from '../chat/overlay-moderation.js';
 import { DriverError } from '../platforms/types.js';
 import type { AppServices, TlsMaterial } from '../services.js';
 import studioRoutes from '../studio/routes.js';
+import obsRoutes from '../studio/obs-routes.js';
 import authPlugin from './auth-plugin.js';
+import { brandOf, editionOf, isMax } from '../edition.js';
 import { sendError, type RouteOptions } from './guards.js';
 import accountRoutes from './routes/accounts.js';
 import assetRoutes from './routes/assets.js';
@@ -48,12 +51,36 @@ import wsRoutes from './routes/ws.js';
 // Relay Pro §5: remote access through a Cloudflare tunnel (server/src/tunnel/).
 import remoteAccessRoutes from '../tunnel/routes.js';
 import srtEncryptionRoutes from './routes/srt-encryption.js';
+import obsLocalRoutes from './routes/obs-local.js'; // Relay Max: CTD OBS on the server
 import { tunnelTrustPlugin } from '../tunnel/trust.js';
 
 /** Where the built web UI lives (vite build output). Missing in dev — the Vite dev server serves it. */
 function webDir(): string | null {
   const dir = path.resolve(process.env.WEB_DIR ?? 'dist/web');
   return fs.existsSync(path.join(dir, 'index.html')) ? dir : null;
+}
+
+/**
+ * The web UI's page for an edition other than the one it was built as (Relay Pro): the product's
+ * name wherever the file has it, and the edition as a tag the page's script reads before anyone
+ * has signed in (shared/shell.ts EDITION_META).
+ */
+export function webPage(html: string, edition: Edition, brand: string): string {
+  const named = html.split(PRODUCT_NAME).join(brand);
+  const tag = `<meta name="${EDITION_META}" content="${edition}" />`;
+  if (/<head[\s>]/i.test(named)) return named.replace(/<head(\s[^>]*)?>/i, (head) => `${head}\n    ${tag}`);
+  // No <head> to put it in: straight after the doctype (before it, the browser would drop to quirks mode).
+  return named.replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => `${doctype}${tag}`);
+}
+
+/** The home-screen manifest with that name; null when the file is missing or unreadable (the file is served as it is). */
+export function webManifest(file: string, brand: string): string | null {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    return JSON.stringify({ ...manifest, name: brand, short_name: brand }, null, 2);
+  } catch {
+    return null;
+  }
 }
 
 export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial | null): Promise<FastifyInstance> {
@@ -135,6 +162,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(guestRouteRoutes, opts);
   await app.register(pullLinkRoutes, opts);
   await app.register(srtEncryptionRoutes, opts); // Settings → OBS setup → SRT encryption (docs/SRT.md)
+  if (isMax(services.config)) await app.register(obsLocalRoutes, opts); // Relay Max only: inputs fed by CTD OBS (server) (docs/SRT.md)
   await app.register(chatRoutes, opts);
   // Spotify now playing + chat song requests (Settings → Spotify).
   await app.register(musicRoutes, opts);
@@ -156,16 +184,47 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   // External API (bearer tokens, docs/API.md) + the OBS dock page that uses it.
   await app.register(v1Routes, { ...opts, prefix: API_PREFIX });
   await app.register(dockRoutes, opts);
+
+  // The web UI's page and home-screen manifest carry the product's name. The files are built once,
+  // as Relay Pro's; Relay Max's are those with the name changed and the edition written in, made
+  // here at start (webPage, webManifest) and served in place of the files.
+  const dir = webDir();
+  const edition = editionOf(config);
+  const page = dir && edition === 'max' ? webPage(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), edition, brandOf(config)) : null;
+  const manifest = dir && edition === 'max' ? webManifest(path.join(dir, 'manifest.webmanifest'), brandOf(config)) : null;
+
   // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
   await app.register(studioRoutes, opts);
+  // Relay Max only: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
+  // In Relay Pro there is no such address: it is an unknown page like any other.
+  // While video is off or can't be reached, a person who opens /obs/ gets Relay's own web UI page
+  // there (the Switcher page says what the state is and what can be done), not the proxy's bare one.
+  if (isMax(services.config)) await app.register(obsRoutes, { ...opts, webPage: () => page });
 
-  const dir = webDir();
   if (dir) {
-    await app.register(fastifyStatic, { root: dir, prefix: '/', wildcard: false, index: ['index.html'] });
+    // Files this edition answers itself. The static plugin passes them on (allowedPath) and they
+    // are answered below, with every other address it does not know.
+    const own = new Map<string, { type: string; body: string }>();
+    if (page !== null) own.set('/index.html', { type: 'text/html; charset=utf-8', body: page });
+    if (manifest !== null) own.set('/manifest.webmanifest', { type: 'application/manifest+json; charset=utf-8', body: manifest });
+    const sendOwn = (reply: FastifyReply, file: { type: string; body: string }) => reply.type(file.type).header('cache-control', 'no-cache').send(file.body);
+    const sendPage = (reply: FastifyReply) => {
+      const mine = own.get('/index.html');
+      return mine ? sendOwn(reply, mine) : reply.type('text/html').sendFile('index.html');
+    };
+    await app.register(fastifyStatic, {
+      root: dir,
+      prefix: '/',
+      wildcard: false,
+      index: page === null ? ['index.html'] : false,
+      ...(own.size > 0 ? { allowedPath: (pathName: string) => !own.has(pathName) } : {}),
+    });
     app.setNotFoundHandler((req, reply) => {
       const url = req.raw.url ?? '/';
+      const mine = own.get(url.split('?')[0] ?? '');
+      if (mine && (req.method === 'GET' || req.method === 'HEAD')) return sendOwn(reply, mine);
       if (req.method === 'GET' && !url.startsWith('/api/') && !url.startsWith('/overlay/')) {
-        return reply.type('text/html').sendFile('index.html');
+        return sendPage(reply);
       }
       return sendError(reply, 404, 'Not found', 'not_found');
     });
