@@ -27,6 +27,7 @@ const AssetsPage = lazy(reloadingImport(() => import('./pages/AssetsPage')));
 const SettingsPage = lazy(reloadingImport(() => import('./pages/SettingsPage')));
 const ProfilesPage = lazy(reloadingImport(() => import('./pages/ProfilesPage')));
 const ReportsPage = lazy(reloadingImport(() => import('./pages/ReportsPage')));
+const RecordingsPage = lazy(reloadingImport(() => import('./pages/RecordingsPage'))); // Relay Max
 
 const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   dashboard: DashboardPage,
@@ -39,6 +40,7 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   profiles: ProfilesPage,
   profile: ProfilePage,
   switcher: SwitcherPage, // Relay Max: at /obs/ while the Switcher can't be shown
+  recordings: RecordingsPage, // Relay Max: what Record has recorded
 };
 
 export default function App() {

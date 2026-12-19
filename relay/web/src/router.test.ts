@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SHELL_NAV, STUDIO_SETTINGS_LINKS } from '@shared/shell';
-import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, ROUTES, safeReturnPath, withStickyParams } from './router';
+import { SHELL_NAV, shellAccountLinks, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
 
 describe('router helpers', () => {
   it('matches known routes and falls back to the dashboard', () => {
@@ -22,6 +22,22 @@ describe('router helpers', () => {
     expect(matchRoute('/profiles').name).toBe('profiles');
     expect(matchRoute('/profile').name).toBe('profile'); // the user's own page is unchanged
     expect(ROUTES.find((r) => r.name === 'profiles')?.nav).toBe(false);
+  });
+
+  it('Relay Max has the Recordings page at /recordings, outside the main menu; in Relay Pro that address is an unknown one', () => {
+    expect(matchRoute('/recordings', true)).toBe(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings/', true)).toBe(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings', false).name).toBe('dashboard');
+    expect(matchRoute('/recordings/x', true).name).toBe('dashboard');
+    expect(RECORDINGS_ROUTE.nav).toBe(false);
+    expect(SHELL_NAV.map((i) => i.href)).not.toContain(RECORDINGS_ROUTE.path);
+    // Its link is in the account menu while video is on, for admins and operators.
+    for (const role of ['admin', 'operator'] as const) {
+      expect(shellAccountLinks(role, false, true)).toEqual([{ id: 'recordings', label: 'Recordings', href: '/recordings' }]);
+      expect(shellAccountLinks(role, false, false)).toEqual([]);
+    }
+    expect(shellAccountLinks('operator', true, true).map((i) => i.id)).toEqual(['recordings', 'studio-settings', 'studio-connections']);
+    expect(isServerPage(RECORDINGS_ROUTE.path)).toBe(false);
   });
 
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {

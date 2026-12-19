@@ -257,9 +257,18 @@ export async function startStub(cfg, opts = {}) {
       rec.pausedAt = 0;
       rec.pausedMs = 0;
     } else if (action === 'stop') {
-      const path = model.record.path;
+      const recorded = model.record.path;
       model.setRecord(false);
-      rec.lastFile = path ? path.split('/').pop() : rec.lastFile; // a name, never the folder
+      rec.lastFile = recorded ? recorded.split('/').pop() : rec.lastFile; // a name, never the folder
+      // What was recorded is a file in the recordings folder, as with the real one (a few bytes here).
+      if (recDir && rec.lastFile) {
+        try {
+          fs.mkdirSync(recDir, { recursive: true, mode: 0o700 });
+          fs.writeFileSync(path.join(recDir, rec.lastFile), Buffer.alloc(64 * 1024, 7));
+        } catch {
+          /* a folder that can't be written: the list says nothing of it */
+        }
+      }
     } else if (action === 'pause') {
       if (!model.record.active) throw new Error('The record output is not running.');
       if (model.record.paused) throw new Error('The record output is already paused.');
@@ -270,6 +279,76 @@ export async function startStub(cfg, opts = {}) {
       model.record.paused = false;
       rec.pausedMs += Date.now() - rec.pausedAt;
     }
+  };
+
+  // ---- the recordings folder: the real server's /api/recordings, over real files -------------------
+  // <data dir>/recordings, by name only. A file is a recording when it is a regular file with a
+  // recording's extension; one being written (the newest while OBS records, or written in the last
+  // 5 s) can be neither downloaded nor deleted. Ranges are single byte ranges.
+  const REC_TYPES = { '.mkv': 'video/x-matroska', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.flv': 'video/x-flv', '.ts': 'video/mp2t', '.m4v': 'video/mp4', '.webm': 'video/webm' };
+  const REC_BUSY_MS = 5000;
+  const recDir = cfg.dataDir ? path.join(cfg.dataDir, 'recordings') : '';
+  const recMeta = { durations: new Map(), freeBytes: undefined };
+  const recName = (name) => typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[/\\\0]/.test(name) && Object.hasOwn(REC_TYPES, path.extname(name).toLowerCase());
+  const recEntries = () => {
+    let names = [];
+    try {
+      names = fs.readdirSync(recDir);
+    } catch {
+      return [];
+    }
+    const out = [];
+    for (const name of names) {
+      if (!recName(name)) continue;
+      try {
+        const st = fs.lstatSync(path.join(recDir, name));
+        if (st.isFile()) out.push({ name, st });
+      } catch {
+        /* gone since it was listed */
+      }
+    }
+    return out;
+  };
+  const recBusy = (list) => {
+    const busy = new Set(list.filter((e) => Date.now() - e.st.mtimeMs < REC_BUSY_MS).map((e) => e.name));
+    if (model?.record.active && list.length) busy.add(list.reduce((a, b) => (b.st.mtimeMs > a.st.mtimeMs ? b : a)).name);
+    return busy;
+  };
+  const recList = () => {
+    const all = recEntries();
+    const busy = recBusy(all);
+    const recordings = all.map(({ name, st }) => ({ name, size: st.size, recording: busy.has(name), duration: busy.has(name) ? null : (recMeta.durations.get(name) ?? null), created: new Date(st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs).toISOString() }));
+    recordings.sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+    let freeBytes = null;
+    let totalBytes = null;
+    try {
+      const st = fs.statfsSync(recDir);
+      freeBytes = st.bavail * st.bsize;
+      totalBytes = st.blocks * st.bsize;
+    } catch {
+      /* unknown */
+    }
+    if (recMeta.freeBytes !== undefined) freeBytes = recMeta.freeBytes;
+    return { recordings, freeBytes, totalBytes };
+  };
+  // "bytes=a-b" | "bytes=a-" | "bytes=-n": { start, end }, null (send it whole) or 'bad' (416).
+  const recRange = (header, size) => {
+    if (!header) return null;
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+    if (!m || (m[1] === '' && m[2] === '')) return String(header).includes(',') ? null : 'bad';
+    let start;
+    let end;
+    if (m[1] === '') {
+      const n = Number(m[2]);
+      if (n === 0) return 'bad';
+      start = Math.max(0, size - n);
+      end = size - 1;
+    } else {
+      start = Number(m[1]);
+      end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) return 'bad';
+    return { start, end };
   };
 
   // ---- /api/video: what the real server reads from OBS, held here in memory -----------------------
@@ -586,6 +665,58 @@ export async function startStub(cfg, opts = {}) {
       log(`recording: ${action} (${id.user.role})`);
       return json(res, 200, { ok: true, record: recordState() });
     }
+    // The Recordings page (Relay Max): the real server's /api/recordings.
+    if (p === '/api/recordings' || p.startsWith('/api/recordings/')) {
+      if (!recDir) return json(res, 503, { error: 'No recordings folder is set.' });
+      if (p === '/api/recordings') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method_not_allowed' });
+        return json(res, 200, recList());
+      }
+      let name;
+      try {
+        name = decodeURIComponent(p.slice('/api/recordings/'.length));
+      } catch {
+        return json(res, 400, { error: 'Not a recording.' });
+      }
+      const all = recEntries();
+      const found = recName(name) ? all.find((e) => e.name === name) : null;
+      if (!found) return json(res, 404, { error: 'No such recording.' });
+      if (recBusy(all).has(name)) return json(res, 409, { error: 'This recording is still being recorded. Stop it first.', recording: true });
+      const file = path.join(recDir, name);
+      if (req.method === 'DELETE') {
+        if (id.user.role !== 'admin') return json(res, 403, { error: 'Only an admin can delete recordings.' });
+        try {
+          fs.unlinkSync(file);
+        } catch (err) {
+          return json(res, 409, { error: `Not deleted (${err.code || 'error'}).` });
+        }
+        recMeta.durations.delete(name);
+        log(`recording deleted (${name.length} characters, by ${id.user.role})`);
+        return json(res, 200, { deleted: true });
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method_not_allowed' });
+      const size = found.st.size;
+      const r = recRange(req.headers.range, size);
+      if (r === 'bad') {
+        res.writeHead(416, { 'content-range': `bytes */${size}`, 'content-length': '0' });
+        return res.end();
+      }
+      const start = r ? r.start : 0;
+      const end = r ? r.end : size - 1;
+      res.writeHead(r ? 206 : 200, {
+        'content-type': REC_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream',
+        'content-length': String(size === 0 ? 0 : end - start + 1),
+        'accept-ranges': 'bytes',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        ...(r ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
+      });
+      if (req.method === 'HEAD' || size === 0) return res.end();
+      const stream = fs.createReadStream(file, { start, end });
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      state.recordingReads = (state.recordingReads ?? 0) + 1;
+      return stream.pipe(res);
+    }
     // Settings › Video (Relay Max): the same rules as the real server's /api/video. Every value is
     // checked first (400), then what can't change while something is sent is refused (409) with the
     // reason in words. Nothing is ever stopped to apply a change. Held in memory only.
@@ -690,6 +821,31 @@ export async function startStub(cfg, opts = {}) {
           else state.reported[k] = body[k];
         }
         return json(res, 200, health());
+      }
+      case 'recording': {
+        // POST /__stub/recording {name, size?, duration?, ageMs?, pattern?} makes a file in the recordings
+        // folder (sparse: `size` bytes cost no disk; `pattern: true` writes bytes that say their own
+        // offset, for range tests), `ageMs` old (default 60 s, so it is not "being written").
+        // {freeBytes: n | null} sets what the list says is free (null: the disk's own answer again).
+        if ('freeBytes' in body) recMeta.freeBytes = body.freeBytes === null ? undefined : Number(body.freeBytes);
+        if (body.name === undefined) return json(res, 200, recList());
+        if (!recDir) return json(res, 503, { error: 'No recordings folder is set.' });
+        if (!recName(body.name)) return json(res, 400, { error: 'not_a_recording_name' });
+        fs.mkdirSync(recDir, { recursive: true, mode: 0o700 });
+        const file = path.join(recDir, body.name);
+        const size = Number.isSafeInteger(body.size) && body.size >= 0 ? body.size : 1024;
+        if (body.pattern) {
+          const buf = Buffer.alloc(size);
+          for (let i = 0; i + 4 <= size; i += 4) buf.writeUInt32BE(i, i);
+          fs.writeFileSync(file, buf);
+        } else {
+          fs.closeSync(fs.openSync(file, 'w'));
+          fs.truncateSync(file, size);
+        }
+        const at = new Date(Date.now() - (Number.isFinite(body.ageMs) ? body.ageMs : 60_000));
+        fs.utimesSync(file, at, at);
+        if (typeof body.duration === 'number') recMeta.durations.set(body.name, body.duration);
+        return json(res, 200, recList());
       }
       case 'video': {
         // POST /__stub/video {encoderMode?: 'simple' | 'advanced'}: how the encoder is set up, for tests of the read-only case.

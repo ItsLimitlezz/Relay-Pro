@@ -64,7 +64,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     base = await app.listen({ host: '127.0.0.1', port: 0 });
     obs = obsOf(services)!;
     obs.start(); // as main() does once Relay listens; it is off, so nothing runs yet
-    browser = await chromium.launch();
+    // A UTF-8 locale, as a person's browser has: in the bare "C" locale of a build machine Chromium
+    // can't name a downloaded file that has a letter outside ASCII, and calls it "download".
+    browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8', LANG: 'C.UTF-8' } as Record<string, string> });
   }, 120_000);
 
   afterAll(async () => {
@@ -378,6 +380,81 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const done = services.repos.audit.list({ limit: 20 }).filter((e) => e.action === 'obs.record').map((e) => e.detail);
     expect(done.reverse()).toEqual(['start', 'pause', 'resume', 'stop']);
     expect(t.errors).toEqual([]);
+  }, 120_000);
+
+  // Item V: the Recordings page, for admins and operators.
+  it('Recordings: listed with name, date, length and size; an operator downloads, an admin also deletes (asked first); low disk space warns; a phone fits it', async () => {
+    const GIB = 1024 ** 3;
+    await stub('recording', { name: '2026-12-18 02-00-00.mkv', size: 3 * GIB, duration: 3723, ageMs: 7_200_000 });
+    await stub('recording', { name: 'Señal principal #1 (final).mkv', size: 100_000, duration: 61, ageMs: 600_000, pattern: true });
+    const rows = (page: Page) => page.locator('[data-testid="recording-row"]');
+    const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
+
+    // An operator: the menu's item, the list, Download, no Delete.
+    const op = await signedIn('operator');
+    await dashboard(op);
+    // The Recording row on the dashboard leads here too.
+    expect(await op.page.locator('[data-testid="record-control"]').getByRole('link', { name: 'Recordings' }).getAttribute('href')).toBe('/recordings');
+    // Not in the main menu (it fills its row as it is); in the account menu, for both roles.
+    expect(await op.page.locator('#main-nav').getByRole('link', { name: 'Recordings' }).count()).toBe(0);
+    await op.page.locator('.user-menu [aria-haspopup="menu"]').click();
+    expect(await op.page.getByRole('menuitem', { name: 'Recordings' }).getAttribute('href')).toBe('/recordings');
+    await op.page.keyboard.press('Escape');
+    await op.page.locator('[data-testid="record-control"]').getByRole('link', { name: 'Recordings' }).click();
+    await rows(op.page).first().waitFor({ timeout: 20_000 });
+    expect(new URL(op.page.url()).pathname).toBe('/recordings');
+    expect(await op.page.getByRole('heading', { level: 1, name: 'Recordings' }).count()).toBe(1);
+    const big = (await row(op.page, '2026-12-18 02-00-00.mkv').innerText()).replace(/\s+/g, ' ');
+    expect(big).toContain('1:02:03');
+    expect(big).toContain('3 GB');
+    expect(big).toMatch(/Dec 1[78], 2026/);
+    expect(await op.page.locator('[data-testid="recordings-free"]').innerText()).toMatch(/ free of /);
+    expect(await op.page.getByRole('button', { name: 'Delete' }).count()).toBe(0);
+    // A download is the browser's own: a link with the file's name, and the bytes are the file's.
+    const link = row(op.page, 'Señal principal #1 (final).mkv').getByRole('link', { name: 'Download' });
+    expect(await link.getAttribute('href')).toBe('/api/system/recordings/Se%C3%B1al%20principal%20%231%20(final).mkv');
+    const [download] = await Promise.all([op.page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe('Señal principal #1 (final).mkv');
+    const saved = path.join(dir, 'downloaded.mkv');
+    await download.saveAs(saved);
+    const bytes = fs.readFileSync(saved);
+    expect(bytes.length).toBe(100_000);
+    expect(bytes.readUInt32BE(99_996)).toBe(99_996); // the file's own bytes, to the last
+    expect(op.errors).toEqual([]);
+
+    // An admin: the same list, with Delete, which asks first.
+    const t = await signedIn('admin');
+    await t.page.goto(`${base}/recordings`);
+    await rows(t.page).first().waitFor({ timeout: 20_000 });
+    await shot(t.page, 'max-desktop-recordings');
+    const count = await rows(t.page).count();
+    const del = row(t.page, 'Señal principal #1 (final).mkv').getByRole('button', { name: 'Delete' });
+    await del.click();
+    expect(await rows(t.page).count()).toBe(count); // one tap deletes nothing
+    await row(t.page, 'Señal principal #1 (final).mkv').getByRole('button', { name: 'Delete for good?' }).click();
+    await expect.poll(() => rows(t.page).count(), { timeout: 20_000 }).toBe(count - 1);
+    expect(await row(t.page, 'Señal principal #1 (final).mkv').count()).toBe(0);
+    expect(services.repos.audit.list({ limit: 5 }).find((e) => e.action === 'obs.recording.delete')?.detail).toBe('Señal principal #1 (final).mkv');
+
+    // The disk runs low: the page says so at its next look, with what to do.
+    await stub('recording', { freeBytes: 2 * GIB });
+    await t.pass(10_000);
+    const low = t.page.locator('[data-testid="recordings-low-space"]');
+    await low.waitFor({ timeout: 20_000 });
+    expect(await low.innerText()).toContain('The disk is nearly full.');
+    expect(await low.innerText()).toMatch(/^2 GB free/);
+    await shot(t.page, 'max-desktop-recordings-low-space');
+    // On a phone, with a long file name: inside the screen.
+    await stub('recording', { name: `${'a very long recording name '.repeat(6)}.mkv`, size: 5000, duration: 5 });
+    const phone = await signedIn('admin', { width: 390, height: 844 });
+    await phone.page.goto(`${base}/recordings`);
+    await rows(phone.page).first().waitFor({ timeout: 20_000 });
+    expect(await phone.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
+    expect(await phone.js<boolean>(`[...document.querySelectorAll('.recording-row *')].every((el) => { const b = el.getBoundingClientRect(); return b.width === 0 || b.right <= innerWidth + 1; })`)).toBe(true);
+    await shot(phone.page, 'max-phone-recordings', true);
+    expect((await phone.page.locator('main').innerText()).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
+    await stub('recording', { freeBytes: null });
+    expect([...t.errors, ...phone.errors]).toEqual([]);
   }, 120_000);
 
   it('where the page does not know CTD OBS feeds the profile, the server asks: the same question, nothing changed before it', async () => {

@@ -1,7 +1,7 @@
 // Tiny pushState router (no dependency): navigate(), useRoute(), useQuery(), <Link>.
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
-import { SHELL_NAV } from '@shared/shell';
+import { SHELL_NAV, SHELL_RECORDINGS_PATH } from '@shared/shell';
 import { SWITCHER } from '@shared/words';
 import { IS_MAX } from './edition';
 
@@ -16,6 +16,7 @@ export type RouteName =
   | 'profiles'
   | 'profile'
   | 'switcher'
+  | 'recordings'
   | 'login'
   | 'setup';
 
@@ -56,8 +57,15 @@ export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: 
  */
 export const SWITCHER_ROUTE: RouteDef = { name: 'switcher', path: '/obs', label: SWITCHER, adminOnly: false, nav: false };
 
+/**
+ * Relay Max only: the Recordings page (what Record on the dashboard has recorded). Reached from the
+ * dashboard's Recording row and the account menu (shared/shell.ts: shellAccountLinks), not the main
+ * menu. Relay Pro has no such address: there it is an unknown one.
+ */
+export const RECORDINGS_ROUTE: RouteDef = { name: 'recordings', path: SHELL_RECORDINGS_PATH, label: 'Recordings', adminOnly: false, nav: false };
+
 const BY_PATH = new Map(ROUTES.map((r) => [r.path, r]));
-const BY_NAME = new Map([...ROUTES, SWITCHER_ROUTE].map((r) => [r.name, r]));
+const BY_NAME = new Map([...ROUTES, SWITCHER_ROUTE, RECORDINGS_ROUTE].map((r) => [r.name, r]));
 
 /** Normalize a pathname: collapse duplicate slashes, drop a trailing slash. */
 export function normalizePath(pathname: string): string {
@@ -71,6 +79,7 @@ export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
   // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of the Switcher's
   // and must not be taken for one here (a reload would never reach it).
   if (max && (exact === SWITCHER_ROUTE.path || exact.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
+  if (max && exact.toLowerCase() === RECORDINGS_ROUTE.path) return RECORDINGS_ROUTE;
   return BY_PATH.get(exact.toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
 }
 
