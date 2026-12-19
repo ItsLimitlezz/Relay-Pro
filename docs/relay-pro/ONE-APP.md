@@ -236,6 +236,8 @@ Relay's side:
    input that was unlinked before (or over the API) says so, with a button for an admin to give
    it back to the Switcher, so no server is left with an input nobody can get back.
 7. Record on the dashboard, when `POST /api/record` exists.
+   **Built:** [OBS.md](OBS.md) → Record. It is a row under Go live in the stream status card (the
+   row with Test mode and Go live has no room for a running time and two buttons on a phone).
 8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
 
 CTD OBS Web's side (Lucia): drop the bar, hide what the tables hide, the four calls of the seam,

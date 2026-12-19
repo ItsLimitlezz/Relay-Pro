@@ -33,7 +33,8 @@ after(() => stub.stop());
 test('GET /healthz reports the contract shape, with no identity', async () => {
   const { status, body } = await getJson(stub.webPort, '/healthz');
   assert.equal(status, 200);
-  assert.deepEqual(Object.keys(body).sort(), ['cpu', 'fps', 'obs', 'ok', 'outputs', 'skippedFrames']);
+  assert.deepEqual(Object.keys(body).sort(), ['cpu', 'fps', 'obs', 'ok', 'outputs', 'record', 'skippedFrames']);
+  assert.deepEqual(body.record, { active: false, paused: false, timecode: '00:00:00.000' });
   assert.equal(body.ok, true);
   assert.equal(body.obs, 'running');
   assert.deepEqual(body.outputs, { landscape: 'off', vertical: 'off' });

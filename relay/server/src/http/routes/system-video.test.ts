@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
+import type { RecordResponse } from '../../../../shared/server-obs.js';
 import type { Role } from '../../../../shared/types.js';
 import { readVideoSettings, VIDEO_STOP_WORDS, videoGroupBlocked, type VideoSettings, type VideoSettingsSaved } from '../../../../shared/video-settings.js';
 import { loadConfig } from '../../config.js';
@@ -220,6 +221,40 @@ describe.skipIf(process.platform === 'win32')('GET and PUT /api/system/video', (
     await stub('health', { outputs: null });
   }, 30_000);
 
+  // Record on the dashboard (build step 7): POST /api/system/record, for admins and operators.
+  it('Record: an operator starts, pauses, resumes and stops the recording; audited; the engine\'s "no" comes back in its words', async () => {
+    const record = (headers: Record<string, string>, payload: unknown) => app.inject({ method: 'POST', url: '/api/system/record', headers, payload: payload as object });
+    const operator = login('operator');
+    expect((await record({}, { action: 'start' })).statusCode).toBe(401);
+    for (const body of [{}, { action: 'erase' }, { action: 'start', path: '/tmp/x.mkv' }]) expect((await record(operator, body)).statusCode, JSON.stringify(body)).toBe(400);
+    expect(obs.status().health?.record).toMatchObject({ active: false, paused: false });
+
+    const started = await record(operator, { action: 'start' });
+    expect(started.statusCode).toBe(200);
+    expect(started.headers['cache-control']).toBe('no-store');
+    expect(started.json<RecordResponse>().record).toMatchObject({ active: true, paused: false });
+    expect(started.json<RecordResponse>().record?.timecode).toMatch(/^00:00:0\d\.\d{3}$/);
+    // The status every page reads has it within the second, not at the next 5 s look.
+    await waitFor(() => obs.status().health?.record?.active === true, 3_000, 'the status to say it records');
+    const again = await record(login('admin'), { action: 'start' });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'The record output is already running.', code: 'obs_record_refused' });
+
+    expect((await record(operator, { action: 'pause' })).json<RecordResponse>().record).toMatchObject({ active: true, paused: true });
+    expect((await record(operator, { action: 'pause' })).statusCode).toBe(409);
+    expect((await record(operator, { action: 'resume' })).json<RecordResponse>().record).toMatchObject({ active: true, paused: false });
+    const stopped = (await record(operator, { action: 'stop' })).json<RecordResponse>().record;
+    expect(stopped).toMatchObject({ active: false, paused: false });
+    // The file is a name: Relay never passes on a folder, whatever the engine says.
+    expect(stopped?.lastFile).toMatch(/^stub-\d+\.mkv$/);
+    expect((await record(operator, { action: 'stop' })).json()).toEqual({ error: 'The record output is not running.', code: 'obs_record_refused' });
+    expect((await record(operator, { action: 'resume' })).statusCode).toBe(409);
+    // Every action that happened is in the audit log, with who did it; the refused ones are not.
+    const entries = services.repos.audit.list({ limit: 50 }).filter((e) => e.action === 'obs.record');
+    expect(entries.map((e) => e.detail).reverse()).toEqual(['start', 'pause', 'resume', 'stop']);
+    expect(entries.every((e) => e.username?.startsWith('operator-'))).toBe(true);
+  }, 30_000);
+
   it('video not running: says so in words; an engine without the call says that', async () => {
     const admin = login('admin');
     await obs.stopNow();
@@ -229,11 +264,14 @@ describe.skipIf(process.platform === 'win32')('GET and PUT /api/system/video', (
     const refused = await put(admin, { encoder: { bitrateKbps: 3000 } });
     expect(refused.statusCode).toBe(503);
     expect(refused.json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
+    const record = await app.inject({ method: 'POST', url: '/api/system/record', headers: admin, payload: { action: 'start' } });
+    expect(record.statusCode).toBe(503);
+    expect(record.json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
   }, 60_000);
 });
 
 describe('Relay Pro', () => {
-  it('has no video settings: the addresses answer 404', async () => {
+  it('has no video settings and no Record: the addresses answer 404', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-video-pro-'));
     vi.stubEnv('STUDIO', 'off');
     const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
@@ -247,6 +285,7 @@ describe('Relay Pro', () => {
       expect(read.json()).toMatchObject({ code: 'not_found' });
       const write = await app.inject({ method: 'PUT', url: '/api/system/video', headers, payload: { encoder: { bitrateKbps: 3000 } } });
       expect(write.statusCode).toBe(404);
+      expect((await app.inject({ method: 'POST', url: '/api/system/record', headers, payload: { action: 'start' } })).statusCode).toBe(404);
     } finally {
       vi.unstubAllEnvs();
       await app.close();

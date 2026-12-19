@@ -10,7 +10,7 @@ import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
-import type { ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
+import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
@@ -373,6 +373,8 @@ export const api = {
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
+  // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).
+  record: (action: RecordAction) => post<RecordResponse>('/api/system/record', { action }),
   // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
   videoSettings: () => get<VideoSettings>('/api/system/video'),
   putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),

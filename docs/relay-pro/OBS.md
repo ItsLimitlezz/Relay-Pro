@@ -149,6 +149,32 @@ Tests: `web/src/components/server-obs.test.tsx`, `server/src/media/guest-routes.
 Chromium `http/routes/server-obs.ui.test.ts` (both cards, the unlinked input and its way back, a
 phone without a graphics card).
 
+## Record
+
+On the dashboard of the profile the Switcher feeds, the stream status card has a row under Go
+live: **Recording** ([ONE-APP.md](ONE-APP.md), build step 7). For admins and operators.
+
+- Not recording: **Record**. While it records: its running time, **Pause** and **Stop recording**
+  (a second tap, so a slip does not cut a recording in two). Paused: where it stands, **Resume**
+  and **Stop recording**. After a recording the row names the last file, by its name.
+- The running time is the engine's own (`record.timecode` in its health), and the page counts on
+  from it between two reads of the status.
+- `POST /api/system/record` with `{ "action": "start" | "stop" | "pause" | "resume" }` (anyone
+  signed in; `404` in Relay Pro) is one call to the engine's `POST /api/record` over loopback, with
+  the signed identity. `200 { record }`; `409 { error, code: "obs_record_refused" }` with the
+  engine's words when it says no (already recording, nothing to pause); `503` when video is not
+  running or this version of it has no such call. Each action that happened is in the audit log
+  (`obs.record`). Relay names no file and no folder: the engine records into its own recordings
+  folder, and says the last file's name, never its path.
+- Recording does not start, end or change a show.
+- The row is there from the first paint on that dashboard, so nothing under it moves: while the
+  status is not read, video is not running or the engine reports no recording, it says which, and
+  Record waits.
+
+Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in engine, whose
+`/api/record` follows the engine's), `web/src/components/record-control.test.tsx`, and in Chromium
+`http/routes/server-obs.ui.test.ts`.
+
 ## Settings › Video
 
 What a person needs of the engine's own settings is in Relay ([ONE-APP.md](ONE-APP.md), build

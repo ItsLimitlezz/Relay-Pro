@@ -235,7 +235,41 @@ export async function startStub(cfg, opts = {}) {
     // With the built-in connection: what Relay said, and why an output is off (never an address).
     // A server without a graphics card, as a fresh CTD OBS is there: drawn on the CPU, landscape only.
     const noGpu = cfg.noGpu ? { renderer: 'software', rendererName: 'llvmpipe (stub)', verticalCanvas: false } : {};
-    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, ...state.reported, ...(link ? { relay: link.report() } : {}) };
+    // The recording, as the real server reports it; a test's own value (POST /__stub/health) wins.
+    return { ok, obs: obsState, outputs, fps, cpu, skippedFrames: state.skippedFrames, ...noGpu, record: recordState(), ...state.reported, ...(link ? { relay: link.report() } : {}) };
+  };
+
+  // ---- the recording: OBS's own record output (lib/obs.mjs), as /healthz and /api/record say it -------
+  // (`model` is the OBS model made further down: /healthz is asked for while it is being made.)
+  let model = null;
+  const rec = { pausedAt: 0, pausedMs: 0, lastFile: null };
+  const recordMs = () => (model.record.active ? (model.record.paused ? rec.pausedAt : Date.now()) - model.record.since - rec.pausedMs : 0);
+  const recordState = () => {
+    if (!model) return { active: false, paused: false, timecode: '00:00:00.000' };
+    const ms = Math.max(0, recordMs());
+    const p = (n, w = 2) => String(Math.floor(n)).padStart(w, '0');
+    const timecode = `${p(ms / 3_600_000)}:${p((ms / 60_000) % 60)}:${p((ms / 1000) % 60)}.${p(ms % 1000, 3)}`;
+    return { active: model.record.active, paused: model.record.active && model.record.paused, timecode, ...(rec.lastFile ? { lastFile: rec.lastFile } : {}) };
+  };
+  const recordAction = (action) => {
+    if (action === 'start') {
+      model.setRecord(true);
+      rec.pausedAt = 0;
+      rec.pausedMs = 0;
+    } else if (action === 'stop') {
+      const path = model.record.path;
+      model.setRecord(false);
+      rec.lastFile = path ? path.split('/').pop() : rec.lastFile; // a name, never the folder
+    } else if (action === 'pause') {
+      if (!model.record.active) throw new Error('The record output is not running.');
+      if (model.record.paused) throw new Error('The record output is already paused.');
+      model.record.paused = true;
+      rec.pausedAt = Date.now();
+    } else {
+      if (!model.record.active || !model.record.paused) throw new Error('The record output is not paused.');
+      model.record.paused = false;
+      rec.pausedMs += Date.now() - rec.pausedAt;
+    }
   };
 
   // ---- /api/video: what the real server reads from OBS, held here in memory -----------------------
@@ -372,6 +406,7 @@ export async function startStub(cfg, opts = {}) {
       },
     },
   });
+  model = obs;
 
   // The built-in connection: with Relay's address and the token's file, act as the plugin does.
   const linked = !!(cfg.relay?.url && cfg.relay?.tokenFile);
@@ -534,6 +569,22 @@ export async function startStub(cfg, opts = {}) {
       const tail = Math.max(1, Math.min(5000, m ? Number(m[1]) : 500));
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(`${state.logLines.slice(-tail).join('\n')}\n`);
+    }
+    // Record (Relay Max's dashboard): the real server's /api/record. OBS itself says no to a start
+    // while recording, a stop while not, a pause with nothing to pause: 409 with its words.
+    if (p === '/api/record') {
+      if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
+      const body = await readBody(req);
+      const action = body && typeof body === 'object' ? body.action : null;
+      if (!['start', 'stop', 'pause', 'resume'].includes(action)) return json(res, 400, { error: 'action is start, stop, pause or resume' });
+      if (health().obs !== 'running') return json(res, 503, { error: "Video isn't running." });
+      try {
+        recordAction(action);
+      } catch (err) {
+        return json(res, 409, { error: String(err.message || 'refused').slice(0, 200) });
+      }
+      log(`recording: ${action} (${id.user.role})`);
+      return json(res, 200, { ok: true, record: recordState() });
     }
     // Settings › Video (Relay Max): the same rules as the real server's /api/video. Every value is
     // checked first (400), then what can't change while something is sent is refused (409) with the
