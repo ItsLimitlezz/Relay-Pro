@@ -4,7 +4,7 @@ import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@share
 import { PRODUCT_NAME } from '../edition';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
-import { isServerPage, Link, useRoute } from '../router';
+import { isServerPage, Link, normalizePath, useRoute } from '../router';
 import { useAuth } from '../state/auth';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
@@ -118,7 +118,9 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
       <div className="nav-inner">
         {items.map((item) =>
           isServerPage(item.href) ? (
-            <a key={item.id} href={item.href} className="nav-link">
+            // A server page is the page shown only when Relay's own page stands in at its address
+            // (the Switcher's, while video is off or not running: pages/SwitcherPage.tsx).
+            <a key={item.id} href={item.href} className="nav-link" aria-current={normalizePath(item.href) === currentPath ? 'page' : undefined}>
               {item.label}
             </a>
           ) : (

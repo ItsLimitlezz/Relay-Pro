@@ -38,6 +38,8 @@ import { clientScheme, connectionMayDrop, isRelayOrigin, isRelaySetCookie, witho
 export { isRelaySetCookie } from './proxy.js';
 import { IDENTITY_HEADER, type StudioIdentity } from './identity.js';
 import { OBS_PREFIX } from './obs-config.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '../../../shared/words.js';
 
 /** What the proxy needs to know of CTD OBS (R1's supervisor, obs.ts): null when it is off. */
 export interface ObsWebStatus {
@@ -158,6 +160,18 @@ const PAGE_CSS = [
 
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The proxy exists only in Relay Max: its own pages say so. */
+const BRAND = PRODUCT_NAMES.max;
+
+/**
+ * Relay's web UI page (the Relay Max one, as http/app.ts serves it), or null when this Relay
+ * serves no web UI. Given to the proxy so the two answers a person can do something about are
+ * drawn by the web UI itself.
+ */
+export type OwnPage = () => string | null;
+/** The answers the web UI draws itself: video switched off, video not reachable. */
+const OWN_PAGE_CODES: ReadonlySet<string> = new Set(['obs_disabled', 'obs_unavailable']);
+
 /** A refusal or error, as a page for a browser loading one, else as Relay's JSON ({ error, code }). */
 export interface ObsAnswer {
   status: number;
@@ -174,12 +188,12 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
   if (!asPage) {
     return { headers: { ...common, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ error: a.error, code: a.code, ...a.extra }) };
   }
-  const title = escapeHtml(a.title ?? 'CTD OBS');
+  const title = escapeHtml(a.title ?? SWITCHER);
   const body = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>${PAGE_CSS}</style>
-</head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to CTD Relay</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
+</head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to ${escapeHtml(BRAND)}</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
 `;
   return {
     headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" },
@@ -196,9 +210,9 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
     return {
       status: 503,
       code: 'obs_disabled',
-      title: 'CTD OBS is turned off',
-      // No "streaming is not affected" here or below: CTD OBS is what feeds the show it runs.
-      error: 'CTD OBS is turned off on this server (or not installed), so its controls are not available here. An admin turns it on in Settings, under OBS.',
+      title: `${VIDEO_CAP} is turned off`,
+      // No "streaming is not affected" here or below: the engine is what feeds the show it runs.
+      error: `${VIDEO_CAP} is turned off on this server, so the ${SWITCHER} is not available. An admin turns it on in Settings.`,
     };
   }
   const state = status.state === 'running' ? 'not answering' : status.state;
@@ -209,25 +223,37 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
     status.state === 'stopped'
       ? 'An admin can start it again.'
       : status.state === 'running'
-        ? 'Relay restarts it by itself once it sends nothing; an admin can restart it now in Settings, under OBS.'
+        ? `Relay restarts it by itself once it sends nothing; an admin can restart ${VIDEO} now.`
         : 'It restarts by itself, so try again in a few seconds.';
   return {
     status: 502,
     code: 'obs_unavailable',
-    title: 'CTD OBS is not available right now',
-    error: `CTD OBS can't be reached right now (${state}). ${hint} A show it feeds has no picture from it until it is back; Relay itself keeps running.`,
+    title: status.state === 'starting' || status.state === 'restarting' ? `${VIDEO_CAP} is starting` : `${VIDEO_CAP} is not running`,
+    error: `The ${SWITCHER} can't be reached right now (${VIDEO} is ${state}). ${hint} A show it feeds has no picture until it is back; Relay itself keeps running.`,
     headers: { 'retry-after': '5' },
     extra: { obs: { state: status.state, restarts: status.restarts ?? 0 } },
   };
 }
 
 const PROXY_ERROR: ObsAnswer = { status: 500, code: 'obs_proxy', title: 'Internal error', error: 'Internal error' };
-const TOO_BUSY: ObsAnswer = { status: 503, code: 'obs_busy', error: 'Too many CTD OBS connections are open through CTD Relay. Close a CTD OBS tab and try again.', headers: { 'retry-after': '5' } };
+const TOO_BUSY: ObsAnswer = { status: 503, code: 'obs_busy', error: `Too many connections to the ${SWITCHER} are open. Close a ${SWITCHER} tab and try again.`, headers: { 'retry-after': '5' } };
 
 /** Write an answer on a raw HTTP response (the request's body, if any, is dropped and the connection closed). */
-export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean): void {
+export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean, ownPage?: OwnPage): void {
   if (res.headersSent) {
     res.destroy();
+    return;
+  }
+  // Video is off or can't be reached, and a person is loading the page: Relay's web UI answers at
+  // this address itself, inside its own header, with the state and what can be done (web/src/
+  // pages/SwitcherPage.tsx). The status stays the honest one. The headers Relay's pages always
+  // have (its content policy among them) are already on the response and stay.
+  const own = asPage && ownPage && OWN_PAGE_CODES.has(a.code) ? ownPage() : null;
+  if (own !== null) {
+    const unread = res.req && !res.req.complete;
+    res.writeHead(a.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...a.headers, 'content-length': Buffer.byteLength(own), ...(unread ? { connection: 'close' } : {}) });
+    res.end(own);
+    if (unread) res.req.resume();
     return;
   }
   for (const name of res.getHeaderNames()) res.removeHeader(name);
@@ -264,6 +290,8 @@ export interface ObsProxyOptions {
   handshakeTimeoutMs?: number;
   /** Default OBS_MAX_TUNNELS. */
   maxTunnels?: number;
+  /** Relay's own page for "video is off" and "video is not running" (sendHttp). */
+  ownPage?: OwnPage;
 }
 
 export interface ObsForwardOptions {
@@ -331,10 +359,10 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
   return {
     forward(req, res, path, fwd) {
       const identity = admit(req, req.method, path);
-      if (refused(identity)) return sendHttp(res, identity, fwd.asPage);
+      if (refused(identity)) return sendHttp(res, identity, fwd.asPage, opts.ownPage);
       const declared = Number(req.headers['content-length'] ?? 0);
       if (Number.isFinite(declared) && declared > maxBody) {
-        return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);
+        return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to the ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
       }
       const headers = obsUpstreamHeaders(req, opts.target, identity);
       const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent });
@@ -348,7 +376,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         opts.log.debug({ waitingFor, ms: responseTimeoutMs }, 'obs proxy: a request made no progress in time');
         req.raw.unpipe(upstream);
         upstream.destroy();
-        sendHttp(res, req.raw.complete ? unavailableAnswer(opts.status()) : { status: 408, code: 'request_timeout', title: 'Too slow', error: 'The request took too long to arrive.' }, fwd.asPage);
+        sendHttp(res, req.raw.complete ? unavailableAnswer(opts.status()) : { status: 408, code: 'request_timeout', title: 'Too slow', error: 'The request took too long to arrive.' }, fwd.asPage, opts.ownPage);
       }, responseTimeoutMs);
       tooSlow.unref();
       upstream.on('response', (up) => {
@@ -385,7 +413,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
         cutOff = true;
         opts.log.debug({ error: err.message }, 'obs proxy: CTD OBS Web not reachable');
         req.raw.unpipe(upstream);
-        sendHttp(res, unavailableAnswer(opts.status()), fwd.asPage);
+        sendHttp(res, unavailableAnswer(opts.status()), fwd.asPage, opts.ownPage);
       });
       res.on('close', () => {
         clearTimeout(tooSlow);
@@ -401,7 +429,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
           clearTimeout(tooSlow);
           req.raw.unpipe(upstream);
           upstream.destroy();
-          sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to CTD OBS may carry at most ${maxBody} bytes.` }, fwd.asPage);
+          sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to the ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
         }
       });
       req.raw.on('error', () => upstream.destroy());

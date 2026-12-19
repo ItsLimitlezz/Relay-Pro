@@ -218,6 +218,8 @@ Relay's side:
    the Switcher ([OBS.md](OBS.md) → The words a person reads). What Settings says about an OBS on a
    person's own computer goes with those screens in step 5.
 3. The Switcher item and the proxy's own "video is not running" page.
+   **Built:** the item came with step 2; the page is Relay's own at `/obs/`
+   ([OBS.md](OBS.md) → At `/obs/` while the Switcher can't be shown).
 4. The Video chip and Settings › Health and logs (first with today's `/healthz`, then the new
    fields and the log view when the engine has them); the dashboard card goes.
 5. Settings › Video (first with what Relay knows today plus Restart video, then `GET/PUT

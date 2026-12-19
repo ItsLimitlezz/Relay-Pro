@@ -80,7 +80,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   async function signedIn(role: Role, viewport = { width: 1280, height: 900 }, colorScheme: 'dark' | 'light' = 'dark') {
     const user = services.repos.users.create({ username: `${role}${n++}`, passwordHash: 'x', role });
     const { token } = services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
-    const context = await browser.newContext({ viewport, colorScheme });
+    // Screenshots are for people to read: twice the pixels when they are asked for.
+    const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: process.env.EDITION_SHOTS_DIR ? 2 : 1 });
     contexts.push(context);
     await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
     await context.clock.install();
@@ -551,4 +552,84 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
     expect(t.errors).toEqual([]);
   }, 120_000);
+
+  // docs/relay-pro/ONE-APP.md, build step 3: while the Switcher can't be shown, its address is
+  // Relay's own page, inside Relay's header. (Video is off when this starts: the test above.)
+  it('/obs/ while video is off, stopped or starting: Relay\'s own page, with what can be done; it opens the Switcher by itself when video runs', async () => {
+    const shots = process.env.EDITION_SHOTS_DIR ?? '';
+    const shot = async (page: Page, name: string) => {
+      if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+    };
+    const heading = (page: Page) => page.locator('#switcher-wait-title');
+    const isStub = async (page: Page) => (await page.title()) === 'CTD OBS (stub)';
+    expect(obs.status()).toMatchObject({ enabled: false });
+
+    // Switched off, at a desktop and a phone, for an admin and an operator.
+    for (const [name, viewport] of [['desktop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+      const t = await signedIn('admin', viewport);
+      const res = await t.page.goto(`${base}/obs/`);
+      expect(res?.status()).toBe(503); // the honest answer, with Relay's page as its body
+      await heading(t.page).waitFor();
+      expect(await heading(t.page).textContent()).toBe('Video is switched off');
+      expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
+      expect(await t.page.getByRole('heading', { level: 1, name: 'Switcher' }).count()).toBe(1);
+      expect(await t.page.title()).toMatch(/^Switcher · .*Relay Max$/);
+      expect(await t.page.getByRole('link', { name: 'Open Settings' }).getAttribute('href')).toBe('/settings?tab=obs');
+      expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
+      expect(new URL(t.page.url()).pathname).toBe('/obs/'); // the address is not rewritten
+      // Switched off, the menu has no Switcher item (it is there while video is on).
+      expect(await t.page.locator('#main-nav a.nav-link[aria-current="page"]').count()).toBe(0);
+      expect(await t.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
+      expect((await t.page.locator('main, #root').first().innerText()).match(/CTD OBS/)).toBeNull();
+      await shot(t.page, `max-${name}-switcher-off`);
+      expect(t.errors).toEqual([]);
+    }
+    const op = await signedIn('operator');
+    await op.page.goto(`${base}/obs/scenes`); // any address under it
+    await heading(op.page).waitFor();
+    expect(await op.page.locator('.switcher-wait').innerText()).toContain('An administrator turns it on in Settings.');
+    expect(await op.page.getByRole('link', { name: 'Open Settings' }).count()).toBe(0);
+
+    // Switched on: starting, then running. The page that was waiting opens the Switcher by itself.
+    const t = await signedIn('admin');
+    await t.page.goto(`${base}/obs/`);
+    await heading(t.page).waitFor();
+    await obs.setEnabled(true);
+    await waitFor(() => obs.status().state === 'running' && obs.status().health?.ok === true, 30_000, 'the stand-in CTD OBS to run and answer');
+    await t.pass(5000); // its next read of the status
+    await expect.poll(() => isStub(t.page), { timeout: 20_000 }).toBe(true);
+    expect(new URL(t.page.url()).pathname).toBe('/obs/');
+
+    // Stopped by an admin while someone has the Switcher's address open.
+    await obs.stopNow();
+    const down = await signedIn('admin');
+    const res = await down.page.goto(`${base}/obs/`);
+    expect(res?.status()).toBe(502);
+    expect(res?.headers()['retry-after']).toBe('5');
+    await heading(down.page).waitFor();
+    expect(await heading(down.page).textContent()).toBe('Video is not running');
+    const said = await down.page.locator('.switcher-wait').innerText();
+    expect(said).toContain('Stopped by an administrator. Restart video to run it again.');
+    expect(said).toContain('A show the Switcher feeds has no picture until video is back.');
+    // The menu's Switcher item is the page shown.
+    await expect.poll(() => down.page.locator('#main-nav a.nav-link[aria-current="page"]').allTextContents()).toEqual(['Switcher']);
+    await shot(down.page, 'max-desktop-switcher-not-running');
+    // An operator at the same address: told who can, with no button.
+    const opDown = await signedIn('operator', { width: 390, height: 844 });
+    await opDown.page.goto(`${base}/obs/`);
+    await heading(opDown.page).waitFor();
+    expect(await opDown.page.locator('.switcher-wait').innerText()).toContain('An administrator can restart video.');
+    expect(await opDown.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
+    await shot(opDown.page, 'max-phone-switcher-not-running-operator');
+
+    // The admin restarts video from here: asked first, then the Switcher opens by itself.
+    const restart = down.page.getByRole('button', { name: 'Restart video' });
+    await restart.click();
+    expect(obs.status().state).toBe('stopped'); // the first click only asks
+    await down.page.getByRole('button', { name: /Restart video now\?|Restart video\?/ }).click();
+    await waitFor(() => obs.status().state === 'running' && obs.status().health?.ok === true, 30_000, 'the stand-in CTD OBS to run again');
+    await down.pass(5000);
+    await expect.poll(() => isStub(down.page), { timeout: 20_000 }).toBe(true);
+    expect([...t.errors, ...down.errors, ...op.errors, ...opDown.errors]).toEqual([]);
+  }, 180_000);
 });

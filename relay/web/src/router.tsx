@@ -2,6 +2,8 @@
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 import { SHELL_NAV } from '@shared/shell';
+import { SWITCHER } from '@shared/words';
+import { IS_MAX } from './edition';
 
 export type RouteName =
   | 'dashboard'
@@ -13,6 +15,7 @@ export type RouteName =
   | 'settings'
   | 'profiles'
   | 'profile'
+  | 'switcher'
   | 'login'
   | 'setup';
 
@@ -44,8 +47,17 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
 
 export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: IN_MENU.has(page.path) }));
 
+/**
+ * Relay Max only: Relay's own page at the Switcher's address, shown while the Switcher itself (the
+ * video engine's page, behind Relay's proxy) can't be: the server answers /obs/ with this app
+ * then (pages/SwitcherPage.tsx). Every address under /obs is this page; none is rewritten, because
+ * the same address is the Switcher again once video runs. Not in ROUTES: it is not a page of the
+ * menu's making, and Relay Pro has no such address.
+ */
+export const SWITCHER_ROUTE: RouteDef = { name: 'switcher', path: '/obs', label: SWITCHER, adminOnly: false, nav: false };
+
 const BY_PATH = new Map(ROUTES.map((r) => [r.path, r]));
-const BY_NAME = new Map(ROUTES.map((r) => [r.name, r]));
+const BY_NAME = new Map([...ROUTES, SWITCHER_ROUTE].map((r) => [r.name, r]));
 
 /** Normalize a pathname: collapse duplicate slashes, drop a trailing slash. */
 export function normalizePath(pathname: string): string {
@@ -54,8 +66,10 @@ export function normalizePath(pathname: string): string {
 }
 
 /** Route for a pathname. Unknown paths fall back to the dashboard. */
-export function matchRoute(pathname: string): RouteDef {
-  return BY_PATH.get(normalizePath(pathname).toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
+export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
+  const path = normalizePath(pathname).toLowerCase();
+  if (max && (path === SWITCHER_ROUTE.path || path.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
+  return BY_PATH.get(path) ?? (BY_NAME.get('dashboard') as RouteDef);
 }
 
 export function routeDef(name: RouteName): RouteDef {

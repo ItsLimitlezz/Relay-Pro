@@ -184,20 +184,24 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   // External API (bearer tokens, docs/API.md) + the OBS dock page that uses it.
   await app.register(v1Routes, { ...opts, prefix: API_PREFIX });
   await app.register(dockRoutes, opts);
+
+  // The web UI's page and home-screen manifest carry the product's name. The files are built once,
+  // as Relay Pro's; Relay Max's are those with the name changed and the edition written in, made
+  // here at start (webPage, webManifest) and served in place of the files.
+  const dir = webDir();
+  const edition = editionOf(config);
+  const page = dir && edition === 'max' ? webPage(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), edition, brandOf(config)) : null;
+  const manifest = dir && edition === 'max' ? webManifest(path.join(dir, 'manifest.webmanifest'), brandOf(config)) : null;
+
   // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
   await app.register(studioRoutes, opts);
   // Relay Max only: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
   // In Relay Pro there is no such address: it is an unknown page like any other.
-  if (isMax(services.config)) await app.register(obsRoutes, opts);
+  // While video is off or can't be reached, a person who opens /obs/ gets Relay's own web UI page
+  // there (the Switcher page says what the state is and what can be done), not the proxy's bare one.
+  if (isMax(services.config)) await app.register(obsRoutes, { ...opts, webPage: () => page });
 
-  const dir = webDir();
   if (dir) {
-    // The page and the home-screen manifest carry the product's name. The files are built once,
-    // as Relay Pro's; Relay Max's are those with the name changed and the edition written in, made
-    // here at start (webPage, webManifest) and served in place of the files.
-    const edition = editionOf(config);
-    const page = edition === 'max' ? webPage(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), edition, brandOf(config)) : null;
-    const manifest = edition === 'max' ? webManifest(path.join(dir, 'manifest.webmanifest'), brandOf(config)) : null;
     // Files this edition answers itself. The static plugin passes them on (allowedPath) and they
     // are answered below, with every other address it does not know.
     const own = new Map<string, { type: string; body: string }>();
