@@ -110,7 +110,8 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
   (`GET /api/logs?tail=N`, signed with the same identity as the `/obs/` proxy:
   `relay/server/src/studio/obs-call.ts`); it masks them, and Relay masks them once more.
   **Masked** (`relay/server/src/log-view.ts`): any address with a scheme, down to the scheme;
-  `key=`, `passphrase=`, `token=` style values; IPv4 and bracketed IPv6 addresses except
+  `key=`, `passphrase=`, `token=` style values, and names that end in such a word (`api_key=`,
+  `client_secret:`, `x-api-key:`); bearer and basic values in any case; IPv4 and bracketed IPv6 addresses except
   loopback; e-mail addresses; API tokens and bearer values.
 - **The landscape feed card** on the dashboard says when the Switcher draws fewer frames than it
   sends ("26.3 fps drawn, 30 fps sent"), where the frame rate is read.
@@ -128,7 +129,7 @@ There is nothing to link or unlink in Relay Max: the Switcher feeds the profile'
 | The card says | When |
 | --- | --- |
 | From the Switcher. | Always, unless a row below applies |
-| From the Switcher. Its landscape output reports an error. (or "says: reconnecting.") | The engine says its output is neither sending nor idle. Whether a picture arrives is the card's own Online or Offline, which Relay measures |
+| From the Switcher. Its landscape output reports an error. (or "says: reconnecting.", or "is stopped.") | The engine says its output is neither sending nor idle, or that a person stopped it (it does not start again by itself). Whether a picture arrives is the card's own Online or Offline, which Relay measures |
 | Made by Relay from the landscape picture (no graphics card). | Relay makes the vertical input itself (Without a graphics card, below), with what it waits for or why it fails |
 | From the Switcher, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video. | The vertical canvas is off and Relay is not making the picture either |
 | Not fed by the Switcher: this input was unlinked from it. | An input that an earlier version's Unlink button, or `PUT /api/obs-local/:profileId`, took from the Switcher. An admin gets **Feed it from the Switcher** (not while a show runs). Relay Max has no button to unlink |
@@ -201,7 +202,10 @@ OBS setup.
   when it is saved.
 - **The vertical canvas switch** applies at once and needs no stop. Under a show whose vertical
   is being sent it asks first ("Turning the vertical canvas off ends the vertical picture of the
-  show"), with Cancel in focus. On a server without a graphics card the engine's own warning is
+  show"), with Cancel in focus. The server asks too, at the write: `PUT /api/system/video` with
+  `vertical.enabled: false` and no `confirm: true` reads what the engine is sending right now and
+  answers `409 confirm_required` with the question when the vertical is being sent, so a show
+  that started since the page last looked is not cut by one click. On a server without a graphics card the engine's own warning is
   next to the switch, or the note about the camera it supports (see Without a graphics card).
   After a save Relay reads the engine's health at once, so its own vertical picture follows
   within the second.

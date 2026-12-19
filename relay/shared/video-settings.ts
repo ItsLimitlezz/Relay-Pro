@@ -40,7 +40,17 @@ export interface VideoSettingsChange {
   encoder?: { bitrateKbps?: number; preset?: string };
   audio?: { sampleRate?: number; channels?: number };
   vertical?: { enabled?: boolean; width?: number; height?: number };
+  /** The person was asked and said yes (VERTICAL_OFF_CONFIRM_CODE). Never sent to the engine. */
+  confirm?: boolean;
 }
+
+/**
+ * Turning the vertical canvas off while the vertical is being sent ends the vertical picture of the
+ * show. The engine needs no stop for it, so Relay asks: without `confirm: true` the route answers
+ * 409 with this code and this question, whatever the page knew when the switch was pressed.
+ */
+export const VERTICAL_OFF_CONFIRM_CODE = 'confirm_required';
+export const VERTICAL_OFF_QUESTION = 'The vertical is being sent. Turning the vertical canvas off ends the vertical picture of the show. Turn it off?';
 
 /** 200 from `PUT /api/system/video`. */
 export interface VideoSettingsSaved {

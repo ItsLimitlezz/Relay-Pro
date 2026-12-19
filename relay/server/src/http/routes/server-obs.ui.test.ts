@@ -733,6 +733,15 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(await engineOutputs()).toEqual({ landscape: 'live', vertical: 'live' });
     expect(obs.status().state).toBe('running');
     expect(await bitrate.inputValue()).toBe('3000'); // what the person typed is theirs to keep or Reset
+    // The same moment, the vertical switch: the page does not know yet that the vertical is being
+    // sent, so the server asks, and the page shows its question. Cancel changes nothing.
+    expect(await t.page.locator('[data-testid="video-locked"]').count()).toBe(0);
+    await form.getByRole('switch', { name: 'Vertical canvas' }).click();
+    await form.getByRole('alertdialog').waitFor();
+    expect(await form.getByRole('alertdialog').innerText()).toContain('Turning the vertical canvas off ends the vertical picture of the show. Turn it off?');
+    expect(obs.status().health?.verticalCanvas).not.toBe(false);
+    await form.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    expect(await form.getByRole('switch', { name: 'Vertical canvas' }).getAttribute('aria-checked')).toBe('true');
 
     // Once the page knows a show is on, it says so before Save: which change needs it stopped, in words.
     await t.pass(5000);

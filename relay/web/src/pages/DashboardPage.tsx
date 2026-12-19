@@ -25,7 +25,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
 import { IS_MAX } from '../edition';
-import { SWITCHER } from '@shared/words';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
 import { IssueBadge, IssuesStrip } from '../components/Issues';
 import type { ApiIssue } from '@shared/issues';
@@ -240,7 +240,8 @@ const STATUS_TEXT: Record<SessionState['status'], { label: string; tone: Tone; p
   stopping: { label: 'Stopping…', tone: 'warn', pulse: true },
 };
 
-export function statusSubtitle(session: SessionState): string {
+/** `max`: Relay Max, where the picture comes from the server's own video, not from an OBS on a computer. */
+export function statusSubtitle(session: SessionState, max: boolean = IS_MAX): string {
   const active = session.destinations.filter((d) => !INACTIVE_PHASES.has(d.phase));
   const live = active.filter((d) => d.phase === 'live').length;
   // A destination being recovered after a takedown is active but not live yet.
@@ -251,6 +252,11 @@ export function statusSubtitle(session: SessionState): string {
       if (!session.autoGoLive) return 'Press "Go live" when you are ready.';
       // Auto go-live only reacts to a feed coming online, so after a manual stop with OBS still
       // streaming nothing starts by itself.
+      if (max) {
+        return session.feeds.some((f) => f.online)
+          ? `${VIDEO_CAP} is being sent. Press "Go live" to start; auto go-live triggers the next time ${VIDEO} starts being sent.`
+          : `Waiting for ${VIDEO}. The stream starts automatically when ${VIDEO} starts being sent.`;
+      }
       return session.feeds.some((f) => f.online)
         ? 'OBS is streaming. Press "Go live" to start; auto go-live triggers the next time OBS starts streaming.'
         : 'Waiting for OBS. The stream starts automatically when OBS starts streaming.';

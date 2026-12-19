@@ -239,6 +239,13 @@ Relay's side:
    **Built:** [OBS.md](OBS.md) → Record. It is a row under Go live in the stream status card (the
    row with Test mode and Go live has no room for a running time and two buttons on a phone).
 8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
+   **Built:** `relay/server/src/http/routes/walkthrough.ui.test.ts` walks it in Chromium at 1280
+   and 390 px with the stand-in engine: sign in, the dashboard, the Switcher from the menu,
+   Settings › Video, Settings › Health and logs, then Record, Test mode, Go live, End stream.
+   On every stop: the product is Relay Max, the engine is never named, nothing scrolls sideways,
+   no page error. `WALK_SHOTS_DIR=<folder>` saves a picture of each stop. It found one line that
+   sent a Relay Max user to "OBS" (under the status, with auto go-live on); that line now says
+   "video". The same walk on the real image is the Runner's.
 
 CTD OBS Web's side (Lucia): drop the bar, hide what the tables hide, the four calls of the seam,
 and the words.
