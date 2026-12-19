@@ -16,6 +16,10 @@ import { obsOf, serverObsFeedChanged } from '../../studio/obs.js';
 import { ObsProfileError, obsLinkOf } from '../../studio/obs-link.js';
 import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
+import { SWITCHER, VIDEO_CAP } from '../../../../shared/words.js';
+
+/** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
+const NO_ENGINE = 'This server has no video engine';
 
 const obsBody = z.strictObject({ enabled: z.boolean() });
 const obsProfileBody = z.strictObject({ profileId: z.string().min(1).max(64) });
@@ -43,7 +47,7 @@ function followObsFeed(services: AppServices, req: FastifyRequest, before: Map<s
   serverObsFeedChanged(services);
   for (const [profileId, now] of autoGoLiveNow(services)) {
     if (before.get(profileId) === now) continue;
-    audit(services, req, 'session.auto', now ? `on: profile ${profileId}'s own setting again (CTD OBS on this server no longer feeds it)` : `off: CTD OBS on this server feeds profile ${profileId}`);
+    audit(services, req, 'session.auto', now ? `on: profile ${profileId}'s own setting again (the ${SWITCHER} no longer feeds it)` : `off: the ${SWITCHER} feeds profile ${profileId}`);
   }
 }
 
@@ -82,7 +86,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
   app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {
     const obs = obsOf(services);
-    if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
     return reply.header('cache-control', 'no-store').send(obs.status());
   });
 
@@ -90,7 +94,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   // wait on it. RELAY_PRO_OBS=1 keeps it on whatever is saved (the answer's `forced`).
   app.put('/api/system/obs', { preHandler: requireAdmin }, async (req, reply) => {
     const obs = obsOf(services);
-    if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
     const parsed = obsBody.safeParse(req.body ?? {});
     if (!parsed.success) return sendError(reply, 400, 'Body must be { "enabled": true | false }', 'invalid');
     const body = parsed.data;
@@ -111,7 +115,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   app.put('/api/system/obs/profile', { preHandler: requireAdmin }, async (req, reply) => {
     const obs = obsOf(services);
     const link = obsLinkOf(services);
-    if (!obs || !link) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
+    if (!obs || !link) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
     const parsed = obsProfileBody.safeParse(req.body ?? {});
     if (!parsed.success) return sendError(reply, 400, 'Body must be { "profileId": "<a profile id>" }', 'invalid');
     const autoBefore = autoGoLiveNow(services);
@@ -133,8 +137,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   for (const action of ['start', 'stop', 'restart'] as const) {
     app.post(`/api/system/obs/${action}`, { preHandler: requireAdmin }, async (req, reply) => {
       const obs = obsOf(services);
-      if (!obs) return reply.code(404).send({ error: 'CTD OBS is not part of this server', code: 'not_found' });
-      if (!obs.status().enabled) return sendError(reply, 409, 'CTD OBS is switched off; switch it on first', 'obs_disabled');
+      if (!obs) return reply.code(404).send({ error: NO_ENGINE, code: 'not_found' });
+      if (!obs.status().enabled) return sendError(reply, 409, `${VIDEO_CAP} is switched off; switch it on first`, 'obs_disabled');
       const autoBefore = autoGoLiveNow(services);
       const status = await (action === 'start' ? obs.startNow() : action === 'stop' ? obs.stopNow() : obs.restart());
       audit(services, req, `obs.${action}`, `state=${status.state}`);

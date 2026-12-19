@@ -152,6 +152,8 @@ describe('GET /api/pro/shell', () => {
       const res = (await shell(login('admin'))).json<ShellResponse>();
       expect(res.brand).toBe('Relay Max');
       expect(res.edition).toBe('max');
+      // Its two words for the engine, for the Studio and the Switcher's own page to write.
+      expect(res.words).toEqual({ switcher: 'Switcher', video: 'video' });
     });
 
     it('never appears in Relay Pro, whatever is bound or switched on', async () => {
@@ -180,23 +182,23 @@ describe('GET /api/pro/shell', () => {
       studio(true);
       obs({ RELAY_PRO_OBS: '1' });
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
-      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'CTD OBS', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
-      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'CTD OBS', href: '/obs/' });
+      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
       const operator = (await shell(login('operator'))).json<ShellResponse>();
-      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'CTD OBS', 'Chat', 'Reports', 'Assets', 'Profile']);
+      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'Profile']);
       // Nothing else in the answer changes with it.
       const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version']);
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'words']);
     });
 
     it('follows the Settings switch at once, with the Studio on or off', async () => {
       obs();
       const admin = login('admin');
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('CTD OBS');
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
-      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'CTD OBS', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('CTD OBS');
+      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
     });
   });
 

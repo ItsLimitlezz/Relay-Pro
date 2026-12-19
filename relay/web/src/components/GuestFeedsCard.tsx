@@ -17,6 +17,8 @@ import { Spinner } from './Spinner';
 import { TextInput } from './TextInput';
 import { toast } from './Toast';
 import { copyText } from './utils';
+import { SWITCHER } from '@shared/words';
+import { IS_MAX } from '../edition';
 
 /**
  * Guest feeds (docs/GUEST-FEEDS.md): remote guests send video to Relay, CTD OBS pulls it in as a
@@ -43,7 +45,11 @@ export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAd
   return (
     <Card
       title="Extra feeds"
-      subtitle="Extra video sent to Relay (a remote guest, a second camera, another computer), for CTD OBS to use as a source (CTD Relay Feed). Not sent to your platforms unless you route it into a profile's input."
+      subtitle={
+        IS_MAX
+          ? `Extra video sent to Relay (a remote guest, a second camera, another computer), to use as a source in the ${SWITCHER}. Not sent to your platforms unless you route it into a profile's input.`
+          : "Extra video sent to Relay (a remote guest, a second camera, another computer), for CTD OBS to use as a source (CTD Relay Feed). Not sent to your platforms unless you route it into a profile's input."
+      }
       actions={
         <Button size="sm" variant="ghost" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>
           {showHelp ? 'Hide help' : 'How to send video to an extra feed'}
@@ -311,8 +317,12 @@ export function GuestHelp() {
       </ul>
       <p className="small muted">
         A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for
-        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with OBS's own feeds. Rotate or revoke a key any time; the sender is disconnected at once. CTD OBS adds an extra
-        feed with the <em>CTD Relay Feed</em> source.
+        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with OBS's own feeds. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
+        {IS_MAX ? `In the ${SWITCHER}, an extra feed is added as a source.` : (
+          <>
+            CTD OBS adds an extra feed with the <em>CTD Relay Feed</em> source.
+          </>
+        )}
       </p>
     </div>
   );

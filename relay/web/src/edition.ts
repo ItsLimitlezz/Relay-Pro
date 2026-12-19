@@ -7,6 +7,7 @@
 // when IS_MAX is true. Ask here, never the engine's own API: in Relay Pro that API does not exist.
 
 import { EDITION_META, editionOf, productName, type Edition } from '@shared/shell';
+import { wordsFor } from '@shared/words';
 
 function readEdition(): Edition {
   if (typeof document === 'undefined') return 'pro';
@@ -14,6 +15,8 @@ function readEdition(): Edition {
 }
 
 export const EDITION: Edition = readEdition();
+// Messages written in code both products share ask this (shared/words.ts).
+wordsFor(EDITION);
 export const IS_MAX = EDITION === 'max';
 /** The product's name wherever a person sees one: "Relay Pro" or "Relay Max". */
 export const PRODUCT_NAME = productName(EDITION);

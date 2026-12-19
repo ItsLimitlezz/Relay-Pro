@@ -4,6 +4,8 @@
 // (Settings → OBS, the dashboard card, the "CTD OBS" nav item). The server's own types must stay
 // assignable to them (checked in system-obs.test.ts).
 
+import { SWITCHER, VIDEO } from './words.js';
+
 /** Product name shown where the server-OBS feature appears (working name). */
 export const SERVER_OBS_PRODUCT = 'Relay Max';
 
@@ -27,7 +29,7 @@ export const AUTO_GO_LIVE_CONFIRM_CODE = 'confirm_required';
  * 409 answer, and of the question the web UI asks before it sends `confirm: true`.
  */
 export const AUTO_GO_LIVE_CONFIRM_MEANING =
-  'CTD OBS on this server feeds this profile and sends all the time. With auto go-live on, the show goes live to every enabled destination the next time CTD OBS starts sending (after it is restarted, for example). Turning it on never starts a show by itself, also not while CTD OBS is sending now.';
+  `The ${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. With auto go-live on, the show goes live to every enabled destination the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on never starts a show by itself, also not while ${VIDEO} is being sent now.`;
 
 /** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
 export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';

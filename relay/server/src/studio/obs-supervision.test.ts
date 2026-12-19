@@ -493,7 +493,7 @@ describe('exit code 78 is a configuration error', () => {
     await sleep(400); // twenty times the first restart delay: it is not restarted
     expect(spawned).toHaveLength(1);
     expect(obs.status()).toMatchObject({ enabled: true, state: 'stopped', pid: null, restarts: 0, health: null, lastExit: { code: 78, signal: null }, problem: OBS_CONFIG_PROBLEM });
-    expect(OBS_CONFIG_PROBLEM).toMatch(/configuration error \(exit code 78\).*not restarted.*CTD_OBS_\*.*restart CTD OBS/);
+    expect(OBS_CONFIG_PROBLEM).toMatch(/configuration error \(exit code 78\).*not restarted.*on the container.*restart video/);
     expect(obs.apiStatus()).toMatchObject({ state: 'stopped', problem: OBS_CONFIG_PROBLEM });
 
     // Forced on, so the switch can't be flipped: restart is how it is tried again.

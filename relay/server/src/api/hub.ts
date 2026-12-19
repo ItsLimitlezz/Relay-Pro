@@ -17,7 +17,7 @@ import type { EventBus } from '../events.js';
 import type { AppRegistry, Repos } from '../services.js';
 import { ApiProblem } from './http.js';
 import { isBuiltinToken } from '../studio/internal-link.js';
-import { isLocalObsToken, LOCAL_OBS_APP_ID, mayRegisterLocalObs } from './obs-local.js';
+import { LOCAL_OBS_NAME, isLocalObsToken, LOCAL_OBS_APP_ID, mayRegisterLocalObs } from './obs-local.js';
 import { CONTROL_RE, deepEqual, jsonBytes } from './json.js';
 import type { ApiConnectedApp, ApiOverlay } from './types.js';
 
@@ -440,7 +440,10 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
     },
 
     register(token, input) {
-      const parsed = parseAppRegistration(input.id, input);
+      const asked = parseAppRegistration(input.id, input);
+      // The server's own engine is named by Relay, whatever it calls itself: a person reads this
+      // name (Settings → API, the list of OBS a phone can pick).
+      const parsed = asked.id === LOCAL_OBS_APP_ID ? { ...asked, name: LOCAL_OBS_NAME } : asked;
       // The built-in local CTD OBS's id (obs-local.ts, docs/API.md §12.4): only the built-in token
       // Relay issues for the child registers it (mayRegisterLocalObs: that token's id and no
       // other), so no app can pose as the server's OBS or take the id over.

@@ -212,7 +212,22 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, true).map((i) => i.label));
       expect(await t.page.locator('a[href="/obs/"]').count()).toBeGreaterThan(0);
       expect(await words(t.page)).not.toMatch(/Relay Pro/);
+      // The engine has no name of its own here: it is the Switcher, and "video" in messages.
+      expect(await menu(t.page, phone)).toContain('Switcher');
+      expect(await t.page.locator('#server-obs-card-title').textContent()).toBe('Video');
+      expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
       await shot(t.page, `max-${name}-dashboard`);
+
+      // Settings › OBS: the engine's own card says "video" and "the Switcher". (What the tab says
+      // about an OBS on a person's own computer goes with the tab, in a later step.)
+      await t.page.goto(`${max.base}/settings?tab=obs`);
+      const engine = t.page.locator('section.card', { has: t.page.locator('.card-title', { hasText: /^Video$/ }) });
+      await engine.waitFor();
+      const said = (await engine.innerText()).replace(/\s+/g, ' ');
+      expect(said).toContain('Run video on this server');
+      expect(said).toContain('in the Switcher');
+      expect(said).not.toMatch(/CTD OBS/);
+      if (SHOTS) await engine.screenshot({ path: path.join(SHOTS, `max-${name}-settings-video-card.png`) });
 
       await t.page.goto(`${max.base}/settings?tab=about`);
       await t.page.locator('.card-title:visible', { hasText: 'Relay Max' }).first().waitFor();

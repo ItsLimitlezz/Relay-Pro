@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { SERVER_OBS_ENV, SERVER_OBS_PATH, SERVER_OBS_PRODUCT } from '@shared/server-obs';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
@@ -33,7 +34,7 @@ import {
   type ServerObsSnapshot,
 } from '../../state/server-obs';
 
-const TITLE = 'CTD OBS on this server';
+const TITLE = VIDEO_CAP;
 
 export function ServerObsSettingsCard() {
   const snap = useServerObs();
@@ -48,7 +49,7 @@ export function ServerObsSettingsCard() {
     try {
       setServerObs(await api.putServerObs(on));
       // What that means for auto go-live is on this card once it is read (the line under the state): not claimed here.
-      toast.success(on ? 'CTD OBS on this server is on.' : 'CTD OBS on this server is off.');
+      toast.success(on ? `${VIDEO_CAP} is on.` : `${VIDEO_CAP} is off.`);
     } catch (err) {
       toast.error(errorMessage(err));
       void refreshServerObs();
@@ -97,7 +98,7 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, f
       <Card title={TITLE} subtitle={SERVER_OBS_PRODUCT}>
         {snap.error ? (
           <p className="small muted" role="alert">
-            Couldn’t load CTD OBS on this server: {snap.error}{' '}
+            Couldn’t load the {VIDEO} settings: {snap.error}{' '}
             <Button size="sm" onClick={onRetry}>
               Try again
             </Button>
@@ -126,7 +127,7 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, f
   return (
     <Card
       title={TITLE}
-      subtitle={`${SERVER_OBS_PRODUCT}: CTD OBS runs on the server itself, with no PC needed. Reached at ${SERVER_OBS_PATH} with your Relay sign-in.`}
+      subtitle={`${SERVER_OBS_PRODUCT}: the picture is put together on the server itself, in the ${SWITCHER}, with no PC needed.`}
       actions={
         <Badge tone={ui.tone} dot pulse={ui.pulse}>
           {ui.label}
@@ -139,21 +140,21 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, f
           onChange={change}
           busy={saving}
           disabled={status.forced}
-          label="Run CTD OBS on this server"
+          label={`Run ${VIDEO} on this server`}
           aria-describedby="server-obs-help"
         />
         <p id="server-obs-help" className="small muted">
           {status.forced
             ? `On because ${SERVER_OBS_ENV}=1 is set for this server. Remove it to control this here.`
             : on
-              ? `CTD OBS sends ${name}’s landscape and vertical inputs. Turning it off stops CTD OBS and whatever it is sending.`
-              : `Off unless you turn it on. When on, CTD OBS sends ${name}’s landscape and vertical inputs, and auto go-live for ${name} is turned off so Relay doesn’t go live the moment CTD OBS starts. You can turn it on for ${name} on the dashboard; you are asked to confirm.`}
+              ? `The ${SWITCHER} feeds ${name}’s landscape and vertical inputs. Turning it off stops ${VIDEO} and whatever is being sent.`
+              : `Off unless you turn it on. When on, the ${SWITCHER} feeds ${name}’s landscape and vertical inputs, and auto go-live for ${name} is turned off so Relay doesn’t go live the moment ${VIDEO} starts. You can turn it on for ${name} on the dashboard; you are asked to confirm.`}
         </p>
         {askOff && offQuestion && (
           <div
             className="alert alert-warn"
             role="alertdialog"
-            aria-label="Confirm turning off CTD OBS on this server"
+            aria-label={`Confirm turning off ${VIDEO}`}
             aria-describedby="server-obs-off-question"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setAskOff(false);
@@ -195,10 +196,10 @@ export function ServerObsSettingsView({ snap, saving, profileName, autoGoLive, f
         {on && (
           <div className="row">
             <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status, fedStatus)} onConfirm={onRestart}>
-              Restart CTD OBS
+              Restart {VIDEO}
             </ConfirmButton>
             <a className={buttonClass('secondary', 'sm')} href={SERVER_OBS_PATH}>
-              Open CTD OBS
+              Open the {SWITCHER}
             </a>
           </div>
         )}

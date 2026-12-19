@@ -22,15 +22,16 @@ import { createObsIdentity, type StudioIdentity } from './identity.js';
 import { ensureObsWsPassword, loadObsConfig, OBS_SETTINGS_KEY, obsChildEnv, obsCommandProblem, prepareObsDirs, readObsWsPassword, type ObsChildEnv, type ObsConfig } from './obs-config.js';
 import { probeObsHealth, type ObsHealth, type ObsHealthProbe } from './obs-health.js';
 import { createStudioSupervisor, type ChildOutputLimits, type StudioExit, type StudioState, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
+import { VIDEO, VIDEO_CAP } from '../../../shared/words.js';
 
 export { DEFAULT_OBS_COMMAND, OBS_FIXED_ENV, OBS_PREFIX, OBS_SETTINGS_KEY, OBS_WS_PASSWORD_FILE, type ObsChildEnv, type ObsChildEnvVars, type ObsConfig, type ObsEnvName, type ObsRelayLinkEnv } from './obs-config.js';
 export type { ObsEngineState, ObsHealth, ObsHealthProbe, ObsOutputHealth } from './obs-health.js';
 
 export const OBS_NAME = 'CTD OBS';
 /** The status' `problem` after CTD OBS exited with code 78: it is not restarted until an admin restarts it. */
-export const OBS_CONFIG_PROBLEM = 'CTD OBS stopped with a configuration error (exit code 78) and is not restarted. Its log says which setting; fix it (the CTD_OBS_* variables on the container), then restart CTD OBS';
+export const OBS_CONFIG_PROBLEM = `${VIDEO_CAP} stopped with a configuration error (exit code 78) and is not restarted. The server log says which setting; fix it on the container, then restart ${VIDEO}`;
 /** The status' `problem` while an admin's stop holds. */
-export const OBS_HELD_PROBLEM = 'stopped by an administrator; start CTD OBS to run it again';
+export const OBS_HELD_PROBLEM = `stopped by an administrator; start ${VIDEO} to run it again`;
 /** When /healthz is read again after lookSoon(): every half second at first, then every second (ms from the call). */
 export const OBS_LOOK_SOON_MS: readonly number[] = [250, 750, 1250, 1750, 2250, 3000, 4000];
 /** How often /healthz is read while it is watched closely (setWatchClosely). */

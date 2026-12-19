@@ -55,7 +55,7 @@ product names and stay as they are.
 | Identity key | `$DATA_DIR/obs-config/relay-identity.key` (0600). Its own key, never Overlay's |
 | Built-in token | `$DATA_DIR/obs-config/relay-internal.token` (0600), only while CTD OBS is on |
 | Built-in app id | `ctd-obs-server` (`LOCAL_OBS_APP_ID`). Reserved: only the built-in token registers it, and no token opens an OBS uplink under it |
-| Built-in token's name | "Relay Max OBS (built in)" (`LOCAL_OBS_TOKEN_NAME`); its id in the setting `obs.internalToken` |
+| Built-in token's name | "Relay Max video (built in)" (`LOCAL_OBS_TOKEN_NAME`); its id in the setting `obs.internalToken` |
 | RTSP listener for the child | `127.0.0.1:8554` (`OBS_LOCAL_RTSP_PORT`; 0 turns it off), TCP only, only while CTD OBS is on. Never a published port |
 | The profile CTD OBS runs | The setting `relayPro.obs.profile` (`PUT /api/system/obs/profile`), else `CTD_OBS_RELAY_PROFILE` on the container, else the default profile |
 | The inputs CTD OBS feeds | The setting `obsLocal.inputs` (`{ [profileId]: Feed[] }`), "marked as fed by CTD OBS (server)" |
@@ -438,7 +438,7 @@ once (`relay/docs/API.md` → Changelog → v1.23), which also covers R1's `obs`
 `GET /api/v1/status`, R4's routes (§21) and the built-in token's answers (§21.4).
 
 **The built-in token, as built.** In `obs-local.ts`: `LOCAL_OBS_APP_ID`, `LOCAL_OBS_TOKEN_NAME`
-("Relay Max OBS (built in)"), `LOCAL_OBS_TOKEN_SETTING` (`obs.internalToken`),
+("Relay Max video (built in)"), `LOCAL_OBS_TOKEN_SETTING` (`obs.internalToken`),
 `localObsTokenId(settings)`, `isLocalObsToken(settings, id)` and
 `mayRegisterLocalObs(token, settings)`, which answers true for that token's id and no other and is
 the one place `api/hub.ts` asks before it refuses the id. The token itself is issued by
@@ -646,7 +646,7 @@ is reused when it still matches, replaced when it does not (deleted, a restored 
 Relay answers 401, read the file again (1, 2, 4, 8, 16 s, then every 30 s, as agreed). To rotate
 it by hand: delete the file and restart CTD OBS in Settings.
 
-**The token.** Name "Relay Max OBS (built in)", every profile, these scopes and no others:
+**The token.** Name "Relay Max video (built in)", every profile, these scopes and no others:
 
 `status:read` `chat:read` `ingest:read` `apps:read` `apps:write` `obs:write` `show:read`
 `show:write` `show:secrets` `feeds:watch`
@@ -752,7 +752,7 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
-  otherwise). The dashboard's input card says "Linked to CTD OBS on this server. Another OBS with
+  otherwise). The dashboard's input card says "Linked to the Switcher. Anything else sending with
   this profile's stream key is refused here; unlink to send from another OBS." An admin gets
   Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
   profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.

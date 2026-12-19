@@ -393,7 +393,7 @@ describe('server mode: phones reach the local CTD OBS', () => {
 
     const status = await relay().status();
     expect(status.via).toBe('local');
-    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'CTD OBS (server)', enabled: true, running: true, port: local.port, sessions: 1 });
+    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'Switcher', enabled: true, running: true, port: local.port, sessions: 1 });
     expect(await relay().test()).toMatchObject({ ok: true, via: 'local', host: '127.0.0.1', port: local.port, uplink: null, obsVersion: '31.1.2' });
   });
 
@@ -936,7 +936,7 @@ describe('the built-in app id', () => {
 
   it('the seam for the built-in token lets nobody in yet, and its name is the seams page\'s', () => {
     expect(LOCAL_OBS_APP_ID).toBe('ctd-obs-server');
-    expect(LOCAL_OBS_TOKEN_NAME).toBe('Relay Max OBS (built in)');
+    expect(LOCAL_OBS_TOKEN_NAME).toBe('Relay Max video (built in)');
     for (const tk of t.repos.apiTokens.list()) expect(mayRegisterLocalObs(tk)).toBe(false);
     // No token of that name exists: this lane issues none.
     expect(t.repos.apiTokens.list().some((tk) => tk.name === LOCAL_OBS_TOKEN_NAME)).toBe(false);

@@ -53,6 +53,7 @@ import { ObsLocalLiveError, obsLocalOf } from '../media/obs-local.js';
 import type { ApiTokensRepo, AppServices, AuditRepo, SettingsRepo } from '../services.js';
 import { internalLinkUrl, writeSecretFile } from './internal-link.js';
 import { obsOf, serverObsFeedChanged, type ObsChildEnv, type ObsChildEnvVars, type ObsStatus } from './obs.js';
+import { SWITCHER, VIDEO } from '../../../shared/words.js';
 
 /** The token file's name in DATA_DIR/obs-config (R1's directory for the child, 0700). */
 export const OBS_TOKEN_FILE = 'relay-internal.token';
@@ -143,7 +144,7 @@ export function ensureObsToken({ repos, configDir, log }: ObsTokenDeps): { token
   }
   if (storedId && storedId !== created.token.id) repos.apiTokens.delete(storedId);
   repos.settings.set(LOCAL_OBS_TOKEN_SETTING, { tokenId: created.token.id });
-  const why = !storedId ? 'CTD OBS switched on' : !secret ? 'token file missing' : 'token file no longer matches';
+  const why = !storedId ? `${VIDEO} switched on` : !secret ? 'token file missing' : 'token file no longer matches';
   try {
     repos.audit?.log({ userId: null, username: null, action: 'api_token.create', detail: `${LOCAL_OBS_TOKEN_NAME} (${created.token.scopes.join(', ')}) every profile ${created.token.prefix}… (${why})` });
   } catch {
@@ -167,7 +168,7 @@ export function removeObsToken({ repos, configDir, log }: ObsTokenDeps): string 
   repos.apiTokens.delete(storedId);
   repos.settings.delete(LOCAL_OBS_TOKEN_SETTING);
   try {
-    repos.audit?.log({ userId: null, username: null, action: 'api_token.delete', detail: `${LOCAL_OBS_TOKEN_NAME} ${token ? `${token.prefix}… ` : ''}(CTD OBS switched off)` });
+    repos.audit?.log({ userId: null, username: null, action: 'api_token.delete', detail: `${LOCAL_OBS_TOKEN_NAME} ${token ? `${token.prefix}… ` : ''}(${VIDEO} switched off)` });
   } catch {
     /* auditing never stops a switch */
   }
@@ -285,7 +286,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       repos.settings.set(OBS_MARKED_SETTING, { profileId: id });
       marksPending = false;
       if (added.length > 0) {
-        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by CTD OBS (server): ${obsLocal.marked(id).join(', ')} (CTD OBS switched on for this profile)` });
+        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by the ${SWITCHER}: ${obsLocal.marked(id).join(', ')} (${VIDEO} switched on for this profile)` });
       }
     } catch (err) {
       marksPending = err instanceof ObsLocalLiveError;
@@ -380,7 +381,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       }
       // The child is restarted for this, which takes its picture away: never under a show.
       for (const id of [current, next]) {
-        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile CTD OBS runs can be changed only while both it and the new one are offline. End the stream first.`);
+        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile the ${SWITCHER} feeds can be changed only while both it and the new one are offline. End the stream first.`);
       }
       repos.settings.set(OBS_PROFILE_SETTING, { profileId: next });
       const obsLocal = obsLocalOf(services);

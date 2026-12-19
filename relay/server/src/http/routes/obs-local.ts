@@ -13,6 +13,7 @@ import { DEFAULT_PROFILE_ID } from '../../../../shared/types.js';
 import { ObsLocalInputsBody } from '../../api/obs-local-media.js';
 import { ObsLocalLiveError, obsLocalOf, type ObsLocal } from '../../media/obs-local.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
+import { SWITCHER, VIDEO_CAP } from '../../../../shared/words.js';
 
 const obsLocalRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   const known = (id: string) => id === DEFAULT_PROFILE_ID || !!services.repos.profiles.get(id);
@@ -21,11 +22,11 @@ const obsLocalRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services 
   const onOr409 = (reply: FastifyReply): ObsLocal | null => {
     const obsLocal = obsLocalOf(services);
     if (!obsLocal) {
-      void sendError(reply, 503, 'CTD OBS (server) is not available on this server.', 'unavailable');
+      void sendError(reply, 503, 'This server has no video engine.', 'unavailable');
       return null;
     }
     if (!obsLocal.on) {
-      void sendError(reply, 409, 'CTD OBS is switched off; switch it on first', 'obs_disabled');
+      void sendError(reply, 409, `${VIDEO_CAP} is switched off; switch it on first`, 'obs_disabled');
       return null;
     }
     return obsLocal;
@@ -52,7 +53,7 @@ const obsLocalRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services 
       if (err instanceof ObsLocalLiveError) return sendError(reply, 409, err.message, err.code);
       throw err;
     }
-    if (changed.length > 0) audit(services, req, 'obs_local.inputs', `profile=${id} fed by CTD OBS (server): ${obsLocal.marked(id).join(', ') || 'none'}`);
+    if (changed.length > 0) audit(services, req, 'obs_local.inputs', `profile=${id} fed by the ${SWITCHER}: ${obsLocal.marked(id).join(', ') || 'none'}`);
     return reply.header('cache-control', 'no-store').send(obsLocal.inputs(id));
   });
 };

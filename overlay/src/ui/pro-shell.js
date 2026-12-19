@@ -106,6 +106,14 @@ function readLive(raw) {
   };
 }
 
+// Relay Max only: which product this is and its word for the page the picture is put together in.
+// Relay Pro's answer has neither, and nothing is added for it.
+function readEdition(body) {
+  if (body.edition !== 'max') return {};
+  const switcher = text(body.words?.switcher, 40);
+  return { edition: 'max', ...(switcher ? { words: { switcher } } : {}) };
+}
+
 // readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
 // href }], account: [the same], logout, live, version }, or undefined when there is no header to
 // draw from it (no user, no usable item).
@@ -117,6 +125,7 @@ export function readShell(body) {
   if (!nav.length) return undefined;
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
+    ...readEdition(body),
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
     account: readItems(body.account, 8),

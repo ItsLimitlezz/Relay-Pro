@@ -40,6 +40,29 @@ Proof, both ways: `relay/server/src/http/edition.test.ts` (Relay as `main()` bui
 engine setting left on) and `relay/server/src/http/routes/edition.ui.test.ts` (the same in
 Chromium at 1280 px and a phone's width, counting the requests).
 
+## The words a person reads
+
+In Relay Max nobody reads the engine's name ([ONE-APP.md](ONE-APP.md), rule 2). The page where the
+picture is put together, the menu item and what feeds a profile are **the Switcher**; in messages
+the engine is **video** ("Video is starting", "Restart video"). Each word is written once, in
+`relay/shared/words.ts` (`SWITCHER`, `VIDEO`), and `GET /api/pro/shell` hands both to the pages
+that are not built from Relay's code (`words`, Relay Max only), which is where Overlay's pages
+take "the Switcher" from. This page, the code, the server log, the API's field names and its
+descriptions keep the engine's own name, CTD OBS: they are for the people who build and run it.
+
+What changed with the words: every sentence of the dashboard card, the settings card, the feed
+cards' link lines and the auto go-live notes; the server's messages a person is shown (why video
+can't run, a refused route, the built-in token that can't be revoked) and its audit entries; the
+name the server's engine has in the list of OBS a phone can pick (`"Switcher"`, the id stays
+`ctd-obs-server`); and the built-in token's name, "Relay Max video (built in)", for a token issued
+from now on. A few messages are written in code Relay Pro runs too (a feed that is not H.264, an
+extra feed that went away): Relay Pro keeps its words for those, and Relay Max has its own
+(`wordsFor`, said once at start).
+
+Not yet: what Settings says about an OBS on a person's own computer (the plugin, stream keys,
+pairing) is still there in Relay Max until the step that takes those screens away, and the
+`/obs/` page's own "not running" answer is the next step.
+
 ## On and off
 
 In Relay Max:
@@ -133,7 +156,7 @@ connection's three, which Relay gives at every start (next section):
 CTD OBS needs no pairing. While it is switched on, Relay gives it a connection of its own
 (`relay/server/src/studio/obs-link.ts`), the way it gives the Studio one:
 
-- **A token**, "Relay Max OBS (built in)", with what pairing gives the CTD OBS plugin
+- **A token**, "Relay Max video (built in)", with what pairing gives the CTD OBS plugin
   (`status:read`, `chat:read`, `ingest:read`, `apps:read`, `apps:write`, `obs:write`, `show:read`,
   `show:write`, `show:secrets`, `feeds:watch`). Relay issues it, or reuses it, each time CTD OBS
   starts, and writes it to the file above. Settings → API shows it as **built in**, without
@@ -406,7 +429,7 @@ does not feed, turning auto go-live on while OBS streams starts the show, as it 
   `{ "autoGoLive": true, "confirm": true }`. Without `confirm: true` the answer is **409**
   `{ "code": "confirm_required" }`, the message says what it means, and nothing changes. The
   dashboard asks first and then sends it. It is audited as
-  `on (confirmed: CTD OBS on this server feeds this profile)`. If CTD OBS is sending at that
+  `on (confirmed: the Switcher feeds this profile)`. If CTD OBS is sending at that
   moment nothing starts (above): the show goes live the next time CTD OBS starts sending. Turning
   it off needs no confirmation. No `/api/v1` route changes auto go-live, with any token.
 - **Relay restarts:** the choice is kept as long as CTD OBS still feeds the profile, so one that
@@ -441,11 +464,11 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   from the remembered answer, the card as a frame that says "Checking" until its status is read,
   and the words under the dashboard's auto go-live switch from the profile it fed at the last read
   (`relaypro.obs.profile`, a hint for words only: the server decides).
-- Settings → OBS → **CTD OBS on this server**: the switch (disabled with a note under
-  `RELAY_PRO_OBS=1`), the state, Restart, Open CTD OBS. Hidden when this server has no CTD OBS
+- Settings → OBS → **Video** (the engine's card): the switch (disabled with a note under
+  `RELAY_PRO_OBS=1`), the state, Restart video, Open the Switcher. Hidden when this server has no CTD OBS
   (`404`).
 - Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
-  and the profile input it feeds, auto go-live, Open CTD OBS (`/obs/`), Restart for admins.
+  and the profile input it feeds, auto go-live, Open the Switcher (`/obs/`), Restart video for admins.
 - Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
   too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
   page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).

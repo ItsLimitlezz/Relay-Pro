@@ -8,13 +8,24 @@
 // The one product has two editions with their own names, Relay Pro and Relay Max. Which one this
 // is comes with the header (the shell answer's "brand": pro-shell.js); until it is known, and at
 // the Studio's own address, it is Relay Pro.
+//
+// In Relay Max the picture is put together on the server, in a page Relay calls by one word (the
+// Switcher), and no OBS on a person's own computer is part of it. Relay sends that word with the
+// header's answer ("words.switcher", Relay Max only: it is written once, in Relay). switcherName()
+// is that word, or null in Relay Pro and on its own: a sentence about "the CTD OBS plugin" asks it
+// and says "the Switcher" instead when there is one.
 let relayPro = false;
 let product = 'Relay Pro';
-export const setRelayPro = (on, brand) => {
+let switcher = null;
+export const setRelayPro = (on, brand, words) => {
   relayPro = Boolean(on);
   const name = typeof brand === 'string' ? brand.trim() : '';
   product = relayPro && name ? name : 'Relay Pro';
+  const word = typeof words?.switcher === 'string' ? words.switcher.trim() : '';
+  switcher = relayPro && word ? word : null;
 };
+// Relay Max's word for the page where the picture is put together; null when this is not Relay Max.
+export const switcherName = () => switcher;
 // The product the Studio is built into: "Relay Pro" or "Relay Max".
 export const productName = () => product;
 // The app the streams and their profiles are in.

@@ -173,15 +173,17 @@ page loads; `web/src/state/shell.ts` asks whether the Studio is on and remembers
 browser). The Studio gets it from Relay:
 
 `GET /api/pro/shell` (Relay's session cookie; `401` signed out; `cache-control: no-store`) →
-`{ brand, edition, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
+`{ brand, edition, words?, user: { username, role }, nav: [{ id, label, href }], account: [{ id, label, href }],
 logout: { method, path, csrf: { header, from, field }, next }, studio: { enabled }, live: { path,
 everyMs, profileKey, home, profiles, pairings }, version: { version, commit, buildDate,
 apiRevision } }`. `nav` is already filtered for the person's role and the Studio's state.
 `edition` is `"pro"` or `"max"` and `brand` is that product's name, "Relay Pro" or "Relay Max"
 ([OBS.md](OBS.md) → Relay Pro or Relay Max); the Studio's pages write the name they were given
-(`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's.
+(`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
+answer also has `words: { switcher, video }`, its two words for the video engine
+([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
 **Relay Max only:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
-`{ "id": "obs", "label": "CTD OBS", "href": "/obs/" }`, after Media and before Chat: with the
+`{ "id": "obs", "label": "Switcher", "href": "/obs/" }`, after Media and before Chat: with the
 Studio's pages it is what makes the picture, and like them it is another program's page behind
 Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
 `SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS

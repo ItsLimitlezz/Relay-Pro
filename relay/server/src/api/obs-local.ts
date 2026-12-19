@@ -29,18 +29,19 @@ import type { ApiTokenInfo } from '../../../shared/types.js';
 import type { SettingsRepo } from '../services.js';
 import type { Obs } from '../studio/obs.js';
 import { classifyIp } from '../tls/public-ip.js';
+import { SWITCHER, VIDEO } from '../../../shared/words.js';
 
 /** The built-in local CTD OBS's app id (reserved: no token can register it). */
 export const LOCAL_OBS_APP_ID = 'ctd-obs-server';
 /** Its name in the target list and Settings → API. */
-export const LOCAL_OBS_NAME = 'CTD OBS (server)';
+export const LOCAL_OBS_NAME = SWITCHER;
 /** The only address the local dial connects to. */
 export const LOCAL_OBS_HOST = '127.0.0.1';
 /**
  * The name of the built-in token the CTD OBS child calls Relay with (CTD_OBS_RELAY_TOKEN_FILE,
  * docs/relay-pro/MAX-INTEGRATION.md → Names). Issued by studio/obs-link.ts while server mode is on.
  */
-export const LOCAL_OBS_TOKEN_NAME = 'Relay Max OBS (built in)';
+export const LOCAL_OBS_TOKEN_NAME = `Relay Max ${VIDEO} (built in)`;
 /** Settings key: `{ tokenId }` of that built-in token. No row while server mode is off. */
 export const LOCAL_OBS_TOKEN_SETTING = 'obs.internalToken';
 

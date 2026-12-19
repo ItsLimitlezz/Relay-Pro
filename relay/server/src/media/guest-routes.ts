@@ -43,6 +43,7 @@ import { offlineFeedState } from './feed-state.js';
 import { feedPath } from './paths.js';
 import { redactFragments, redactSecretsInText } from './redact.js';
 import { routeTargetProblem, type HostLookup } from './route-target.js';
+import { SWITCHER } from '../../../shared/words.js';
 
 export const GUEST_ROUTE_SETTINGS_KEY = 'guestRoutes';
 
@@ -438,7 +439,7 @@ export class GuestRoutes {
     if (online && holder !== run.row.id && this.opts.madeByRelay?.(pid, feed)) {
       return {
         code: 'input_busy',
-        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because CTD OBS on this server has no graphics card. Unlink that input from CTD OBS on its feed card first, then start the route.`,
+        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because this server has no graphics card. Unlink that input from the ${SWITCHER} on its feed card first, then start the route.`,
       };
     }
     if (online && holder !== run.row.id) {

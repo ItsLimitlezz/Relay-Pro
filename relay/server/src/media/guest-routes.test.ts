@@ -260,7 +260,7 @@ describe('GuestRoutes: running with the guest feed', () => {
     await expect(s.routes.start('default', g.slot, r.id)).rejects.toMatchObject({
       statusCode: 409,
       code: 'input_busy',
-      message: 'Relay makes Vertical of "Club" from its landscape input, because CTD OBS on this server has no graphics card. Unlink that input from CTD OBS on its feed card first, then start the route.',
+      message: 'Relay makes Vertical of "Club" from its landscape input, because this server has no graphics card. Unlink that input from the Switcher on its feed card first, then start the route.',
     });
     expect(s.spawn.calls).toHaveLength(0);
   });

@@ -16,10 +16,10 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
   return {
     '/obs/local/media': {
       get: {
-        summary: 'CTD OBS on the server: its feed URLs (loopback RTSP) and output URLs (loopback SRT) (v1.23, Relay Pro)',
+        summary: 'The video engine on this server: its feed URLs (loopback RTSP) and output URLs (loopback SRT) (v1.23)',
         operationId: 'getObsLocalMedia',
         tags: ['obs'],
-        description: `Needs \`ingest:read\`, and a loopback peer that did not come through the tunnel (anything else gets 404, like an unknown path). For the CTD OBS running inside this Relay Pro: \`feeds\` are what it reads (guest feeds of the profile, and the profile inputs it doesn't feed itself) as \`rtsp://${OBS_LOCAL_READER_USER}:<password>@127.0.0.1:<port>/<path>\` (TCP, read only, that path only); \`outputs\` are where it publishes its landscape and vertical canvases, \`srt://127.0.0.1:<port>?streamid=publish:<path>:key=<its own key>&latency=${OBS_LOCAL_SRT_LATENCY_MS * 1000}[&passphrase=…]\`, only for inputs an admin marked as fed by it. Secrets: no-store. Fetch again when \`revision\` changes.`,
+        description: `Needs \`ingest:read\`, and a loopback peer that did not come through the tunnel (anything else gets 404, like an unknown path). For the video engine on this server: \`feeds\` are what it reads (guest feeds of the profile, and the profile inputs it doesn't feed itself) as \`rtsp://${OBS_LOCAL_READER_USER}:<password>@127.0.0.1:<port>/<path>\` (TCP, read only, that path only); \`outputs\` are where it publishes its landscape and vertical canvases, \`srt://127.0.0.1:<port>?streamid=publish:<path>:key=<its own key>&latency=${OBS_LOCAL_SRT_LATENCY_MS * 1000}[&passphrase=…]\`, only for inputs an admin marked as fed by it. Secrets: no-store. Fetch again when \`revision\` changes.`,
         parameters: [{ name: 'profile', in: 'query', required: false, description: "A profile id (default: the token's profile, else the default profile).", schema: str }],
         responses: {
           '200': { description: 'The media URLs', content: json(ref('ObsLocalMedia')) },
@@ -30,7 +30,7 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
     },
     '/profiles/{id}/obs/local': {
       get: {
-        summary: 'Which inputs CTD OBS (server) feeds, and whether it publishes now (v1.23, Relay Pro)',
+        summary: 'Which inputs the video engine on this server feeds, and whether it publishes now (v1.23)',
         operationId: 'getObsLocalInputs',
         tags: ['obs'],
         description: 'Needs `status:read`. No secrets. `fedBy: "ctd-obs-server"` on an input an admin marked; `publishing` while the local OBS is let in on it with its own key.',
@@ -42,7 +42,7 @@ export function obsLocalPaths(c: { errors: object }): Record<string, unknown> {
         },
       },
       put: {
-        summary: 'Mark or unmark inputs as fed by CTD OBS (server) (v1.23, Relay Pro)',
+        summary: 'Mark or unmark inputs as fed by the video engine on this server (v1.23)',
         operationId: 'putObsLocalInputs',
         tags: ['obs'],
         description: 'Needs `system:admin` on a token for every profile. Body `{ landscape?, vertical? }` (booleans). Unmarking an input the local OBS is publishing into disconnects it. Audited (`obs_local.inputs`).',

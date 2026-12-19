@@ -7,6 +7,22 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the engine is "the Switcher" and "video" to a person.** No API revision, no database
+schema change. Relay Pro: no text changed.
+
+### Changed
+- **The menu item is Switcher** (it was CTD OBS; the address is still `/obs/`), and every sentence
+  Relay Max wrote about "CTD OBS on this server" says video or the Switcher: the dashboard card,
+  the settings card, the feed cards' link lines, auto go-live, the server's messages and audit
+  entries. The two words are written once (`shared/words.ts`); `GET /api/pro/shell` carries them
+  in Relay Max (`words`), and Overlay's pages use them.
+- **Two names that are data:** the server's engine in `GET /api/v1/obs/targets` is named
+  "Switcher" (it was "CTD OBS (server)"; `appId` is still `ctd-obs-server`), and a built-in token
+  issued from now on is "Relay Max video (built in)" (an existing one keeps its name until it is
+  issued again).
+- Messages written in code both products run (a feed that is not H.264 or AAC, an extra feed that
+  went away) have Relay Max words of their own; Relay Pro's are unchanged.
+
 **One codebase, two products: Relay Pro and Relay Max (`RELAY_EDITION`).** No API revision
 (`/api/pro/shell` is a web-session route). No database schema change.
 

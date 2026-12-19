@@ -11,6 +11,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Feed, SessionStatus } from '@shared/types';
+import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import {
   NO_GPU_BOTH_FORMATS_WARNING,
   NO_GPU_SUPPORTED_SETUP,
@@ -308,12 +309,12 @@ export function serverObsWarning(status: ServerObsStatus, now: number = Date.now
 /** What a health report that says "not OK" is about, in plain words. */
 function problemText(status: ServerObsStatus): string {
   const health = status.health;
-  if (!health) return 'CTD OBS reports a problem.';
-  if (health.obs === 'starting') return 'CTD OBS is up, but OBS inside it is still starting. Its outputs are not sending yet.';
-  if (health.obs === 'unknown') return 'CTD OBS answered its health check with something Relay couldn’t read, so its state is unknown. Open CTD OBS to see it.';
+  if (!health) return `${VIDEO_CAP} reports a problem.`;
+  if (health.obs === 'starting') return `${VIDEO_CAP} is starting. Its outputs are not sending yet.`;
+  if (health.obs === 'unknown') return `${VIDEO_CAP} answered its health check with something Relay couldn’t read, so its state is unknown. Open the ${SWITCHER} to see it.`;
   const failed = (['landscape', 'vertical'] as const).filter((f) => typeof health.outputs[f] === 'string' && String(health.outputs[f]).toLowerCase() === 'error');
-  if (failed.length > 0) return `CTD OBS reports a problem: the ${failed.join(' and ')} ${failed.length === 1 ? 'output has' : 'outputs have'} an error. Open CTD OBS to see it.`;
-  return 'CTD OBS reports a problem: its health check says it is not OK. Open CTD OBS to see it.';
+  if (failed.length > 0) return `${VIDEO_CAP} reports a problem: the ${failed.join(' and ')} ${failed.length === 1 ? 'output has' : 'outputs have'} an error. Open the ${SWITCHER} to see it.`;
+  return `${VIDEO_CAP} reports a problem: its health check says it is not OK. Open the ${SWITCHER} to see it.`;
 }
 
 /** Plain-words health line under the state. */
@@ -322,19 +323,19 @@ export function serverObsHealth(status: ServerObsStatus, now: number = Date.now(
     case 'off':
       return 'Off.';
     case 'starting':
-      return 'Starting CTD OBS…';
+      return `Starting ${VIDEO}…`;
     case 'restarting':
-      return status.problem ? `CTD OBS stopped and is starting again: ${status.problem}` : 'CTD OBS stopped and is starting again.';
+      return status.problem ? `${VIDEO_CAP} stopped and is starting again: ${status.problem}` : `${VIDEO_CAP} stopped and is starting again.`;
     case 'held':
-      return 'Stopped by an administrator. Restart CTD OBS to run it again.';
+      return `Stopped by an administrator. Restart ${VIDEO} to run it again.`;
     case 'stopped':
-      return status.problem ? `CTD OBS can’t run: ${status.problem}` : 'CTD OBS can’t run. The server log says why.';
+      return status.problem ? `${VIDEO_CAP} can’t run: ${status.problem}` : `${VIDEO_CAP} can’t run. The server log says why.`;
     case 'crashed':
-      return 'OBS inside CTD OBS crashed. Restart CTD OBS to bring it back.';
+      return `${VIDEO_CAP} crashed. Restart ${VIDEO} to bring it back.`;
     case 'problem':
       return problemText(status);
     case 'silent':
-      return 'CTD OBS runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.';
+      return `${VIDEO_CAP} runs but is not answering its health check, so its numbers and outputs are unknown. It may still be sending.`;
     case 'running':
       if (!status.health) return 'Running. Waiting for its first health report.';
       return runningText(status);
@@ -352,7 +353,7 @@ function restartsText(n: number): string {
  */
 function runningText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): string {
   const crashes = status.crashes ?? 0;
-  const crashed = crashes > 0 ? `CTD OBS crashed ${restartsText(crashes)}` : null;
+  const crashed = crashes > 0 ? `${VIDEO_CAP} crashed ${restartsText(crashes)}` : null;
   if (status.restarts === 0) return crashed ? `Running. ${crashed} since Relay started.` : 'Running.';
   return `Running. Restarted ${restartsText(status.restarts)} since Relay started; ${crashed ?? 'no crash'}.`;
 }
@@ -361,7 +362,7 @@ function runningText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): str
 export const SOFTWARE_RENDERING_TEXT = 'Software rendering (no GPU)';
 export function softwareRenderingTitle(rendererName: string | null | undefined): string {
   const what = rendererName ? ` (${rendererName})` : '';
-  return `CTD OBS draws its picture on the CPU${what}: there is no graphics card it can use. Frame rate and the number of scenes it can hold depend on the CPU alone.`;
+  return `The picture is drawn on the CPU${what}: this server has no graphics card that can be used. Frame rate and the number of scenes the ${SWITCHER} can hold depend on the CPU alone.`;
 }
 
 /** The card's "Restarts" value: "3 (1 crash)", so it never reads 0 right after an admin pressed Restart. */
@@ -491,7 +492,7 @@ export function repeatedFramesValue(r: RepeatedFrames): string {
 /** The card's line while frames are repeated. */
 export function repeatedFramesText(r: RepeatedFrames): string {
   const share = r.oneIn === null ? 'more than half of the frames are repeats' : `about 1 frame in ${r.oneIn} is a repeat`;
-  return `CTD OBS draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
+  return `${VIDEO_CAP} draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
 }
 
 /** The badge for an output while CTD OBS runs but gave no report to read it from: not "Idle", which would be a claim. */
@@ -532,21 +533,21 @@ export function atStake(status: ServerObsStatus, profileName: (id: string) => st
   const sending = sendingOutputs(status, profileName);
   const live = fedStatus === 'live' || fedStatus === 'starting';
   if (sending.length > 0) return `It stops ${sending.join(' and ')} now${live ? `, and ${name} is live` : ''}.`;
-  if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId)?.trim() || 'This profile'} is live, and CTD OBS is what feeds it.`;
-  if (status.state === 'running' && !status.health) return 'CTD OBS is not answering its health check, so it may be sending now.';
+  if (live && (status.state === 'running' || status.state === 'starting')) return `${profileName(status.profileId)?.trim() || 'This profile'} is live, and ${VIDEO} is what feeds it.`;
+  if (status.state === 'running' && !status.health) return `${VIDEO_CAP} is not answering its health check, so it may be sending now.`;
   return null;
 }
 
 /** The question before turning server mode off, while something is at stake (else null: one click). */
 export function turnOffQuestion(status: ServerObsStatus, profileName: (id: string) => string | null, fedStatus: SessionStatus | null = null): string | null {
   const stake = atStake(status, profileName, fedStatus);
-  return stake === null ? null : `Turn off CTD OBS? ${stake}`;
+  return stake === null ? null : `Turn off ${VIDEO}? ${stake}`;
 }
 
 /** The restart button's armed label: says what a restart drops while something is at stake. */
 export function restartQuestion(status: ServerObsStatus, fedStatus: SessionStatus | null = null): string {
-  if (atStake(status, () => null, fedStatus) === null) return 'Restart CTD OBS now?';
-  return fedStatus === 'live' || fedStatus === 'starting' ? 'Restart CTD OBS? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.' : 'Restart CTD OBS? Its outputs stop for a few seconds.';
+  if (atStake(status, () => null, fedStatus) === null) return `Restart ${VIDEO} now?`;
+  return fedStatus === 'live' || fedStatus === 'starting' ? `Restart ${VIDEO}? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.` : `Restart ${VIDEO}? Its outputs stop for a few seconds.`;
 }
 
 /** Where auto go-live is turned on and off: the stream status card on that profile's dashboard. */
@@ -562,11 +563,11 @@ export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, pr
   const name = profileWords(profileId, profileName);
   return autoGoLive
     ? {
-        text: `Auto go-live is on for ${name}: Relay goes live the next time CTD OBS starts sending (after a restart of CTD OBS, for example). Turning it on did not start a show. Turn it off on the dashboard unless you want that.`,
+        text: `Auto go-live is on for ${name}: Relay goes live the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on did not start a show. Turn it off on the dashboard unless you want that.`,
         tone: 'warn',
       }
     : {
-        text: `Auto go-live is off for ${name} (the default with CTD OBS on this server). CTD OBS sends all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
+        text: `Auto go-live is off for ${name} (the default for the profile the ${SWITCHER} feeds). ${VIDEO_CAP} is sent all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
         tone: 'muted',
       };
 }
@@ -579,8 +580,8 @@ export function fedByServerObs(status: ServerObsStatus | null | undefined, profi
 /** The help under the dashboard's auto go-live switch: as it always was, except for the profile CTD OBS on this server feeds. */
 export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean, waits = false): string {
   if (!fed) return 'Start automatically when OBS starts streaming';
-  if (autoGoLive && waits) return 'On. CTD OBS on this server is sending now, so nothing starts: the show goes live the next time CTD OBS starts sending';
+  if (autoGoLive && waits) return `On. ${VIDEO_CAP} is being sent now, so nothing starts: the show goes live the next time ${VIDEO} starts being sent`;
   return autoGoLive
-    ? 'On: the show goes live the next time CTD OBS on this server starts sending'
-    : 'Off because CTD OBS on this server feeds this profile and sends all the time. Turn it on to go live the next time CTD OBS starts sending; turning it on never starts a show by itself';
+    ? `On: the show goes live the next time ${VIDEO} starts being sent`
+    : `Off because the ${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. Turn it on to go live the next time ${VIDEO} starts being sent; turning it on never starts a show by itself`;
 }
