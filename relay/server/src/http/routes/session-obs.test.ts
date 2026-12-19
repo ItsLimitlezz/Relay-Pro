@@ -29,7 +29,9 @@ let n = 0;
 
 /** Relay as main() builds it, on a new data folder, with this environment for CTD OBS. */
 async function relay(env: Record<string, string> = {}): Promise<Relay> {
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  // RELAY_PRO_OBS=0 unless the test says otherwise: video is off until the saved switch turns it on
+  // (PUT /api/system/obs), which is what these tests work with. Relay Max runs it always otherwise.
+  for (const [name, value] of Object.entries({ RELAY_PRO_OBS: '0', ...env })) vi.stubEnv(name, value);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-auto-'));
   const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
   const app = await buildApp(services, null);

@@ -50,7 +50,9 @@ const open: { relay: LinkRelay; close: () => Promise<void> }[] = [];
 let n = 0;
 
 export async function linkRelay(env: Record<string, string> = {}): Promise<LinkRelay> {
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  // RELAY_PRO_OBS=0 unless the test says otherwise: video is off until the saved switch turns it on
+  // (PUT /api/system/obs), which is what these tests work with. Relay Max runs it always otherwise.
+  for (const [name, value] of Object.entries({ RELAY_PRO_OBS: '0', ...env })) vi.stubEnv(name, value);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-link-'));
   const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
   const app = await buildApp(services, null);

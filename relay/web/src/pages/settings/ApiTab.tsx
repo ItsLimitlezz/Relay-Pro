@@ -246,7 +246,8 @@ export function ApiTab() {
         onDeny={denyUpgrade}
       />
       <PhoneConnectCard profiles={profiles} defaultProfileId={currentId} onConnected={res.reload} />
-      <ObsRelayCard />
+      {/* How phone apps reach an OBS on a person's own computer. Relay Max has no such OBS: Relay reaches its video by itself. */}
+      {!IS_MAX && <ObsRelayCard />}
       {!res.data ? (
         <Card>
           {res.error ? (

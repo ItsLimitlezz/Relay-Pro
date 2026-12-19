@@ -1,0 +1,145 @@
+// Relay Max, Settings › Video: what the video engine says of its picture, encoder, sound and
+// vertical canvas, and what a person can change. The engine holds all of it (its own call
+// `GET`/`PUT /api/video`, loopback only, docs/relay-pro/MAX-INTEGRATION.md); Relay passes it through
+// `GET`/`PUT /api/system/video` for an admin and keeps nothing.
+//
+// The engine never stops a show to apply a change, and neither does Relay: a change that needs the
+// show stopped is refused (409) with the reason in words, and nothing changes.
+
+/** The parts of the settings that change together, as the engine names them. */
+export const VIDEO_GROUPS = ['video', 'encoder', 'audio', 'verticalSize', 'verticalEnabled'] as const;
+export type VideoGroup = (typeof VIDEO_GROUPS)[number];
+
+/**
+ * What a group needs before it can change: `stop` (nothing being sent), `stop-vertical` (the
+ * vertical not being sent), `restart` (saved now, applies after Restart video) or `none`.
+ */
+export type VideoResetNeed = 'stop' | 'stop-vertical' | 'restart' | 'none';
+
+export interface VideoSettings {
+  video: { baseWidth: number; baseHeight: number; outputWidth: number; outputHeight: number; fpsNum: number; fpsDen: number };
+  encoder: {
+    /** `advanced`: the encoder is set up elsewhere and is read-only here. */
+    mode: 'simple' | 'advanced';
+    id: string | null;
+    bitrateKbps: number | null;
+    preset: string | null;
+    keyframeSec: number | null;
+  };
+  audio: { sampleRate: number; channels: number };
+  /** null: this engine has no vertical canvas. `warning`: the engine's own words for a server that draws without a graphics card ('' when none). */
+  vertical: { enabled: boolean; warning: string; width: number | null; height: number | null } | null;
+  /** What is being sent right now: what decides whether a change can be saved. */
+  sending: { landscape: boolean; vertical: boolean };
+  resetNeeded: Record<VideoGroup, VideoResetNeed>;
+}
+
+/** Any part of the settings (`PUT /api/system/video`). A size is its two numbers together, a frame rate too. */
+export interface VideoSettingsChange {
+  video?: { baseWidth?: number; baseHeight?: number; outputWidth?: number; outputHeight?: number; fpsNum?: number; fpsDen?: number };
+  encoder?: { bitrateKbps?: number; preset?: string };
+  audio?: { sampleRate?: number; channels?: number };
+  vertical?: { enabled?: boolean; width?: number; height?: number };
+}
+
+/** 200 from `PUT /api/system/video`. */
+export interface VideoSettingsSaved {
+  /** The groups that changed. */
+  groups: VideoGroup[];
+  /** Saved, but it applies after Restart video (the sound). */
+  restartNeeded: boolean;
+  /** The settings as they are now (null when they could not be read back). */
+  settings: VideoSettings | null;
+}
+
+/**
+ * Why a group can't be saved while something is being sent, in the engine's own sentences (its 409
+ * says the same): Relay shows them before Save, so the reason is on the page before anything is tried.
+ */
+export const VIDEO_STOP_WORDS: Record<Exclude<VideoGroup, 'verticalEnabled'>, string> = {
+  video: 'Stop the show to change the picture size or frame rate.',
+  encoder: 'Stop the show to change the encoder or bitrate.',
+  audio: 'Stop the show to change the audio. It applies after Restart video.',
+  verticalSize: 'Stop the vertical to change its size.',
+};
+
+/**
+ * Whether a change to `group` would be refused now. `restart` counts with `stop`: the engine saves
+ * the sound only while nothing is sent, and it applies after Restart video.
+ */
+export function videoGroupBlocked(group: VideoGroup, settings: Pick<VideoSettings, 'resetNeeded'>, sending: VideoSettings['sending']): boolean {
+  const need = settings.resetNeeded[group];
+  if (need === 'none') return false;
+  if (need === 'stop-vertical') return sending.vertical;
+  return sending.landscape || sending.vertical;
+}
+
+/** What the x264 preset can be, fastest first (the engine's own list). */
+export const VIDEO_X264_PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow'] as const;
+export const VIDEO_SAMPLE_RATES = [44100, 48000] as const;
+/** Channel counts the engine takes, with the names a person knows them by. */
+export const VIDEO_CHANNELS: readonly { channels: number; label: string }[] = [
+  { channels: 1, label: 'Mono' },
+  { channels: 2, label: 'Stereo' },
+  { channels: 3, label: '2.1' },
+  { channels: 4, label: '4.0' },
+  { channels: 5, label: '4.1' },
+  { channels: 6, label: '5.1' },
+  { channels: 8, label: '7.1' },
+];
+export const VIDEO_SIZE_MIN = 64;
+export const VIDEO_SIZE_MAX = 8192;
+export const VIDEO_BITRATE_MIN = 300;
+export const VIDEO_BITRATE_MAX = 50000;
+export const VIDEO_FPS_MAX = 240;
+
+const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const whole = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const words = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, max) : null);
+const NEEDS: readonly VideoResetNeed[] = ['stop', 'stop-vertical', 'restart', 'none'];
+/** What each group needs when the engine doesn't say: the careful answer, so a change is warned about rather than waved through. */
+const NEED_DEFAULT: Record<VideoGroup, VideoResetNeed> = { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' };
+
+/**
+ * The engine's answer, read field by field: only what is listed above gets through, and an answer
+ * without a usable picture size and frame rate is not one (null).
+ */
+export function readVideoSettings(raw: unknown): VideoSettings | null {
+  const o = obj(raw);
+  const v = obj(o?.video);
+  if (!o || !v) return null;
+  const video = {
+    baseWidth: whole(v.baseWidth, 1, 65535),
+    baseHeight: whole(v.baseHeight, 1, 65535),
+    outputWidth: whole(v.outputWidth, 1, 65535),
+    outputHeight: whole(v.outputHeight, 1, 65535),
+    fpsNum: whole(v.fpsNum, 1, 1_000_000),
+    fpsDen: whole(v.fpsDen, 1, 1_000_000),
+  };
+  if (Object.values(video).some((n) => n === null)) return null;
+  const e = obj(o.encoder) ?? {};
+  const a = obj(o.audio) ?? {};
+  const vert = obj(o.vertical);
+  const s = obj(o.sending) ?? {};
+  const r = obj(o.resetNeeded) ?? {};
+  const need = (g: VideoGroup): VideoResetNeed => (NEEDS.includes(r[g] as VideoResetNeed) ? (r[g] as VideoResetNeed) : NEED_DEFAULT[g]);
+  return {
+    video: video as VideoSettings['video'],
+    encoder: {
+      mode: e.mode === 'advanced' ? 'advanced' : 'simple',
+      id: words(e.id, 64),
+      bitrateKbps: whole(e.bitrateKbps, 1, 10_000_000),
+      preset: words(e.preset, 64),
+      keyframeSec: typeof e.keyframeSec === 'number' && Number.isFinite(e.keyframeSec) && e.keyframeSec > 0 ? e.keyframeSec : null,
+    },
+    audio: { sampleRate: whole(a.sampleRate, 1, 1_000_000) ?? 48000, channels: whole(a.channels, 1, 64) ?? 2 },
+    vertical: vert ? { enabled: vert.enabled !== false, warning: words(vert.warning, 600) ?? '', width: whole(vert.width, 1, 65535), height: whole(vert.height, 1, 65535) } : null,
+    sending: { landscape: s.landscape === true, vertical: s.vertical === true },
+    resetNeeded: { video: need('video'), encoder: need('encoder'), audio: need('audio'), verticalSize: need('verticalSize'), verticalEnabled: need('verticalEnabled') },
+  };
+}
+
+/** The groups named in an engine answer (`groups` of a 200 or a 409), known names only. */
+export function readVideoGroups(raw: unknown): VideoGroup[] {
+  return Array.isArray(raw) ? VIDEO_GROUPS.filter((g) => raw.includes(g)) : [];
+}

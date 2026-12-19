@@ -8,7 +8,7 @@ import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, NO_GPU_SUPPO
 import type { SessionStatus } from '@shared/types';
 import { ApiRequestError } from '../api';
 import { AutoGoLiveConfirm, SERVER_OBS_UNLINK_WARNING, ServerObsLink, type ServerObsLinkProps } from '../pages/DashboardPage';
-import { ServerObsSettingsView } from '../pages/settings/ServerObsSettingsCard';
+import { VideoStateCard } from '../pages/settings/VideoTab';
 import {
   atStake,
   profileWords,
@@ -43,7 +43,6 @@ import {
   serverObsOn,
   serverObsUiState,
   serverObsWarning,
-  turnOffQuestion,
   type ServerObsSnapshot,
 } from '../state/server-obs';
 import { SHELL_NAV, SHELL_OBS_ROLES, shellHasObs, shellNav, shellResponse } from '@shared/shell';
@@ -96,7 +95,6 @@ interface ViewOpts {
   landscapeFps?: number | null;
   fedStatus?: SessionStatus | null;
   profileMissing?: boolean;
-  initialAsk?: boolean;
   now?: number;
 }
 const card = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
@@ -116,18 +114,7 @@ const card = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   );
 const settings = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   renderToStaticMarkup(
-    <ServerObsSettingsView
-      snap={s}
-      saving={false}
-      profileName={profileName}
-      autoGoLive={opts.autoGoLive ?? false}
-      fedStatus={opts.fedStatus}
-      onToggle={noop}
-      onRestart={noop}
-      onRetry={noop}
-      initialAsk={opts.initialAsk}
-      now={opts.now ?? NOW}
-    />,
+    <VideoStateCard snap={s} profileName={profileName} fedStatus={opts.fedStatus} onRestart={noop} onRetry={noop} now={opts.now ?? NOW} />,
   );
 
 describe('dashboard card: CTD OBS on this server', () => {
@@ -305,44 +292,36 @@ describe('dashboard card: CTD OBS on this server', () => {
   });
 });
 
-describe('Settings → OBS → CTD OBS on this server', () => {
-  it('on: switch checked, state, restart, the link and the auto go-live line', () => {
+describe('Settings › Video: the state card', () => {
+  it('running: the state, the profile the Switcher feeds, Restart video and the way to the Switcher; no on/off switch', () => {
     const out = settings(snap(st()));
     expect(out).toContain('Video');
     expect(out).toContain('Relay Max');
-    expect(out).toContain('role="switch"');
-    expect(out).toContain('aria-checked="true"');
-    expect(out).toContain('Run video on this server');
     expect(out).toContain('Running');
+    expect(out).toContain('The Switcher feeds Main’s landscape and vertical inputs.');
     expect(out).toContain('Restart video');
     expect(out).toContain('href="/obs/"');
-    expect(out).toContain('Auto go-live is off for Main');
+    // Relay Max runs video always: nothing here turns it off.
+    expect(out).not.toContain('role="switch"');
+    expect(out).not.toContain('Run video on this server');
   });
 
-  it('off (the default): switch unchecked, no restart, says turning it on turns auto go-live off', () => {
+  it('off (RELAY_PRO_OBS=0, the one way): says why and the way back; nothing to press', () => {
     const out = settings(snap(off));
-    expect(out).toContain('aria-checked="false"');
-    expect(out).toContain('Off unless you turn it on.');
-    expect(out).toContain('auto go-live for Main is turned off');
+    expect(out).toContain('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment.');
+    expect(out).toContain('Take that setting away and start Relay Max again to have video back.');
     expect(out).not.toContain('Restart video');
-    expect(out).not.toContain('Auto go-live is off for Main (the default');
+    expect(out).not.toContain('role="switch"');
   });
 
-  it('RELAY_PRO_OBS=1: the switch is on and can’t be turned off here', () => {
-    const out = settings(snap(st({ setting: false, forced: true })));
-    expect(out).toContain('aria-checked="true"');
-    expect(out).toMatch(/role="switch"[^>]*disabled=""/);
-    expect(out).toContain('RELAY_PRO_OBS=1');
-  });
-
-  it('no CTD OBS on this server: the section is hidden', () => {
+  it('no engine on this server: the card is not there', () => {
     expect(settings(snap(null, null, false))).toBe('');
   });
 
   it('loading and error states', () => {
     expect(settings({ data: null, available: true, error: null, loading: true })).toContain('Loading…');
     const err = settings(snap(null, 'Network error'));
-    expect(err).toContain('Couldn’t load the video settings: Network error');
+    expect(err).toContain('Couldn’t read the video status: Network error');
     expect(err).toContain('Try again');
   });
 
@@ -352,23 +331,14 @@ describe('Settings → OBS → CTD OBS on this server', () => {
   });
 });
 
-describe('live safety: turning off and restarting while sending', () => {
-  it('asks before turning off only while an output is sending, naming it', () => {
-    expect(turnOffQuestion(running, profileName)).toBe('Turn off video? It stops the landscape output feeding Main now.');
+describe('live safety: restarting while sending', () => {
+  it('something is at stake only while an output is sending, and it is named', () => {
+    expect(atStake(running, profileName)).toBe('It stops the landscape output feeding Main now.');
     const both = st({ health: { ...health, outputs: { landscape: true, vertical: 'active' } } });
-    expect(turnOffQuestion(both, profileName)).toBe('Turn off video? It stops the landscape output feeding Main and the vertical output feeding Main now.');
-    expect(turnOffQuestion(st({ health: { ...health, outputs: { landscape: false, vertical: 'inactive' } } }), profileName)).toBeNull();
-    expect(turnOffQuestion(st({ health: { ...health, obs: 'crashed' } }), profileName)).toBeNull();
-    expect(turnOffQuestion(st({ state: 'restarting', health: null }), profileName)).toBeNull();
-  });
-
-  it('the turn-off question renders as an alertdialog with Turn off / Cancel', () => {
-    const out = settings(snap(st()), { initialAsk: true });
-    expect(out).toContain('role="alertdialog"');
-    expect(out).toContain('It stops the landscape output feeding Main now.');
-    expect(out).toContain('Turn off');
-    expect(out).toContain('Cancel');
-    expect(settings(snap(st()))).not.toContain('role="alertdialog"');
+    expect(atStake(both, profileName)).toBe('It stops the landscape output feeding Main and the vertical output feeding Main now.');
+    expect(atStake(st({ health: { ...health, outputs: { landscape: false, vertical: 'inactive' } } }), profileName)).toBeNull();
+    expect(atStake(st({ health: { ...health, obs: 'crashed' } }), profileName)).toBeNull();
+    expect(atStake(st({ state: 'restarting', health: null }), profileName)).toBeNull();
   });
 
   it('restart says what it drops while sending', () => {
@@ -439,7 +409,7 @@ describe('"CTD OBS" nav item and helpers', () => {
     expect(restartsValue({ restarts: 1, crashes: 0 })).toBe('1 (0 crashes)');
     expect(restartsValue({ restarts: 4, crashes: 1 })).toBe('4 (1 crash)');
     expect(serverObsHealth(st({ state: 'stopped', problem: null }))).toBe('Video can’t run. The server log says why.');
-    expect(serverObsHealth(off)).toBe('Off.');
+    expect(serverObsHealth(off)).toBe('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment. Take that setting away and start Relay Max again to have video back.');
   });
 
   it('a profile with no name here is "this profile" in every sentence, never its raw id', () => {
@@ -453,7 +423,6 @@ describe('"CTD OBS" nav item and helpers', () => {
       sendingOutputs(sending, nameless).join(' '),
       atStake(sending, nameless, 'live') ?? '',
       atStake(st({ profileId: id, health: null, state: 'starting' }), nameless, 'live') ?? '',
-      turnOffQuestion(sending, nameless, 'live') ?? '',
     ];
     for (const text of texts) expect(text).not.toContain(id);
     expect(texts[0]).toContain('Auto go-live is off for this profile');
@@ -474,40 +443,28 @@ describe('"CTD OBS" nav item and helpers', () => {
 describe('live safety: what is at stake when CTD OBS is turned off or restarted', () => {
   it('the profile it feeds is live or going live: asked, whatever its outputs report', () => {
     const idle = st({ health: { ...health, outputs: { landscape: 'off', vertical: 'off' } } });
-    expect(turnOffQuestion(idle, profileName)).toBeNull();
-    expect(turnOffQuestion(idle, profileName, 'offline')).toBeNull();
-    expect(turnOffQuestion(idle, profileName, 'stopping')).toBeNull();
+    expect(atStake(idle, profileName)).toBeNull();
+    expect(atStake(idle, profileName, 'offline')).toBeNull();
+    expect(atStake(idle, profileName, 'stopping')).toBeNull();
     for (const live of ['live', 'starting'] as const) {
-      expect(turnOffQuestion(idle, profileName, live)).toBe('Turn off video? Main is live, and video is what feeds it.');
+      expect(atStake(idle, profileName, live)).toBe('Main is live, and video is what feeds it.');
       expect(restartQuestion(idle, live)).toBe('Restart video? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.');
     }
-    expect(turnOffQuestion(running, profileName, 'live')).toBe('Turn off video? It stops the landscape output feeding Main now, and Main is live.');
-    expect(turnOffQuestion(st({ state: 'starting', health: null }), profileName, 'live')).toBe('Turn off video? Main is live, and video is what feeds it.');
+    expect(atStake(running, profileName, 'live')).toBe('It stops the landscape output feeding Main now, and Main is live.');
+    expect(atStake(st({ state: 'starting', health: null }), profileName, 'live')).toBe('Main is live, and video is what feeds it.');
     // Not running at all: there is nothing of its own to take off air.
-    expect(turnOffQuestion(st({ state: 'stopped', health: null, problem: 'x' }), profileName, 'live')).toBeNull();
+    expect(atStake(st({ state: 'stopped', health: null, problem: 'x' }), profileName, 'live')).toBeNull();
   });
 
   it('it runs but gives no report: it may be sending, so it is asked', () => {
     const silent = st({ health: null });
     expect(atStake(silent, profileName)).toBe('Video is not answering its health check, so it may be sending now.');
-    expect(turnOffQuestion(silent, profileName)).toBe('Turn off video? Video is not answering its health check, so it may be sending now.');
     expect(restartQuestion(silent)).toBe('Restart video? Its outputs stop for a few seconds.');
-    const out = settings(snap(silent), { initialAsk: true });
-    expect(out).toContain('role="alertdialog"');
-    expect(out).toContain('it may be sending now');
   });
 
   it('a report that says "not OK" with an output still sending is still something to ask about', () => {
     const half = st({ health: { ...health, ok: false, outputs: { landscape: 'live', vertical: 'error' } } });
-    expect(turnOffQuestion(half, profileName)).toBe('Turn off video? It stops the landscape output feeding Main now.');
-  });
-
-  it('the question is a dialog with a name and a description, and the answer that changes nothing has the focus', () => {
-    const out = settings(snap(st()), { initialAsk: true });
-    expect(out).toMatch(/role="alertdialog" aria-label="Confirm turning off video" aria-describedby="server-obs-off-question"/);
-    expect(out).toContain('<p id="server-obs-off-question">Turn off video? It stops the landscape output feeding Main now.</p>');
-    expect(out).toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Cancel/i);
-    expect(out).not.toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Turn off/i);
+    expect(atStake(half, profileName)).toBe('It stops the landscape output feeding Main now.');
   });
 });
 
@@ -558,13 +515,9 @@ describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch',
     expect(out).not.toMatch(/<button[^>]*autofocus=""[^>]*>(<[^>]+>)*Turn on/i);
   });
 
-  it('Settings says before it is switched on what that does to auto go-live, and where to turn it on', () => {
-    const out = settings(snap(off));
-    expect(out).toContain('auto go-live for Main is turned off so Relay doesn’t go live the moment video starts');
-    expect(out).toContain('You can turn it on for Main on the dashboard; you are asked to confirm.');
-    // On: the same line as the dashboard card, with the way to turn it on.
-    expect(settings(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main)');
-    expect(settings(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live the next time video starts being sent (after video is restarted, for example). Turning it on did not start a show.');
+  it('the Video card says where auto go-live is turned on, and what turning it on did not do', () => {
+    expect(card(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main)');
+    expect(card(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live the next time video starts being sent (after video is restarted, for example). Turning it on did not start a show.');
   });
 });
 

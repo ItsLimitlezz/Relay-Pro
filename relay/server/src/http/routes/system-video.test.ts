@@ -1,0 +1,258 @@
+// GET/PUT /api/system/video (Relay Max, Settings › Video): Relay as main() builds it, with the real
+// stand-in CTD OBS (relay/tools/ctd-obs-stub) as its supervised child, which follows the engine's
+// rules for /api/video. What is proved here:
+// - video is on without anyone switching it on (Relay Max runs it always);
+// - admins only; the settings come back as the engine has them, and only what the contract lists;
+// - a change that needs the show stopped is refused with the engine's words, nothing changes, and
+//   nothing is stopped; the vertical switch needs no stop.
+// Not on Windows (the launcher is a shell script).
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
+import type { Role } from '../../../../shared/types.js';
+import { readVideoSettings, VIDEO_STOP_WORDS, videoGroupBlocked, type VideoSettings, type VideoSettingsSaved } from '../../../../shared/video-settings.js';
+import { loadConfig } from '../../config.js';
+import { closeAppDatabase, createServices } from '../../main.js';
+import type { AppServices } from '../../services.js';
+import { alwaysOnEnv } from '../../studio/obs-config.js';
+import { obsOf, type Obs } from '../../studio/obs.js';
+import { freePort, waitFor } from '../../studio/test-helpers.js';
+import { buildApp } from '../app.js';
+
+const STUB = fileURLToPath(new URL('../../../../tools/ctd-obs-stub/ctd-obs-stub.mjs', import.meta.url));
+
+describe('Relay Max runs video always', () => {
+  it('an environment that does not say is read as on; one that says off is left alone', () => {
+    expect(alwaysOnEnv({}).RELAY_PRO_OBS).toBe('1');
+    expect(alwaysOnEnv({ RELAY_PRO_OBS: '  ' }).RELAY_PRO_OBS).toBe('1');
+    expect(alwaysOnEnv({ RELAY_PRO_OBS: '1' }).RELAY_PRO_OBS).toBe('1');
+    for (const off of ['0', 'off', 'false', 'no']) expect(alwaysOnEnv({ RELAY_PRO_OBS: off }).RELAY_PRO_OBS).toBe(off);
+    // Nothing else of the environment is touched, and the one given is not written to.
+    const env = { PATH: '/bin' };
+    expect(alwaysOnEnv(env)).toEqual({ PATH: '/bin', RELAY_PRO_OBS: '1' });
+    expect(env).toEqual({ PATH: '/bin' });
+  });
+});
+
+describe('the engine\'s settings, as Relay reads them', () => {
+  const answer = {
+    video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1280, outputHeight: 720, fpsNum: 30000, fpsDen: 1001 },
+    encoder: { mode: 'simple', id: 'x264', bitrateKbps: 6000, preset: 'veryfast', keyframeSec: 2 },
+    audio: { sampleRate: 48000, channels: 2 },
+    vertical: { enabled: true, warning: '', width: 1080, height: 1920 },
+    sending: { landscape: true, vertical: false },
+    resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
+  };
+
+  it('only what the contract lists gets through', () => {
+    const read = readVideoSettings({ ...answer, secret: 'x', video: { ...answer.video, path: '/data/obs' }, encoder: { ...answer.encoder, key: 'live_abc' } });
+    expect(read).toEqual(answer);
+  });
+
+  it('an answer without a usable picture size is not one; missing parts get careful defaults', () => {
+    expect(readVideoSettings(null)).toBeNull();
+    expect(readVideoSettings({ video: { ...answer.video, baseWidth: '1920' } })).toBeNull();
+    const bare = readVideoSettings({ video: answer.video })!;
+    expect(bare.vertical).toBeNull();
+    expect(bare.sending).toEqual({ landscape: false, vertical: false });
+    expect(bare.encoder).toEqual({ mode: 'simple', id: null, bitrateKbps: null, preset: null, keyframeSec: null });
+    // What a group needs, when the engine doesn't say: warned about, never waved through.
+    expect(bare.resetNeeded).toEqual(answer.resetNeeded);
+    expect(readVideoSettings({ ...answer, resetNeeded: { video: 'whatever' } })!.resetNeeded.video).toBe('stop');
+  });
+
+  it('what is blocked while something is sent, and the words for it', () => {
+    const s = readVideoSettings(answer)!;
+    const idle = { landscape: false, vertical: false };
+    const landscape = { landscape: true, vertical: false };
+    const vertical = { landscape: false, vertical: true };
+    for (const g of ['video', 'encoder', 'audio', 'verticalSize', 'verticalEnabled'] as const) expect(videoGroupBlocked(g, s, idle)).toBe(false);
+    for (const g of ['video', 'encoder', 'audio'] as const) {
+      expect(videoGroupBlocked(g, s, landscape)).toBe(true);
+      expect(videoGroupBlocked(g, s, vertical)).toBe(true);
+    }
+    expect(videoGroupBlocked('verticalSize', s, landscape)).toBe(false);
+    expect(videoGroupBlocked('verticalSize', s, vertical)).toBe(true);
+    expect(videoGroupBlocked('verticalEnabled', s, { landscape: true, vertical: true })).toBe(false);
+    expect(VIDEO_STOP_WORDS.video).toBe('Stop the show to change the picture size or frame rate.');
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('GET and PUT /api/system/video', () => {
+  let dir: string;
+  let services: AppServices;
+  let app: FastifyInstance;
+  let obs: Obs;
+  let stubPort: number;
+  let n = 0;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-video-'));
+    const launcher = path.join(dir, 'ctd-obs-server');
+    fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "$@"\n`, { mode: 0o755 });
+    stubPort = await freePort();
+    vi.stubEnv('STUDIO', 'off');
+    // Not said: Relay Max runs video without anyone switching it on.
+    vi.stubEnv('RELAY_PRO_OBS', '');
+    vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
+    vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(stubPort));
+    vi.stubEnv('RELAY_PRO_OBS_WS_PORT', String(await freePort()));
+    services = await createServices(loadConfig({ DATA_DIR: path.join(dir, 'data'), TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
+    app = await buildApp(services, null);
+    await app.ready();
+    obs = obsOf(services)!;
+    obs.start();
+    await waitFor(() => obs.status().state === 'running' && obs.status().health?.ok === true, 30_000, 'the stand-in CTD OBS to run and answer');
+  }, 60_000);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await obs?.stop();
+    await app?.close();
+    await services?.orchestrators.shutdown();
+    if (services) closeAppDatabase(services);
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }, 60_000);
+
+  function login(role: Role) {
+    const user = services.repos.users.create({ username: `${role}-${n++}`, passwordHash: 'x', role });
+    const { record, token } = services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+    return { cookie: `${SESSION_COOKIE}=${token}`, [CSRF_HEADER]: record.csrfToken };
+  }
+  const get = (headers: Record<string, string>) => app.inject({ method: 'GET', url: '/api/system/video', headers });
+  const put = (headers: Record<string, string>, payload: unknown) => app.inject({ method: 'PUT', url: '/api/system/video', headers, payload: payload as object });
+  const stub = (p: string, body: unknown) => fetch(`http://127.0.0.1:${stubPort}/__stub/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const settings = async (): Promise<VideoSettings> => (await get(login('admin'))).json<VideoSettings>();
+
+  it('video is on with nothing switched on: no saved switch, and the status says it is not one', () => {
+    const status = obs.status();
+    expect(status).toMatchObject({ enabled: true, forced: true, setting: false, state: 'running' });
+  });
+
+  it('admins only, never cached; the settings as the engine has them', async () => {
+    expect((await get({})).statusCode).toBe(401);
+    expect((await get(login('operator'))).statusCode).toBe(403);
+    const res = await get(login('admin'));
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json()).toEqual({
+      video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNum: 30, fpsDen: 1 },
+      encoder: { mode: 'simple', id: 'x264', bitrateKbps: 6000, preset: 'veryfast', keyframeSec: 2 },
+      audio: { sampleRate: 48000, channels: 2 },
+      vertical: { enabled: true, warning: '', width: 1080, height: 1920 },
+      sending: { landscape: false, vertical: false },
+      resetNeeded: { video: 'stop', encoder: 'stop', audio: 'restart', verticalSize: 'stop-vertical', verticalEnabled: 'none' },
+    });
+  });
+
+  it('a change is saved in the engine, comes back, and is in the audit log; the sound says it waits for a restart', async () => {
+    const admin = login('admin');
+    const res = await put(admin, { encoder: { bitrateKbps: 4500, preset: 'faster' }, video: { outputWidth: 1280, outputHeight: 720 } });
+    expect(res.statusCode).toBe(200);
+    const saved = res.json<VideoSettingsSaved>();
+    expect(saved.groups).toEqual(['video', 'encoder']);
+    expect(saved.restartNeeded).toBe(false);
+    expect(saved.settings?.encoder).toMatchObject({ bitrateKbps: 4500, preset: 'faster' });
+    expect((await settings()).video).toMatchObject({ outputWidth: 1280, outputHeight: 720, baseWidth: 1920 });
+    const entry = services.repos.audit.list({ limit: 5 }).find((e) => e.action === 'obs.video');
+    expect(entry?.detail).toContain('video, encoder');
+    expect(entry?.detail).toContain('"bitrateKbps":4500');
+    const sound = (await put(admin, { audio: { channels: 1 } })).json<VideoSettingsSaved>();
+    expect(sound).toMatchObject({ groups: ['audio'], restartNeeded: true });
+    expect(sound.settings?.audio).toEqual({ sampleRate: 48000, channels: 1 });
+  });
+
+  it('what Relay does not know is refused before the engine is asked; what the engine will not take comes back in its words', async () => {
+    const admin = login('admin');
+    const before = await settings();
+    for (const body of [{ recording: { format: 'mkv' } }, { video: { baseWidth: 1920, path: '/x' } }, { encoder: { id: 'nvenc' } }, { video: { baseWidth: 10 } }, {}, { video: {} }]) {
+      const res = await put(admin, body);
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+      expect(res.json<{ code: string }>().code).toBe('invalid');
+    }
+    // A width without its height, a sample rate it has not: the engine's own sentences.
+    const lone = await put(admin, { video: { baseWidth: 1280 } });
+    expect(lone.statusCode).toBe(400);
+    expect(lone.json()).toMatchObject({ error: 'baseWidth and baseHeight go together, 64 to 8192', code: 'invalid', group: 'video' });
+    const rate = await put(admin, { audio: { sampleRate: 32000 } });
+    expect(rate.json()).toMatchObject({ error: 'sampleRate is 44100 or 48000', code: 'invalid', group: 'audio' });
+    expect(await settings()).toEqual(before);
+    expect((await put(login('operator'), { encoder: { bitrateKbps: 3000 } })).statusCode).toBe(403);
+    expect((await put({}, { encoder: { bitrateKbps: 3000 } })).statusCode).toBe(401);
+    expect((await settings()).encoder.bitrateKbps).toBe(before.encoder.bitrateKbps);
+  });
+
+  it('while a show is being sent: refused with the reason in words, nothing changes, nothing is stopped', async () => {
+    const admin = login('admin');
+    await stub('health', { outputs: { landscape: 'live', vertical: 'live' } });
+    await waitFor(() => obs.status().health?.outputs.landscape === 'live', 15_000, 'the outputs to report sending');
+    const before = await settings();
+    expect(before.sending).toEqual({ landscape: true, vertical: true });
+    const fps = await put(admin, { video: { fpsNum: 60, fpsDen: 1 }, encoder: { bitrateKbps: 3000 } });
+    expect(fps.statusCode).toBe(409);
+    expect(fps.json()).toEqual({ error: 'Stop the show to change the picture size or frame rate.', code: 'obs_video_refused', group: 'video', groups: ['video', 'encoder'] });
+    const size = await put(admin, { vertical: { width: 720, height: 1280 } });
+    expect(size.json()).toMatchObject({ error: 'Stop the vertical to change its size.', group: 'verticalSize' });
+    const sound = await put(admin, { audio: { sampleRate: 44100 } });
+    expect(sound.json()).toMatchObject({ error: 'Stop the show to change the audio. It applies after Restart video.', group: 'audio' });
+    // Nothing changed, and the show is still being sent: neither Relay nor the engine stopped it.
+    expect(await settings()).toEqual(before);
+    expect(obs.status().state).toBe('running');
+    const outputs = (await (await fetch(`http://127.0.0.1:${stubPort}/healthz`)).json()) as { outputs: Record<string, string> };
+    expect(outputs.outputs).toEqual({ landscape: 'live', vertical: 'live' });
+    expect(services.repos.audit.list({ limit: 50 }).filter((e) => e.action === 'obs.stop' || e.action === 'obs.restart')).toEqual([]);
+  }, 30_000);
+
+  it('the vertical canvas switch needs no stop, and Relay hears of it at once', async () => {
+    const admin = login('admin');
+    const res = await put(admin, { vertical: { enabled: false } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<VideoSettingsSaved>()).toMatchObject({ groups: ['verticalEnabled'], restartNeeded: false });
+    expect(res.json<VideoSettingsSaved>().settings?.vertical?.enabled).toBe(false);
+    // Not at the next 5 s look: the save asks for the health to be read now.
+    await waitFor(() => obs.status().health?.verticalCanvas === false, 3_000, 'the status to say the canvas is off');
+    await put(admin, { vertical: { enabled: true } });
+    await stub('health', { outputs: null });
+  }, 30_000);
+
+  it('video not running: says so in words; an engine without the call says that', async () => {
+    const admin = login('admin');
+    await obs.stopNow();
+    const down = await get(admin);
+    expect(down.statusCode).toBe(503);
+    expect(down.json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
+    const refused = await put(admin, { encoder: { bitrateKbps: 3000 } });
+    expect(refused.statusCode).toBe(503);
+    expect(refused.json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
+  }, 60_000);
+});
+
+describe('Relay Pro', () => {
+  it('has no video settings: the addresses answer 404', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-video-pro-'));
+    vi.stubEnv('STUDIO', 'off');
+    const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal' }));
+    const app = await buildApp(services, null);
+    try {
+      const user = services.repos.users.create({ username: 'admin-pro', passwordHash: 'x', role: 'admin' });
+      const { record, token } = services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+      const headers = { cookie: `${SESSION_COOKIE}=${token}`, [CSRF_HEADER]: record.csrfToken };
+      const read = await app.inject({ method: 'GET', url: '/api/system/video', headers });
+      expect(read.statusCode).toBe(404);
+      expect(read.json()).toMatchObject({ code: 'not_found' });
+      const write = await app.inject({ method: 'PUT', url: '/api/system/video', headers, payload: { encoder: { bitrateKbps: 3000 } } });
+      expect(write.statusCode).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+      await app.close();
+      await services.orchestrators.shutdown();
+      closeAppDatabase(services);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

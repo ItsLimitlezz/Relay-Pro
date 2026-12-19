@@ -172,8 +172,8 @@ CTO's changes before either side builds.
 
 | Call | Shape | Relay uses it for |
 |------|-------|-------------------|
-| `GET /api/video` | `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, vertical: { enabled, warning }, sending: { landscape, vertical }, resetNeeded: ["video", "audio", …] }`. `resetNeeded` names the groups whose change needs a video reset, so Relay can warn before Save while `sending` is true. | Settings › Video. |
-| `PUT /api/video` | Any part of the same shape. 200 `{ applied: true }`. 409 `{ error }` when the change needs a video reset while an output is sending: Relay then asks the person to stop the show first, and nothing changes until they do. The vertical switch needs no stop. The 409 is the backstop behind the warning. | Settings › Video. |
+| `GET /api/video` | As built: `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { mode: "simple" \| "advanced", id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, vertical: { enabled, warning, width, height } \| null, sending: { landscape, vertical }, resetNeeded: { video, encoder, audio, verticalSize, verticalEnabled } }`. `resetNeeded` says what each group needs before it can change: `stop`, `stop-vertical`, `restart` or `none`, so Relay can warn before Save while `sending` is true. | Settings › Video. |
+| `PUT /api/video` | Any part of the same shape (admins). Every value is checked first (400 `{ error, group }`). 200 `{ applied: true, groups, restartNeeded, video }`. 409 `{ error, group, groups }` when the change needs the show stopped: the words are for the person as they are, and nothing changes until they stop it. Nothing is ever stopped to apply a change. The vertical switch needs no stop. The 409 is the backstop behind the warning. | Settings › Video. |
 | `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }` with the last file's name (never its path), next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
 | `POST /api/record` | `{ action: "start" \| "stop" \| "pause" \| "resume" }`. No path from Relay: the engine records into the image's recordings folder (`CTD_OBS_RECORDINGS_DIR`). | Record. |
 | `GET /api/logs?tail=N` | The engine's current log as plain text, one line each with its time, addresses and keys masked | The one log view. |
@@ -226,6 +226,10 @@ Relay's side:
    outputs and notes are on the Video card there until steps 5 and 6 give them their last place.
 5. Settings › Video (first with what Relay knows today plus Restart video, then `GET/PUT
    /api/video`); the OBS tab, the OBS control card and the webhook card hide in Max.
+   **Built:** [OBS.md](OBS.md) → Settings › Video, and On and off (Relay Max runs video always;
+   `RELAY_PRO_OBS=0` is the one way without). Not there yet: the recording's format and quality
+   (the engine's call has no group for them). The notes for a server without a graphics card are
+   next to the vertical switch; they leave the Video card of Health and logs with step 6.
 6. Feed cards: the source lines; the link lines go.
 7. Record on the dashboard, when `POST /api/record` exists.
 8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.

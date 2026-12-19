@@ -1343,6 +1343,31 @@ img {
   }
 }
 
+/* Settings › Video (Relay Max): the engine's settings in groups, two fields side by side where they
+   belong together (a width and its height). On a narrow screen each field takes the row. */
+.video-group {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 12px 0 0;
+  min-width: 0;
+}
+.video-group > legend {
+  padding: 0 8px 0 0;
+  font-weight: 600;
+}
+.video-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .video-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Relay Max, Settings › Health and logs: the log view. Lines never wrap the page: the box scrolls. */
 .log-view {
   margin: 0;

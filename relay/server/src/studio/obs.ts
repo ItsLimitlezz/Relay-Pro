@@ -532,7 +532,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     start() {
       if (started || shutDown) return;
       started = true;
-      if (!wanted()) log.info(config.problem ? { problem: config.problem } : {}, `${OBS_NAME} is off (RELAY_PRO_OBS=1 or the Settings toggle turns it on)`);
+      if (!wanted()) log.info(config.problem ? { problem: config.problem } : {}, `${OBS_NAME} is off (RELAY_PRO_OBS=0 is set, and the saved switch is off)`);
       void apply();
     },
     async stop() {

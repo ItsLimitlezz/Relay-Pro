@@ -62,7 +62,8 @@ describe.skipIf(process.platform === 'win32')('GET /api/system/logs', () => {
     fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "$@"\n`, { mode: 0o755 });
     stubPort = await freePort();
     vi.stubEnv('STUDIO', 'off');
-    vi.stubEnv('RELAY_PRO_OBS', '');
+    // 0: this server runs without video until the test switches it on (Relay Max runs it always otherwise).
+    vi.stubEnv('RELAY_PRO_OBS', '0');
     vi.stubEnv('RELAY_PRO_OBS_CMD', launcher);
     vi.stubEnv('RELAY_PRO_OBS_WEB_PORT', String(stubPort));
     vi.stubEnv('RELAY_PRO_OBS_WS_PORT', String(await freePort()));

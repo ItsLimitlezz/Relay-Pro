@@ -7,6 +7,32 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: Settings › Video, and video is always on.** No API revision (`/api/system/video` is a
+web-session route). No database schema change. Relay Pro: nothing changed.
+
+### Added
+- **Settings › Video** (admins), in the place where Relay Pro has OBS setup: the state, the
+  profile the Switcher feeds and Restart video; the picture size and frame rate, the encoder's
+  bitrate and preset, the sound, and the vertical canvas switch with its size, read from the video
+  engine and saved to it (`GET`/`PUT /api/system/video`). Every change is in the audit log.
+- A change that needs the show stopped is named in words before Save and is refused by the engine
+  too; nothing changes, and nothing is ever stopped to apply a change. The vertical canvas switch
+  applies at once and asks first while the vertical is being sent.
+
+### Changed
+- **Relay Max runs video always.** There is no switch for it in the web UI. `RELAY_PRO_OBS` no
+  longer needs to be set; `RELAY_PRO_OBS=0` is for a server that must run without video (it then
+  follows the saved switch of earlier versions, off unless it was turned on).
+- **Hidden in Relay Max** (unchanged in Relay Pro): the OBS setup tab with its server address,
+  stream keys, OBS webhook and encoder table; the card "OBS on your computer" in Settings › API;
+  the OBS setup links and key hints on the Profiles page. SRT encryption is on Settings › Remote
+  access in Relay Max.
+- While video is switched off the web UI says why (`RELAY_PRO_OBS=0`) and the way back, where it
+  used to point at a switch in Settings.
+
+### Removed
+- The card with the switch "Run video on this server" (Settings › OBS, Relay Max).
+
 **Relay Max: the Video chip and Settings › Health and logs.** No API revision (`/api/system/logs`
 is a web-session route). No database schema change. Relay Pro: nothing changed.
 

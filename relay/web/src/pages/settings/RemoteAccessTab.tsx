@@ -13,7 +13,8 @@ import { Field } from '../../components/Field';
 import { Spinner } from '../../components/Spinner';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { PRODUCT_NAME } from '../../edition';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
+import { SrtEncryptionCard } from './SrtEncryptionCard';
 import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import {
@@ -59,7 +60,13 @@ export function RemoteAccessTab() {
       </Card>
     );
   }
-  return <RemoteAccessView data={remote.data} onSaved={(res) => remote.setData(res)} />;
+  return (
+    <>
+      <RemoteAccessView data={remote.data} onSaved={(res) => remote.setData(res)} />
+      {/* In Relay Pro this card is on OBS setup, a tab Relay Max doesn't have: what comes in over SRT from outside (guests, bonded senders) is still encrypted here. */}
+      {IS_MAX && <SrtEncryptionCard />}
+    </>
+  );
 }
 
 /** The tab once loaded (exported for tests). */

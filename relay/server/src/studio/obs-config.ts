@@ -85,6 +85,16 @@ export function loadObsConfig(env: NodeJS.ProcessEnv, appConfig: Pick<AppConfig,
   };
 }
 
+/**
+ * Relay Max runs video always: an environment that doesn't say is read as RELAY_PRO_OBS=1, so it is
+ * on whatever was saved. RELAY_PRO_OBS=0 (off, false, no) is left as it is, for a server that must
+ * run without video: it then follows the saved switch of earlier versions (PUT /api/system/obs),
+ * which is off unless it was turned on. Relay's web UI has no switch for it.
+ */
+export function alwaysOnEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return (env.RELAY_PRO_OBS ?? '').trim() === '' ? { ...env, RELAY_PRO_OBS: '1' } : env;
+}
+
 /** Why `command` can't be run (a path that isn't there), or null (a bare name is left to PATH). */
 export function obsCommandProblem(command: string): string | null {
   if (!command.includes('/') && !command.includes('\\')) return null;

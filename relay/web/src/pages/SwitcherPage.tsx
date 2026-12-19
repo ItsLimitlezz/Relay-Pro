@@ -19,7 +19,7 @@ import { restartServerObs, useFedStatus } from '../components/ServerObsCard';
 import { Spinner } from '../components/Spinner';
 import { cx } from '../components/utils';
 import { useAuth } from '../state/auth';
-import { refreshServerObs, restartQuestion, SERVER_OBS_POLL_MS, serverObsHealth, serverObsUiState, useServerObs, type ServerObsSnapshot } from '../state/server-obs';
+import { refreshServerObs, restartQuestion, SERVER_OBS_POLL_MS, serverObsHealth, serverObsUiState, useServerObs, VIDEO_OFF_FIX, VIDEO_OFF_WHY, type ServerObsSnapshot } from '../state/server-obs';
 
 /** The heading: the one thing a person needs to know at a glance. */
 export type SwitcherWait = 'checking' | 'off' | 'starting' | 'silent' | 'down' | 'back';
@@ -104,7 +104,7 @@ export function SwitcherPageView({ snap, isAdmin, fedStatus = null, onRestart, o
           )}
           {wait === 'off' && (
             <p className="muted" role="status">
-              {isAdmin ? `The ${SWITCHER} needs ${VIDEO} running on this server. Turn it on in Settings.` : `The ${SWITCHER} needs ${VIDEO} running on this server. An administrator turns it on in Settings.`}
+              {VIDEO_OFF_WHY} {isAdmin ? VIDEO_OFF_FIX : 'The person who runs this server can change that.'}
             </p>
           )}
           {status && wait !== 'off' && (
@@ -123,11 +123,6 @@ export function SwitcherPageView({ snap, isAdmin, fedStatus = null, onRestart, o
               <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status, fedStatus)} onConfirm={onRestart}>
                 Restart {VIDEO}
               </ConfirmButton>
-            )}
-            {isAdmin && wait === 'off' && (
-              <a className={buttonClass('primary', 'sm')} href="/settings?tab=obs">
-                Open Settings
-              </a>
             )}
             <Button size="sm" variant="secondary" onClick={onOpen}>
               {wait === 'back' ? `Open the ${SWITCHER}` : 'Try again'}

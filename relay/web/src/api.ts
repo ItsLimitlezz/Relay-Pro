@@ -11,6 +11,7 @@ import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSet
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
+import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -370,9 +371,11 @@ export const api = {
   // Relay Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
   // Reading: any signed-in user; the switch and restart: admin.
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
-  putServerObs: (enabled: boolean) => put<ServerObsStatus>('/api/system/obs', { enabled }),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
+  // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
+  videoSettings: () => get<VideoSettings>('/api/system/video'),
+  putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),
   systemLogs: (tail?: number) => get<SystemLogsResponse>(`/api/system/logs${tail ? `?tail=${tail}` : ''}`),
   // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
   srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),
