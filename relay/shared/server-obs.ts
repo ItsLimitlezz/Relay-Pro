@@ -57,9 +57,36 @@ export interface ServerObsHealth {
   verticalCanvas?: boolean;
   /** The frame rate CTD OBS is set to send (30, 29.97 …), when it reports it. `fps` is what it really draws. */
   fpsTarget?: number;
+  /**
+   * The average time one frame takes to draw, in milliseconds, only when it says so. Near the
+   * frame's own time (33 ms at 30 fps) means the server can't draw the picture fast enough.
+   */
+  renderTimeMs?: number;
+  /** Frames it could not draw in time since it started (render lag), only when it says so. */
+  renderLagged?: number;
+  /** Frames it could not encode in time since it started (encoding lag), only when it says so. */
+  encodeLagged?: number;
+  /** Memory it uses, in megabytes, only when it says so. */
+  memoryMb?: number;
+  /** Its recording, only when it says so: running, paused, the running time and the last file's name (never a path). */
+  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string };
   /** When Relay read it (ISO 8601). */
   at: string;
 }
+
+/**
+ * GET /api/system/logs?tail=N [admin, Relay Max]: the last lines of Relay's own log and of the
+ * video engine's, oldest first, with addresses, keys and tokens masked. `video` is null when the
+ * engine's log can't be read now, with `videoError` saying why in words.
+ */
+export interface SystemLogsResponse {
+  relay: string[];
+  video: string[] | null;
+  videoError: string | null;
+}
+/** How many lines of each log are asked for when nothing else is said, and the most that can be. */
+export const SYSTEM_LOGS_TAIL = 500;
+export const SYSTEM_LOGS_MAX_TAIL = 2000;
 
 /**
  * Relay making the Vertical input itself (server/src/media/vertical-crop.ts): on a server without

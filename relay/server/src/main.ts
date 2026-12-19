@@ -49,6 +49,7 @@ import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsF
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { editionOf, isMax } from './edition.js';
+import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
 import { obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
@@ -263,13 +264,19 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // Which product's words the messages written in shared code use (shared/words.ts). Words only.
   wordsFor(editionOf(config));
 
-  const log = pino({
+  const logOptions = {
     level: config.logLevel,
     redact: {
       paths: ['*.password', '*.passphrase', '*.streamKey', '*.accessToken', '*.refreshToken', '*.token', '*.url', 'req.headers.cookie'],
       censor: '[redacted]',
     },
-  });
+  };
+  // Relay Max: a copy of each line is kept, masked, for Settings › Health and logs (log-view.ts).
+  // The container's output is written as ever. Relay Pro has no such view and no copy.
+  const logBuffer = isMax(config) ? createLogBuffer() : null;
+  const log = logBuffer
+    ? pino(logOptions, pino.multistream([{ level: config.logLevel, stream: pino.destination(1) }, { level: config.logLevel, stream: logBuffer.stream }]))
+    : pino(logOptions);
   const bus = new EventBus();
   const masterKey = loadMasterKey(config);
   const secretBox = createSecretBox(masterKey);
@@ -515,6 +522,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // that child and Relay (studio/obs-link.ts). In Relay Pro neither is made: obsOf(services) and
   // obsLinkOf(services) are null, every part below that asks them finds nothing, and the engine's
   // routes are not registered (http/app.ts). Never on the streaming path.
+  if (logBuffer) bindLogBuffer(services, logBuffer);
   if (isMax(config)) {
     bindObs(services, createObs({ config, log: log.child({ mod: 'obs' }), settings: repos.settings, users: () => repos.users.list() }));
     // RELAY_EDITION=max on an image without the engine: still Relay Max by name, and said at once

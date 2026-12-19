@@ -83,6 +83,41 @@ same in the same words. In the web UI every address under `/obs` is the route `s
 `studio/obs-routes.test.ts`, `web/src/pages/switcher-page.test.tsx`, and in Chromium with the
 stand-in engine `http/routes/server-obs.ui.test.ts` (off, stopped, restarted from the page).
 
+## The Video chip and Settings › Health and logs
+
+In Relay Max the engine's state has two places, and the dashboard has no card for it
+([ONE-APP.md](ONE-APP.md), build step 4).
+
+- **The Video chip** is in Relay's header on every page, for everyone: Running, Starting,
+  Restarting, Stopped or Problem. For an admin it opens Settings › Health and logs; for an
+  operator it is a status. Nothing is shown while video is switched off. On a narrow screen it
+  steps back while all is well and is its dot and name when something is not. It reads the shared
+  status (`GET /api/system/obs`, one request each 5 s for the whole page, none while the tab is
+  hidden), so every page reads it now while video is on.
+- **Settings › Health and logs** (admins) has the **Video** card: the state in words, the frame
+  rate, CPU, skipped frames, the time to draw a frame, frames drawn late and encoded late, memory,
+  the recording, restarts, the rendering note, both outputs, the notes for a server without a
+  graphics card, the auto go-live note and **Restart video**. The numbers after "skipped frames"
+  come from the engine's `/healthz` (`renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`,
+  `record`) and show a dash until it reports them; their rows are always there, so the card keeps
+  its height. Under it, **Logs**: the last 500 lines of Relay's own log or of video, one at a
+  time, in a box that scrolls.
+- **`GET /api/system/logs?tail=N`** (admins; `404` in Relay Pro) answers `{ relay: [line],
+  video: [line] | null, videoError: text | null }`, oldest first, at most 2,000 lines of each.
+  Relay keeps a masked copy of its own lines in memory as they are written (Relay Max only; the
+  container's output is unchanged). The engine's lines come from its own server over loopback
+  (`GET /api/logs?tail=N`, signed with the same identity as the `/obs/` proxy:
+  `relay/server/src/studio/obs-call.ts`); it masks them, and Relay masks them once more.
+  **Masked** (`relay/server/src/log-view.ts`): any address with a scheme, down to the scheme;
+  `key=`, `passphrase=`, `token=` style values; IPv4 and bracketed IPv6 addresses except
+  loopback; e-mail addresses; API tokens and bearer values.
+- **The landscape feed card** on the dashboard says when the Switcher draws fewer frames than it
+  sends ("26.3 fps drawn, 30 fps sent"), where the frame rate is read.
+
+Tests: `relay/server/src/log-view.test.ts` and `http/routes/system-logs.test.ts` (a fake key and
+fake public addresses in both logs, against the stand-in engine), `web/src/components/
+video-chip.test.tsx`, and in Chromium `http/routes/server-obs.ui.test.ts`.
+
 ## On and off
 
 In Relay Max:

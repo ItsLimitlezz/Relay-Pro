@@ -133,6 +133,18 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   };
   const menu = (page: Page) => page.locator('#main-nav a.nav-link').allTextContents();
   const card = (page: Page) => page.locator('.server-obs-card');
+  /** EDITION_SHOTS_DIR=<folder> also saves screenshots of the pages looked at (for a pull request). */
+  const shots = process.env.EDITION_SHOTS_DIR ?? '';
+  const shot = async (page: Page, name: string, fullPage = false) => {
+    if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage });
+  };
+  /** The Video chip in Relay's header. */
+  const chip = (page: Page) => page.locator('.topbar .video-chip');
+  /** Settings › Health and logs, where the Video card is (admins). */
+  const healthTab = async (t: Tab) => {
+    await t.page.goto(`${base}/settings?tab=health`);
+    await card(t.page).waitFor();
+  };
   const stub = (p: string, body: unknown) => fetch(`http://127.0.0.1:${stubPort}/__stub/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const defaultSession = (): SessionState => services.orchestrators.get('default').state();
   const studioOn = () => studioOf(services)?.config.enabled === true;
@@ -169,7 +181,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.errors).toEqual([]);
   }, 120_000);
 
-  it('switched on in Settings: the menu has it at once; the status is read every 5 s, not while the tab is hidden, not on another page', async () => {
+  it('switched on in Settings: the menu has it at once; the status is read every 5 s on every page (the Video chip), not while the tab is hidden', async () => {
     const t = await signedIn('admin');
     await t.page.goto(`${base}/settings?tab=obs`);
     const sw = t.page.getByRole('switch', { name: 'Run video on this server' });
@@ -203,25 +215,40 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.reads() - before).toBe(1);
     await t.pass(10_000);
     expect(t.reads() - before).toBe(3);
-    // Another page that shows none of it: nothing is asked, though it is on (the menu item stays).
+    // Every page has the Video chip in its header, so every page reads the status while video is
+    // on: still one request each 5 s for the whole page, whatever else on it shows the status.
     await t.page.locator('#main-nav').getByRole('link', { name: 'Chat', exact: true }).click();
     await t.settled();
     before = t.reads();
     await t.pass(60_000);
-    expect(t.reads() - before).toBe(0);
+    expect(t.reads() - before).toBe(12);
     expect(await menu(t.page)).toContain('Switcher');
+    expect(await chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
+    expect(await chip(t.page).getAttribute('href')).toBe('/settings?tab=health'); // an admin's way to the rest
     expect(t.errors).toEqual([]);
   }, 120_000);
 
-  it('the dashboard: the card with CTD OBS’s own numbers, why auto go-live is off, and the question before it is turned on', async () => {
+  it('Settings › Health and logs has the Video card with the engine’s own numbers; the dashboard says why auto go-live is off and asks before it is turned on', async () => {
     expect(obs.status()).toMatchObject({ enabled: true, state: 'running', profileId: 'default' });
-    await stub('health', { fps: 29.97, cpu: 41.2, skippedFrames: 12, outputs: { landscape: 'live', vertical: 'off' } });
+    await stub('health', { fps: 29.97, cpu: 41.2, skippedFrames: 12, outputs: { landscape: 'live', vertical: 'off' }, renderTimeMs: 4.3, renderLagged: 0, encodeLagged: 0, memoryMb: 812, record: { active: false, paused: false, timecode: '' } });
     await waitFor(() => obs.status().health?.cpu === 41.2, 20_000, 'Relay to read the new health report');
     expect(defaultSession().autoGoLive).toBe(false); // the server's rule: off for the profile it feeds
     const t = await signedIn('admin');
+    // The dashboard has no card for it any more: the chip in the header, and the rest in Settings.
     await dashboard(t);
+    expect(await card(t.page).count()).toBe(0);
+    await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
+    await shot(t.page, 'max-desktop-dashboard-video-chip');
+    await chip(t.page).click();
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+    expect(new URL(t.page.url()).search).toContain('tab=health');
     const text = (await card(t.page).textContent()) ?? '';
+    // The engine's new numbers are on it.
+    expect(text).toMatch(/Time to draw a frame4\.3 ms/);
+    expect(text).toMatch(/Memory812 MB/);
+    expect(text).toMatch(/RecordingNot recording/);
+    await t.page.locator('.logs-card').waitFor();
+    await shot(t.page, 'max-desktop-settings-health-running', true);
     expect(text).toContain('Relay Max');
     expect(text).toContain('Running');
     expect(text).toContain('41%');
@@ -231,7 +258,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(text).toContain('Auto go-live is off for');
     expect(text).toContain('Video is sent all the time, so Relay doesn’t go live by itself');
     expect(text).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard');
-    expect(await card(t.page).getByRole('link', { name: 'Open the Switcher' }).getAttribute('href')).toBe('/obs/');
+    // No button to open the Switcher there: the menu's item is the way in.
+    expect(await card(t.page).getByRole('link', { name: 'Open the Switcher' }).count()).toBe(0);
+    await dashboard(t);
     const auto = t.page.getByRole('switch', { name: 'Auto go-live' });
     expect(await auto.getAttribute('aria-checked')).toBe('false');
     expect(await t.page.locator('.status-auto').textContent()).toContain('Off because the Switcher feeds this profile and video is sent all the time');
@@ -262,8 +291,11 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.autoPuts()).toEqual([{ autoGoLive: true, confirm: true }]);
     expect(defaultSession().autoGoLive).toBe(true);
     await expect.poll(() => question.count()).toBe(0);
-    await card(t.page).getByText('Auto go-live is on for').waitFor();
     expect(await t.page.locator('.status-auto').textContent()).toContain('On: the show goes live the next time video starts being sent');
+    // The Video card warns too, where an admin reads the engine's state.
+    await healthTab(t);
+    await card(t.page).getByText('Auto go-live is on for').waitFor();
+    await dashboard(t);
     // Off again: one click, no question.
     await auto.click();
     await expect.poll(() => auto.getAttribute('aria-checked')).toBe('false');
@@ -294,32 +326,44 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.errors).toEqual([]);
   }, 60_000);
 
-  it('an operator sees the card and the menu item, with no Restart; a problem CTD OBS reports is said in words', async () => {
+  it('an operator has the chip and the menu item, with no card and no Restart; a problem the engine reports is one word on the chip and said in words to an admin', async () => {
     const t = await signedIn('operator');
     await dashboard(t);
-    await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+    // An operator has the chip (a status, not a link: Settings is the admins') and the menu item.
+    await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
+    expect(await chip(t.page).getAttribute('href')).toBeNull();
+    expect(await chip(t.page).getAttribute('role')).toBe('status');
     expect(await menu(t.page)).toEqual(shellNav('operator', studioOn(), true).map((i) => i.label));
-    expect(await card(t.page).getByRole('button', { name: 'Restart video' }).count()).toBe(0);
+    expect(await card(t.page).count()).toBe(0);
+    expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
+    const admin = await signedIn('admin');
+    await healthTab(admin);
+    await card(admin.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     // The vertical output fails: CTD OBS's health check says "not OK" while it keeps running.
     await stub('health', { outputs: { landscape: 'live', vertical: 'error' } });
     await waitFor(() => obs.status().health?.ok === false, 20_000, 'the health report to say not OK');
     await t.pass(5000);
-    await card(t.page).getByText('Video reports a problem: the vertical output has an error.').waitFor();
-    expect(await card(t.page).locator('.card-actions .badge').textContent()).toBe('Problem');
-    expect(await card(t.page).locator('.server-obs-health').getAttribute('role')).toBe('status');
+    await admin.pass(5000);
+    // The operator's chip says so in one word; the admin's card says what, in words.
+    await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Problem');
+    await card(admin.page).getByText('Video reports a problem: the vertical output has an error.').waitFor();
+    expect(await card(admin.page).locator('.card-actions .badge').textContent()).toBe('Problem');
+    expect(await card(admin.page).locator('.server-obs-health').getAttribute('role')).toBe('status');
+    expect(await chip(admin.page).getAttribute('aria-label')).toBe('Video: Problem');
+    expect(admin.errors).toEqual([]);
     await stub('health', { outputs: { landscape: 'live', vertical: 'off' } });
     await waitFor(() => obs.status().health?.ok === true, 20_000, 'the health report to say OK again');
     expect(t.errors).toEqual([]);
   }, 90_000);
 
-  it('from the first paint: the menu is drawn once with the item, and the card has its place before its status is read', async () => {
+  it('from the first paint: the menu is drawn once with the item, the Video card has its place before its status is read, and the dashboard\'s words are the final ones', async () => {
     const t = await signedIn('admin');
-    await dashboard(t); // this browser now remembers that CTD OBS is on
+    await healthTab(t); // this browser now remembers that video is on
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
 
     // Load the page again, with the status slow to arrive.
     let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (release = resolve));
+    let held = new Promise<void>((resolve) => (release = resolve));
     await t.page.route(`**${OBS_STATUS}`, async (route) => {
       await held;
       await route.continue();
@@ -331,25 +375,37 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
         if (labels.length) window.__menus.push(labels.join('|'));
       }).observe(document, { childList: true, subtree: true });
     `);
-    await dashboard(t);
+    await t.page.goto(`${base}/settings?tab=health`);
     await card(t.page).getByText('Checking video…').waitFor();
     const box = () =>
-      t.js<{ height: number; gap: number; status: number; top: number }>(`(() => {
+      t.js<{ height: number; gap: number; top: number }>(`(() => {
         const el = document.querySelector('.server-obs-card');
         const next = el.nextElementSibling;
         const top = (node) => Math.round(node.getBoundingClientRect().top + scrollY);
-        return { height: Math.round(el.getBoundingClientRect().height), gap: top(next) - top(el), status: Math.round(document.querySelector('.status-card').getBoundingClientRect().height), top: top(el) };
+        return { height: Math.round(el.getBoundingClientRect().height), gap: top(next) - top(el), top: top(el) };
       })()`);
     const waiting = await box();
     expect(await card(t.page).getAttribute('aria-busy')).toBe('true');
-    // The words under the auto go-live switch are the final ones already (this browser remembers which profile it feeds).
-    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because the Switcher feeds this profile');
+    // Until it is read the chip claims nothing either.
+    expect(await chip(t.page).count()).toBe(0);
     release();
     await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
     await card(t.page).getByText('Auto go-live is off for').waitFor();
-    // Nothing moved when its status arrived: the stream status card above it is the height it was,
-    // the card is where it was and the size it was, and so is what comes under it.
+    // Nothing moved when its status arrived: the card is where it was and the size it was, and so
+    // is the log view under it.
     expect(await box()).toEqual(waiting);
+
+    // The dashboard, with the status slow again: the words under the auto go-live switch are the
+    // final ones already (this browser remembers which profile the Switcher feeds), and the stream
+    // status card does not change its height when the status arrives.
+    held = new Promise<void>((resolve) => (release = resolve));
+    await dashboard(t);
+    const statusHeight = () => t.js<number>(`Math.round(document.querySelector('.status-card').getBoundingClientRect().height)`);
+    const before = await statusHeight();
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Off because the Switcher feeds this profile');
+    release();
+    await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
+    expect(await statusHeight()).toBe(before);
 
     // Every time the menu was drawn it was the whole menu, CTD OBS in it.
     const menus = await t.js<string[]>('[...new Set(window.__menus)]');
@@ -366,12 +422,23 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.errors).toEqual([]);
   }, 90_000);
 
-  it('a phone, Night and Paper: the card and the Settings section fit the screen, in the theme’s own colours', async () => {
+  it('a phone, Night and Paper: Health and logs, the dashboard and the Settings section fit the screen, in the theme’s own colours', async () => {
     const colours: string[] = [];
     for (const scheme of ['dark', 'light'] as const) {
       const t = await signedIn('admin', { width: 390, height: 844 }, scheme);
-      await dashboard(t);
+      await healthTab(t);
       await card(t.page).getByText('30 fps').waitFor({ timeout: 20_000 });
+      // The log view is there too: the video log, with a line far wider than a phone, which
+      // scrolls inside its box and not the page. (Relay's own log is empty at this test's log level.)
+      await stub('log', { lines: ['02:00:00.001: stand-in: started', `02:00:00.002: ${'a very long line '.repeat(30)}`] });
+      const logs = t.page.locator('.logs-card');
+      await logs.getByText('Nothing has been logged since Relay started.').waitFor({ timeout: 20_000 });
+      await logs.getByRole('tab', { name: 'Video' }).click();
+      await logs.getByRole('button', { name: 'Refresh' }).click();
+      await logs.locator('.log-view').waitFor({ timeout: 20_000 });
+      expect(await logs.locator('.log-view').textContent()).toContain('02:00:00.001: stand-in: started');
+      expect(await t.js<boolean>(`(() => { const el = document.querySelector('.log-view'); return el.scrollWidth > el.clientWidth && el.getBoundingClientRect().right <= innerWidth; })()`)).toBe(true);
+      if (scheme === 'dark') await shot(t.page, 'max-phone-settings-health-running', true);
       const fit = () =>
         t.js<{ sideways: boolean; outside: string[] }>(`(() => {
           const wide = [...document.querySelectorAll('.card, .card *')].filter((el) => {
@@ -380,9 +447,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
           });
           return { sideways: document.documentElement.scrollWidth > innerWidth + 1, outside: wide.slice(0, 5).map((el) => String(el.className)) };
         })()`);
-      expect(await fit(), `dashboard, ${scheme}`).toEqual({ sideways: false, outside: [] });
-      // The card's header is a column on a phone: the badge and "Open the Switcher" sit right under the
-      // subtitle, with no empty band between them (a general heading rule once made one of 146 px).
+      expect(await fit(), `health and logs, ${scheme}`).toEqual({ sideways: false, outside: [] });
+      // The card's header is a column on a phone: the badge sits right under the subtitle, with
+      // no empty band between them (a general heading rule once made one of 146 px).
       const gap = await t.js<number>(`(() => {
         const head = document.querySelector('.server-obs-card > .card-header');
         const text = head.querySelector('.card-header-text').getBoundingClientRect();
@@ -392,7 +459,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       })()`);
       expect(gap, `gap under the card's subtitle, ${scheme}`).toBeLessThanOrEqual(24);
       colours.push(await t.js<string>(`(() => { const css = getComputedStyle(document.querySelector('.server-obs-card')); return css.backgroundColor + ' ' + css.color; })()`));
-      // The question, on a phone: inside the screen, both answers reachable.
+      // The dashboard, and the question on a phone: inside the screen, both answers reachable.
+      await dashboard(t);
+      expect(await fit(), `dashboard, ${scheme}`).toEqual({ sideways: false, outside: [] });
       await t.page.getByRole('switch', { name: 'Auto go-live' }).click();
       await t.page.getByRole('alertdialog').waitFor();
       expect(await fit(), `the question, ${scheme}`).toEqual({ sideways: false, outside: [] });
@@ -427,7 +496,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(defaultSession().autoGoLive).toBe(false);
     const offline = services.media.feed('default', 'landscape');
     services.bus.emit('feed', { ...offline, online: true, since: new Date().toISOString(), video: { codec: 'h264', width: 1280, height: 720, fps: 30 }, audio: { codec: 'aac' } });
-    await dashboard(t);
+    await healthTab(t);
     const line = card(t.page).locator('.server-obs-vertical-made');
     await line.waitFor({ timeout: 20_000 });
     expect(await line.textContent()).toBe('Vertical made by Relay from landscape (no graphics card)');
@@ -556,10 +625,6 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   // docs/relay-pro/ONE-APP.md, build step 3: while the Switcher can't be shown, its address is
   // Relay's own page, inside Relay's header. (Video is off when this starts: the test above.)
   it('/obs/ while video is off, stopped or starting: Relay\'s own page, with what can be done; it opens the Switcher by itself when video runs', async () => {
-    const shots = process.env.EDITION_SHOTS_DIR ?? '';
-    const shot = async (page: Page, name: string) => {
-      if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
-    };
     const heading = (page: Page) => page.locator('#switcher-wait-title');
     const isStub = async (page: Page) => (await page.title()) === 'CTD OBS (stub)';
     expect(obs.status()).toMatchObject({ enabled: false });
@@ -570,7 +635,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       const res = await t.page.goto(`${base}/obs/`);
       expect(res?.status()).toBe(503); // the honest answer, with Relay's page as its body
       await heading(t.page).waitFor();
-      expect(await heading(t.page).textContent()).toBe('Video is switched off');
+      // ("Checking video…" for the moment before its first read of the status is answered.)
+      await expect.poll(() => heading(t.page).textContent()).toBe('Video is switched off');
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
       expect(await t.page.getByRole('heading', { level: 1, name: 'Switcher' }).count()).toBe(1);
       expect(await t.page.title()).toMatch(/^Switcher · .*Relay Max$/);
@@ -587,7 +653,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const op = await signedIn('operator');
     await op.page.goto(`${base}/obs/scenes`); // any address under it
     await heading(op.page).waitFor();
-    expect(await op.page.locator('.switcher-wait').innerText()).toContain('An administrator turns it on in Settings.');
+    await expect.poll(() => op.page.locator('.switcher-wait').innerText()).toContain('An administrator turns it on in Settings.');
     expect(await op.page.getByRole('link', { name: 'Open Settings' }).count()).toBe(0);
 
     // Switched on: starting, then running. The page that was waiting opens the Switcher by itself.
@@ -607,7 +673,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(res?.status()).toBe(502);
     expect(res?.headers()['retry-after']).toBe('5');
     await heading(down.page).waitFor();
-    expect(await heading(down.page).textContent()).toBe('Video is not running');
+    await expect.poll(() => heading(down.page).textContent()).toBe('Video is not running');
     const said = await down.page.locator('.switcher-wait').innerText();
     expect(said).toContain('Stopped by an administrator. Restart video to run it again.');
     expect(said).toContain('A show the Switcher feeds has no picture until video is back.');
@@ -618,7 +684,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const opDown = await signedIn('operator', { width: 390, height: 844 });
     await opDown.page.goto(`${base}/obs/`);
     await heading(opDown.page).waitFor();
-    expect(await opDown.page.locator('.switcher-wait').innerText()).toContain('An administrator can restart video.');
+    await expect.poll(() => opDown.page.locator('.switcher-wait').innerText()).toContain('An administrator can restart video.');
     expect(await opDown.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
     await shot(opDown.page, 'max-phone-switcher-not-running-operator');
 

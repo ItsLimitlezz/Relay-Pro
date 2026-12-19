@@ -185,7 +185,8 @@ Straight to the web port only. A request that came through a proxy (it carries a
 | Call | |
 | --- | --- |
 | `GET /__stub/state` | health, program, scenes, stream/record, identified obs-websocket sessions, open page sockets, unhealthy modes, `publishers: [{ name, state, pid, restarts }]`, `listening: { host, webPort, wsPort }`, and what Relay gave the child: `contract: { supervised, dataDir, basePath, passwordFile, identityFile }`, `relay: { url, tokenFile, token, profile }`, `envNames` (the names of its whole environment, for the supervisor's allow-list test; never a value) |
-| `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, renderer?, verticalCanvas?, fpsTarget? }` (`null` resets a value). `renderer`, `verticalCanvas` and `fpsTarget` change what `/healthz` reports only: no output is started or stopped |
+| `POST /__stub/health` | `{ unhealthy?: [modes], fps?, cpu?, skippedFrames?, outputs?: { landscape?, vertical? }, renderer?, verticalCanvas?, fpsTarget?, renderTimeMs?, renderLagged?, encodeLagged?, memoryMb?, record? }` (`null` resets a value). From `renderer` on, the fields change what `/healthz` reports only: no output is started or stopped, nothing is recorded |
+| `POST /__stub/log` | `{ lines: [text] }`: what `GET /api/logs?tail=N` answers from now on (text/plain, one line each; needs Relay's signed identity like the page; `503` while OBS isn't running). The real CTD OBS masks its log; the stand-in sends the lines as they are |
 | `POST /__stub/crash` | `{ code? }`: exit now (202 first) |
 | `POST /__stub/scene` | `{ sceneName }`: change scene as if from OBS's UI (emits the event) |
 | `POST /__stub/event` | `{ eventType, eventIntent?, eventData? }`: send any event |

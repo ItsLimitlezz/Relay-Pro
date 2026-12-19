@@ -10,7 +10,7 @@ import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
-import type { ServerObsStatus } from '@shared/server-obs'; // Relay Max
+import type { ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -372,6 +372,8 @@ export const api = {
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
   putServerObs: (enabled: boolean) => put<ServerObsStatus>('/api/system/obs', { enabled }),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
+  // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
+  systemLogs: (tail?: number) => get<SystemLogsResponse>(`/api/system/logs${tail ? `?tail=${tail}` : ''}`),
   // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
   srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),
   putSrtEncryption: (body: SrtEncryptionUpdate) => put<SrtEncryptionResponse>('/api/srt/encryption', body),

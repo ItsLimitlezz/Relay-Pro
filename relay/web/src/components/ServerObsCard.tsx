@@ -4,7 +4,7 @@
 // which the page knows from the shell's answer (state/shell.ts): with it off, nothing is asked.
 
 import { useEffect, useState } from 'react';
-import { SERVER_OBS_PATH, SERVER_OBS_PRODUCT } from '@shared/server-obs';
+import { SERVER_OBS_PRODUCT } from '@shared/server-obs';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
@@ -14,6 +14,9 @@ import { useApi } from '../state/hooks';
 import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import {
+  recordingValue,
+  formatRenderTime,
+  formatMemory,
   autoGoLiveNote,
   bothFormatsWarning,
   restartsValue,
@@ -46,7 +49,7 @@ import {
 } from '../state/server-obs';
 import { useServerObsOn } from '../state/shell';
 import { Badge } from './Badge';
-import { Button, buttonClass } from './Button';
+import { Button } from './Button';
 import { Card } from './Card';
 import { ConfirmButton } from './ConfirmButton';
 import { toast } from './Toast';
@@ -172,11 +175,6 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   if (!on || !snap.available || (status && !serverObsOn(status))) return null;
 
   const title = <span id="server-obs-card-title">{VIDEO_CAP}</span>;
-  const open = (
-    <a className={buttonClass('primary', 'sm')} href={SERVER_OBS_PATH}>
-      Open the {SWITCHER}
-    </a>
-  );
 
   // On, its status not read yet (a page load, or back on this page after a while): the card is
   // there at its size, so nothing under it moves when the status arrives, and it claims nothing.
@@ -193,7 +191,6 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
             <Badge tone="neutral" dot pulse={!snap.error}>
               {snap.error ? 'Unknown' : 'Checking'}
             </Badge>
-            {open}
           </>
         }
       >
@@ -206,6 +203,16 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           <dt>CPU</dt>
           <dd>—</dd>
           <dt>Skipped frames</dt>
+          <dd>—</dd>
+          <dt>Time to draw a frame</dt>
+          <dd>—</dd>
+          <dt>Frames drawn late</dt>
+          <dd>—</dd>
+          <dt>Frames encoded late</dt>
+          <dd>—</dd>
+          <dt>Memory</dt>
+          <dd>—</dd>
+          <dt>Recording</dt>
           <dd>—</dd>
           <dt>Restarts</dt>
           <dd>—</dd>
@@ -260,7 +267,6 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           <Badge tone={ui.tone} dot pulse={ui.pulse}>
             {ui.label}
           </Badge>
-          {open}
         </>
       }
     >
@@ -279,6 +285,17 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         <dd>{formatCpu(health?.cpu)}</dd>
         <dt>Skipped frames</dt>
         <dd>{formatCount(health?.skippedFrames)}</dd>
+        {/* Always there, with a dash until the engine says them: the card keeps its height (nothing under it moves). */}
+        <dt>Time to draw a frame</dt>
+        <dd>{formatRenderTime(health?.renderTimeMs)}</dd>
+        <dt>Frames drawn late</dt>
+        <dd className={(health?.renderLagged ?? 0) > 0 ? 'text-warn' : undefined}>{formatCount(health?.renderLagged)}</dd>
+        <dt>Frames encoded late</dt>
+        <dd className={(health?.encodeLagged ?? 0) > 0 ? 'text-warn' : undefined}>{formatCount(health?.encodeLagged)}</dd>
+        <dt>Memory</dt>
+        <dd>{formatMemory(health?.memoryMb)}</dd>
+        <dt>Recording</dt>
+        <dd>{recordingValue(health?.record)}</dd>
         <dt>Restarts</dt>
         <dd>{restartsValue(status)}</dd>
         {health?.renderer === 'software' && (

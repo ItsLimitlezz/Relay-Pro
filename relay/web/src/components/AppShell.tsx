@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
 import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
-import { PRODUCT_NAME } from '../edition';
+import { IS_MAX, PRODUCT_NAME } from '../edition';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { isServerPage, Link, normalizePath, useRoute } from '../router';
@@ -19,6 +19,7 @@ import { ScopeUpgradeBanner } from './ScopeUpgradeBanner';
 import { LiveProfilesIndicator, ProfileSwitcher } from './ProfileSwitcher';
 import { StatusDot } from './StatusDot';
 import { cx, type Tone } from './utils';
+import { VideoChip } from './VideoChip';
 
 /**
  * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
@@ -81,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="spacer" />
           <LiveProfilesIndicator />
           <TestModeIndicator />
+          {IS_MAX && <VideoChip />}
           <LiveIndicator />
           {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled)} onLogout={() => void logout()} />}
         </div>

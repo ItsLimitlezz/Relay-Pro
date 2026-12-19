@@ -222,6 +222,8 @@ Relay's side:
    ([OBS.md](OBS.md) → At `/obs/` while the Switcher can't be shown).
 4. The Video chip and Settings › Health and logs (first with today's `/healthz`, then the new
    fields and the log view when the engine has them); the dashboard card goes.
+   **Built:** [OBS.md](OBS.md) → The Video chip and Settings › Health and logs. The card's
+   outputs and notes are on the Video card there until steps 5 and 6 give them their last place.
 5. Settings › Video (first with what Relay knows today plus Restart video, then `GET/PUT
    /api/video`); the OBS tab, the OBS control card and the webhook card hide in Max.
 6. Feed cards: the source lines; the link lines go.

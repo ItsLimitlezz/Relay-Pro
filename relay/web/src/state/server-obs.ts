@@ -383,6 +383,56 @@ export function formatCount(n: number | null | undefined): string {
   return n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toLocaleString('en-US');
 }
 
+/** The average time one frame takes to draw: "4.3 ms". */
+export function formatRenderTime(ms: number | null | undefined): string {
+  return ms === null || ms === undefined || !Number.isFinite(ms) ? '—' : `${Math.round(ms * 10) / 10} ms`;
+}
+
+export function formatMemory(mb: number | null | undefined): string {
+  if (mb === null || mb === undefined || !Number.isFinite(mb)) return '—';
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${Math.round(mb)} MB`;
+}
+
+/** The engine's recording in a few words: "Recording 00:12:34", "Paused at 00:12:34", "Not recording". */
+export function recordingValue(record: ServerObsHealth['record'] | null | undefined): string {
+  if (!record) return '—';
+  const at = record.timecode ? record.timecode.replace(/[.,]\d+$/, '') : '';
+  if (!record.active) return 'Not recording';
+  return record.paused ? `Paused${at ? ` at ${at}` : ''}` : `Recording${at ? ` ${at}` : ''}`;
+}
+
+/**
+ * The Video chip in Relay's header (docs/relay-pro/ONE-APP.md): one of five words, for everyone.
+ * Null while video is switched off: there is nothing to say then.
+ */
+export interface VideoChipUi {
+  label: 'Running' | 'Starting' | 'Restarting' | 'Stopped' | 'Problem';
+  tone: Tone;
+  pulse: boolean;
+  /** True when nothing needs a person's eye: the chip may step back on a narrow screen. */
+  quiet: boolean;
+}
+export function videoChip(status: ServerObsStatus | null, now: number = Date.now()): VideoChipUi | null {
+  if (!status || !status.enabled) return null;
+  switch (serverObsUiState(status, now)) {
+    case 'running':
+      return { label: 'Running', tone: 'success', pulse: false, quiet: true };
+    case 'starting':
+      return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
+    case 'restarting':
+      return { label: 'Restarting', tone: 'warn', pulse: true, quiet: false };
+    case 'held':
+      return { label: 'Stopped', tone: 'neutral', pulse: false, quiet: false };
+    case 'off':
+      return null;
+    case 'stopped':
+    case 'crashed':
+      return { label: 'Problem', tone: 'danger', pulse: false, quiet: false };
+    default:
+      return { label: 'Problem', tone: 'warn', pulse: false, quiet: false }; // not answering, or it reports a problem of its own
+  }
+}
+
 /** Output words that mean it isn't sending (CTD OBS reports a word or true/false). */
 const IDLE_WORDS = new Set(['inactive', 'idle', 'off', 'disabled']);
 
@@ -485,6 +535,17 @@ export function repeatedFrames(drawn: number | null | undefined, sent: number | 
 const fpsNumber = (fps: number): string => String(Math.round(fps * 10) / 10);
 
 /** The Frame rate row while frames are repeated: both numbers, so neither is read as the whole truth. */
+/**
+ * The same for a status as it is read: only while video runs and reports (a silent or stopped
+ * engine draws nothing to compare). What it sends is the rate it is set to, when it says so, else
+ * the rate Relay measures on the landscape input.
+ */
+export function drawnFrames(status: ServerObsStatus, landscapeFps: number | null | undefined, now: number = Date.now()): RepeatedFrames | null {
+  const ui = serverObsUiState(status, now);
+  const health = ui === 'running' || ui === 'problem' ? status.health : null;
+  return health ? repeatedFrames(health.fps, health.fpsTarget ?? landscapeFps) : null;
+}
+
 export function repeatedFramesValue(r: RepeatedFrames): string {
   return `${fpsNumber(r.drawn)} fps drawn, ${fpsNumber(r.sent)} fps sent`;
 }

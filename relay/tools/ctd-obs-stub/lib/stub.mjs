@@ -219,6 +219,8 @@ export async function startStub(cfg, opts = {}) {
     outputsOverride: null,
     // What /healthz says of the renderer and the vertical canvas, when a test set it (POST /__stub/health).
     reported: {},
+    // What GET /api/logs answers (the real one sends CTD OBS's own log, masked); a test sets its own (POST /__stub/log).
+    logLines: ['00:00:00.000: stand-in CTD OBS: started', '00:00:00.100: stand-in CTD OBS: outputs ready'],
   };
 
   const health = () => {
@@ -412,6 +414,16 @@ export async function startStub(cfg, opts = {}) {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(PAGE_SCRIPT);
     }
+    // The seam Relay Max's own UI calls (never the browser): the engine's log, as text, one line each.
+    // The real server masks it with the Logs panel's rules; the stand-in sends its lines as they are.
+    if (p === '/api/logs') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method_not_allowed' });
+      if (health().obs !== 'running') return json(res, 503, { error: "Video isn't running." });
+      const m = /[?&]tail=(\d{1,6})(?:&|$)/.exec(url.search);
+      const tail = Math.max(1, Math.min(5000, m ? Number(m[1]) : 500));
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(`${state.logLines.slice(-tail).join('\n')}\n`);
+    }
     if (p === '/whoami') return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, identity: { present: true, verified: true, reason: null, claims: id.claims } });
     return json(res, 404, { error: 'not_found', path: p });
   });
@@ -493,12 +505,18 @@ export async function startStub(cfg, opts = {}) {
         for (const k of ['fps', 'cpu', 'skippedFrames']) if (k in body) state[k] = body[k] === null ? (k === 'skippedFrames' ? 0 : null) : Number(body[k]);
         if ('outputs' in body) state.outputsOverride = body.outputs;
         // What it REPORTS only: a test of Relay's side of the vertical switch. No output is started or stopped.
-        for (const k of ['renderer', 'verticalCanvas', 'fpsTarget']) {
+        for (const k of ['renderer', 'verticalCanvas', 'fpsTarget', 'renderTimeMs', 'renderLagged', 'encodeLagged', 'memoryMb', 'record']) {
           if (!(k in body)) continue;
           if (body[k] === null) delete state.reported[k];
           else state.reported[k] = body[k];
         }
         return json(res, 200, health());
+      }
+      case 'log': {
+        // POST /__stub/log {lines: [...]}: what GET /api/logs answers from now on.
+        if (!Array.isArray(body.lines) || body.lines.some((l) => typeof l !== 'string')) return json(res, 400, { error: 'lines_required' });
+        state.logLines = body.lines.slice(0, 5000);
+        return json(res, 200, { lines: state.logLines.length });
       }
       case 'scene':
         try {
