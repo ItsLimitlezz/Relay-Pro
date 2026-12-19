@@ -7,6 +7,19 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: what the gate of build steps 4 to 7 found.** No API revision, no database schema
+change. Relay Pro: the log view is Relay Max's only; nothing else changed.
+
+### Fixed
+- **Settings › Health and logs masks the first-run setup code and the IDs of API tokens.** The
+  page said keys and tokens are masked, but the setup code banner (whoever reads it can create the
+  first admin) and the two built-in tokens' IDs showed as written.
+- **The Video chip says Starting while OBS inside the engine is still loading,** not Problem, for
+  up to three minutes after start.
+- **An engine from before Settings › Video, the Recordings page or the newer health numbers** is
+  said as a fact with what comes next, not as a read that failed with a Try again that changes
+  nothing.
+
 **Relay Max: the recording's format and quality in Settings › Video.** No API revision
 (`/api/system/video` is a web-session route). No database schema change. Relay Pro: nothing
 changed.

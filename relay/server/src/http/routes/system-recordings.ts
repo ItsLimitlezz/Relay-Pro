@@ -16,7 +16,7 @@
 
 import { pipeline } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isRecordingName, readRecordings } from '../../../../shared/recordings.js';
+import { isRecordingName, readRecordings, RECORDINGS_TOO_OLD } from '../../../../shared/recordings.js';
 import { VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import type { AppServices } from '../../services.js';
 import { obsCall, obsCallError, obsStream } from '../../studio/obs-call.js';
@@ -25,7 +25,7 @@ import { audit, requireAdmin, requireUser, sendError } from '../guards.js';
 
 const NO_ENGINE = 'This server has no video engine';
 /** An engine from before it could list its recordings. */
-export const RECORDINGS_TOO_OLD = `This version of ${VIDEO} has no recordings to list here.`;
+export { RECORDINGS_TOO_OLD };
 const NO_SUCH = 'No such recording.';
 /** One byte range, as a browser resuming a download sends it. Anything else is left out: the whole file is sent. */
 const RANGE_RE = /^bytes=\d{0,16}-\d{0,16}$/;

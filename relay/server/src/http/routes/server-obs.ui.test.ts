@@ -407,7 +407,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const big = (await row(op.page, '2026-12-18 02-00-00.mkv').innerText()).replace(/\s+/g, ' ');
     expect(big).toContain('1:02:03');
     expect(big).toContain('3 GB');
-    expect(big).toMatch(/Dec 1[78], 2026/);
+    // The file's own date (made just now, last written two hours ago), not a date written into the test.
+    const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    expect([day(Date.now()), day(Date.now() - 7_200_000)].some((d) => big.includes(d)), big).toBe(true);
     expect(await op.page.locator('[data-testid="recordings-free"]').innerText()).toMatch(/ free of /);
     expect(await op.page.getByRole('button', { name: 'Delete' }).count()).toBe(0);
     // A download is the browser's own: a link with the file's name, and the bytes are the file's.
@@ -504,6 +506,17 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(await chip(admin.page).getAttribute('aria-label')).toBe('Video: Problem');
     expect(admin.errors).toEqual([]);
     await stub('health', { outputs: { landscape: 'live', vertical: 'off' } });
+    await waitFor(() => obs.status().health?.ok === true, 20_000, 'the health report to say OK again');
+    // OBS inside the engine still loading (the engine answers, its health says "starting"): a normal
+    // start, so the chip and the badge say Starting, not Problem, and the line says what goes on.
+    await stub('health', { unhealthy: ['starting'] });
+    await waitFor(() => obs.status().health?.obs === 'starting', 20_000, 'the health report to say OBS is starting');
+    await t.pass(5000);
+    await admin.pass(5000);
+    await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Starting');
+    await expect.poll(() => card(admin.page).locator('.card-actions .badge').textContent()).toBe('Starting');
+    await card(admin.page).getByText('Video is starting. Its outputs are not sending yet.').waitFor();
+    await stub('health', { unhealthy: [] });
     await waitFor(() => obs.status().health?.ok === true, 20_000, 'the health report to say OK again');
     expect(t.errors).toEqual([]);
   }, 90_000);

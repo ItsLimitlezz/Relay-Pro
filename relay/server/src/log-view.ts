@@ -10,7 +10,10 @@
 //   such a word (`api_key=…`, `client_secret: …`, `x-api-key: …`);
 // - IPv4 and bracketed IPv6 addresses, except this machine's own loopback;
 // - e-mail addresses;
-// - Relay's own API tokens (ctd_pat_…) and bearer values.
+// - Relay's own API tokens (ctd_pat_…) and bearer values;
+// - the first-run setup code (the banner and its field: whoever reads it can create the first
+//   admin), and the IDs of API tokens (`tokenId`, `token_id`, `fromTokenId`): an ID is not the
+//   token, but it names one, and the page says tokens are masked.
 // The logger already redacts the fields it knows hold secrets; this is the second net, for text
 // inside messages (an FFmpeg line echoed into a message, an error from a platform).
 
@@ -32,11 +35,21 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const IPV4_RE = /(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])/g;
 const IPV6_RE = /\[[0-9a-f:.%]{2,45}\]/gi;
 const TOKEN_RE = new RegExp(`${API_TOKEN_PREFIX}[A-Za-z0-9_-]{8,}`, 'g');
+// The setup code's own shape (security/setup-code.ts: three groups of four capitals and digits from
+// its alphabet, no 0/O/1/I), wherever it stands, and whatever a field named setupCode or setup_code
+// holds. Not inside a longer run of groups: a UUID's middle is not a setup code.
+const SETUP_CODE_RE = /(?<![A-Za-z0-9-])[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}(?![A-Za-z0-9-])/g;
+const SETUP_FIELD_RE = /(setup[_-]?code)("\s?:\s?"?|=|:\s*)([^&\s'"<>,;)}\]]+)/gi;
+// A name that ends in tokenId or token_id, in any case.
+const TOKEN_ID_RE = /(?<![A-Za-z0-9])([A-Za-z0-9_.-]{0,40}token[_-]?id)("\s?:\s?"?|=|:\s?)([^&\s'"<>,;)}\]]+)/gi;
 
 /** One line of text as it may be shown to an admin: see the top of this file. */
 export function maskLogText(text: string): string {
   return text
     .replace(TOKEN_RE, MASKED_SECRET)
+    .replace(SETUP_FIELD_RE, (_m, name: string, sep: string) => `${name}${sep}${MASKED_SECRET}`)
+    .replace(SETUP_CODE_RE, MASKED_SECRET)
+    .replace(TOKEN_ID_RE, (_m, name: string, sep: string) => `${name}${sep}${MASKED_SECRET}`)
     .replace(BEARER_RE, (_m, kind: string) => `${kind} ${MASKED_SECRET}`)
     .replace(URL_RE, (m, scheme: string) => `${scheme}://${MASKED_ADDRESS}${TRAILING_PUNCT_RE.exec(m)?.[0] ?? ''}`)
     .replace(SECRET_PARAM_RE, (_m, name: string, sep: string) => `${name}${sep}${MASKED_SECRET}`)

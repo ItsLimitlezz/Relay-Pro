@@ -9,7 +9,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { SERVER_OBS_PATH, SERVER_OBS_PRODUCT, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
-import { VERTICAL_OFF_CONFIRM_CODE, VERTICAL_OFF_QUESTION, type VideoSettings, type VideoSettingsChange, type VideoSettingsSaved } from '@shared/video-settings';
+import { VERTICAL_OFF_CONFIRM_CODE, VERTICAL_OFF_QUESTION, VIDEO_SETTINGS_LATER, VIDEO_SETTINGS_TOO_OLD, type VideoSettings, type VideoSettingsChange, type VideoSettingsSaved } from '@shared/video-settings';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
@@ -34,6 +34,7 @@ import {
   SERVER_OBS_STATE_UI,
   serverObsAlert,
   serverObsHealth,
+  serverObsLoading,
   serverObsUiState,
   serverObsWarning,
   supportedSetupNote,
@@ -151,7 +152,7 @@ export function VideoStateCard({ snap, profileName, fedStatus = null, onRestart,
       </Card>
     );
   }
-  const ui = SERVER_OBS_STATE_UI[serverObsUiState(status, now)];
+  const ui = SERVER_OBS_STATE_UI[serverObsLoading(status, now) ? 'starting' : serverObsUiState(status, now)];
   const alert = serverObsAlert(status, now);
   const warning = serverObsWarning(status, now);
   return (
@@ -242,6 +243,11 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
         {off ? (
           <p className="small muted" role="status">
             These settings are read from {VIDEO} while it runs. {status.state === 'starting' ? `${VIDEO_CAP} is starting.` : `${VIDEO_CAP} is not running.`}
+          </p>
+        ) : error === VIDEO_SETTINGS_TOO_OLD ? (
+          // An engine from before these settings: a fact, with what comes next. Trying again changes nothing.
+          <p className="small muted" role="status" data-testid="video-settings-too-old">
+            {VIDEO_SETTINGS_TOO_OLD} {VIDEO_SETTINGS_LATER}
           </p>
         ) : error ? (
           <p className="small text-warn" role="alert">

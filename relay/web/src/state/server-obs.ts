@@ -400,6 +400,16 @@ export function formatMemory(mb: number | null | undefined): string {
 }
 
 /** The engine's recording in a few words: "Recording 00:12:34", "Paused at 00:12:34", "Not recording". */
+/**
+ * An engine that runs and reports, but from before it said these (no time to draw, no late frames,
+ * no memory, no recording): the card says so once, so a dash is not read as "not yet" or as broken.
+ */
+export const OLDER_VIDEO_NUMBERS = `This version of ${VIDEO} doesn’t report the time to draw a frame, late frames, memory or the recording. They show once ${VIDEO} is updated.`;
+export function olderVideoNumbers(health: ServerObsHealth | null | undefined): boolean {
+  if (!health) return false;
+  return health.renderTimeMs == null && health.renderLagged == null && health.encodeLagged == null && health.memoryMb == null && health.record == null;
+}
+
 export function recordingValue(record: ServerObsHealth['record'] | null | undefined): string {
   if (!record) return '—';
   const at = record.timecode ? record.timecode.replace(/[.,]\d+$/, '') : '';
@@ -418,8 +428,23 @@ export interface VideoChipUi {
   /** True when nothing needs a person's eye: the chip may step back on a narrow screen. */
   quiet: boolean;
 }
+/** How long OBS inside the engine may say "starting" before the word is Problem (the engine's own start grace is 2 min). */
+export const SERVER_OBS_LOADING_MAX_MS = 3 * 60_000;
+
+/**
+ * The engine answers, and OBS inside it is still loading (its health says `obs: "starting"`): a
+ * normal start, not a problem, for the first few minutes. The chip and the badges say Starting;
+ * the health line says what is going on ("Its outputs are not sending yet.").
+ */
+export function serverObsLoading(status: ServerObsStatus | null | undefined, now: number = Date.now()): boolean {
+  if (!status || status.state !== 'running' || status.health?.obs !== 'starting') return false;
+  const since = Date.parse(status.since);
+  return Number.isFinite(since) && now - since < SERVER_OBS_LOADING_MAX_MS;
+}
+
 export function videoChip(status: ServerObsStatus | null, now: number = Date.now()): VideoChipUi | null {
   if (!status || !status.enabled) return null;
+  if (serverObsLoading(status, now)) return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
   switch (serverObsUiState(status, now)) {
     case 'running':
       return { label: 'Running', tone: 'success', pulse: false, quiet: true };

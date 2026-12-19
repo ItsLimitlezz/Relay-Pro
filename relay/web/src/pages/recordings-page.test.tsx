@@ -96,6 +96,12 @@ describe('the page', () => {
     expect(text(failed)).toContain('Couldn’t read the recordings');
     expect(text(failed)).toContain('Video is not running.');
     expect(failed).toMatch(/>(<[^>]+>)*Try again</);
+    // An engine from before it could list recordings: a fact with what comes next, no Try again.
+    const old = view({ list: null, error: 'This version of video has no recordings to list here.' });
+    expect(text(old)).toContain('Not with this version of video');
+    expect(text(old)).toContain('This version of video has no recordings to list here. What Record records is listed here once video is updated.');
+    expect(text(old)).not.toContain('Couldn’t read');
+    expect(old).not.toMatch(/>(<[^>]+>)*Try again</);
     // A refresh that failed keeps the last list on screen, and says so.
     expect(text(view({ error: 'Video is not running.' }))).toContain('Couldn’t refresh: Video is not running. Showing the last list.');
     // An empty last list too: "No recordings yet" alone would pass an old answer off as the current one.

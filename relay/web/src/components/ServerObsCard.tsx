@@ -14,7 +14,10 @@ import { useApi } from '../state/hooks';
 import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import {
+  OLDER_VIDEO_NUMBERS,
+  olderVideoNumbers,
   recordingValue,
+  serverObsLoading,
   formatRenderTime,
   formatMemory,
   autoGoLiveNote,
@@ -221,7 +224,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
   }
 
   const uiState = serverObsUiState(status, now);
-  const ui = SERVER_OBS_STATE_UI[uiState];
+  const ui = SERVER_OBS_STATE_UI[serverObsLoading(status, now) ? 'starting' : uiState];
   const alert = serverObsAlert(status, now);
   const warning = serverObsWarning(status, now);
   // CTD OBS's own numbers: while it runs and reports (a report that says "not OK" is still its numbers).
@@ -282,6 +285,11 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           </>
         )}
       </dl>
+      {olderVideoNumbers(health) && (
+        <p className="small muted server-obs-auto" data-testid="server-obs-older-numbers">
+          {OLDER_VIDEO_NUMBERS}
+        </p>
+      )}
       {repeats && (
         <p className="small text-warn server-obs-auto server-obs-repeats" role="status">
           {repeatedFramesText(repeats)}

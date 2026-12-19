@@ -7,7 +7,7 @@
 // saves it itself, shows its own progress and can resume.
 
 import { useState } from 'react';
-import { recordingsLowSpace, type Recording, type RecordingsResponse } from '@shared/recordings';
+import { RECORDINGS_LATER, RECORDINGS_TOO_OLD, recordingsLowSpace, type Recording, type RecordingsResponse } from '@shared/recordings';
 import { SWITCHER, VIDEO } from '@shared/words';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
@@ -107,7 +107,10 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
         flush={!!list && list.recordings.length > 0}
       >
         {!list ? (
-          error ? (
+          error === RECORDINGS_TOO_OLD ? (
+            // An engine from before it could list its recordings: a fact, with what comes next. Trying again changes nothing.
+            <EmptyState title={`Not with this version of ${VIDEO}`} description={`${RECORDINGS_TOO_OLD} ${RECORDINGS_LATER}`} />
+          ) : error ? (
             <EmptyState
               title="Couldn’t read the recordings"
               description={error}
