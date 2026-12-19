@@ -4,16 +4,17 @@
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, NO_GPU_SUPPORTED_SETUP, VERTICAL_FROM_LANDSCAPE_TEXT, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
+import { AUTO_GO_LIVE_CONFIRM_MEANING, NO_GPU_BOTH_FORMATS_WARNING, NO_GPU_SUPPORTED_SETUP, type ServerObsHealth, type ServerObsStatus } from '@shared/server-obs';
 import type { SessionStatus } from '@shared/types';
 import { ApiRequestError } from '../api';
-import { AutoGoLiveConfirm, SERVER_OBS_UNLINK_WARNING, ServerObsLink, type ServerObsLinkProps } from '../pages/DashboardPage';
+import { AutoGoLiveConfirm, FeedCard, FeedSource, type FeedSourceProps } from '../pages/DashboardPage';
 import { VideoStateCard } from '../pages/settings/VideoTab';
 import {
   atStake,
   profileWords,
   sendingOutputs,
-  outputTarget,
+  feedHint,
+  feedSource,
   autoGoLiveHelp,
   autoGoLiveNote,
   createServerObsStore,
@@ -37,8 +38,6 @@ import {
   repeatedFramesText,
   repeatedFramesValue,
   supportedSetupNote,
-  VERTICAL_MADE_BADGE,
-  verticalOutputBadge,
   softwareRenderingTitle,
   serverObsOn,
   serverObsUiState,
@@ -118,7 +117,7 @@ const settings = (s: ServerObsSnapshot, opts: ViewOpts = {}) =>
   );
 
 describe('dashboard card: CTD OBS on this server', () => {
-  it('running: health, fps, CPU, skipped frames, outputs → profile inputs, and no button to open the Switcher', () => {
+  it('running: health, fps, CPU, skipped frames; no outputs list (the feed cards say where their picture comes from) and no button to open the Switcher', () => {
     const out = card(snap(st()));
     expect(out).toContain('Video');
     expect(out).toContain('Relay Max');
@@ -128,18 +127,17 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('59.9 fps');
     expect(out).toContain('23%');
     expect(out).toContain('1,234');
-    expect(out).toContain('Main · landscape input');
-    expect(out).toContain('Main · vertical input');
-    expect(out).toContain('Sending');
-    expect(out).toContain('Idle');
+    // The outputs are not listed here any more: each feed card of the profile says its source.
+    expect(out).not.toContain('Outputs');
+    expect(out).not.toMatch(/landscape input|vertical input|>Sending<|>Idle</);
     // No "Open" button: the menu's Switcher item is the way in.
     expect(out).not.toContain('href="/obs/"');
     expect(out).not.toMatch(/<a [^>]*>Open the Switcher/);
     expect(out).toContain('Restart video');
   });
 
-  it('follows the profile CTD OBS feeds (CTD_OBS_RELAY_PROFILE)', () => {
-    expect(card(snap(st({ profileId: 'p2' })))).toContain('Podcast · landscape input');
+  it('follows the profile the Switcher feeds (CTD_OBS_RELAY_PROFILE): the auto go-live line names it', () => {
+    expect(card(snap(st({ profileId: 'p2' })))).toContain('Auto go-live is off for Podcast');
   });
 
   it('hidden while off, and when this server has no CTD OBS', () => {
@@ -157,8 +155,8 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(waiting).toContain('Checking video…');
     expect(waiting).not.toContain('href="/obs/"');
     // The same rows as the loaded card, with nothing said about them: no "Running", no "Idle", no "Sending".
-    for (const row of ['Frame rate', 'CPU', 'Skipped frames', 'Restarts', 'Landscape output', 'Vertical output']) expect(waiting).toContain(row);
-    expect(waiting.match(/>Unknown</g)).toHaveLength(2);
+    for (const row of ['Frame rate', 'CPU', 'Skipped frames', 'Restarts']) expect(waiting).toContain(row);
+    expect(waiting).not.toContain('>Unknown<'); // no outputs to be unknown about
     // What is shown and read out (the room kept for the auto go-live line is neither: aria-hidden, not visible).
     const shown = (out: string) => out.replace(/<p class="[^"]*server-obs-reserve" aria-hidden="true">[^<]*<\/p>/g, '');
     expect(waiting).toContain('server-obs-reserve" aria-hidden="true"');
@@ -211,8 +209,6 @@ describe('dashboard card: CTD OBS on this server', () => {
     const out = card(snap(st({ health: null })), { now: justUp });
     expect(out).toContain('Waiting for its first health report.');
     expect(out).toContain('>Running<');
-    // Its outputs are not known yet either: not "Idle".
-    expect(out.match(/>Unknown</g)).toHaveLength(2);
     expect(out).not.toContain('>Idle<');
   });
 
@@ -223,7 +219,6 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(out).toContain('text-warn');
     expect(out).not.toContain('role="alert"');
     expect(out).not.toContain('>Running<');
-    expect(out.match(/>Unknown</g)).toHaveLength(2);
     expect(out).not.toContain('59.9 fps');
     expect(settings(snap(st({ health: null })))).toContain('>Not answering<');
   });
@@ -235,8 +230,8 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(error).toContain('Video reports a problem: the vertical output has an error. Open the Switcher to see it.');
     expect(error).toContain('text-warn');
     expect(error).toContain('59.9 fps');
-    expect(error).toContain('>Error<');
-    expect(error).toContain('Sending'); // the landscape output still is
+    // Which output: in the sentence above, and on that feed card's source line.
+    expect(feedSource('vertical', st({ health: { ...health, ok: false, outputs: { landscape: 'live', vertical: 'error' } } }), true, NOW).text).toBe('From the Switcher. Its vertical output reports an error.');
     const both = serverObsHealth(st({ health: { ...health, ok: false, outputs: { landscape: 'error', vertical: 'ERROR' } } }), NOW);
     expect(both).toBe('Video reports a problem: the landscape and vertical outputs have an error. Open the Switcher to see it.');
     // A low frame rate, or anything else its report doesn't name.
@@ -419,17 +414,15 @@ describe('"CTD OBS" nav item and helpers', () => {
     const texts = [
       autoGoLiveNote(false, id, nameless)?.text ?? '',
       autoGoLiveNote(true, id, nameless)?.text ?? '',
-      outputTarget('landscape', id, nameless),
       sendingOutputs(sending, nameless).join(' '),
       atStake(sending, nameless, 'live') ?? '',
       atStake(st({ profileId: id, health: null, state: 'starting' }), nameless, 'live') ?? '',
     ];
     for (const text of texts) expect(text).not.toContain(id);
     expect(texts[0]).toContain('Auto go-live is off for this profile');
-    expect(texts[2]).toBe('this profile · landscape input');
-    expect(texts[3]).toContain('feeding this profile');
+    expect(texts[2]).toContain('feeding this profile');
     // A sentence that starts with it starts with a capital.
-    expect(texts[5]).toBe('This profile is live, and video is what feeds it.');
+    expect(texts[4]).toBe('This profile is live, and video is what feeds it.');
     expect(profileWords('default', (i) => (i === 'default' ? 'Main' : null))).toBe('Main');
     // An empty name is no name: the sentence never loses its subject.
     expect(profileWords('default', () => '')).toBe('this profile');
@@ -824,27 +817,71 @@ describe('one menu: the CTD OBS item', () => {
   });
 });
 
-describe('the input card of the profile CTD OBS on this server feeds: linked or not', () => {
-  const line = (o: Partial<ServerObsLinkProps>) => renderToStaticMarkup(<ServerObsLink feed="landscape" serverObs={{ linked: true, isAdmin: true, live: false, busy: false, onLink: noop, ...o }} />);
+describe('the input cards of the profile the Switcher feeds: where each picture comes from', () => {
+  const src = (feed: 'landscape' | 'vertical', status: ServerObsStatus | null = running, linked = true) => feedSource(feed, status, linked, NOW);
+  const line = (o: Partial<FeedSourceProps> = {}, feed: 'landscape' | 'vertical' = 'landscape') =>
+    renderToStaticMarkup(<FeedSource feed={feed} source={{ ui: src(feed), isAdmin: true, live: false, busy: false, onRelink: noop, ...o }} />);
 
-  it('linked: says another OBS is refused here and how to change that; an admin gets Unlink', () => {
-    const out = line({});
-    expect(out).toContain('Linked to the Switcher.');
-    expect(out).toContain('unlink to send from somewhere else');
-    expect(out).toContain('>Unlink<');
-    expect(out).toContain(SERVER_OBS_UNLINK_WARNING);
-    expect(line({ isAdmin: false })).not.toContain('<button'); // someone who can't change it gets the sentence only
+  it('"From the Switcher." on both cards; nothing to link, nothing to press', () => {
+    expect(src('landscape')).toEqual({ text: 'From the Switcher.', tone: 'muted', unlinked: false, waiting: 'Waiting for the picture from the Switcher.' });
+    expect(src('vertical')).toEqual({ text: 'From the Switcher.', tone: 'muted', unlinked: false, waiting: 'Waiting for the vertical picture from the Switcher.' });
+    // Before the status is read, and while video is not running: the same, it claims nothing more.
+    expect(src('landscape', null).text).toBe('From the Switcher.');
+    expect(src('vertical', st({ state: 'restarting', health: null })).text).toBe('From the Switcher.');
+    const out = line();
+    expect(out).toContain('data-testid="feed-from-landscape"');
+    expect(out).toContain('From the Switcher.');
+    expect(out).not.toContain('<button');
+    expect(out).not.toMatch(/[Uu]nlink|Linked|stream key/);
   });
 
-  it('not linked: says so, and an admin can link it, but not while a show runs', () => {
-    const out = line({ linked: false });
-    expect(out).toContain('Not linked to the Switcher');
-    expect(out).toContain('>Link to the Switcher<');
+  it('the vertical made by Relay (no graphics card): said in the screen list\'s words, with what it waits for or why it fails', () => {
+    const made = (m: NonNullable<ServerObsStatus['verticalFromLandscape']>) => src('vertical', { ...running, verticalFromLandscape: m });
+    expect(made({ state: 'running', message: null })).toEqual({ text: 'Made by Relay from the landscape picture (no graphics card).', tone: 'muted', unlinked: false, waiting: 'Waiting for the vertical picture Relay makes from the landscape.' });
+    expect(made({ state: 'waiting', message: 'Waiting for the landscape input: Relay makes the vertical picture from it.' }).text).toBe(
+      'Made by Relay from the landscape picture (no graphics card). Waiting for the landscape input: Relay makes the vertical picture from it.',
+    );
+    expect(made({ state: 'failed', message: 'Relay’s encode of the vertical picture keeps stopping. Relay keeps trying.' }).tone).toBe('danger');
+    // Only the vertical is ever made by Relay: the landscape card of the same server says the Switcher.
+    expect(src('landscape', { ...running, verticalFromLandscape: { state: 'running', message: null } }).text).toBe('From the Switcher.');
+  });
+
+  it('the vertical canvas off and Relay not making it either: says so, and where it is turned on', () => {
+    const off = st({ health: { ...health, verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } } });
+    expect(src('vertical', off)).toEqual({ text: 'From the Switcher, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video.', tone: 'muted', unlinked: false, waiting: 'No vertical picture while the vertical canvas is off.' });
+    expect(src('landscape', off).text).toBe('From the Switcher.');
+  });
+
+  it('what the Switcher says of its output is added only when it is neither sending nor idle', () => {
+    const out = (landscape: string, vertical: string) => st({ health: { ...health, outputs: { landscape, vertical } } });
+    expect(src('landscape', out('error', 'live'))).toMatchObject({ text: 'From the Switcher. Its landscape output reports an error.', tone: 'danger', unlinked: false });
+    expect(src('vertical', out('live', 'reconnecting'))).toMatchObject({ text: 'From the Switcher. Its vertical output says: reconnecting.', tone: 'warn', unlinked: false });
+    for (const idle of ['live', 'off', 'inactive', 'stopped']) expect(src('landscape', out(idle, 'off')).text, idle).toBe('From the Switcher.');
+    // A report that is too old to go by (not answering): nothing is added from it.
+    expect(src('landscape', st({ health: null })).text).toBe('From the Switcher.');
+  });
+
+  it('an input that was unlinked (an earlier version, or the API): said, and an admin can give it back, not while a show runs', () => {
+    expect(src('landscape', running, false)).toEqual({ text: 'Not fed by the Switcher: this input was unlinked from it.', tone: 'warn', unlinked: true, waiting: 'Nothing is sending to this input.' });
+    const out = line({ ui: src('landscape', running, false) });
+    expect(out).toContain('Not fed by the Switcher: this input was unlinked from it.');
+    expect(out).toContain('>Feed it from the Switcher<');
     expect(out).not.toContain('disabled');
-    const live = line({ linked: false, live: true });
+    expect(line({ ui: src('landscape', running, false), isAdmin: false })).not.toContain('<button');
+    const live = line({ ui: src('landscape', running, false), live: true });
     expect(live).toContain('disabled');
     expect(live).toContain('Not while a show runs');
-    expect(line({ linked: true, live: true })).not.toContain('disabled'); // unlinking is never refused
+  });
+
+  it('an offline card says what it waits for; on a profile the Switcher does not feed, that', () => {
+    expect(feedHint('landscape', true)).toBe('Waiting for the picture from the Switcher.');
+    expect(feedHint('vertical', true)).toBe('Waiting for the vertical picture from the Switcher.');
+    expect(feedHint('landscape', false)).toBe('The Switcher does not feed this profile.');
+    const card = (hint?: string) => renderToStaticMarkup(<FeedCard feed="vertical" state={{ feed: 'vertical', online: false } as never} loading={false} {...(hint ? { hint } : {})} />);
+    expect(card(feedHint('vertical', true))).toContain('Waiting for the vertical picture from the Switcher.');
+    // Relay Pro's card (no hint given): its own words, for an OBS on a person's computer.
+    expect(card()).toContain('Start the vertical stream in CTD OBS.');
+    expect(card()).not.toContain('Switcher');
   });
 });
 
@@ -865,71 +902,34 @@ describe('dashboard card: how Video draws its picture', () => {
   });
 });
 
-describe('dashboard card: a server without a graphics card', () => {
-  const noGpu = (health: Partial<NonNullable<ServerObsStatus['health']>>, made?: ServerObsStatus['verticalFromLandscape']) =>
-    card(snap({ ...running, health: { ...running.health!, renderer: 'software', ...health }, ...(made ? { verticalFromLandscape: made } : {}) }));
+describe('a server without a graphics card: the notes are at the vertical switch in Settings › Video, not on the Video card', () => {
+  const soft = (h: Partial<NonNullable<ServerObsStatus['health']>> = {}, made?: ServerObsStatus['verticalFromLandscape']) =>
+    card(snap({ ...running, health: { ...running.health!, renderer: 'software', ...h }, ...(made ? { verticalFromLandscape: made } : {}) }));
 
-  it('vertical canvas off: says "Vertical made by Relay from landscape (no graphics card)", and the Vertical output reads how Relay’s picture is doing', () => {
-    expect(VERTICAL_FROM_LANDSCAPE_TEXT).toBe('Vertical made by Relay from landscape (no graphics card)');
-    const off = { verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } };
-    const out = noGpu(off, { state: 'running', message: null });
-    expect(out).toContain(`>${VERTICAL_FROM_LANDSCAPE_TEXT}<`);
-    expect(out).toContain('server-obs-vertical-made');
-    expect(out.match(/>Sending</g)).toHaveLength(2); // landscape by CTD OBS, vertical by Relay
-    expect(out).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
-    expect(noGpu(off, { state: 'starting', message: null })).toContain('>Starting<');
-    const waiting = noGpu({ ...off, outputs: { landscape: 'stopped', vertical: 'off' } }, { state: 'waiting', message: 'Waiting for the landscape input: Relay makes the vertical picture from it.' });
-    expect(waiting).toContain('>Waiting<');
-    expect(waiting).toContain(`${VERTICAL_FROM_LANDSCAPE_TEXT}. Waiting for the landscape input: Relay makes the vertical picture from it.`);
-    const failed = noGpu(off, { state: 'failed', message: 'Relay’s encode of the vertical picture keeps stopping. Relay keeps trying.' });
-    expect(failed).toContain('>Error<');
-    expect(failed).toContain('text-danger');
-    expect(Object.keys(VERTICAL_MADE_BADGE).sort()).toEqual(['failed', 'running', 'starting', 'waiting']);
-  });
-
-  it('vertical canvas off and Relay is not making the input (unlinked, or a graphics card): the Vertical output reads "Canvas off", with no claim', () => {
-    const out = noGpu({ verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } });
-    expect(out).toContain('>Canvas off<');
-    expect(out).not.toContain(VERTICAL_FROM_LANDSCAPE_TEXT);
-    expect(verticalOutputBadge(undefined, { verticalCanvas: false })).toEqual({ label: 'Canvas off', tone: 'neutral' });
-    expect(verticalOutputBadge(undefined, { verticalCanvas: true })).toBeNull();
-    expect(verticalOutputBadge(undefined, {})).toBeNull();
-    expect(verticalOutputBadge(undefined, null)).toBeNull();
-  });
-
-  it('vertical canvas on without a graphics card: CTD OBS’s own warning, in its words', () => {
-    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
-    expect(noGpu({ verticalCanvas: true })).toContain(NO_GPU_BOTH_FORMATS_WARNING);
-    expect(noGpu({})).toContain(NO_GPU_BOTH_FORMATS_WARNING); // a build that does not report the canvas has it on
-    expect(noGpu({ verticalCanvas: false })).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
-    expect(card(snap({ ...running, health: { ...running.health!, renderer: 'gpu', verticalCanvas: true } }))).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
-    expect(card(snap(running))).not.toContain(NO_GPU_BOTH_FORMATS_WARNING); // not reported: no claim
-    expect(bothFormatsWarning(null)).toBeNull();
-  });
-});
-
-describe('dashboard card: the camera a server without a graphics card supports', () => {
-  const soft = (health: Partial<NonNullable<ServerObsStatus['health']>> = {}) => card(snap({ ...running, health: { ...running.health!, renderer: 'software', ...health } }));
-
-  it('software rendering, vertical canvas off: says a 720p camera is the supported setup', () => {
-    expect(NO_GPU_SUPPORTED_SETUP).toBe('A 720p camera is the supported setup without a graphics card.');
-    const out = soft({ verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } });
-    expect(out).toContain(`>${NO_GPU_SUPPORTED_SETUP}<`);
-    expect(out).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
-  });
-
-  it('both canvases on: CTD OBS’s own warning says the supported camera already, so the line is not shown beside it', () => {
-    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
-    for (const out of [soft({ verticalCanvas: true }), soft()]) {
-      expect(out).toContain(`>${NO_GPU_BOTH_FORMATS_WARNING}<`);
+  it('the Video card keeps "Software rendering" and has no outputs, no made-by-Relay line and no camera note', () => {
+    for (const out of [soft({ verticalCanvas: false, outputs: { landscape: 'live', vertical: 'off' } }, { state: 'running', message: null }), soft({ verticalCanvas: true }), soft()]) {
+      expect(out).toContain(SOFTWARE_RENDERING_TEXT);
+      expect(out).not.toContain('Outputs');
+      expect(out).not.toMatch(/Landscape output|Vertical output/);
+      expect(out).not.toContain('made by Relay');
+      expect(out).not.toContain(NO_GPU_BOTH_FORMATS_WARNING);
       expect(out).not.toContain(NO_GPU_SUPPORTED_SETUP);
-      expect(out).not.toContain('server-obs-setup-note');
     }
   });
 
-  it('a graphics card, or nothing reported: no line', () => {
-    expect(card(snap({ ...running, health: { ...running.health!, renderer: 'gpu', verticalCanvas: false } }))).not.toContain(NO_GPU_SUPPORTED_SETUP);
-    expect(card(snap(running))).not.toContain(NO_GPU_SUPPORTED_SETUP);
+  it('both canvases on: the engine\'s own warning, in its words; the canvas off: the camera it supports', () => {
+    expect(NO_GPU_BOTH_FORMATS_WARNING).toBe('Without a graphics card, a 720p camera is the supported setup. Both formats at once also need 24 fps and use most of this server.');
+    expect(NO_GPU_SUPPORTED_SETUP).toBe('A 720p camera is the supported setup without a graphics card.');
+    expect(bothFormatsWarning({ renderer: 'software', verticalCanvas: true })).toBe(NO_GPU_BOTH_FORMATS_WARNING);
+    expect(bothFormatsWarning({ renderer: 'software' })).toBe(NO_GPU_BOTH_FORMATS_WARNING); // a build that does not report the canvas has it on
+    expect(bothFormatsWarning({ renderer: 'software', verticalCanvas: false })).toBeNull();
+    expect(bothFormatsWarning({ renderer: 'gpu', verticalCanvas: true })).toBeNull();
+    expect(bothFormatsWarning({})).toBeNull(); // not reported: no claim
+    expect(bothFormatsWarning(null)).toBeNull();
+    expect(supportedSetupNote({ renderer: 'software', verticalCanvas: false })).toBe(NO_GPU_SUPPORTED_SETUP);
+    // The warning says the supported camera already, so the note is not shown beside it.
+    expect(supportedSetupNote({ renderer: 'software', verticalCanvas: true })).toBeNull();
+    expect(supportedSetupNote({ renderer: 'gpu', verticalCanvas: false })).toBeNull();
     expect(supportedSetupNote(null)).toBeNull();
   });
 });

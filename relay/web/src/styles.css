@@ -2196,16 +2196,16 @@ img {
   color: var(--text-muted);
   flex: none;
 }
-/* Relay Max: "Linked to CTD OBS on this server…" and the admin's Unlink / Link button. */
-.feed-server-obs {
+/* Relay Max: where the picture of an input comes from ("From the Switcher."), and for an input
+   that was unlinked, the admin's button to give it back. Its colour is the tone's own class. */
+.feed-from {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 10px;
   margin-top: 10px;
-  color: var(--text-muted);
 }
-.feed-server-obs > span {
+.feed-from > span {
   flex: 1 1 14rem;
 }
 .feed-icon svg {
@@ -2994,34 +2994,6 @@ img {
 .server-obs-health {
   margin: 0;
 }
-.server-obs-subhead {
-  margin: 16px 0 8px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.server-obs-outputs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.server-obs-output {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 12px;
-  font-size: 0.9rem;
-}
-.server-obs-output-label {
-  font-weight: 500;
-}
-.server-obs-output-target {
-  color: var(--text-muted);
-}
 .server-obs-auto {
   margin: 14px 0 0;
 }
@@ -3038,15 +3010,6 @@ img {
 }
 .status-auto-confirm p {
   margin: 0 0 8px;
-}
-@media (max-width: 560px) {
-  .server-obs-output {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .server-obs-output-target {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
 }
 /* Phone: the card's badge and "Open CTD OBS" go on their own row under the title. */
 @media (max-width: 560px) {

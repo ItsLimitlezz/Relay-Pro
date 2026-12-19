@@ -96,8 +96,9 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
   hidden), so every page reads it now while video is on.
 - **Settings › Health and logs** (admins) has the **Video** card: the state in words, the frame
   rate, CPU, skipped frames, the time to draw a frame, frames drawn late and encoded late, memory,
-  the recording, restarts, the rendering note, both outputs, the notes for a server without a
-  graphics card, the auto go-live note and **Restart video**. The numbers after "skipped frames"
+  the recording, restarts, the rendering note, the auto go-live note and **Restart video**. (Its
+  outputs are on the feed cards and the notes for a server without a graphics card at the vertical
+  switch: The feed cards, below.) The numbers after "skipped frames"
   come from the engine's `/healthz` (`renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`,
   `record`) and show a dash until it reports them; their rows are always there, so the card keeps
   its height. Under it, **Logs**: the last 500 lines of Relay's own log or of video, one at a
@@ -117,6 +118,36 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
 Tests: `relay/server/src/log-view.test.ts` and `http/routes/system-logs.test.ts` (a fake key and
 fake public addresses in both logs, against the stand-in engine), `web/src/components/
 video-chip.test.tsx`, and in Chromium `http/routes/server-obs.ui.test.ts`.
+
+## The feed cards of the profile the Switcher feeds
+
+On the dashboard of the profile the Switcher feeds, each input card says where its picture comes
+from ([ONE-APP.md](ONE-APP.md), build step 6; `feedSource` in `web/src/state/server-obs.ts`).
+There is nothing to link or unlink in Relay Max: the Switcher feeds the profile's inputs.
+
+| The card says | When |
+| --- | --- |
+| From the Switcher. | Always, unless a row below applies |
+| From the Switcher. Its landscape output reports an error. (or "says: reconnecting.") | The engine says its output is neither sending nor idle. Whether a picture arrives is the card's own Online or Offline, which Relay measures |
+| Made by Relay from the landscape picture (no graphics card). | Relay makes the vertical input itself (Without a graphics card, below), with what it waits for or why it fails |
+| From the Switcher, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video. | The vertical canvas is off and Relay is not making the picture either |
+| Not fed by the Switcher: this input was unlinked from it. | An input that an earlier version's Unlink button, or `PUT /api/obs-local/:profileId`, took from the Switcher. An admin gets **Feed it from the Switcher** (not while a show runs). Relay Max has no button to unlink |
+
+An offline card says what it waits for from that source ("Waiting for the picture from the
+Switcher.", "Waiting for the vertical picture Relay makes from the landscape."). On a profile the
+Switcher does not feed, the cards have no source line and an offline one says "The Switcher does
+not feed this profile." Relay Pro's cards are unchanged.
+
+The Video card of Settings › Health and logs no longer lists the outputs, and the notes for a
+server without a graphics card are at the vertical switch in Settings › Video.
+
+A guest feed can't be routed into an input that already has a picture. Relay Max says so in its
+own words ("…a guest feed goes into the picture as a source in the Switcher"), and where Relay
+makes the vertical itself the way out is the vertical switch in Settings › Video.
+
+Tests: `web/src/components/server-obs.test.tsx`, `server/src/media/guest-routes.test.ts`, and in
+Chromium `http/routes/server-obs.ui.test.ts` (both cards, the unlinked input and its way back, a
+phone without a graphics card).
 
 ## Settings › Video
 
@@ -571,8 +602,8 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   (`relaypro.obs.profile`, a hint for words only: the server decides).
 - Settings › Video: the state, the profile the Switcher feeds, Restart video, Open the Switcher,
   and the engine's settings (Settings › Video, above). No switch to run or stop it.
-- Dashboard: a card while CTD OBS is on: state, fps, CPU, skipped frames, restarts, each output
-  and the profile input it feeds, auto go-live, Open the Switcher (`/obs/`), Restart video for admins.
+- Dashboard: no card for the engine (the Video chip, and Settings › Health and logs). The input
+  cards of the profile it feeds say where their picture comes from (The feed cards, above).
 - Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
   too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
   page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).
