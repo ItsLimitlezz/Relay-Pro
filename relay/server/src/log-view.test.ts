@@ -63,9 +63,35 @@ describe('maskLogText', () => {
     expect(maskLogText(`authorization: bearer ${TOKEN}`)).toBe('authorization: bearer [redacted]');
   });
 
+  it('the first-run setup code: in the banner, in its field, alone, in any case', () => {
+    const CODE = 'K7QX-M2PA-9ZRT';
+    for (const line of [
+      `  Setup code:  ${CODE}`,
+      `{"setupCode":"${CODE}"}`,
+      `setup_code=${CODE}`,
+      `the code ${CODE} was entered`,
+      'setupCode: not-the-shape-1',
+    ]) {
+      expect(maskLogText(line), line).not.toContain(CODE);
+      expect(maskLogText(line), line).toContain('[redacted]');
+    }
+    expect(maskLogText(`  Setup code:  ${CODE}`)).toBe('  Setup code:  [redacted]');
+    expect(maskLogText('setupCode: not-the-shape-1')).toBe('setupCode: [redacted]');
+  });
+
+  it('the IDs of API tokens, under every name they are logged with', () => {
+    const ID = '6f1c2a9e-3b4d-4e5f-8a7b-0c1d2e3f4a5b';
+    for (const line of [`{"tokenId":"${ID}"}`, `{"fromTokenId":"${ID}","tokenId":"${ID}"}`, `token_id=${ID}`, `TokenID: ${ID}`, `{"tokenId": "${ID}"}`]) {
+      expect(maskLogText(line), line).not.toContain(ID);
+    }
+    expect(maskLogText(`{"tokenId":"${ID}","appId":"ctd-overlay"}`)).toBe('{"tokenId":"[redacted]","appId":"ctd-overlay"}');
+  });
+
   it('leaves what is not a secret as it is', () => {
     const plain = 'Landscape feed online: 1920x1080 30 fps h264 6000 kbit/s (profile default)';
     expect(maskLogText(plain)).toBe(plain);
+    // A status code, an exit code, a profile's id and a date are not a setup code or a token ID.
+    for (const kept of ['statusCode=409 exitCode: 1', 'profile 6F1C2A9E-3B4D-4E5F-8A7B-0C1D2E3F4A5B', '{"profileId":"default","appId":"ctd-overlay"}', 'recorded 2026-12-18 04-00-00.mkv', 'ABCD-EFGH']) expect(maskLogText(kept)).toBe(kept);
   });
 });
 
@@ -84,6 +110,26 @@ describe('formatLogLine', () => {
     expect(formatLogLine('not json')).toBeNull();
     expect(formatLogLine('[1,2]')).toBeNull();
     expect(formatLogLine(JSON.stringify({ level: 30, time: 0, msg: 'two\nlines' }))).toBe('1970-01-01T00:00:00.000Z INFO two lines');
+  });
+});
+
+describe('the lines Relay really writes', () => {
+  it('the setup code banner and the token ID fields, through the logger into the buffer', async () => {
+    const { default: pino } = await import('pino');
+    const { announceSetupCodeIfNeeded, clearSetupCode } = await import('./security/setup-code.js');
+    const buffer = createLogBuffer(20);
+    const log = pino({ level: 'info' }, buffer.stream);
+    announceSetupCodeIfNeeded({ users: { count: () => 0 } } as never, log);
+    const ID = '6f1c2a9e-3b4d-4e5f-8a7b-0c1d2e3f4a5b';
+    log.info({ appId: 'ctd-overlay', kind: 'overlay', tokenId: ID }, 'hub: app registered');
+    log.info({ appId: 'ctd-overlay', kind: 'overlay', fromTokenId: ID, tokenId: ID }, 'hub: app re-registered by a newer token');
+    clearSetupCode();
+    const text = buffer.tail(20).join('\n');
+    expect(text).toContain('Setup code:  [redacted]');
+    expect(text).toContain('"setupCode":"[redacted]"');
+    expect(text).not.toMatch(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/);
+    expect(text).not.toContain(ID);
+    expect(text).toContain('hub: app registered');
   });
 });
 
