@@ -228,9 +228,25 @@ export async function dismissInterstitials(page: Page, signal: AbortSignal, roun
 // Live setup
 // ---------------------------------------------------------------------------
 
-/** Create (+) → "Live video" → the setup form. Throws not-eligible when there is no live option. */
+/**
+ * Create (+) → "Live video" → the setup form. Throws not-eligible when there is no live option.
+ * Business accounts (seen Dec 2026) have no "Create" button: "Live" is already on screen (a
+ * "Create new" list: Post / Live / Ad / More), so it is clicked directly.
+ */
 export async function openLiveSetup(page: Page, cfg: FlowConfig, signal: AbortSignal): Promise<void> {
   await dismissInterstitials(page, signal);
+  const entry = await waitForStep(
+    page,
+    { live: sel.liveOption(page), create: sel.createButton(page) },
+    cfg.timeouts.step,
+    signal,
+    () => new DriverError(`Couldn't find the "Create" or "Live" button on Instagram. ${SITE_CHANGED}`, 'platform-error'),
+  );
+  if (entry === 'live') {
+    await clickStep(page, sel.liveOption(page), 'the "Live" button', signal, cfg.timeouts.step);
+    await waitForSetup(page, cfg, signal);
+    return;
+  }
   await clickStep(page, sel.createButton(page), 'the "Create" button', signal, cfg.timeouts.step);
 
   const opened = await waitForStep(
@@ -255,7 +271,11 @@ export async function openLiveSetup(page: Page, cfg: FlowConfig, signal: AbortSi
     }
   }
   await clickStep(page, sel.liveOption(page), 'the "Live video" option', signal, cfg.timeouts.step);
+  await waitForSetup(page, cfg, signal);
+}
 
+/** Wait for the live setup form after the "Live" click; not-eligible / error / timeout throw. */
+async function waitForSetup(page: Page, cfg: FlowConfig, signal: AbortSignal): Promise<void> {
   const setup = await waitForStep(
     page,
     {
