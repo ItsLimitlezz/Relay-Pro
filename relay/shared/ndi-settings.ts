@@ -3,7 +3,7 @@
 // `GET`/`PUT /api/ndi`, loopback only); Relay passes it through `GET`/`PUT /api/system/ndi` for an
 // admin and keeps nothing.
 //
-// `status` is what runs now and what is saved: `mode`/`configured` are the same choice (`program`
+// `status` is what runs now and what is saved: `mode` runs now, `configured` is saved (`program`
 // and `vertical` are running now; `sendProgram`/`sendVertical` are the saved choices). An engine
 // without the NDI module answers `{available: false}`, and the page says that as a fact.
 
@@ -17,7 +17,7 @@ export interface NdiStatus {
   configured: NdiMode;
   /** Sending is held, not stopped. */
   paused: boolean;
-  /** The NDI Runtime cannot be started (no NDI, or it was switched off). */
+  /** CTD OBS was started with NDI switched off: nothing is sent, whatever is saved. */
   launchDisabled: boolean;
   /** The NDI module is loaded. */
   loaded: boolean;

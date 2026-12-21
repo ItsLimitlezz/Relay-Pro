@@ -378,6 +378,32 @@ export async function startStub(cfg, opts = {}) {
     // false: an engine from before it had recording settings (no `recording`, no `sending.recording`).
     recordingSettings: true,
   };
+  // ---- /api/ndi: the NDI module's answer, held here in memory ---------------------------------------
+  const ndi = { configured: 'off', paused: false, sendProgram: true, sendVertical: false };
+  const ndiAnswer = () => {
+    const running = ndi.configured === 'send' && !ndi.paused;
+    return {
+      available: true,
+      status: {
+        mode: ndi.configured,
+        configured: ndi.configured,
+        paused: ndi.paused,
+        launchDisabled: false,
+        loaded: true,
+        version: '6.4.0.2',
+        installed: '6.4.0.2',
+        message: '',
+        senders: running ? (ndi.sendProgram ? 1 : 0) + (ndi.sendVertical ? 1 : 0) : 0,
+        maxSenders: 8,
+        dropped: 0,
+        program: running && ndi.sendProgram,
+        vertical: running && ndi.sendVertical,
+        sendProgram: ndi.sendProgram,
+        sendVertical: ndi.sendVertical,
+      },
+      filters: [],
+    };
+  };
   const videoSettings = () => {
     const h = health();
     const simple = video.encoder.mode === 'simple';
@@ -779,6 +805,30 @@ export async function startStub(cfg, opts = {}) {
       const groups = checked.plan.map(([group]) => group);
       if (groups.length) log(`video settings changed: ${groups.join(', ')}`);
       return json(res, 200, { applied: true, groups, restartNeeded: groups.includes('audio'), video: videoSettings() });
+    }
+    // NDI (Relay Max, Settings › Video › NDI): the same rules as the real server's /api/ndi. Every
+    // value is checked first (400); the change applies to the in-memory state and the new answer
+    // comes back. Held in memory only.
+    if (p === '/api/ndi') {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'PUT') return json(res, 405, { error: 'method_not_allowed' });
+      if (health().obs !== 'running') return json(res, 503, { error: "Video isn't running." });
+      if (req.method !== 'PUT') return json(res, 200, ndiAnswer());
+      if (id.user.role !== 'admin') return json(res, 403, { error: 'Only an admin can change the NDI.' });
+      const body = await readBody(req);
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'The body is a JSON object.' });
+      const keys = Object.keys(body);
+      if (keys.length === 0) return json(res, 400, { error: 'Nothing to change.' });
+      for (const k of keys) if (!['mode', 'program', 'vertical', 'paused', 'setup'].includes(k)) return json(res, 400, { error: 'Unknown NDI setting.' });
+      if (body.mode !== undefined && body.mode !== 'off' && body.mode !== 'send') return json(res, 400, { error: 'mode is "off" or "send".' });
+      for (const k of ['program', 'vertical', 'paused']) if (body[k] !== undefined && typeof body[k] !== 'boolean') return json(res, 400, { error: `${k} is true or false.` });
+      if (body.setup !== undefined && body.setup !== true) return json(res, 400, { error: 'setup is true.' });
+      if (body.mode !== undefined) ndi.configured = body.mode;
+      if (body.program !== undefined) ndi.sendProgram = body.program;
+      if (body.vertical !== undefined) ndi.sendVertical = body.vertical;
+      if (body.paused !== undefined) ndi.paused = body.paused;
+      const answer = ndiAnswer();
+      if (body.setup === true) answer.message = 'NDI 6.4.0.2 set up from the NDI Runtime.';
+      return json(res, 200, answer);
     }
     if (p === '/whoami') return json(res, 200, { method: req.method, path: req.url, basePath: base, forwardedPrefix, identity: { present: true, verified: true, reason: null, claims: id.claims } });
     return json(res, 404, { error: 'not_found', path: p });
