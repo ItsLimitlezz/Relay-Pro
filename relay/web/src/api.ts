@@ -13,6 +13,7 @@ import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
+import type { NdiChange, NdiState } from '@shared/ndi-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
@@ -382,6 +383,9 @@ export const api = {
   // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
   videoSettings: () => get<VideoSettings>('/api/system/video'),
   putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),
+  // Relay Max, Settings › Video › NDI: the engine's NDI, through Relay (admins).
+  ndi: () => get<NdiState>('/api/system/ndi'),
+  putNdi: (change: NdiChange) => put<NdiState>('/api/system/ndi', change),
   systemLogs: (tail?: number) => get<SystemLogsResponse>(`/api/system/logs${tail ? `?tail=${tail}` : ''}`),
   // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
   srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),

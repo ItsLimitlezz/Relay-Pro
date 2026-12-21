@@ -21,6 +21,7 @@ import { SYSTEM_LOGS_MAX_TAIL, SYSTEM_LOGS_TAIL, type SystemLogsResponse } from 
 import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
+import { registerNdiRoutes } from './system-ndi.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
 
 /** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
@@ -109,6 +110,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
 
   // Relay Max, Settings › Video: the engine's own settings, through Relay (system-video.ts).
   registerVideoSettingsRoutes(app, services);
+  // Relay Max, Settings › Video › NDI: the engine's NDI, through Relay (system-ndi.ts).
+  registerNdiRoutes(app, services);
   // Relay Max, the Recordings page: the engine's recordings, listed, downloaded and deleted through Relay.
   registerRecordingsRoutes(app, services);
 
