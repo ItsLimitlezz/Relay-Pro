@@ -124,7 +124,6 @@ describe('mergeStudioApi', () => {
       '/studio/connections',
       '/studio/system/health',
       '/studio/system/ping',
-      '/studio/system/audit',
       '/studio/system/settings',
     ]);
     expect(doc.paths['/status']).toEqual(relayDoc().paths['/status']);
@@ -139,10 +138,8 @@ describe('mergeStudioApi', () => {
     expect(paths.filter((p) => p.includes('healthz') || p.includes('v2') || p === '/studio' || p === '/studio/')).toEqual([]);
   });
 
-  it('keeps /system/audit: audit:read is studio:admin like any other', () => {
-    const audit = merged().paths['/studio/system/audit'].get;
-    expect(audit.description).toBe('Needs `studio:admin`.');
-    expect(audit.operationId).toBe('studioGetSystemAudit');
+  it('leaves out /system/audit: no token reads who signed in from where', () => {
+    expect(merged().paths['/studio/system/audit']).toBeUndefined();
   });
 
   it('copies only get, put, post, patch, delete and head', () => {
@@ -155,7 +152,7 @@ describe('mergeStudioApi', () => {
 
   it('gives every Studio operation Relay\'s token and the studio tag, and no x-skp-scope', () => {
     const studioOps = operations(merged()).filter(([p]) => p.startsWith('/studio/'));
-    expect(studioOps.length).toBe(19);
+    expect(studioOps.length).toBe(18);
     for (const [, , o] of studioOps) {
       expect(o.security).toEqual([{ bearer: [] }]);
       expect(o.tags).toEqual(['studio']);
@@ -185,7 +182,6 @@ describe('mergeStudioApi', () => {
     expect(needs('/studio/templates', 'post')).toBe('Needs `studio:admin`.');
     expect(needs('/studio/media', 'post')).toBe('Needs `studio:admin`.');
     expect(needs('/studio/connections', 'get')).toBe('Needs `studio:admin`.');
-    expect(needs('/studio/system/audit', 'get')).toBe('Needs `studio:admin`.');
   });
 
   it('without a scope: studio:read to get or head, studio:write for the others', () => {
@@ -550,11 +546,11 @@ describe.skipIf(skipReal)('the real Studio\'s document', () => {
     for (const p of relayPaths) expect(doc.paths[p], p).toBe((relay.paths as Json)[p]);
     // Everything it describes under /api/v1/ is there, but the hidden and what no token may do.
     const expected = Object.entries(theirs.paths as Json)
-      .filter(([p, item]) => p.startsWith('/api/v1/') && !STUDIO_HIDDEN.has(p.split('/')[3] ?? '') && Object.values(item as Json).some((o: any) => !['users:admin', 'system:admin'].includes(o['x-skp-scope'])))
+      .filter(([p, item]) => p.startsWith('/api/v1/') && !STUDIO_HIDDEN.has(p.split('/')[3] ?? '') && Object.values(item as Json).some((o: any) => !['users:admin', 'system:admin', 'audit:read'].includes(o['x-skp-scope'])))
       .map(([p]) => `/studio${p.slice('/api/v1'.length)}`);
     expect(studioPaths).toEqual(expected);
     for (const hidden of STUDIO_HIDDEN) expect(studioPaths.filter((p) => p === `/studio/${hidden}` || p.startsWith(`/studio/${hidden}/`))).toEqual([]);
-    expect(doc.paths['/studio/system/audit'].get.description).toMatch(/Needs `studio:admin`\.$/);
+    expect(doc.paths['/studio/system/audit']).toBeUndefined();
 
     // Every reference resolves in the merged document.
     const all = refs(doc);

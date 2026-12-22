@@ -347,6 +347,18 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     }
     expect(freed).toBe(200);
     for (const s of streams) s.stop.abort();
+    // A HEAD of the stream takes a place too (the Studio never answers it), so nobody can fill the way to the Studio with them.
+    const heads = make(['studio:read']);
+    const held = Array.from({ length: 5 }, () => new AbortController());
+    for (const h of held) void fetch(`${url}/api/v1/studio/events`, { method: 'HEAD', headers: { authorization: `Bearer ${heads}` }, signal: h.signal }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await call(heads, '/events', { method: 'HEAD' })).status).toBe(429);
+    for (const h of held) h.abort();
+
+    // The audit log is for people; an address too long to sign is said as that; a browser's cookie beside a token changes nothing.
+    expect((await call(admin, '/system/audit')).status).toBe(403);
+    expect((await call(read, `/overlays?x=${'a'.repeat(3000)}`)).status).toBe(414);
+    expect((await call(write, `/shows/${show.id}`, { method: 'PATCH', body: { name: 'Sunday' }, headers: { cookie: signIn('beside', 'admin') } })).status).toBe(200);
 
     // One document for all of it, open to anyone as it always was.
     const doc = (await (await fetch(`${url}/api/v1/openapi.json`)).json()) as { paths: Record<string, unknown> };

@@ -24,6 +24,7 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   already on a phone's home screen changes when it is added again.
 - **`/favicon.ico` answers with the icon** (it got the web UI's page), so the OBS dock, the chat
   overlay and other pages that name no icon have the same one.
+
 **A request can't hide in another's body.** No API revision, no database schema change.
 
 ### Security

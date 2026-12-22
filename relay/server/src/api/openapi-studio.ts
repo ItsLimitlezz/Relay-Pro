@@ -28,8 +28,8 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 const READ_SCOPES: ReadonlySet<string> = new Set(['overlays:read', 'templates:read', 'timeline:read', 'events:read']);
 const WRITE_SCOPES: ReadonlySet<string> = new Set(['overlays:write', 'overlays:control', 'timeline:write', 'events:publish', 'state:write']);
-/** What no Relay token may do in the Studio: its accounts and its own settings. */
-const NEVER_SCOPES: ReadonlySet<string> = new Set(['users:admin', 'system:admin']);
+/** What no Relay token may do in the Studio: its accounts, its own settings and its audit log. */
+const NEVER_SCOPES: ReadonlySet<string> = new Set(['users:admin', 'system:admin', 'audit:read']);
 
 class TooDeep extends Error {}
 

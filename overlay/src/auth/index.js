@@ -32,7 +32,7 @@ import { isEncrypted } from '../secrets.js';
 import { cliActor } from './audit.js';
 import { BusyError, createHasher, passwordProblem } from './passwords.js';
 import { IDENTITY_HEADER } from './relay-identity.js';
-import { ASSIGNABLE, RELAY_TOKEN_ROLES, SCOPES, scopesOf } from './roles.js';
+import { ASSIGNABLE, RELAY_TOKEN_ROLES, SCOPES, scopesOf, tokenScopesOf } from './roles.js';
 import { createThrottle } from './throttle.js';
 import { base32Encode, newSecret, otpauthUri, verifyTotp } from './totp.js';
 
@@ -296,7 +296,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     // A Relay API token, not a person: no account is made, and nothing here is its own.
     if (result.identity.token) {
       const role = RELAY_TOKEN_ROLES[result.identity.token];
-      return { principal: { kind: 'relay-token', role, scopes: new Set(scopesOf(role)), label: `Relay token ${result.identity.name}`, tokenId: result.identity.uid } };
+      return { principal: { kind: 'relay-token', role, scopes: new Set(tokenScopesOf(role)), label: `Relay token ${result.identity.name}`, tokenId: result.identity.uid } };
     }
     const doc = relayUser(result.identity, { ip: req.client?.ip });
     return { principal: { kind: 'relay', user: userView(doc), role: doc.data.role, scopes: new Set(scopesOf(doc.data.role)), label: doc.data.username, csrf: relay.csrfFor(result.identity.sid), relayId: result.identity.uid } };

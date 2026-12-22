@@ -33,6 +33,9 @@ describe('studioUpstreamPath', () => {
     ['/api/v1/studio/overlays?limit=5&cursor=a', '/api/v1/overlays?limit=5&cursor=a'],
     ['/api/v1/studio/shows/abc/cues', '/api/v1/shows/abc/cues'],
     ['/api/v1/studio/a/../overlays', '/api/v1/overlays'],
+    // A token in the address stays with Relay.
+    ['/api/v1/studio/overlays?access_token=ctd_pat_x', '/api/v1/overlays'],
+    ['/api/v1/studio/overlays?limit=5&%61ccess_token=ctd_pat_x', '/api/v1/overlays?limit=5'],
   ])(
     '%s → %s',
     (rawUrl, expected) => {

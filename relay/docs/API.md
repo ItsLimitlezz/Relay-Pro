@@ -3049,7 +3049,7 @@ that is running.
 
 - **Scopes:** `studio:read` for `GET`; `studio:write` to change anything; `studio:admin` for
   templates, media and connections. A higher one includes the lower.
-- **Not here:** accounts, sign-in, set-up and tokens (`404`). People and tokens are managed in Relay.
+- **Not here:** accounts, sign-in, set-up and tokens (`404`), and the audit log (`403`). People and tokens are managed in Relay.
 - **Answers** are the Studio's own: lists are `{ items, next? }`, changes to a resource may take
   `If-Match`, and errors are problem documents with a `type` instead of a `code`. Errors made by
   Relay (no token, no scope, the Studio down or off: `503 unavailable`) have a `code`, as everywhere.

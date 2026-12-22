@@ -21,7 +21,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { refusedHere } from '../http/local.js';
 import { sendProblem } from '../http/server.js';
 import { AuthError, newestFirst } from './index.js';
-import { scopesOf } from './roles.js';
+import { tokenScopesOf } from './roles.js';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TITLES = { 401: 'Not signed in', 403: 'Forbidden', 404: 'Not found', 409: 'Conflict', 422: 'Not possible', 429: 'Too many requests' };
@@ -63,8 +63,8 @@ export function createGuard({ auth, hosts }) {
     if (scope && !who.scopes.has(scope)) {
       // Relay's tokens have no such permissions to tick, only its three for the Studio.
       if (who.kind === 'relay-token') {
-        const enough = [['operator', 'studio:write'], ['admin', 'studio:admin']].find(([role]) => scopesOf(role).includes(scope))?.[1];
-        sendProblem(res, 403, TITLES[403], enough ? `This token needs the ${enough} scope. Create a token with it in Settings → API.` : 'No API token can do this: it is for the owner, signed in.', { type: problemType('forbidden') });
+        const enough = [['operator', 'studio:write'], ['admin', 'studio:admin']].find(([role]) => tokenScopesOf(role).includes(scope))?.[1];
+        sendProblem(res, 403, TITLES[403], enough ? `This token needs the ${enough} scope. Create a token with it in Settings → API.` : 'No API token can do this: it is for a person, signed in.', { type: problemType('forbidden') });
         return undefined;
       }
       sendProblem(res, 403, TITLES[403], `This needs the "${scope}" permission, which ${who.label} (${who.kind === 'token' ? 'this token' : who.role}) doesn't have.`, { type: problemType('forbidden') });

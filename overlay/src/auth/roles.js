@@ -30,3 +30,5 @@ export const RELAY_TOKEN_ROLES = Object.freeze({ read: 'viewer', write: 'operato
 export const ASSIGNABLE = Object.freeze(['admin', 'operator', 'viewer']);
 
 export const scopesOf = (role) => ROLES[role] || [];
+// A Relay token has its role's scopes without the audit log: who signed in from where is for people.
+export const tokenScopesOf = (role) => scopesOf(role).filter((s) => s !== 'audit:read');

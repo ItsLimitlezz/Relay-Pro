@@ -26,6 +26,9 @@ import type { V1Context } from './v1.js';
 /** How often an open event stream re-checks that its token still holds. */
 const TOKEN_RECHECK_MS = 30_000;
 
+/** The signed header carries the address, and the Studio takes a header of at most 4096 characters. */
+const MAX_PATH = 2048;
+
 /** The highest studio: scope, as Overlay is told it; null without one. */
 export function studioLevelOf(scopes: readonly ApiScope[]): StudioTokenLevel | null {
   if (scopes.includes('studio:admin')) return 'admin';
@@ -47,7 +50,11 @@ export function studioUpstreamPath(rawUrl: string, apiPrefix: string): string | 
     return null;
   }
   if (!first || STUDIO_HIDDEN.has(first)) return null;
-  return `/api/v1/${rest}${at.search}`;
+  // The token belongs in the header; one sent in the address as well stays with Relay.
+  const query = new URLSearchParams(at.search);
+  if (!query.has('access_token')) return `/api/v1/${rest}${at.search}`;
+  query.delete('access_token');
+  return `/api/v1/${rest}${query.size ? `?${query.toString()}` : ''}`;
 }
 
 export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, cors: Record<string, string>, streams: ConcurrencyLimiter): void {
@@ -96,12 +103,20 @@ export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, co
       if (!level) return reply;
       const path = studioUpstreamPath(req.raw.url ?? '', app.prefix);
       if (!path) return sendProblem(reply, 404, 'not_found', `No such endpoint: ${req.method} ${req.url.split('?')[0] ?? ''}`);
+      if (path.length > MAX_PATH) return sendProblem(reply, 414, 'invalid', `The address is too long (at most ${MAX_PATH} characters).`);
       if (!proxy || !studio?.config.enabled) return sendProblem(reply, 503, 'unavailable', off);
+      // An event stream takes one of the token's few places, the same ones Relay's own takes. A HEAD
+      // too: the Studio leaves it open unanswered.
+      if (path.split('?')[0]!.split('/').map(decodeURIComponent).filter(Boolean).join('/') === 'api/v1/events' && req.method !== 'POST') {
+        if (!streams.acquire(token.id)) {
+          reply.header('retry-after', '30');
+          return sendProblem(reply, 429, 'rate_limited', `At most ${streams.max} event streams per token are open at once.`);
+        }
+        reply.raw.once('close', () => streams.release(token.id));
+      }
       proxy.forward(req, reply, path, STUDIO_PREFIX, {
         token: { id: token.id, name: token.name, level },
         answerHeaders,
-        // The same few open at once per token, whichever of the API's event streams they are.
-        holdStream: () => (streams.acquire(token.id) ? () => streams.release(token.id) : null),
         // An open event stream ends when the token is revoked or loses the scope.
         stillAllowed: () => studioLevelOf(services.repos.apiTokens.verify(secret)?.scopes ?? []) !== null,
       });
