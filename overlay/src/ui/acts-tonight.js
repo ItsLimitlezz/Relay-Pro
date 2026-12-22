@@ -4,7 +4,7 @@
 //
 // - In a show: it edits that show's lineup (and its date and go-live), with the show's If-Match as
 //   the show's page sends it (H16). A slot's other fields (B2B, logo, headliner, closer) stay as
-//   they are. "More: the show's page" opens the show's Lineup, for all of it.
+//   they are, except that a saved DJ's logo comes and goes with their name. "More: the show's page" opens the show's Lineup, for all of it.
 // - In no show: saving makes one behind the scenes, as "Make a show from this overlay" would
 //   (show-from-overlay.js): named after the template, one no show has; tonight, in this browser's
 //   zone; with this overlay and the other overlays of its template in no show (its vertical twin).
@@ -39,6 +39,10 @@ class Problem extends Error {
   }
 }
 
+// An act's name as names are told apart (timeline.js): letter case and spacing aside.
+const actKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+let cards = 0;
+
 export function actsCard(ctx, { overlay, manifest, show, shows = [], overlays = [], onSaved } = {}) {
   if (!overlay || !readsLineup(manifest) || !ctx.can('timeline:read')) return undefined;
   const canWrite = ctx.can('timeline:write');
@@ -49,6 +53,15 @@ export function actsCard(ctx, { overlay, manifest, show, shows = [], overlays = 
   let saved = '';
   let dateInput;
   let goLiveInput;
+  // The saved DJs and past acts, offered as a name is typed; a saved DJ's logo comes with the name.
+  const names = h('datalist', { id: `acts-tonight-${++cards}` });
+  const logos = new Map();
+  if (canWrite) {
+    api.all('/api/v1/acts').then((acts) => {
+      mount(names, acts.map((a) => h('option', { value: a.name })));
+      for (const a of acts) if (a.saved && a.logo) logos.set(actKey(a.name), a.logo);
+    }, () => { /* only suggestions: left out */ });
+  }
   const zone = () => base?.timezone || browserZone();
 
   const current = () => JSON.stringify([rows.map((r) => [r.slot.time || '', String(r.slot.name || '').trim()]), dateInput?.value, goLiveInput?.value || '']);
@@ -85,13 +98,23 @@ export function actsCard(ctx, { overlay, manifest, show, shows = [], overlays = 
         field('Date', dateInput),
         field('Goes live at', goLiveInput),
         h('span.small.muted', zone().replace(/_/g, ' '))),
+      names,
       body,
-      canWrite ? h('div.row', add, save) : null);
+      canWrite ? h('div.row', add, save, h('a.btn.ghost', { href: '#/shows/djs' }, 'Saved DJs')) : null);
   }
 
   function rowEl(r, i, redraw) {
     const time = timeInput({ value: r.slot.time || '', required: true, disabled: !canWrite, 'aria-label': `Act ${i + 1}: start time`, dataset: { field: 'time' }, oninput: (e) => { r.slot.time = e.target.value; } });
-    const name = h('input', { type: 'text', value: r.slot.name || '', maxlength: 80, autocomplete: 'off', placeholder: 'Act', disabled: !canWrite, 'aria-label': `Act ${i + 1}: name`, dataset: { field: 'name' }, oninput: (e) => { r.slot.name = e.target.value; } });
+    const name = h('input', { type: 'text', value: r.slot.name || '', maxlength: 80, autocomplete: 'off', list: names.id, placeholder: 'Act', disabled: !canWrite, 'aria-label': `Act ${i + 1}: name`, dataset: { field: 'name' }, oninput: (e) => { r.slot.name = e.target.value; }, onchange: () => bring() });
+    // The logo this row's act brought: another act's name takes it off, a logo chosen by hand stays.
+    const bring = () => {
+      const known = logos.get(actKey(r.slot.name));
+      if (r.slot.logo && r.slot.logo !== logos.get(r.was)) return;
+      if (known) r.slot.logo = known;
+      else delete r.slot.logo;
+      r.was = actKey(r.slot.name);
+    };
+    r.was ??= actKey(r.slot.name);
     const remove = canWrite ? h('button.btn.small', { type: 'button', 'aria-label': `Remove act ${i + 1}${r.slot.name ? `, ${r.slot.name}` : ''}`, onclick: () => {
       rows.splice(i, 1);
       redraw();

@@ -111,7 +111,7 @@ v0 is the working prototype this standard generalizes. Mapping:
 | `rundown.json` | timeline cues |
 | `kit.json` | show + overlay settings |
 | `shows.json` (planned shows) | show plans (09 §9.6) |
-| `roster` (names offered as an act is typed) | the acts of every lineup and plan (`GET /acts`, 09 §9.1) |
+| `roster` (names offered as an act is typed) | the saved DJs and the acts of every lineup and plan (`GET /acts`, 09 §9.1) |
 | `viewers.json` | Twitch and Kick **connections**, encrypted |
 | `live.viewers` | `viewers.total`, `viewers.<platform>`, `viewers.stale` |
 | REC anchor `recStartedAt` | `show.recStartedAt` |

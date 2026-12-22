@@ -181,8 +181,9 @@ const actKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerC
 
 // The lineup editor, the show's (Lineup) and a plan's own (Plans): a fieldset per act (time, act,
 // B2B, logo, headliner, closer), moved up and down or removed. The act and B2B fields offer the
-// names of every lineup (acts: GET /acts, v0's roster), and a known act's latest logo comes with
-// its name into a row that has none. rows: { time, name, b2b?, headliner?, closer?, logo?, orig? }
+// saved DJs (djs.js), then the names of every lineup (acts: GET /acts, v0's roster), and a known
+// act's logo comes with its name into a row that has none; picking another act changes a logo that
+// came that way, never one chosen by hand. rows: { time, name, b2b?, headliner?, closer?, logo?, orig? }
 // (orig: the slot as the server resolved it, for the instant it starts), changed in place;
 // night(): { date, boundary, timezone, goLive? } as they are now (an act before the go-live says
 // so); onChange() after each edit.
@@ -190,7 +191,8 @@ let editors = 0;
 function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
   const list = h('div.stack');
   const names = h('datalist', { id: `acts-${++editors}` }, acts.map((a) => h('option', { value: a.name })));
-  const logos = new Map(acts.filter((a) => a.logo && images.some((i) => i.value === a.logo)).map((a) => [actKey(a.name), a.logo]));
+  // A saved DJ's logo as saved (it may be an https one); another act's only while it is still uploaded.
+  const logos = new Map(acts.filter((a) => a.logo && (a.saved || images.some((i) => i.value === a.logo))).map((a) => [actKey(a.name), a.logo]));
 
   // When a row plays: the server's instant for a saved time; for a changed one, which day. A time
   // that can't be read says so under its own box (timeInput), once it is left.
@@ -239,14 +241,18 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
     const name = h('input', { type: 'text', value: row.name, maxlength: 80, required: true, autocomplete: 'off', list: names.id, disabled, dataset: { field: 'name' }, oninput: (e) => { row.name = e.target.value; relabel(); onChange(); } });
     const b2b = h('input', { type: 'text', value: row.b2b || '', maxlength: 80, autocomplete: 'off', list: names.id, disabled, oninput: (e) => { row.b2b = e.target.value; onChange(); } });
     const logoOptions = [{ value: '', label: 'No logo (the name shows)' }, ...images];
+    for (const url of new Set(logos.values())) if (!logoOptions.some((o) => o.value === url)) logoOptions.push({ value: url, label: 'A saved DJ\'s logo' });
     const logo = choice(logoOptions, row.logo || '', { disabled });
-    logo.addEventListener('change', () => { row.logo = logo.value; onChange(); });
-    // A known act picked or typed: its logo too, where the row has none.
+    // The logo the row's act brought with it, if that is the one it has.
+    let brought = row.logo && logos.get(actKey(row.name)) === row.logo ? row.logo : undefined;
+    logo.addEventListener('change', () => { row.logo = logo.value; brought = undefined; onChange(); });
+    // A known act picked or typed: its logo too, where the row has none or the act before brought it.
     name.addEventListener('change', () => {
       const known = logos.get(actKey(row.name));
-      if (row.logo || !known) return;
-      row.logo = known;
-      logo.value = known;
+      if ((row.logo && row.logo !== brought) || (row.logo || '') === (known || '')) return;
+      row.logo = known || '';
+      logo.value = row.logo;
+      brought = known;
       onChange();
     });
     update();
@@ -261,7 +267,7 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
       legend,
       h('div.grid',
         field('Time', time),
-        field('Act', name, { hint: acts.length ? 'Names from your lineups are offered as you type.' : undefined }),
+        field('Act', name, { hint: acts.length ? 'Your saved DJs and past acts are offered as you type.' : undefined }),
         field('B2B with', b2b, { hint: 'Optional: who plays with them.' }),
         field('Logo', logo, { hint: images.length ? 'An image uploaded in Media. Without one, the name shows.' : 'Upload logos in Media to pick one here. Without one, the name shows.' })),
       h('div.stack',
@@ -415,7 +421,7 @@ export async function list(view, ctx) {
   const body = h('div');
   let free = []; // the overlays in no show that read one, as last drawn: New show picks those of one template
   const newButton = canWrite ? h('button.btn.primary', { type: 'button', onclick: () => run(newButton, () => newShow(ctx, { loose: free })) }, 'New show') : null;
-  mount(view, pageHead('Shows', { actions: newButton ? [newButton] : [] }), body);
+  mount(view, pageHead('Shows', { actions: [h('a.btn', { href: '#/shows/djs' }, 'Saved DJs'), newButton].filter(Boolean) }), body);
 
   let last;
   // Overlays in no show whose template reads a show (set times, the countdown, who's on: 02 §2.5)
@@ -989,7 +995,7 @@ export async function detail(view, ctx) {
     }));
 
     mount(panel, h('div.card',
-      h('div.card-head', h('h2', 'Lineup'), canWrite ? h('div.actions', sort) : null),
+      h('div.card-head', h('h2', 'Lineup'), h('div.actions', h('a.btn.ghost', { href: '#/shows/djs' }, 'Saved DJs'), canWrite ? sort : null)),
       notice(boundaryWords(b, formShow.date)),
       h('p.small.muted', 'Headliner and closer are different things: the headliner is the billed act (the Starting Soon card and the headliner intro use it); the closer is whoever plays last. Flag each where it belongs, even when it\'s the same act.'),
       disabled ? notice('You can look at the lineup; changing it needs an operator or a higher role.') : null,

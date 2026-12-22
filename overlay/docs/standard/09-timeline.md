@@ -125,6 +125,11 @@ broadcast advances with every browser closed and survives a restart mid-show.
   aside, spelled as on its latest night, with that night's date and the latest `logo` the act had,
   latest night first (`GET /acts`, 03 §3.4). Nothing is stored for it: a show deleted takes its
   names with it.
+- **Saved DJs.** Names kept ahead of any lineup, each with an optional `logo` (`/djs`: uploaded
+  media or an https URL, as a slot's). One per name, letter case and spacing aside. `GET /acts`
+  gives them first, by name, with `saved: true`, their own spelling and logo (without one, the
+  latest they played with), and no `date` if they never played. A slot keeps its own copy: changing
+  or deleting a saved DJ changes no lineup. A file that is a saved DJ's logo is in use (03 §3.4).
 
 ## 9.2 The time rule
 
