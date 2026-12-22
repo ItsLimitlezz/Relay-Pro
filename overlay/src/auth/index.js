@@ -38,6 +38,7 @@ import { IDENTITY_HEADER } from './relay-identity.js';
 import { ASSIGNABLE, RELAY_TOKEN_ROLES, SCOPES, scopesOf, tokenScopesOf } from './roles.js';
 import { createThrottle } from './throttle.js';
 import { base32Encode, newSecret, otpauthUri, verifyTotp } from './totp.js';
+import { productName } from '../product.js';
 
 export const IDLE_MS = 12 * 60 * 60 * 1000;
 export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -52,9 +53,9 @@ const MAX_SESSIONS = 50; // per user: the oldest go first
 export const LOCAL_TOKEN_FILE = 'local-token';
 const ULID_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-const REMOVED = 'This account is no longer a Relay Pro user: an admin removed it in Relay Pro.';
-const MANAGED_USERS = 'People are added in Relay Pro (its Users page): they get their account here the first time they open the Studio.';
-const MANAGED_LOGIN = 'Overlay\'s own sign-in is off in Relay Pro: sign in to Relay Pro and open the Studio there. Only the owner can sign in here, from the local network, while Relay Pro is down.';
+const REMOVED = () => `This account is no longer a ${productName()} user: an admin removed it in ${productName()}.`;
+const MANAGED_USERS = () => `People are added in ${productName()} (its Users page): they get their account here the first time they open the Studio.`;
+const MANAGED_LOGIN = () => `Overlay's own sign-in is off in ${productName()}: sign in to ${productName()} and open the Studio there. Only the owner can sign in here, from the local network, while ${productName()} is down.`;
 
 export class AuthError extends Error {
   constructor(message, code, status = 422, extra = {}) {
@@ -264,7 +265,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     }
     // Managed mode: only the owner's break-glass session, and only from the local network.
     if (managed && (user.data.role !== 'owner' || !isLanClient(String(req?.client?.ip ?? '')))) {
-      return { error: 'Overlay\'s own sign-in is off in Relay Pro: sign in to Relay Pro and open the Studio there.', clear: user.data.role !== 'owner' };
+      return { error: `Overlay's own sign-in is off in ${productName()}: sign in to ${productName()} and open the Studio there.`, clear: user.data.role !== 'owner' };
     }
     if (touch && now() - doc.data.lastSeenAt >= TOUCH_MS) store.put('sessions', doc.id, { ...doc.data, lastSeenAt: now() });
     return { principal: { kind: 'session', user: userView(user), role: user.data.role, scopes: new Set(scopesOf(user.data.role)), label: user.data.username, csrf: doc.data.csrf, sessionId: doc.id } };
@@ -320,7 +321,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     const listed = older ? people.byId.get(uid) : result.identity;
     // An account that was turned off stays off, whatever a header says: only Relay's list turns it on.
     const doc = listed ? relayUser({ uid, name: listed.name, role: listed.role, owner: listed.owner }, { ip: req.client?.ip }) : undefined;
-    if (!doc) return { error: REMOVED };
+    if (!doc) return { error: REMOVED() };
     if (!older && iat > (namedAt.get(uid) ?? 0)) namedAt.set(uid, iat);
     return { principal: { kind: 'relay', user: userView(doc), role: doc.data.role, scopes: new Set(scopesOf(doc.data.role)), label: doc.data.username, csrf: relay.csrfFor(result.identity.sid), relayId: uid } };
   }
@@ -377,7 +378,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     if (!doc) {
       doc = store.put('users', newId('usr'), { username: freeName(name), role: want, relayId: uid, createdAt: new Date(now()).toISOString() }, { ifRev: 0 });
       audit.record({ action: 'user.create', actor, ip, target: doc.id, username: doc.data.username, role: want });
-      log.info('a Relay Pro user seen for the first time', { user: doc.id, role: want });
+      log.info(`a ${productName()} user seen for the first time`, { user: doc.id, role: want });
       return doc;
     }
     const next = { ...doc.data };
@@ -437,7 +438,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
       else changes.updated++;
     }
     people = { at, byId };
-    if (changes.disabled || changes.enabled || changes.updated) log.info('accounts brought up to date with Relay Pro\'s users', changes);
+    if (changes.disabled || changes.enabled || changes.updated) log.info(`accounts brought up to date with ${productName()}'s users`, changes);
     return changes;
   }
 
@@ -463,7 +464,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   const normalizeCode = (c) => String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   async function createOwner({ code, username, password } = {}, { ip, ua, keep, https } = {}) {
-    if (managed) throw new AuthError('Relay Pro is set up already: the one who set it up is the owner here too. Sign in to Relay Pro.', 'managed', 409);
+    if (managed) throw new AuthError(`${productName()} is set up already: the one who set it up is the owner here too. Sign in to ${productName()}.`, 'managed', 409);
     if (ownerDoc()) throw new AuthError('The owner account exists already: sign in instead.', 'setup-done', 409);
     // From this machine or its local network only (07 §7.2), so a stranger who sees the code in a
     // log can't claim an exposed fresh install. In local mode only this machine reaches setup, and
@@ -498,7 +499,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     const name = typeof username === 'string' ? username.trim().toLowerCase() : '';
     // Managed mode: Relay Pro signs people in. Only the owner, from the local network, as a way in
     // when Relay Pro can't (break-glass); refused before any password is looked at otherwise.
-    if (managed && !isLanClient(String(ip ?? ''))) throw new AuthError(MANAGED_LOGIN, 'managed', 403);
+    if (managed && !isLanClient(String(ip ?? ''))) throw new AuthError(MANAGED_LOGIN(), 'managed', 403);
     const keys = [`account:${name}`, `ip:${ip}`];
     const wait = throttle.wait(...keys);
     if (wait) {
@@ -524,7 +525,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     }
     if (managed && user.data.role !== 'owner') {
       audit.record({ action: 'login.failure', actor: name, ip, reason: 'managed' });
-      throw new AuthError(MANAGED_LOGIN, 'managed', 403);
+      throw new AuthError(MANAGED_LOGIN(), 'managed', 403);
     }
     // Turned off while in Relay Pro (its user removed there): off outside it too.
     if (user.data.disabledAt) {
@@ -582,7 +583,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
 
   // The signed-in user's record, for what only a person (not a token or the command line) does.
   function self(who) {
-    if (who.kind === 'relay') throw new AuthError('Your account is Relay Pro\'s: change your password, two-factor and sessions in Relay Pro.', 'managed', 403);
+    if (who.kind === 'relay') throw new AuthError(`Your account is ${productName()}'s: change your password, two-factor and sessions in ${productName()}.`, 'managed', 403);
     if (who.kind !== 'session') throw new AuthError('Sign in as yourself for this (not with a token or from the command line).', 'session-only', 403);
     return userDoc(who.user.id);
   }
@@ -688,7 +689,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   // ---- users (owner) -----------------------------------------------------------------------
   async function createUser({ username, password, role } = {}, { actor, ip } = {}) {
     // Managed mode: an account made here could never sign in (Overlay's own sign-in is off).
-    if (managed) throw new AuthError(MANAGED_USERS, 'managed', 409);
+    if (managed) throw new AuthError(MANAGED_USERS(), 'managed', 409);
     const name = cleanUsername(username);
     if (!ASSIGNABLE.includes(role)) throw new AuthError(`"role" is one of ${ASSIGNABLE.join(', ')} (there is one owner).`, 'invalid');
     if (findUser(name)) throw new AuthError(`There is already a user "${name}".`, 'name-taken', 409);

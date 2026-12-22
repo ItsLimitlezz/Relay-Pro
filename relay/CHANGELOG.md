@@ -32,6 +32,28 @@ change. Relay Pro is unchanged.
   with the Switcher at its own loopback address with nothing set. A plugin on another computer
   still gets the local network or public address when one is known.
 
+**The overlay half and the dock name the product, and a token's permissions say "overlays and shows".**
+No new API revision, no database schema change.
+
+### Changed
+- **Overlays' own words name the product.** Relay now starts the overlay half with
+  `SKP_PRODUCT_NAME` (`Relay Pro` or `Relay Max`, always set, never the operator's:
+  `docs/relay-pro/STUDIO.md`), so its connection is "Relay Max (built in)" in Relay Max and what
+  feeds the overlays reads "Relay Pro" or "Relay Max", never "CTD Relay". Words only.
+- **The OBS dock is named for the product**: "Relay Pro dock" or "Relay Max dock" (its title, its
+  set-up steps, "Cannot reach Relay Max; retrying…"), where it said "Relay".
+- **Settings → API: "the Studio" is gone from a token's permissions**, in both products. "Set up
+  the Studio" is **Set up overlays and shows**, and the helps say "overlays and shows". The scopes
+  (`studio:read`, `studio:write`, `studio:admin`) and the API's paths are unchanged.
+- **Relay Max only:**
+  - The token Relay issues for its overlays is **Relay Max overlays (built in)**, beside "Relay Max
+    video (built in)". A server set up before keeps the same token (Relay finds it by its id);
+    Settings → API shows it with the new name. Relay Pro's is still "Relay Pro Studio (built in)".
+  - Settings → General no longer names OBS: Ingest host is "The host in the addresses a camera or
+    another program sends video to", and Disconnect grace waits "after the video stops arriving".
+  - A built-in token's note says "its built-in overlays and shows", and removing the built-in
+    overlays' app answers in Relay Max's name.
+
 **Relay Max: a recording that isn't being saved, or won't stop, is said.** No new API revision
 (issue kind `record.stuck` joins v1.24, additive), no database schema change. Relay Pro is unchanged.
 

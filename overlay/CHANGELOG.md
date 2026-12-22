@@ -23,6 +23,21 @@ is set.
   reaches them. Connections no longer says "0 overlays" or asks for `SKP_HOSTS` there, and says
   "Shared with the Switcher". With `SKP_HOSTS` or `SKP_PUBLIC_URL` set, apps on other machines get
   those addresses as before, never loopback.
+- **Relay Max reads as one app here too.** Relay Max puts the picture together itself, in the
+  Switcher, so under its header these pages no longer send anyone to OBS, "CTD Relay" or "CTD
+  Overlay": "paste it into a browser source in the Switcher", "Role in the Switcher", "Follow the
+  Switcher", "Switcher scenes", "converted for the Switcher", and a template that comes with the
+  app is "Made by Relay Max" with no "Works with OBS 30 or newer" line. Under Relay Pro's header,
+  at this app's own address and in CTD Overlay on its own every one of these is as it was. Only
+  the URLs under "For OBS on another computer" still name OBS.
+- **Under Relay, what feeds the overlays is the product, never "CTD Relay".** Relay now tells this
+  server which product it is a part of when it starts it (`SKP_PRODUCT_NAME`: `Relay Pro` or `Relay
+  Max`; `docs/RUNNING.md`). The built-in connection is "Relay Max (built in)" in Relay Max (one
+  named by this app before is renamed at the next start; a name you gave it stays), its connector
+  reads "Relay Pro" or "Relay Max" on Connections and in an overlay's Fed by, and this server's own
+  messages ("sign in to Relay Max", "is built into Relay Max and can't be deleted") and log lines
+  say the same. Words only: no id, scope, stored value or API field changes, and without the
+  variable nothing does. A value that isn't short plain text is left out with a warning.
 - **Under Relay Pro, accounts follow Relay's users.** Someone removed in Relay Pro has their
   account here turned off at once: its API tokens are refused and its sessions end, while the
   account, what they made and the audit log stay. A role changed in Relay Pro is changed here at

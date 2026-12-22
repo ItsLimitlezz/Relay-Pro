@@ -5,7 +5,7 @@
 // Phone video is converted for OBS when the platform has ffmpeg (GET /api/v1/system/info →
 // capabilities.ffmpeg, H12).
 import * as api from '../api.js';
-import { thePlatform, thisPlatform } from '../names.js';
+import { obsName, thePlatform, thisPlatform } from '../names.js';
 import { throughRelay } from '../through-relay.js';
 import { ago, badge, bytes, confirm, copy, dialog, empty, emptyState, every, h, EMPTY_ICONS, isPhone, menu, mount, notice, pageHead, run, toast } from '../dom.js';
 
@@ -125,8 +125,8 @@ function reasonOf(err) {
 
 function uploadedText(file, item) {
   const name = shortName(file.name);
-  if (item?.note) return `Uploaded ${name}, but OBS may not play it: see the note on it below.`;
-  if (item?.converted) return `Uploaded ${name} and converted it ${item.kind === 'image' ? 'to JPEG' : 'so OBS can play it'}`;
+  if (item?.note) return `Uploaded ${name}, but ${obsName()} may not play it: see the note on it below.`;
+  if (item?.converted) return `Uploaded ${name} and converted it ${item.kind === 'image' ? 'to JPEG' : `so ${obsName()} can play it`}`;
   return `Uploaded ${name}`;
 }
 
@@ -254,8 +254,8 @@ export async function list(view, ctx) {
 
   const showFfmpeg = () => {
     if (hasFfmpeg === undefined) mount(ffmpegEl);
-    else if (hasFfmpeg) mount(ffmpegEl, h('p.small.muted', 'Phone videos (.MOV, HEVC) are converted automatically so they play in OBS.'));
-    else mount(ffmpegEl, notice(`Phone videos (.MOV, HEVC) won't play in OBS until ffmpeg is installed where ${thisPlatform()} runs. Until then, upload MP4 (H.264) or WebM clips.`, 'warn'));
+    else if (hasFfmpeg) mount(ffmpegEl, h('p.small.muted', `Phone videos (.MOV, HEVC) are converted automatically so they play in ${obsName()}.`));
+    else mount(ffmpegEl, notice(`Phone videos (.MOV, HEVC) won't play in ${obsName()} until ffmpeg is installed where ${thisPlatform()} runs. Until then, upload MP4 (H.264) or WebM clips.`, 'warn'));
   };
   if (canWrite) {
     showFfmpeg();
@@ -278,7 +278,7 @@ export async function list(view, ctx) {
     mount(statusEl, f ? [
       h('p', h('strong', `Uploading ${shortName(f.name)}`), ` (${bytes(f.size)}${uploads.total > 1 ? `, ${uploads.done + 1} of ${uploads.total}` : ''})…`),
       h('p.small.muted', looksLikeVideo(f) && hasFfmpeg
-        ? 'A video is converted for OBS once it arrives, which can take a few minutes. Keep this tab open until it\'s done; other sections work meanwhile.'
+        ? `A video is converted for ${obsName()} once it arrives, which can take a few minutes. Keep this tab open until it's done; other sections work meanwhile.`
         : 'Keep this tab open until it\'s done; other sections work meanwhile.'),
     ] : null);
     // What didn't go up stays until the next batch (a toast is gone in seconds), or until cleared.
@@ -339,11 +339,11 @@ export async function list(view, ctx) {
           typeOf(item),
           Number.isFinite(item.size) ? ` · ${bytes(item.size)}` : '',
           when ? [' · ', h('time', { datetime: when, title: new Date(when).toLocaleString() }, `uploaded ${ago(when)}`)] : ''),
-        original ? h('p.muted.small.truncate', { title: original }, `${item.kind === 'image' ? 'Converted to JPEG' : 'Converted for OBS'} from ${original}`) : null,
+        original ? h('p.muted.small.truncate', { title: original }, `${item.kind === 'image' ? 'Converted to JPEG' : `Converted for ${obsName()}`} from ${original}`) : null,
         // An overlay (named by its slug) is a link to it; a lineup, a cue or a plan ("lineup of
         // show Night") is said in words.
         users.length ? h('p.small', 'Used by ', users.map((who, i) => [i ? ', ' : '', SLUG.test(String(who)) ? h('a', { href: `#/overlays/${api.seg(who)}` }, who) : String(who)])) : null),
-      item.status === 'processing' ? h('p.small.muted', 'Still being converted for OBS. It can be used once that\'s done.') : null,
+      item.status === 'processing' ? h('p.small.muted', `Still being converted for ${obsName()}. It can be used once that's done.`) : null,
       item.status === 'failed' ? h('div.notice.danger', item.error || 'This upload didn\'t finish. Delete it and upload the file again.') : null,
       item.note ? h('div.notice.warn', plainNote(item.note)) : null,
       ready && item.url ? h('div.row', h('button.btn', { type: 'button', 'aria-label': `Copy URL of ${name}`, onclick: () => copyUrl(item.url, name) }, 'Copy URL')) : null);

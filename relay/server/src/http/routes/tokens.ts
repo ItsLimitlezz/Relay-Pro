@@ -16,7 +16,7 @@ import type { AppServices } from '../../services.js';
 import { lanClientPolicy } from '../../tls/http-listener.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 import { MAX_PROFILE_ID } from '../validation.js';
-import { builtinTokenId } from '../../studio/internal-link.js';
+import { builtinTokenId, shownInternalTokenName } from '../../studio/internal-link.js';
 import { brandOf } from '../../edition.js';
 import { localObsTokenId } from '../../api/obs-local.js'; // Relay Max
 import { SWITCHER, VIDEO } from '../../../../shared/words.js';
@@ -119,7 +119,9 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     // Relay Pro §3: the built-in Studio token is marked (no Revoke in the UI). Relay Max: so is
     // the built-in token of the CTD OBS on this server, while it exists (server mode on).
     const builtin = new Set([builtinTokenId(repos.settings), localObsTokenId(repos.settings)].filter((id): id is string => id !== null));
-    const tokens = repos.apiTokens.list().map((t) => (builtin.has(t.id) ? { ...t, builtIn: true } : t));
+    // The overlay half's token reads as this product's ("Relay Max overlays (built in)"), whichever it was issued as.
+    const studioToken = builtinTokenId(repos.settings);
+    const tokens = repos.apiTokens.list().map((t) => (builtin.has(t.id) ? { ...t, ...(t.id === studioToken ? { name: shownInternalTokenName(t.name) } : {}), builtIn: true } : t));
     return { tokens, access: access(services, req) };
   });
 

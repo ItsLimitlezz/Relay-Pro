@@ -8,6 +8,7 @@ import type { ApiTokenInfo, ConnectedApp, PairingRequest } from '../../../../sha
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 import { installErrorHandler, truncate } from '../validation.js';
 import { isBuiltinToken, withoutBuiltinApp } from '../../studio/internal-link.js';
+import { wordsAreMax } from '../../../../shared/words.js';
 import { CONTROL_RE, MAX_API_TOKENS, profileLabel, scopesSchema, tokenNameSchema, tokenProfileSchema, uniqueScopes } from './tokens.js';
 
 const IdParams = z.object({ id: z.string().min(1).max(128) });
@@ -107,7 +108,7 @@ const pairingRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
     // Relay Pro: the entry of the built-in Studio (the one its built-in token registered) is how
     // CTD OBS finds the overlays. It isn't listed, and it can't be removed from here either.
     if (isBuiltinToken(repos.settings, connected.tokenId)) {
-      return sendError(reply, 409, 'This is Relay Pro Studio (the built-in overlays), which is part of Relay Pro, so it can\'t be removed.', 'builtin_app');
+      return sendError(reply, 409, wordsAreMax() ? 'These are the built-in overlays, which are part of Relay Max, so they can\'t be removed.' : 'This is Relay Pro Studio (the built-in overlays), which is part of Relay Pro, so it can\'t be removed.', 'builtin_app');
     }
     services.apps.remove(connected.id);
     // Its token keeps working (revoke it under API tokens to cut the app off); the app may register again.

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppConfig } from '../config.js';
-import { editionOf } from '../edition.js';
+import { brandOf, editionOf } from '../edition.js';
 
 /** Where Relay serves Overlay's admin UI and API (the prefix is stripped before forwarding). */
 export const STUDIO_PREFIX = '/studio';
@@ -76,8 +76,11 @@ const LOOPBACK_PROXY = ['127.0.0.1', '::1'];
  * SKP_EXPOSURE=lan, SKP_HOST=0.0.0.0 (OBS on the LAN keeps opening overlays at :4848),
  * SKP_FFMPEG=Relay's ffmpeg, SKP_LOG_LEVEL from LOG_LEVEL. Then `extra` (later wins). Always set
  * last: SKP_DATA_DIR, SKP_CONFIG_DIR, SKP_PORT, SKP_BASE_PATH=/studio, SKP_TRUST_PROXY with
- * loopback added to the operator's list, and SKP_RELAY_EDITION (`pro` or `max`: in Relay Max the
- * video engine is on this machine, so Overlay shares its overlays with it at a loopback address).
+ * loopback added to the operator's list, SKP_RELAY_EDITION (`pro` or `max`: in Relay Max the
+ * video engine is on this machine, so Overlay shares its overlays with it at a loopback address);
+ * and SKP_PRODUCT_NAME: the product this server is ("Relay Pro" or "Relay Max"), so what Overlay's own server says to a person or writes to the log names
+ * the same product as every page (docs/relay-pro/STUDIO.md). Words only: Overlay does nothing
+ * differently for it.
  */
 export function studioChildEnv(
   studio: Pick<StudioConfig, 'dataDir' | 'configDir' | 'port'>,
@@ -106,6 +109,7 @@ export function studioChildEnv(
     SKP_BASE_PATH: STUDIO_PREFIX,
     SKP_TRUST_PROXY: [...new Set([...trusted, ...LOOPBACK_PROXY])].join(','),
     [EDITION_ENV]: editionOf(appConfig),
+    SKP_PRODUCT_NAME: brandOf(appConfig),
   };
 }
 

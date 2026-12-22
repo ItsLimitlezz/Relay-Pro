@@ -112,6 +112,11 @@ describe('the product name', () => {
       expect(API_SCOPE_INFO[scope].help).toContain('through Relay Pro');
       expect(API_SCOPE_INFO[scope].help).not.toContain('CTD Relay');
     }
+    // "The Studio" is a name for the code, not for a person: a token's permissions say "overlays and shows".
+    expect(API_SCOPE_INFO['studio:admin'].label).toBe('Set up overlays and shows');
+    for (const scope of ['studio:read', 'studio:write', 'studio:admin'] as const) {
+      expect(`${API_SCOPE_INFO[scope].label} ${API_SCOPE_INFO[scope].help}`).not.toMatch(/Studio/);
+    }
     // A build's commit is one of this repository's (the footer's link), and the API guide is in it.
     expect(REPO_URL).toBe('https://github.com/ItsLimitlezz/Relay-Pro');
     expect(API_DOCS_URL).toBe(`${REPO_URL}/blob/main/relay/docs/API.md`);

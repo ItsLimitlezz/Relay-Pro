@@ -93,6 +93,8 @@ Four things do not exist in Relay today and are built for Max. The tables below 
 |-------|-------|-----|---------|------|
 | The Studio's OBS strip and page: connections to an OBS, scenes per connection | `/studio/` | keep | In Max the built-in connection to the engine is the only one shown, named "Switcher"; no "add a connection". In Relay Pro unchanged. | 2, 3 |
 | Overlay's pages call the app "Relay Pro" | `/studio/` | move | The same brand answer as Relay's own pages. | 1 |
+| Overlay's pages say "OBS" for what shows the overlays ("paste it into an OBS browser source", "Role in OBS", "Follow OBS", "OBS scenes", "converted for OBS", "Works with OBS 30 or newer") | `/studio/` | move | "the Switcher" in Max, from the header's answer (`words.switcher`): `overlay/src/ui/names.js` has the word for each place in a sentence. A template's "Works with OBS…" line is not shown. In Relay Pro and at Overlay's own address unchanged. **Built.** | 2 |
+| Overlay's server names the other half and itself: the connection "Relay Pro (built in)", its connector "CTD Relay", "sign in to Relay Pro", the templates' "Made by CTD Overlay" | `/studio/`, the log | move | The product's name, which Relay gives Overlay at start (`SKP_PRODUCT_NAME`, [STUDIO.md](STUDIO.md)): "Relay Max (built in)", "Relay Max · feeds chat…". In Relay Pro the connector is "Relay Pro", never "CTD Relay". **Built.** | 1 |
 
 ## CTD OBS Web's side (Lucia)
 

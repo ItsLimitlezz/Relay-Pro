@@ -164,9 +164,10 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
   assert.ok(state.asked.filter((r) => r.method === 'POST').every((r) => r.url === `${ADD}/${id}/add` && r.body === '{}'));
 });
 
-test('Relay Max while video or the Studio is off there (Relay offers no adding), and Relay Pro: the page is as it was, and Relay is asked nothing', opts, async (t) => {
+test('Relay Max while video or the Studio is off there (Relay offers no adding), and Relay Pro: the URLs to copy are in the open, and Relay is asked nothing', opts, async (t) => {
   const browser = await launchBrowser(t);
   for (const [name, more] of [['Relay Max, not offered', { env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(false) }], ['Relay Pro', { env: { SKP_RELAY_EDITION: 'pro' } }], ['Relay Pro, with what only Relay Max says', { shell: (shell) => ({ ...shell, videoOverlays: { path: ADD } }) }]]) {
+    const heading = name.startsWith('Relay Max') ? 'For OBS on another computer' : 'Add to OBS';
     const state = { asked: [], answer: { status: 200, body: { result: 'added', scene: 'Live', source: 'x' } } };
     const relay = await relayPro(t, ADMIN, { header: true, ...more, routes: relayRoutes(state) });
     relay.platform.overlays.create({ slug: 'chat', template: CHAT, settings: {} });
@@ -175,7 +176,7 @@ test('Relay Max while video or the Studio is off there (Relay offers no adding),
     await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && document.querySelector("[data-view] .copy-field input")', 20000);
     const seen = await page.eval(`(() => {
       const view = document.querySelector('[data-view]');
-      const section = [...view.querySelectorAll('section.card')].find((s) => s.querySelector(':scope > h2')?.textContent === 'Add to OBS');
+      const section = [...view.querySelectorAll('section.card')].find((s) => s.querySelector(':scope > h2')?.textContent === ${JSON.stringify(heading)});
       return {
         switcher: Boolean(view.querySelector('[data-switcher-card], [data-switcher-add]')),
         children: section ? [...section.children].map((c) => c.tagName + (c.className ? '.' + c.className : '')) : null,
@@ -184,10 +185,10 @@ test('Relay Max while video or the Studio is off there (Relay offers no adding),
       };
     })()`);
     assert.equal(seen.switcher, false, name);
-    assert.ok(seen.children, `${name}: the "Add to OBS" card`);
+    assert.ok(seen.children, `${name}: the "${heading}" card`);
     assert.equal(seen.children[0], 'H2', name);
     assert.ok(seen.urls.length > 0 && seen.urls.every(([u, shown]) => u.includes(`/o/chat?key=${key}`) && shown), `${name}: ${JSON.stringify(seen.urls)}`);
-    assert.doesNotMatch(seen.text, /Add to the Switcher|For OBS on another computer/, name);
+    assert.doesNotMatch(seen.text, heading === 'Add to OBS' ? /Add to the Switcher|For OBS on another computer/ : /Add to the Switcher|Add to OBS/, name);
     assert.deepEqual(state.asked, [], name);
     assert.deepEqual(problems(page), [], name);
     await page.close();

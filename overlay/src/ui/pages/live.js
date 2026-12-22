@@ -43,6 +43,7 @@ import { throughRelay } from '../through-relay.js';
 import { needsShow, showNotice, showWords, suggestedShow } from '../show-from-overlay.js';
 import { isRunning, streamStatus } from '../streams.js';
 import { firedText, MEDIA_ACTIONS, overlayPanel, quietLine, readDrawn, withoutMedia } from './live-overlay.js';
+import { obsName } from '../names.js';
 
 const PREVIEWS_KEY = 'skp.live.previews';
 const CUES_KEY = 'skp.live.cues';
@@ -193,7 +194,7 @@ function upgradeNote(groups, { show = false, live = false, compact = false } = {
     const versions = [...new Set(g.behind.map((o) => o.template.version))];
     const all = n === g.of;
     let advice;
-    if (live) advice = `upgrade ${it}${n === 1 ? ` ${where}` : `, ${where},`} after the ${show ? 'show' : 'stream'}, since an upgrade reloads ${it} in OBS.`;
+    if (live) advice = `upgrade ${it}${n === 1 ? ` ${where}` : `, ${where},`} after the ${show ? 'show' : 'stream'}, since an upgrade reloads ${it} in ${obsName()}.`;
     else if (!show || g.of === 1) advice = `upgrade ${it} ${where} before going live.`;
     else {
       advice = `upgrade ${it} ${all ? 'together' : 'too'}, ${where}, before going live.`;

@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { RouteOptions } from '../http/guards.js';
-import { DOCK_CSS, DOCK_HTML, DOCK_JS } from './dock-assets.js';
+import { brandOf } from '../edition.js';
+import { DOCK_CSS, dockHtml, dockJs } from './dock-assets.js';
 
 /**
  * Set on every dock response (overrides the app-wide policy): only same-origin scripts, styles and
@@ -33,11 +34,14 @@ function asset(body: string, type: string): Asset {
   return { body, type, etag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 27)}"` };
 }
 
-const ASSETS = {
-  html: asset(DOCK_HTML, 'text/html; charset=utf-8'),
-  js: asset(DOCK_JS, 'text/javascript; charset=utf-8'),
-  css: asset(DOCK_CSS, 'text/css; charset=utf-8'),
-};
+/** The dock names the product this server is: its title, its set-up steps, "Cannot reach Relay Max". */
+function assetsFor(product: string): { html: Asset; js: Asset; css: Asset } {
+  return {
+    html: asset(dockHtml(product), 'text/html; charset=utf-8'),
+    js: asset(dockJs(product), 'text/javascript; charset=utf-8'),
+    css: asset(DOCK_CSS, 'text/css; charset=utf-8'),
+  };
+}
 
 function send(req: FastifyRequest, reply: FastifyReply, a: Asset): FastifyReply {
   reply
@@ -51,7 +55,8 @@ function send(req: FastifyRequest, reply: FastifyReply, a: Asset): FastifyReply 
   return reply.send(a.body);
 }
 
-const dockRoutes: FastifyPluginAsync<RouteOptions> = async (app) => {
+const dockRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
+  const ASSETS = assetsFor(brandOf(services.config));
   app.get('/dock', async (req, reply) => send(req, reply, ASSETS.html));
   app.get('/dock/', async (req, reply) => send(req, reply, ASSETS.html));
   app.get('/dock/dock.js', async (req, reply) => send(req, reply, ASSETS.js));

@@ -35,6 +35,8 @@ const SETTINGS = {
   // Set by Relay's supervisor only: which product this runs inside, pro or max (Relay Max has its
   // video engine on this machine: app.js shareBase).
   relayEdition: ['SKP_RELAY_EDITION', null, false],
+  // Set by Relay's supervisor only: the product this is a part of ("Relay Pro", "Relay Max"). Words only (product.js).
+  productName: ['SKP_PRODUCT_NAME', null, false],
   timezone: ['TZ', 'timezone', true],
   githubToken: ['SKP_GITHUB_TOKEN', null, false], // a secret: for template sources in private repos
   githubClientId: ['SKP_GITHUB_CLIENT_ID', null, true], // an OAuth app's id (no secret): "Sign in with GitHub"
@@ -142,6 +144,10 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     throw new ConfigError(`${get('relayIdentityFile').source} is set (Relay Pro's managed mode): SKP_TRUST_PROXY must include 127.0.0.1 or ::1, where Relay Pro's proxy connects from.`);
   }
   const relayEdition = oneOf(get('relayEdition'), RELAY_EDITIONS, undefined);
+  // The product's name in this server's own words (product.js). Relay sets it with its other
+  // variables; alone it names nothing (CTD Overlay on its own keeps its words), and a value that
+  // isn't short plain text is left out with a warning: a name never stops the platform.
+  const productName = parseProductName(get('productName'), relayInternal !== undefined || relayIdentityFile !== undefined, warnings);
   const allowPlainInternet = parseBool(get('allowPlainInternet'), false);
   if (allowPlainInternet) {
     if (exposure !== 'lan') throw new ConfigError(`${get('allowPlainInternet').source} is only for SKP_EXPOSURE=lan (a port forward without HTTPS); public mode has its own TLS.`);
@@ -155,6 +161,7 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet,
     ...(relayInternal ? { relayInternal } : {}),
     ...(relayEdition ? { relayEdition } : {}),
+    ...(productName ? { productName } : {}),
     ...(relayIdentityFile !== undefined ? { relayIdentityFile: p.resolve(relayIdentityFile) } : {}), warnings: Object.freeze(warnings),
   });
 }
@@ -245,6 +252,23 @@ function readConfigFile(file) {
     }
   }
   return parsed;
+}
+
+// SKP_PRODUCT_NAME: 2 to 40 characters, letters, digits and single spaces, starting with a letter.
+// It ends up inside sentences, connection names and log lines, so nothing else is taken.
+const PRODUCT_NAME = /^[A-Za-z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*$/;
+function parseProductName(picked, managed, warnings) {
+  const v = str(picked);
+  if (v === undefined) return undefined;
+  if (v.length < 2 || v.length > 40 || !PRODUCT_NAME.test(v)) {
+    warnings.push(`${picked.source} isn't a product name (2 to 40 letters, digits and single spaces, like "Relay Max"): it is left out, and the words are the usual ones.`);
+    return undefined;
+  }
+  if (!managed) {
+    warnings.push(`${picked.source} is only for a platform that Relay runs (it sets it with SKP_RELAY_IDENTITY_FILE): it is left out.`);
+    return undefined;
+  }
+  return v;
 }
 
 function str({ value }) {

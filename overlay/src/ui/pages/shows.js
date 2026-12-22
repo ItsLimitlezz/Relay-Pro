@@ -21,7 +21,7 @@ import { badge, clock, confirm, empty, emptyState, every, field, formDialog, h, 
 import { nightBoundary } from '../night.js';
 import { followObsCard } from '../obs.js';
 import { addDays, browserZone, dateField, dateLabel, newNight, onWeekday, partsIn, showDayNow, weekdayName, zoneInput } from '../show-day.js';
-import { relayName, thePlatform } from '../names.js';
+import { obsName, obsWord, relayName, thePlatform } from '../names.js';
 import { addToShow, makeShow, suggestedShow } from '../show-from-overlay.js';
 import { timeInput, timeProblem } from '../time-field.js';
 import { bindingName, fedByForm, fedByWords } from '../streams.js';
@@ -844,16 +844,16 @@ export async function detail(view, ctx) {
 
   // ---- Follow OBS (09 §9.7): OBS scene → the show's scene, saved with the show's If-Match ----
   async function drawFollow(box, overlays) {
-    mount(box, h('section.card', h('h2', 'Follow OBS'), h('p.loading', 'Loading…')));
+    mount(box, h('section.card', h('h2', `Follow ${obsName()}`), h('p.loading', 'Loading…')));
     let cat;
-    try { cat = await loadCatalog(show, overlays, []); } catch (err) { mount(box, h('section.card', h('h2', 'Follow OBS'), notice(err.message, 'danger'))); return; }
+    try { cat = await loadCatalog(show, overlays, []); } catch (err) { mount(box, h('section.card', h('h2', `Follow ${obsName()}`), notice(err.message, 'danger'))); return; }
     const reload = async () => {
       try { await fresh(true); } catch (err) { if (err.status === 404) { showGone(); return; } toast(err); return; }
       drawFollow(box, await loadAll('/api/v1/overlays'));
     };
     mount(box, (show.overlays || []).length
       ? followObsCard({ resource: show, path: base(), scenes: cat.scenes, what: 'show', canWrite, reload })
-      : h('section.card', h('h2', 'Follow OBS'), h('p.muted', 'Pick the show\'s overlays first: then map OBS scenes to their scenes here.')));
+      : h('section.card', h('h2', `Follow ${obsName()}`), h('p.muted', `Pick the show's overlays first: then map ${obsWord()} scenes to their scenes here.`)));
   }
 
   // ---- Fed by: the connections every overlay of the show shows -------------------------------

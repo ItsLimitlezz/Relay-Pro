@@ -33,6 +33,7 @@ import { cleanFollowObs } from '../obs/mapping.js';
 import { ConflictError } from '../store/index.js';
 import { DEFAULT_RECIPE } from './recipe.js';
 import { isDate, isTime, isTimezone, nightBoundary, resolveTime, wallClock } from './time.js';
+import { relayName } from '../product.js';
 
 export const TRIGGER_LEAD_MS = 250;
 export const LIVE_MS = 12 * 60 * 60 * 1000;
@@ -272,13 +273,13 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     }
     // REC follows CTD Relay (rec-follow.js): reset and started when the show's Relay profile goes live.
     if (input.recFollowsRelay !== undefined) {
-      if (typeof input.recFollowsRelay !== 'boolean') bad('"recFollowsRelay" is true (REC starts from 0:00 when CTD Relay goes live) or false.');
+      if (typeof input.recFollowsRelay !== 'boolean') bad(`"recFollowsRelay" is true (REC starts from 0:00 when ${relayName()} goes live) or false.`);
       out.recFollowsRelay = input.recFollowsRelay;
     }
     // Finds its stream (find-stream.js): on for a new show unless sent off; stored, so a show saved
     // before it existed (no field) stays off.
     if (input.findsStream !== undefined) {
-      if (typeof input.findsStream !== 'boolean') bad('"findsStream" is true (when CTD Relay goes live near the go-live, the show starts) or false.');
+      if (typeof input.findsStream !== 'boolean') bad(`"findsStream" is true (when ${relayName()} goes live near the go-live, the show starts) or false.`);
       out.findsStream = input.findsStream;
     } else if (!partial) out.findsStream = true;
     return out;
@@ -586,7 +587,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const saved = store.put('shows', doc.id, next);
     for (const m of members(saved.data)) m.channel.setLocalState('show.recStartedAt', at);
     arm(saved);
-    log.info('REC started: CTD Relay went live', { show: doc.id, name: doc.data.name, profile, at: new Date(at).toISOString() });
+    log.info(`REC started: ${relayName()} went live`, { show: doc.id, name: doc.data.name, profile, at: new Date(at).toISOString() });
     record('show.rec-relay', { actor: 'platform', target: doc.data.name, show: doc.id, ...(profile ? { profile } : {}) });
     return view(store.get('shows', doc.id) || saved);
   }
@@ -669,7 +670,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     arm(saved);
     const words = { show: doc.id, name: d.name, profile: info.profile, at: new Date(at).toISOString(), goLive: next.goLive ?? null, ...(next.foundStream.plannedGoLive ? { plannedGoLive: next.foundStream.plannedGoLive } : {}), matchedBy: next.foundStream.matchedBy };
     if (kept) log.warn('a show found its stream; its go-live stays as planned (moved, it would not land on the stream\'s start on the show\'s date, or would move an act to another day)', { ...words, wouldBe: wall });
-    else log.info('a show found its stream: CTD Relay went live', words);
+    else log.info(`a show found its stream: ${relayName()} went live`, words);
     record('show.found-stream', { actor: info.actor || 'platform', target: d.name, show: doc.id, ...(info.profile ? { profile: info.profile } : {}), goLive: next.goLive ?? null, ...(next.foundStream.plannedGoLive ? { plannedGoLive: next.foundStream.plannedGoLive } : {}), matchedBy: next.foundStream.matchedBy });
     if (moved) notify(doc.id);
     return view(store.get('shows', doc.id) || saved);

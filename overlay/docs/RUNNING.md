@@ -119,6 +119,12 @@ and `SKP_RELAY_INTERNAL_TOKEN_FILE` (the token Relay wrote for it), and the conn
 renamed, and its chat and alert settings changed, but not deleted; its address and token are Relay
 Pro's. Set both variables or neither; the address must be on this machine.
 
+**The product's name** (`SKP_PRODUCT_NAME`, environment only, set by Relay): `Relay Pro` or `Relay
+Max`. With it the built-in connection is "Relay Max (built in)", its connector is the product and
+never "CTD Relay", and this server's own messages and log lines name it. Short plain text (2 to 40
+letters, digits and single spaces); anything else, or the variable without Relay's own, is left out
+with a warning. It changes words only. Without it nothing changes.
+
 **One sign-in inside Relay Pro** (managed mode): Relay Pro also sets `SKP_RELAY_IDENTITY_FILE`, the
 secret of the signed header (`x-relaypro-identity`) its proxy adds for the person signed in to Relay.
 With it CTD Overlay takes that person as its user (Relay's admins are admins, operators operators,

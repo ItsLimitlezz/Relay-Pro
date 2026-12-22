@@ -9,6 +9,10 @@
 // A test of something Relay itself answers gives it: shell(answer) → the header's answer to use
 // (Relay Max's, say), and routes(req, res, at, json) → true when it answered a request outside
 // /studio/ (a route of Relay's own).
+//
+// { edition: 'max' } is Relay Max: the header's answer names it, has its words and the Switcher's
+// item, and Overlay is started with its name (SKP_PRODUCT_NAME), as Relay starts it. Relay Pro
+// otherwise, named the same way.
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,16 +34,19 @@ const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect wi
 
 // The header's answer as Relay serves it to this person (relay/shared/shell.ts): the admin pages
 // for an admin; for anyone else the Studio's own two pages in the account menu.
-function shellFor(who) {
+function shellFor(who, edition = 'pro') {
   const admin = who.role === 'admin';
+  const max = edition === 'max';
   const nav = [
     ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['shows', 'Shows', '/studio/#/shows'],
-    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'],
+    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'], ...(max ? [['obs', 'Switcher', '/obs/']] : []),
     ['chat', 'Chat', '/chat'], ['reports', 'Reports', '/reports'], ['destinations', 'Destinations', '/destinations'],
     ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
   ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
   return {
-    brand: 'Relay Pro',
+    brand: PRODUCT[edition],
+    edition,
+    ...(max ? { words: { switcher: 'Switcher', video: 'video' } } : {}),
     user: { username: who.name, role: who.role },
     nav,
     account: admin ? [] : [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],
@@ -49,14 +56,15 @@ function shellFor(who) {
     version: { version: '0.2.120', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: '1.22' },
   };
 }
+export const PRODUCT = { pro: 'Relay Pro', max: 'Relay Max' };
 const STATUS = { profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }], pairings: [] };
 
 // → { platform, url, as, setStatus }: the platform, the stand-in's address, the person as the
 // platform's own functions take them (the account the first request through Relay made), and
 // setStatus(body): what GET /api/pro/status answers from now on. env: more SKP_* settings for
 // Overlay. shell(answer): the header's answer, changed; routes(req, res, at, json): more routes of
-// Relay's, true when it answered.
-export async function relayPro(t, who, { header = false, env = {}, shell = (answer) => answer, routes = () => false } = {}) {
+// Relay's, true when it answered. edition: 'pro' or 'max'.
+export async function relayPro(t, who, { header = false, env = {}, edition = 'pro', shell = (answer) => answer, routes = () => false } = {}) {
   let status = STATUS; // what Relay says of its profiles now: setStatus() changes it (a profile goes live)
   const root = tempDir(t);
   const secret = randomBytes(32);
@@ -66,7 +74,7 @@ export async function relayPro(t, who, { header = false, env = {}, shell = (answ
     argv: ['--port', '0'],
     env: {
       SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config'), SKP_EXPOSURE: 'lan', SKP_HOST: '127.0.0.1',
-      SKP_TRUST_PROXY: '127.0.0.1,::1', SKP_BASE_PATH: PREFIX, SKP_RELAY_IDENTITY_FILE: file, ...env,
+      SKP_TRUST_PROXY: '127.0.0.1,::1', SKP_BASE_PATH: PREFIX, SKP_RELAY_IDENTITY_FILE: file, SKP_PRODUCT_NAME: PRODUCT[edition], ...env,
     },
   });
   const platform = await startPlatform(config, { log: memoryLogger().log, scrypt: { N: 1024 }, templateDirs: [FIXTURE_TEMPLATES] });
@@ -78,7 +86,7 @@ export async function relayPro(t, who, { header = false, env = {}, shell = (answ
       const at = new URL(req.url, 'http://relay.invalid').pathname;
       if (routes(req, res, at, json)) return;
       req.resume();
-      if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shell(shellFor(who)));
+      if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shell(shellFor(who, edition)));
       else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, status);
       else if (header && at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
       else if (header && /^\/fonts\/[\w-]+\.woff2$/.test(at)) {

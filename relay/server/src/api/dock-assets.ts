@@ -3,9 +3,14 @@
 // server; the script sends it as an Authorization header to /api/v1. No inline scripts (CSP
 // script-src 'self'); user text is rendered with textContent only.
 
+import { PRODUCT_NAME } from '../../../shared/shell.js';
 import { PLATFORM_BADGES } from '../chat/overlay-assets.js';
 
-export const DOCK_HTML = `<!doctype html>
+/**
+ * The dock's page, naming the product this server is ("Relay Pro" or "Relay Max": edition.ts
+ * brandOf). The name is one of the two fixed ones, never text from a person.
+ */
+export const dockHtml = (product: string): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -13,15 +18,15 @@ export const DOCK_HTML = `<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
-<title>Relay dock</title>
+<title>${product} dock</title>
 <link rel="stylesheet" href="/dock/dock.css">
 </head>
 <body>
 <div id="setup" class="setup" hidden>
-  <h1>Relay dock</h1>
+  <h1>${product} dock</h1>
   <p id="setup-reason"></p>
   <ol>
-    <li>Open Relay in your browser and go to <b>Settings → API</b>.</li>
+    <li>Open ${product} in your browser and go to <b>Settings → API</b>.</li>
     <li>Click <b>OBS dock</b> (or create a token with <b>status:read</b> and <b>chat:read</b>).</li>
     <li>Copy the dock URL (it ends with <code>/dock#token=ctd_pat_…</code>).</li>
     <li>In OBS: <b>Docks → Custom Browser Docks</b>, paste it as the URL.</li>
@@ -53,6 +58,8 @@ export const DOCK_HTML = `<!doctype html>
 </body>
 </html>
 `;
+/** Relay Pro's page: what a server that says nothing of its edition serves. */
+export const DOCK_HTML = dockHtml(PRODUCT_NAME);
 
 export const DOCK_CSS = `:root {
   color-scheme: dark;
@@ -143,7 +150,7 @@ body.flash { animation: flash-bg 0.4s ease-in-out 3; }
 `;
 
 /** Embedded in a template literal: no backticks or placeholders besides the constants injected here. */
-export const DOCK_JS = `(function () {
+export const dockJs = (product: string): string => `(function () {
   'use strict';
   var BADGES = ${JSON.stringify(PLATFORM_BADGES)};
   var FALLBACK = { label: 'Chat', letter: '?', bg: '#888888', fg: '#FFFFFF' };
@@ -636,7 +643,7 @@ export const DOCK_JS = `(function () {
 
   function start() {
     if (!TOKEN_RE.test(token)) {
-      showSetup(token ? 'The token in the dock URL is not a Relay API token.' : 'No API token in the dock URL.');
+      showSetup(token ? 'The token in the dock URL is not a ${product} API token.' : 'No API token in the dock URL.');
       return;
     }
     setConn('Connecting…');
@@ -666,7 +673,7 @@ export const DOCK_JS = `(function () {
         showSetup('This dock link names a profile this token can’t show (deleted, or another profile’s token). Copy the dock link again in Settings → API.');
         return;
       }
-      setConn('Cannot reach Relay; retrying…', true);
+      setConn('Cannot reach ${product}; retrying…', true);
       setTimeout(start, Math.max(retryMs, err && err.retryAfter ? err.retryAfter * 1000 : 0));
       retryMs = Math.min(retryMs * 2, 30000);
     });
@@ -682,3 +689,5 @@ export const DOCK_JS = `(function () {
   start();
 })();
 `;
+/** Relay Pro's script. */
+export const DOCK_JS = dockJs(PRODUCT_NAME);

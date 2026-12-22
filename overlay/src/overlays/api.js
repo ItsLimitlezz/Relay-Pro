@@ -36,6 +36,7 @@
 import { connectionOf, profileOf } from '../bus/owners.js';
 import { ApiError } from '../http/api.js';
 import { FOLLOW_OBS_FIELDS } from '../obs/mapping.js';
+import { relayName } from '../product.js';
 
 export function overlayApiRoutes({ api, overlays, templates, shows, audit, base, connections, streams, obs }) {
   const tag = 'Overlays';
@@ -117,7 +118,7 @@ export function overlayApiRoutes({ api, overlays, templates, shows, audit, base,
   const recordKey = (who, req, action, slug, extra) => audit.record({ action, actor: who.label, ip: req.client?.ip, target: slug, ...extra });
   return [
     r({ method: 'GET', path: '/api/v1/overlays', scope: 'overlays:read', summary: 'List overlays, each with what feeds it and its stream status', paged: true, run: ({ url }) => api.paginate(overlays.list().map((d) => resource(docOf(d.data.slug))).sort((a, b) => (a.slug < b.slug ? -1 : 1)), url, (o) => o.slug) }),
-    r({ method: 'POST', path: '/api/v1/overlays', scope: 'overlays:write', summary: 'Create an overlay from an installed template (connections: "all", the default, or connection ids, or "<connection id>/<profile id>" for one CTD Relay profile)', body: { fields: ['slug', 'template', 'settings', 'connections', 'role'], nested: { template: ['id', 'version'] } }, status: 201, run: ({ body, who, req }) => {
+    r({ method: 'POST', path: '/api/v1/overlays', scope: 'overlays:write', summary: `Create an overlay from an installed template (connections: "all", the default, or connection ids, or "<connection id>/<profile id>" for one ${relayName()} profile)`, body: { fields: ['slug', 'template', 'settings', 'connections', 'role'], nested: { template: ['id', 'version'] } }, status: 201, run: ({ body, who, req }) => {
       checkConnections(body.connections);
       const doc = overlays.create({ slug: body.slug, template: body.template, settings: body.settings ?? {}, connections: body.connections ?? 'all', role: body.role });
       audit.record({ action: 'overlay.create', actor: who.label, ip: req.client?.ip, target: doc.data.slug, template: `${doc.data.template.id}@${doc.data.template.version}` });

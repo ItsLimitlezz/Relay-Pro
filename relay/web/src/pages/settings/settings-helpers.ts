@@ -355,14 +355,14 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'studio:read': {
     label: 'Read overlays and shows',
-    help: 'The Studio’s side of the API (/api/v1/studio): overlays, templates, shows and their timeline, state and events. Includes the overlays’ addresses with their keys.',
+    help: 'The overlays and shows part of the API (/api/v1/studio): overlays, templates, shows and their timeline, state and events. Includes the overlays’ addresses with their keys.',
   },
   'studio:write': {
     label: 'Run shows and overlays',
-    help: 'Everything “Read overlays and shows” gives, and changes: overlays, shows, cues, events and state. What an operator can do in the Studio.',
+    help: 'Everything “Read overlays and shows” gives, and changes: overlays, shows, cues, events and state. What an operator can do with overlays and shows.',
   },
   'studio:admin': {
-    label: 'Set up the Studio',
+    label: 'Set up overlays and shows',
     help: 'Everything “Run shows and overlays” gives, and the set-up: templates, media and connections. Never accounts or tokens. Only for tools you trust.',
   },
   'reports:read': {

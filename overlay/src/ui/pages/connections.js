@@ -24,7 +24,7 @@
 // another server is folded away under "Connect another server".
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { productName, relayName, switcherName, thePlatform } from '../names.js';
+import { obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
@@ -38,8 +38,9 @@ const STATUS = {
   error: ['danger', 'Not working'],
   disabled: [undefined, 'Turned off'],
 };
-const FEEDS = { 'chat.read': 'Chat', alerts: 'Alerts', viewers: 'Viewer count', 'stream.status': 'Live status', music: 'Now playing', obs: 'OBS scenes' };
-const PLATFORM = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', obs: 'OBS', custom: 'Other' };
+// Read when a card is drawn: in Relay Max the scenes are the Switcher's, and no OBS is named (names.js).
+const FEEDS = { 'chat.read': 'Chat', alerts: 'Alerts', viewers: 'Viewer count', 'stream.status': 'Live status', music: 'Now playing', get obs() { return switcherName() ? 'Scenes' : 'OBS scenes'; } };
+const PLATFORM = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', get obs() { return obsWord(); }, custom: 'Other' };
 // What later versions add, shown until a connector for it exists.
 const COMING = [
   { id: 'twitch', name: 'Twitch', what: 'Viewer count, live status, chat and alerts' },
@@ -65,7 +66,10 @@ const pairs = (def) => def?.auth === 'pairing';
 // Relay Pro §3: a connection built into Relay Pro (the built-in CTD Relay link): no delete, no
 // pairing, and its connection settings (address, token, certificate, profile) aren't shown.
 const BUILTIN_LOCKED = ['baseUrl', 'token', 'tlsFingerprint256', 'profile'];
-const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k))) } : schema);
+// A setting's help, a guide and a warning come from the server, which writes them for every
+// edition: where one names the CTD OBS plugin, Relay Max has the Switcher in its place.
+const inMaxWords = (text) => (switcherName() && typeof text === 'string' ? text.replace(/\b([Tt]he) (?:CTD )?OBS plugin\b/g, (_, the) => `${the} ${switcherName()}`) : text);
+const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k)).map(([k, v]) => [k, v?.description ? { ...v, description: inMaxWords(v.description) } : v])) } : schema);
 // Connect, or Connect again once it has a token (a refused one, or another profile).
 const connectLabel = (c) => (c.secretFields?.length ? 'Connect again' : 'Connect');
 const needsConnect = (c) => !c.secretFields?.length || c.health?.status === 'needs-reauth';
@@ -113,7 +117,7 @@ function hubLine(c) {
   }
   if (hub.status === 'starting') return h('p.small.muted', `Sharing its overlays with ${app}…`);
   if (hub.status === 'failed') return h('p.small.muted', `Not shared with ${app}: see the warning.`);
-  return h('p.small.muted', `Not shared with ${app}: ${hub.detail || 'off'}`);
+  return h('p.small.muted', `Not shared with ${app}: ${inMaxWords(hub.detail) || 'off'}`);
 }
 
 // The addresses the OBS plugin can add the overlays at (CTD Overlay's SKP_HOSTS and
@@ -159,10 +163,10 @@ function valueRows(state = {}, stale = []) {
       ].filter(Boolean).join(' · ');
     } else if (key === 'music.nowPlaying') { label = 'Now playing'; text = [value?.title, Array.isArray(value?.artists) ? value.artists.join(', ') : ''].filter(Boolean).join(' · '); }
     else if (key === 'obs.scene') continue; // the landscape scene's name, said by the row below
-    else if ((m = /^obs\.scene\.(landscape|vertical)$/.exec(key))) { label = `OBS scene (${m[1]})`; text = typeof value?.scene === 'string' ? value.scene : JSON.stringify(value); }
-    else if ((m = /^obs\.scenes\.(landscape|vertical)$/.exec(key))) { label = `OBS scenes (${m[1]})`; text = Array.isArray(value) ? `${value.length} in OBS${value.length ? `: ${value.slice(0, 6).map((s) => s?.scene).join(', ')}${value.length > 6 ? ', …' : ''}` : ''}` : JSON.stringify(value); }
-    else if ((m = /^obs\.(streaming|recording)$/.exec(key))) { label = `OBS ${m[1]}`; text = value ? 'Yes' : 'No'; }
-    else if ((m = /^obs\.(.+)$/.exec(key))) { label = `OBS ${m[1]}`; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
+    else if ((m = /^obs\.scene\.(landscape|vertical)$/.exec(key))) { label = `${obsWord()} scene (${m[1]})`; text = typeof value?.scene === 'string' ? value.scene : JSON.stringify(value); }
+    else if ((m = /^obs\.scenes\.(landscape|vertical)$/.exec(key))) { label = `${obsWord()} scenes (${m[1]})`; text = Array.isArray(value) ? `${value.length} in ${obsName()}${value.length ? `: ${value.slice(0, 6).map((s) => s?.scene).join(', ')}${value.length > 6 ? ', …' : ''}` : ''}` : JSON.stringify(value); }
+    else if ((m = /^obs\.(streaming|recording)$/.exec(key))) { label = switcherName() ? (m[1] === 'streaming' ? 'Sending video' : 'Recording') : `OBS ${m[1]}`; text = value ? 'Yes' : 'No'; }
+    else if ((m = /^obs\.(.+)$/.exec(key))) { label = `${obsWord()} ${m[1]}`; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
     else { label = key; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
     rows.push([label, stale.includes(key) ? `${text} (held: the service isn't answering)` : text]);
   }
@@ -179,7 +183,7 @@ function quotaBar(q) {
     h('p.small.muted', `Quota: ${q.used.toLocaleString()}${q.limit ? ` of ${q.limit.toLocaleString()}` : ''} used${q.resetsAt ? `, resets ${ago(q.resetsAt)}` : ''}`),
     pct !== undefined ? h('div.meter', { role: 'img', 'aria-label': `${pct}% of the quota used` }, bar) : null);
 }
-const warningsOf = (list) => (Array.isArray(list) && list.length ? list.map((w) => notice(w, 'warn')) : null);
+const warningsOf = (list) => (Array.isArray(list) && list.length ? list.map((w) => notice(inMaxWords(w), 'warn')) : null);
 
 // Splits a settings form's values into the definition's plain settings and its secrets.
 function split(def, values) {
@@ -192,7 +196,7 @@ function split(def, values) {
 
 function statusLine(c) {
   const [kind, label] = statusOf(c.health);
-  return h('p', { class: 'row' }, statusDot(kind, label), h('strong', label), c.health?.detail ? h('span', c.health.detail) : null);
+  return h('p', { class: 'row' }, statusDot(kind, label), h('strong', label), c.health?.detail ? h('span', inMaxWords(c.health.detail)) : null);
 }
 
 // A live check's outcome, as a dialog.
@@ -358,8 +362,8 @@ function guide(def) {
     h('h2', 'Before you start'),
     warningsOf(def.guide?.warnings),
     def.requiresPublicUrl && !def.publicUrlAvailable ? notice(`${def.name} delivers events to an address on the internet: set SKP_PUBLIC_URL (public mode) for its chat and alerts.`, 'warn') : null,
-    def.guide?.before ? h('p', def.guide.before) : null,
-    h('ol.steps', (def.guide?.steps || []).map((s) => h('li', s))),
+    def.guide?.before ? h('p', inMaxWords(def.guide.before)) : null,
+    h('ol.steps', (def.guide?.steps || []).map((s) => h('li', inMaxWords(s)))),
     r?.uri ? [
       h('h3', 'Redirect URI'),
       h('p.small.muted', 'Register exactly this address with the service (it compares it letter for letter):'),

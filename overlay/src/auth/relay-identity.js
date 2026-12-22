@@ -43,6 +43,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FORWARDING, isLoopback } from '../net.js';
+import { productName } from '../product.js';
 
 export const IDENTITY_HEADER = 'x-relaypro-identity';
 export const PEOPLE_HEADER = 'x-relaypro-people';
@@ -94,14 +95,14 @@ export class IdentitySecretError extends Error {}
 export function readIdentitySecret(file) {
   let text;
   try { text = readFileSync(file, 'utf8').trim(); } catch (err) {
-    throw new IdentitySecretError(`Can't read Relay Pro's identity secret ${file} (${err.code || err.message}): Relay Pro writes it before it starts Overlay.`);
+    throw new IdentitySecretError(`Can't read ${productName()}'s identity secret ${file} (${err.code || err.message}): ${productName()} writes it before it starts Overlay.`);
   }
-  if (!/^[0-9a-f]{64}$/.test(text)) throw new IdentitySecretError(`Relay Pro's identity secret ${file} isn't 64 hexadecimal characters: delete it and restart Relay Pro, which makes a new one.`);
+  if (!/^[0-9a-f]{64}$/.test(text)) throw new IdentitySecretError(`${productName()}'s identity secret ${file} isn't 64 hexadecimal characters: delete it and restart ${productName()}, which makes a new one.`);
   return Buffer.from(text, 'hex');
 }
 
-const DETAIL = 'This request\'s Relay Pro identity isn\'t valid: sign in to Relay Pro again, and open the Studio through Relay Pro\'s own address.';
-const PEOPLE_DETAIL = 'Only Relay Pro itself tells the Studio who its users are, in a request it signs.';
+const DETAIL = () => `This request's ${productName()} identity isn't valid: sign in to ${productName()} again, and open the Studio through ${productName()}'s own address.`;
+const PEOPLE_DETAIL = () => `Only ${productName()} itself tells the Studio who its users are, in a request it signs.`;
 
 // { of(req) → { identity } | { error, reason } | {}, csrfFor(sid) }. file: SKP_RELAY_IDENTITY_FILE.
 export function createRelayIdentity({ file, now = Date.now, log, read = readIdentitySecret }) {
@@ -127,7 +128,7 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
       secret = next;
       return changed;
     } catch (err) {
-      log?.warn('Relay Pro\'s identity secret could not be read again', { err: err.message });
+      log?.warn(`${productName()}'s identity secret could not be read again`, { err: err.message });
       return false;
     }
   };
@@ -143,9 +144,9 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
       // Each kind of refusal once in the log, so a misrouted proxy shows; never the header itself.
       if (!warned.has(reason)) {
         warned.add(reason);
-        log?.warn('refused a request with a Relay Pro identity header', { reason, ip: req.client?.ip });
+        log?.warn(`refused a request with a ${productName()} identity header`, { reason, ip: req.client?.ip });
       }
-      return { error: DETAIL, reason };
+      return { error: DETAIL(), reason };
     };
     if (typeof raw !== 'string' || raw.length > 4096) return fail('malformed');
     // Relay's proxy only: a trusted proxy, and this machine.
@@ -180,9 +181,9 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
   const refusedPeople = (req, reason, status = 401) => {
     if (!warned.has(`people:${reason}`)) {
       warned.add(`people:${reason}`);
-      log?.warn('refused a list of Relay Pro\'s users', { reason, ip: req.client?.ip });
+      log?.warn(`refused a list of ${productName()}'s users`, { reason, ip: req.client?.ip });
     }
-    return { error: PEOPLE_DETAIL, reason, status };
+    return { error: PEOPLE_DETAIL(), reason, status };
   };
 
   // The header, before any of the body is read: { claims }, or { error, reason, status }.
@@ -223,8 +224,8 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
     let users;
     try { users = parsePeople(bytes); } catch (err) {
       if (!(err instanceof PeopleError)) throw err;
-      log?.warn('Relay Pro\'s list of its users is not one: nothing was changed', { problem: err.message });
-      return { error: `Relay Pro's list of its users can't be taken (${err.message}): nothing was changed.`, reason: 'bad-list', status: 422 };
+      log?.warn(`${productName()}'s list of its users is not one: nothing was changed`, { problem: err.message });
+      return { error: `${productName()}'s list of its users can't be taken (${err.message}): nothing was changed.`, reason: 'bad-list', status: 422 };
     }
     lastPeople = { run: claims.run, seq: claims.seq };
     return { people: { at: claims.iat, users } };

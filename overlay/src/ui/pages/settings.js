@@ -14,7 +14,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
-import { inRelayPro, overlayName, productName, relayName, settingsName, thePlatform, thisPlatform } from '../names.js';
+import { inRelayPro, obsName, overlayName, ownName, productName, relayName, settingsName, thePlatform, thisPlatform } from '../names.js';
 import { opensRelaySettings, relaySettings, throughRelay } from '../through-relay.js';
 
 // ---- words -----------------------------------------------------------------------------------
@@ -49,7 +49,8 @@ const SCOPE_GROUPS = [
     ['media:write', 'Upload and delete media', 'Manage media'],
   ]],
   ['Connections', [
-    ['connections:read', 'See connections (Twitch, OBS …)', 'See connections'],
+    // A function: read when the list is drawn, since what shows the overlays comes with the header.
+    ['connections:read', () => `See connections (Twitch, ${obsName()} …)`, 'See connections'],
     ['connections:write', 'Set up and change connections', 'Change connections'],
   ]],
   ['Administration', [
@@ -327,7 +328,7 @@ async function securityMoved(panel, ctx) {
   mount(panel, h('div.stack', movedCard(ctx, 'Security',
     `Who can reach ${productName()}, and HTTPS, are set in ${productName()}'s settings.`,
     [['remote', 'Open Remote access'], ['https', 'Open HTTPS']],
-    spaced(h('p.small.muted', 'The addresses OBS opens the overlays at are in ', h('a', { href: '#/settings/about' }, 'About'), '.')))));
+    spaced(h('p.small.muted', `The addresses ${obsName()} opens the overlays at are in `, h('a', { href: '#/settings/about' }, 'About'), '.')))));
 }
 
 async function auditMoved(panel, ctx) {
@@ -449,7 +450,7 @@ function installationCard(ctx, life) {
       ? (mediaR.value || []).filter((m) => m?.url && (m.kind === 'image' || String(m.type || '').startsWith('image/')))
       : [];
 
-    const name = h('input', { type: 'text', maxlength: 60, value: current.name || '', placeholder: 'CTD Overlay', autocomplete: 'off' });
+    const name = h('input', { type: 'text', maxlength: 60, value: current.name || '', placeholder: ownName(), autocomplete: 'off' });
     const logo = h('select',
       h('option', { value: '' }, 'No logo'),
       images.map((m) => h('option', { value: m.url }, m.name || m.url)),
@@ -469,7 +470,7 @@ function installationCard(ctx, life) {
 
     const submit = h('button.btn.primary', { type: 'submit' }, 'Save name and logo');
     const form = h('form', { novalidate: true },
-      field('Name', name, { hint: 'Up to 60 characters. Empty: "CTD Overlay".' }),
+      field('Name', name, { hint: `Up to 60 characters. Empty: "${ownName()}".` }),
       field('Logo', logo, { hint: images.length ? 'One of the images uploaded in Media.' : 'Upload an image in Media first, then choose it here.' }),
       mediaR.status === 'rejected' ? notice(`Your images could not be listed: ${mediaR.reason?.message || 'try again later'}`, 'warn') : null,
       preview,
@@ -982,7 +983,7 @@ function tokenForm(mine, { onCreated, onCancel }) {
     const rows = scopes.filter(([id]) => have.has(id)).map(([id, text]) => {
       const input = h('input', { type: 'checkbox', value: id });
       boxes.push(input);
-      return choiceRow(input, text);
+      return choiceRow(input, typeof text === 'function' ? text() : text);
     });
     return rows.length ? h('div', h('h3', title), rows) : null;
   });
@@ -1394,8 +1395,8 @@ async function aboutTab(panel, ctx, life) {
       ['Running for', duration(info.uptimeS) || 'Unknown'],
       ['Data store', `${storeName}${store.schemaVersion !== undefined ? `, schema version ${store.schemaVersion}` : ''}`],
       ['Video conversion', caps.ffmpeg
-        ? `ffmpeg${caps.ffmpegVersion ? ` ${caps.ffmpegVersion}` : ''}: phone videos are converted for OBS`
-        : 'ffmpeg not found: phone videos are kept as uploaded, and OBS may not play them. Install ffmpeg, or set SKP_FFMPEG.'],
+        ? `ffmpeg${caps.ffmpegVersion ? ` ${caps.ffmpegVersion}` : ''}: phone videos are converted for ${obsName()}`
+        : `ffmpeg not found: phone videos are kept as uploaded, and ${obsName()} may not play them. Install ffmpeg, or set SKP_FFMPEG.`],
       ['Contents', [plural(counts.overlays ?? 0, 'overlay'), plural(counts.shows ?? 0, 'show'), plural(counts.templates ?? 0, 'template')].join(' · ')],
       ['API', h('a', { href: api.url('/api/v1/openapi.json'), target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
     ]));
@@ -1422,5 +1423,5 @@ async function aboutTab(panel, ctx, life) {
   // given for the overlays are the Studio's own (SKP_HOSTS, SKP_PUBLIC_URL) and shown nowhere else.
   const addresses = throughRelay(ctx.session) && infoR.status === 'fulfilled' ? appAddressRows(infoR.value?.appAddresses) : [];
   mount(panel, h('div.stack', health, platform,
-    addresses.length ? card('Overlay addresses', h('p.muted', 'Where OBS, or another app, opens the overlays.'), kv(addresses)) : null));
+    addresses.length ? card('Overlay addresses', h('p.muted', `Where ${obsName()}, or another app, opens the overlays.`), kv(addresses)) : null));
 }

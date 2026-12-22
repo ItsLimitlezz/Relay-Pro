@@ -324,9 +324,36 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
 | `SKP_HOSTS` | unless set (in Relay's environment or `hosts` in Overlay's `config.json`), what Relay knows: the OBS ingest host setting, `LAN_HTTP_HOST`, this machine's LAN addresses (not inside a container), the public address' host; LAN ones first (`studio/hosts.ts`, read at every start). Overlay builds the overlay URLs it shares with CTD OBS for them |
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
-| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
-| `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token "Relay Pro Studio (built in)" Relay issues at startup. Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
+| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)** (**Relay Max (built in)** in Relay Max: see `SKP_PRODUCT_NAME`), following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
+| `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token Relay issues at startup, named "Relay Pro Studio (built in)" in Relay Pro and "Relay Max overlays (built in)" in Relay Max (Settings → API shows this product's name for it, whichever it was issued as; Relay finds it by its id). Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
 | `SKP_RELAY_EDITION` | `pro` or `max`: which product this Relay is (`RELAY_EDITION`). Always set by Relay, whatever its own environment says. With `max`, Overlay also shares its overlays at `http://127.0.0.1:<OVERLAY_PORT>`, for the video engine on the same machine: see below |
+| `SKP_PRODUCT_NAME` | Always set, last (an operator's own value never reaches Overlay): `Relay Pro` or `Relay Max`, the product this server is (`RELAY_EDITION`). Words only: see below |
+
+### The product's name in Overlay's own words (`SKP_PRODUCT_NAME`)
+
+Overlay's server does not know which of the two products it is a part of; its pages learn it from
+the header's answer (`GET /api/pro/shell`), but what the server writes itself has no header to ask:
+a connection's name, a connector's name and guide, a refusal's message, a line of the log. So Relay
+says it at every start, and `overlay/src/product.js` is where those words ask.
+
+- **What follows it.** The built-in connection is made as **`<name> (built in)`**, and one this
+  code named before (`Relay Pro (built in)`, `Relay Max (built in)`, `CTD Relay (built in)`) is
+  renamed at the next start; a name a person gave it stays. The `ctd-multistream` connector's name,
+  settings help and guide say the product, never "CTD Relay" (on Connections and in an overlay's
+  Fed by: "Relay Max · feeds chat, alerts…"). Messages about being run by Relay say it ("sign in to
+  Relay Max"), and so do the log's lines.
+- **What never follows it.** Ids, scopes, stored values, API fields and anything a client matches
+  on: the connector is still `ctd-multistream`, the connection's `source` still `relay-pro`. Overlay
+  does nothing differently for the name, and it is not how anything learns the edition.
+- **Checked.** 2 to 40 characters: letters, digits and single spaces, starting with a letter. A
+  value that is anything else is left out with a warning at startup, and so is one set without
+  Relay's own variables (`SKP_RELAY_IDENTITY_FILE` or the internal link): a name never stops
+  Overlay, and CTD Overlay on its own keeps its words whatever the variable says.
+- **Without it** every word is what it was before Relay Max: "Relay Pro" where a sentence is about
+  being run by Relay, "CTD Relay" and "CTD Overlay" elsewhere.
+- **OBS or the Switcher** is not decided here. Relay Max's pages say "the Switcher" where Relay
+  Pro's say "OBS" from the header's answer (`words.switcher`, `overlay/src/ui/names.js`): the
+  server's own words name the product only.
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,

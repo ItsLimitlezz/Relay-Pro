@@ -19,7 +19,7 @@ them at its root too.
 | `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
 | `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
-| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header; whether that header is shown (`inRelayPro()`), and what a sentence calls the overlay half and this UI's Settings page. |
+| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or the product's name (Relay Pro, Relay Max) for both under its header; whether that header is shown (`inRelayPro()`), what a sentence calls the overlay half and this UI's Settings page, and what shows the overlays: OBS, or the Switcher in Relay Max (`obsName()`, `obsWord()` and the others: one for each place in a sentence). A new sentence about OBS asks them, never writes "OBS" itself; a constant with such a sentence is a function, since the answer comes with the header. |
 | `through-relay.js` | Whether the person came through Relay Pro (managed mode, a session through Relay), who may open Relay Pro's settings, and the addresses of its pages. The Settings and Connections pages ask it, to not offer what Relay Pro's own pages do. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |

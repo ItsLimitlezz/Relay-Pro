@@ -49,6 +49,7 @@ import { templateRoutes } from './templates/api.js';
 import { createTemplateListing } from './templates/listing.js';
 import { createGithub, githubRoutes } from './templates/github.js';
 import { createTemplateSources } from './templates/sources.js';
+import { relayName, setProductName } from './product.js';
 import { VERSION } from './version.js';
 
 // code: 'locked' when another process holds the data directory, else 'startup'.
@@ -75,6 +76,8 @@ export class StartupError extends Error {
 // github: test hooks for GitHub's device sign-in ({ secondMs }: how long a second of its polling
 // interval is).
 export function openData(config, { log, templateDirs = [], purpose = 'platform', ffmpeg, media: mediaOptions = {}, fetch, sourceLimits, lookup, clock = {}, readOnly = false, connectors: connectorOptions = {}, github: githubOptions = {} }) {
+  // The product's name in this server's own words, before anything that writes one (product.js).
+  setProductName(config.productName);
   ensureDir(config.dataDir, 'data directory', 'SKP_DATA_DIR');
   ensureDir(config.configDir, 'config directory', 'SKP_CONFIG_DIR', 0o700);
   let lock;
@@ -314,7 +317,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // Relay Pro §3: inside Relay Pro, the built-in CTD Relay connection (no pairing), made or brought
   // up to date before the connections start (connectors/builtin-relay.js).
   const builtinRelay = config.relayInternal ? createBuiltinRelay({ host: connectors, link: config.relayInternal, bus, log: log.child('connectors') }) : null;
-  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error('the built-in CTD Relay connection could not be made', { err: err.message }));
+  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error(`the built-in ${relayName()} connection could not be made`, { err: err.message }));
   connectors.start().catch((err) => log.error('connections could not start', { err }));
   builtinRelay?.watch();
 

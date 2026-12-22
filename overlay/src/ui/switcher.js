@@ -9,6 +9,7 @@
 // Without it (Relay Pro, CTD Overlay on its own) switcherPlace() is null and nothing here is drawn.
 
 import { h, mount, notice, run } from './dom.js';
+import { switcherName } from './names.js';
 
 // How Relay's own pages send a change (the shell's logout.csrf says the same): the session's
 // token, read fresh, in a header.
@@ -62,9 +63,15 @@ async function add(id) {
   return { result: body.result, scene: body.scene.slice(0, 200) };
 }
 
-// The card on an overlay's page: the button, what happened, and a way to pick another scene.
+// The card that puts an overlay on stream, on its own page and on Live: the button in Relay Max;
+// the URLs to copy in Relay Pro and on its own. In Relay Max while there is no button (video is
+// off, or it isn't this person's to do) the URLs are there, for the only OBS they are for.
+export const addCard = (overlay, manual) => (place ? switcherCard(overlay, manual)
+  : h('section.card.stack', h('h2', switcherName() ? 'For OBS on another computer' : 'Add to OBS'), manual));
+
+// The card with the button: the button, what happened, and a way to pick another scene.
 // manual: what the page shows for OBS on another computer (the URLs to copy), kept below, closed.
-export function switcherCard(overlay, manual) {
+function switcherCard(overlay, manual) {
   const { name, page } = place;
   const said = h('div', { 'aria-live': 'polite', dataset: { switcherResult: '' } });
   const open = () => (page ? [' ', h('a', { href: page }, `Open the ${name}`)] : []);

@@ -2942,7 +2942,9 @@ At least one of `recording`, `streaming` and `scene`, in any mix (`{ "streaming"
 
 In Relay Pro, Relay starts its built-in Overlay itself and links it with no pairing:
 
-- At startup Relay issues (or reuses) the API token **"Relay Pro Studio (built in)"**: every
+- At startup Relay issues (or reuses) the API token **"Relay Pro Studio (built in)"** (in Relay Max
+  **"Relay Max overlays (built in)"**; Relay finds it by its id, never its name, and Settings → API
+  shows this product's name for one issued under the other): every
   profile, scopes `status:read`, `chat:read`, `apps:read`, `apps:write` (what pairing gives CTD
   Overlay; OBS state is `status:read`). It is in Settings → API marked *built in*, without Revoke
   (`DELETE /api/tokens/{id}` answers `409 builtin_token`), and the hub never supersedes it (§9.3).

@@ -48,7 +48,7 @@ import { bindStudio, createStudio, describeStudio, studioOf } from './studio/ind
 import { createStudioHealth, studioHealthReporter } from './studio/health.js';
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
-import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { internalLinkEnv, internalLinkOwner, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { editionOf, isMax } from './edition.js';
 import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
@@ -642,7 +642,7 @@ export async function main(): Promise<void> {
   // Relay Pro §3: the built-in Overlay's link (token file + loopback-only /api/v1; studio/internal-link.ts).
   // Before the supervisor starts Overlay (it reads internalLinkEnv()). A failure never stops Relay.
   const internalLink = await startInternalLink(services, app).catch((err: unknown) => {
-    log.error({ error: errorMessage(err) }, 'internal link for Relay Pro Studio could not start');
+    log.error({ error: errorMessage(err) }, `internal link for ${internalLinkOwner()} could not start`);
     return null;
   });
   // The Studio child gets the link's address and token file at every start (none when it didn't start).

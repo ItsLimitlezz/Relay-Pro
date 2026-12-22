@@ -81,7 +81,7 @@ import { ScopeUpgradesCard } from './ScopeUpgradesCard';
 
 /** Why a built-in token has no Revoke button. Relay Pro runs one part itself, Relay Max two. */
 export const BUILT_IN_TOKEN_HELP = IS_MAX
-  ? `${PRODUCT_NAME} issues this token for a part it runs itself: the Studio's built-in overlays and shows, or the ${VIDEO} engine of this server. It can't be revoked here.`
+  ? `${PRODUCT_NAME} issues this token for a part it runs itself: its built-in overlays and shows, or the ${VIDEO} engine of this server. It can't be revoked here.`
   : `${PRODUCT_NAME} issues this token for its built-in overlays and shows. It can't be revoked here.`;
 
 export const API_DOCS_URL = `${REPO_URL}/blob/main/relay/docs/API.md`;

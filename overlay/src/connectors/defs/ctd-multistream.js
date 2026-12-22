@@ -96,6 +96,7 @@
 import { readSse } from '../sse-client.js';
 import { VERSION } from '../../version.js';
 import { APP_ID, appIdFor, createHub } from './ctd-multistream-hub.js';
+import { overlayName, relayName } from '../../product.js';
 
 const PLATFORMS = ['twitch', 'youtube', 'kick', 'facebook', 'x', 'instagram', 'tiktok', 'custom'];
 const ROLES = new Set(['broadcaster', 'moderator', 'vip', 'subscriber', 'member', 'verified', 'founder', 'artist', 'bot']);
@@ -114,7 +115,7 @@ const CLOCK_GAP_MS = 1000;
 const CLOCK_RESYNC_MS = 5 * 60 * 1000;
 const CLOCK_RETRY_MS = 30 * 1000; // a sync that failed (unreachable a moment) tries again this soon
 const CLOCK_SETTLE_MS = 300; // a session change waits this long for the rest of its events
-const CLOCK_OLD = 'This CTD Relay is older than v1.3: overlays get no stream clock (run time, timecode). Update CTD Relay to use them.';
+const CLOCK_OLD = () => `This ${relayName()} is older than v1.3: overlays get no stream clock (run time, timecode). Update ${relayName()} to use them.`;
 const SCOPES = ['status:read', 'chat:read', 'apps:read', 'apps:write']; // what pairing asks for
 const OBS_CANVASES = ['landscape', 'vertical'];
 const OBS_SCENE_CHARS = 200;
@@ -122,8 +123,8 @@ const OBS_IDS = 500; // OBS event ids remembered per profile, to drop one seen t
 const OBS_LIST = 200; // scenes kept of a canvas's list
 const TOKEN = /^ctd_pat_[A-Za-z0-9_-]{16,200}$/;
 const EVERY = '*'; // the Profile setting's "Every profile" (empty means it too)
-const NOT_CONNECTED = 'Not connected yet: press Connect, then approve the code in CTD Relay → Settings → API (or paste a token into this connection\'s settings).';
-const REAUTH = 'CTD Relay refused the token: it was revoked or is wrong. Press Connect again and approve the code in CTD Relay → Settings → API (or paste a new token into this connection\'s settings).';
+const NOT_CONNECTED = () => `Not connected yet: press Connect, then approve the code in ${relayName()} → Settings → API (or paste a token into this connection's settings).`;
+const REAUTH = () => `${relayName()} refused the token: it was revoked or is wrong. Press Connect again and approve the code in ${relayName()} → Settings → API (or paste a new token into this connection's settings).`;
 
 const platformOf = (p) => (PLATFORMS.includes(p) ? p : 'custom');
 const userIdOf = (id) => (PLATFORMS.includes(id.split(':')[0]) ? id : `custom:${id}`);
@@ -175,19 +176,21 @@ function profileView(p) {
 
 export const ctdMultistream = {
   id: 'ctd-multistream',
-  name: 'CTD Relay',
+  // Its name and the words of its settings and guide name the product when Relay runs this
+  // (product.js): read when the connectors are registered, which copies them.
+  get name() { return relayName(); },
   platform: 'custom',
   platforms: [...PLATFORMS, 'obs', 'spotify'],
   relay: true,
   capabilities: ['chat.read', 'alerts', 'viewers', 'stream.status', 'obs', 'music'],
   auth: 'pairing',
   sharesOverlays: true,
-  fields: {
+  get fields() { return {
     type: 'object',
     required: ['baseUrl'],
     properties: {
-      baseUrl: { type: 'string', title: 'API address', maxLength: 300, examples: ['http://192.0.2.50:30080/api/v1'], description: 'The LAN URL from CTD Relay → Settings → API, ending in /api/v1.', 'x-skp-egress': 'lan' },
-      token: { type: 'string', title: 'API token', writeOnly: true, pattern: '^ctd_pat_[A-Za-z0-9_-]{16,200}$', description: 'Only to paste a token instead of Connect: ctd_pat_… from CTD Relay → Settings → API, with chat:read and status:read (and apps:read, apps:write to share overlays with the OBS plugin).' },
+      baseUrl: { type: 'string', title: 'API address', maxLength: 300, examples: ['http://192.0.2.50:30080/api/v1'], description: `The LAN URL from ${relayName()} → Settings → API, ending in /api/v1.`, 'x-skp-egress': 'lan' },
+      token: { type: 'string', title: 'API token', writeOnly: true, pattern: '^ctd_pat_[A-Za-z0-9_-]{16,200}$', description: `Only to paste a token instead of Connect: ctd_pat_… from ${relayName()} → Settings → API, with chat:read and status:read (and apps:read, apps:write to share overlays with the OBS plugin).` },
       tlsFingerprint256: { type: 'string', title: 'Certificate fingerprint (SHA-256)', pattern: '^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$', description: 'Only for an https:// address with a self-signed certificate: the fingerprint shown in Settings → API.' },
       profile: { type: 'string', title: 'Profile', maxLength: 100, pattern: '^[^\\s/?#]+$', 'x-skp-choices': true, description: 'Only for a token that reads every profile: "Every profile" (the default; each profile is its own stream here, new ones too), or the one profile this connection follows.' },
       chat: { type: 'boolean', title: 'Chat', default: true, description: 'Chat from every platform it streams to, merged.' },
@@ -196,24 +199,24 @@ export const ctdMultistream = {
       showJoins: { type: 'boolean', title: 'Show who joined', default: false, description: 'Instagram and TikTok mix "dj_fan joined" lines into their comments, many of them on a busy live. Off: chat shows comments only. On: they reach overlays marked as joins (a template may show them lighter).' },
       allowAppOverlays: { type: 'boolean', title: 'Let other apps create overlays', default: true, description: 'The CTD OBS plugin can ask for a new overlay (a TAKEOVER for this profile, say): it is made from an installed template and fed by this connection only.' },
     },
-  },
-  guide: {
-    before: 'CTD Relay streams to every platform at once and merges their chat. This connection follows its profiles (every one, or one): each profile\'s merged chat, alerts, viewer counts, live status and what its Spotify plays, over your local network, each profile a stream of its own here. It also shares the overlays it feeds with the CTD OBS plugin through CTD Relay.',
+  }; },
+  get guide() { return {
+    before: `${relayName()} streams to every platform at once and merges their chat. This connection follows its profiles (every one, or one): each profile's merged chat, alerts, viewer counts, live status and what its Spotify plays, over your local network, each profile a stream of its own here. It also shares the overlays it feeds with the CTD OBS plugin through ${relayName()}.`,
     steps: [
-      'In CTD Relay, open Settings → API and copy the LAN URL (it ends in /api/v1, like http://192.0.2.50:30080/api/v1) into "API address".',
+      `In ${relayName()}, open Settings → API and copy the LAN URL (it ends in /api/v1, like http://192.0.2.50:30080/api/v1) into "API address".`,
       'Press Connect: a code appears here.',
-      'In CTD Relay → Settings → API, a banner says CTD Overlay wants to connect: check the code is the same, pick the profile (every profile, or one), and approve.',
+      `In ${relayName()} → Settings → API, a banner says ${overlayName()} wants to connect: check the code is the same, pick the profile (every profile, or one), and approve.`,
       'It connects by itself within seconds. Following every profile, each one shows up here on its own (new ones too): pick which profile feeds each overlay in its "Fed by".',
     ],
     warnings: [
       { text: 'Chat from Instagram, TikTok, X and Facebook profiles is read from their live pages: it has no moderation events, so a message deleted there stays on screen.' },
     ],
-  },
+  }; },
 
   validate(config) {
     let u;
-    try { u = new URL(config.baseUrl); } catch { return 'The API address isn\'t a URL: copy the LAN URL from CTD Relay → Settings → API.'; }
-    if (!/\/api\/v1\/?$/.test(u.pathname)) return 'The API address ends in /api/v1: copy the LAN URL from CTD Relay → Settings → API.';
+    try { u = new URL(config.baseUrl); } catch { return `The API address isn't a URL: copy the LAN URL from ${relayName()} → Settings → API.`; }
+    if (!/\/api\/v1\/?$/.test(u.pathname)) return `The API address ends in /api/v1: copy the LAN URL from ${relayName()} → Settings → API.`;
     if (config.tlsFingerprint256 && u.protocol !== 'https:') return 'A certificate fingerprint is only for an https:// address.';
     return undefined;
   },
@@ -229,7 +232,7 @@ export const ctdMultistream = {
         r = await api('/pairing', { method: 'POST', json: { appName: 'CTD Overlay', kind: 'ctd-overlay', scopes: SCOPES, profileId: null }, retries: 0 });
       } catch (err) {
         if (err.status === 429) throw Object.assign(new Error(`It has too many connection requests waiting. Approve or deny them in its Settings → API, or press Connect again in ${minutes(err.retryAfterMs || 60000)}.`), { status: 429, retryAfterMs: err.retryAfterMs });
-        if (err.status === 404) throw new Error('This CTD Relay can\'t pair (it is older than v1.2): paste a token from its Settings → API into this connection\'s settings instead, or update it.');
+        if (err.status === 404) throw new Error(`This ${relayName()} can't pair (it is older than v1.2): paste a token from its Settings → API into this connection's settings instead, or update it.`);
         throw new Error(`It couldn't be asked to connect: ${err.message}`);
       }
       const d = r.data && typeof r.data === 'object' ? r.data : {};
@@ -242,10 +245,10 @@ export const ctdMultistream = {
       try {
         r = await api(`/pairing/${encodeURIComponent(state.id)}/token`, { method: 'POST', json: { pollSecret: state.secret }, retries: 0, timeoutMs: 8000 });
       } catch (err) {
-        if (err.status === 403) throw Object.assign(new Error('The connection was denied in CTD Relay. Press Connect again if that was a mistake.'), { code: 'denied' });
-        if (err.status === 410) throw Object.assign(new Error('The code expired before it was approved (or CTD Relay restarted). Press Connect again for a new one.'), { code: 'expired' });
+        if (err.status === 403) throw Object.assign(new Error(`The connection was denied in ${relayName()}. Press Connect again if that was a mistake.`), { code: 'denied' });
+        if (err.status === 410) throw Object.assign(new Error(`The code expired before it was approved (or ${relayName()} restarted). Press Connect again for a new one.`), { code: 'expired' });
         if (err.status === 429) return { pending: true, waitMs: err.retryAfterMs };
-        if (err.status >= 400 && err.status < 500) throw new Error(`CTD Relay refused the connection request: ${err.message}`);
+        if (err.status >= 400 && err.status < 500) throw new Error(`${relayName()} refused the connection request: ${err.message}`);
         return { pending: true }; // unreachable for a moment, or a 5xx: it keeps trying until the code expires
       }
       const d = r.data && typeof r.data === 'object' ? r.data : {};
@@ -253,7 +256,7 @@ export const ctdMultistream = {
       if (d.status === 'approved' && TOKEN.test(d.token || '')) {
         return { secrets: { token: d.token }, audit: { profile: str(d.profileId) ? d.profileId : 'every profile', scopes: (Array.isArray(d.scopes) ? d.scopes.filter(str) : []).join(' ').slice(0, 200) } };
       }
-      throw new Error('CTD Relay approved the connection but sent no token this version can use. Press Connect again.');
+      throw new Error(`${relayName()} approved the connection but sent no token this version can use. Press Connect again.`);
     },
   },
 
@@ -390,7 +393,7 @@ export const ctdMultistream = {
       ctx.setHealth({
         status: down.length ? 'degraded' : 'connected',
         detail: down.length ? `${said(down[0])}${down.length > 1 ? ` (and ${down.length - 1} more down)` : ''}` : `Receiving ${[...kinds, 'live status'].join(', ')} from ${all.length} destination${all.length === 1 ? '' : 's'}${of}.`,
-        warnings: [...(hub?.warning ? [hub.warning] : []), ...(clockOld === 'old' ? [CLOCK_OLD] : []), ...notices.map((n) => n.text)],
+        warnings: [...(hub?.warning ? [hub.warning] : []), ...(clockOld === 'old' ? [CLOCK_OLD()] : []), ...notices.map((n) => n.text)],
       });
     }
 
@@ -453,7 +456,7 @@ export const ctdMultistream = {
         f.view = profileView(p);
       }
       for (const f of [...feeds.values()]) if (!items.some((p) => p.id === f.id)) dropFeed(f);
-      if (!feeds.size) throw fatal('CTD Relay has no profile to follow.');
+      if (!feeds.size) throw fatal(`${relayName()} has no profile to follow.`);
       showProfiles();
       return { items, added };
     }
@@ -465,10 +468,10 @@ export const ctdMultistream = {
       if (limitedTo) {
         let r;
         try { r = await get(`/profiles/${encodeURIComponent(limitedTo)}`); } catch (err) {
-          if (err.status === 404) throw fatal('The CTD Relay profile this connection\'s token reads was deleted: press Connect again and pick another profile.');
+          if (err.status === 404) throw fatal(`The ${relayName()} profile this connection's token reads was deleted: press Connect again and pick another profile.`);
           throw err;
         }
-        if (!r.data || !str(r.data.id)) throw new Error('CTD Relay answered GET /profiles/<id> with something this version doesn\'t understand.');
+        if (!r.data || !str(r.data.id)) throw new Error(`${relayName()} answered GET /profiles/<id> with something this version doesn't understand.`);
         feeds.set('', newFeed(r.data.id));
         return setProfile(r.data);
       }
@@ -479,7 +482,7 @@ export const ctdMultistream = {
         return undefined;
       }
       const p = items.find((x) => x.id === cfg.profile);
-      if (!p) throw fatal('The profile picked in this connection\'s settings isn\'t in CTD Relay any more: pick another in its settings (or "Every profile").');
+      if (!p) throw fatal(`The profile picked in this connection's settings isn't in ${relayName()} any more: pick another in its settings (or "Every profile").`);
       feeds.set('', newFeed(p.id));
       return setProfile(p);
     }
@@ -505,8 +508,8 @@ export const ctdMultistream = {
       try { r = await get(`/profiles/${encodeURIComponent(profile.id)}`, { retries: 0 }); } catch (err) {
         if (err.status === 404) {
           ctx.fail(new Error(limitedTo
-            ? `The profile "${profile.name}" was deleted in CTD Relay, and this connection's token reads only that profile: press Connect again and pick another.`
-            : `The profile "${profile.name}" was deleted in CTD Relay: pick another in this connection's settings (or "Every profile").`), { retry: false });
+            ? `The profile "${profile.name}" was deleted in ${relayName()}, and this connection's token reads only that profile: press Connect again and pick another.`
+            : `The profile "${profile.name}" was deleted in ${relayName()}: pick another in this connection's settings (or "Every profile").`), { retry: false });
           return;
         }
         throw err;
@@ -685,7 +688,7 @@ export const ctdMultistream = {
       if (!r || (r.status === 404 && r.data?.code === 'unknown_profile')) return;
       if (r.status === 404 || r.status === 403) {
         musicOld = true;
-        ctx.log.info(r.status === 404 ? 'CTD Relay has no Spotify now playing (older than v1.8)' : 'The token can\'t read now playing');
+        ctx.log.info(r.status === 404 ? `${relayName()} has no Spotify now playing (older than v1.8)` : 'The token can\'t read now playing');
         return;
       }
       if (r.data && typeof r.data === 'object' && Object.hasOwn(r.data, 'nowPlaying')) showMusic(feed, r.data.nowPlaying);
@@ -718,13 +721,13 @@ export const ctdMultistream = {
         // 403: the token can't read it after all; nothing to say about the server.
         clockOld = r.status === 404 ? 'old' : 'denied';
         if (r.status === 404) {
-          ctx.log.info('CTD Relay has no stream clock (older than v1.3)');
+          ctx.log.info(`${relayName()} has no stream clock (older than v1.3)`);
           health();
         }
         return undefined;
       }
       const d = r.data && typeof r.data === 'object' ? r.data : {};
-      if (!Number.isFinite(d.receivedAt) || !Number.isFinite(d.sentAt)) throw new Error('CTD Relay answered GET /clock with something this version doesn\'t understand.');
+      if (!Number.isFinite(d.receivedAt) || !Number.isFinite(d.sentAt)) throw new Error(`${relayName()} answered GET /clock with something this version doesn't understand.`);
       return { offset: ((d.receivedAt - t0) + (d.sentAt - t3)) / 2, delay: (t3 - t0) - (d.sentAt - d.receivedAt), at: t3, data: d };
     }
 
@@ -1043,7 +1046,7 @@ export const ctdMultistream = {
       active = true;
       health();
       readSse(res.body, onFrame, { onActivity: () => { active = true; }, onComment: () => { caughtUp = true; } }).then(
-        () => { if (!stopping) ctx.fail(new Error('CTD Relay closed the event stream; reconnecting.')); },
+        () => { if (!stopping) ctx.fail(new Error(`${relayName()} closed the event stream; reconnecting.`)); },
         (err) => { if (!stopping) ctx.fail(err); },
       );
     }
@@ -1072,7 +1075,7 @@ export const ctdMultistream = {
     // The hub: with apps:write the overlays it feeds are shared with the OBS plugin.
     function hubFor() {
       if (!v12 || (!profile && !every)) {
-        ctx.setInfo('hub', { status: 'off', detail: 'This CTD Relay is older than v1.2: it has no hub to share overlays through.' });
+        ctx.setInfo('hub', { status: 'off', detail: `This ${relayName()} is older than v1.2: it has no hub to share overlays through.` });
         return null;
       }
       if (!scopes.includes('apps:write')) {
@@ -1091,13 +1094,13 @@ export const ctdMultistream = {
         allowMaking: () => cfg.allowAppOverlays !== false,
         isOld: (env) => old(env, OLD_ALERT_MS),
         onChange: health,
-        reauth: () => ctx.reauth(REAUTH),
+        reauth: () => ctx.reauth(REAUTH()),
       });
     }
 
     return {
       async start() {
-        if (!str(token)) return ctx.reauth(NOT_CONNECTED);
+        if (!str(token)) return ctx.reauth(NOT_CONNECTED());
         try {
           await whoAmI();
           await readProfile();
@@ -1106,8 +1109,8 @@ export const ctdMultistream = {
           await refresh(!str(ctx.memory.get('cursor')));
           await follow();
         } catch (err) {
-          if (err.status === 401) return ctx.reauth(REAUTH);
-          if (err.status === 403) return ctx.fail(new Error('The token can\'t read everything this needs: press Connect again, or give it chat:read and status:read in CTD Relay → Settings → API.'), { retry: false });
+          if (err.status === 401) return ctx.reauth(REAUTH());
+          if (err.status === 403) return ctx.fail(new Error(`The token can't read everything this needs: press Connect again, or give it chat:read and status:read in ${relayName()} → Settings → API.`), { retry: false });
           if (err.fatal) return ctx.fail(err, { retry: false });
           throw err;
         }
@@ -1116,7 +1119,7 @@ export const ctdMultistream = {
         // Nothing for 45 s (it sends a heartbeat every 15): the stream is dead without saying so.
         ctx.every(15000, () => {
           if (active) { active = false; quiet = 0; return; }
-          if (++quiet >= QUIET_TICKS) ctx.fail(new Error('CTD Relay went quiet for 45 s; reconnecting.'));
+          if (++quiet >= QUIET_TICKS) ctx.fail(new Error(`${relayName()} went quiet for 45 s; reconnecting.`));
         });
         return undefined;
       },
@@ -1126,22 +1129,22 @@ export const ctdMultistream = {
         hub?.stop();
       },
       async test() {
-        if (!str(token)) return [{ name: 'Connected to CTD Relay', ok: false, detail: NOT_CONNECTED }];
+        if (!str(token)) return [{ name: `Connected to ${relayName()}`, ok: false, detail: NOT_CONNECTED() }];
         let r;
         try {
           r = await get('/', { retries: 0 });
         } catch (err) {
-          if (err.status === 401) return [{ name: 'Token', ok: false, detail: REAUTH }];
-          return [{ name: 'Reaching CTD Relay', ok: false, detail: err.message }];
+          if (err.status === 401) return [{ name: 'Token', ok: false, detail: REAUTH() }];
+          return [{ name: `Reaching ${relayName()}`, ok: false, detail: err.message }];
         }
         const has = Array.isArray(r.data?.token?.scopes) ? r.data.token.scopes : [];
         const missing = ['chat:read', 'status:read'].filter((s) => !has.includes(s));
         const t = r.data?.token || {};
         const following = every ? `every profile: ${[...feeds.values()].map(feedName).join(', ') || 'not read yet'}` : profile ? profile.name : 'not read yet';
         return [
-          { name: 'Reaching CTD Relay', ok: true, detail: `${str(r.data?.name) ? r.data.name : 'ctd-multi-stream'}${str(r.data?.version) ? ` ${r.data.version}` : ''}` },
+          { name: `Reaching ${relayName()}`, ok: true, detail: `${str(r.data?.name) ? r.data.name : 'ctd-multi-stream'}${str(r.data?.version) ? ` ${r.data.version}` : ''}` },
           ...(Object.hasOwn(t, 'profileId') ? [{ name: 'Profile', ok: true, detail: `${following}${str(t.profileId) ? ' (the token reads only this profile)' : every ? ' (the token reads every profile: pick one in the settings to follow only that)' : ' (the token reads every profile: "Every profile" in the settings follows them all)'}` }] : []),
-          { name: 'Token permissions', ok: !missing.length, detail: missing.length ? `The token lacks ${missing.join(' and ')}: press Connect again, or add ${missing.length > 1 ? 'them' : 'it'} in CTD Relay → Settings → API.` : 'chat:read and status:read' },
+          { name: 'Token permissions', ok: !missing.length, detail: missing.length ? `The token lacks ${missing.join(' and ')}: press Connect again, or add ${missing.length > 1 ? 'them' : 'it'} in ${relayName()} → Settings → API.` : 'chat:read and status:read' },
         ];
       },
     };

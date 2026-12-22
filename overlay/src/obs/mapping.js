@@ -3,6 +3,7 @@
 //
 //   { enabled, canvas: "landscape" | "vertical", source?, map: [{ obsScene, obsSceneUuid?, scene }],
 //     otherwise? }
+import { relayName } from '../product.js';
 
 export const CANVASES = ['landscape', 'vertical'];
 export const OBS_SCENE_CHARS = 200;
@@ -25,7 +26,7 @@ export function cleanFollowObs(input, { sceneOk, bad }) {
   const canvas = input.canvas ?? 'landscape';
   if (!CANVASES.includes(canvas)) bad('"followObs.canvas" is "landscape" or "vertical": the OBS canvas whose scene it follows.');
   const source = input.source ?? undefined;
-  if (source !== undefined && source !== '' && (typeof source !== 'string' || !SOURCE.test(source))) bad('"followObs.source" is whose OBS it follows: a connection id, or "<connection id>/<profile id>" (one CTD Relay profile); empty for the one that feeds it.');
+  if (source !== undefined && source !== '' && (typeof source !== 'string' || !SOURCE.test(source))) bad(`"followObs.source" is whose OBS it follows: a connection id, or "<connection id>/<profile id>" (one ${relayName()} profile); empty for the one that feeds it.`);
   const scene = (id, what) => {
     if (typeof id !== 'string' || !id || !sceneOk(id)) bad(`${what}: no overlay's template here has a scene "${typeof id === 'string' ? id : JSON.stringify(id)}".`, 'unknown-scene');
     return id;

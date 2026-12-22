@@ -13,6 +13,7 @@ import { createTestApi, silentLog, type TestApi } from '../api/test-helpers.js';
 import {
   INTERNAL_LINK_SCOPES,
   INTERNAL_TOKEN_NAME,
+  INTERNAL_TOKEN_NAME_MAX,
   INTERNAL_TOKEN_SETTING,
   builtinTokenId,
   createInternalListener,
@@ -23,8 +24,10 @@ import {
   internalTokenFile,
   isInternalPath,
   startInternalLink,
+  shownInternalTokenName,
   withoutBuiltinApp,
 } from './internal-link.js';
+import { wordsFor } from '../../../shared/words.js';
 
 let t: TestApi;
 let dataDir: string;
@@ -139,6 +142,57 @@ describe('the built-in Studio token', () => {
     expect((await t.app.inject({ method: 'DELETE', url: `/api/tokens/${other.token.id}`, headers })).statusCode).toBe(200);
   });
 
+});
+
+describe('the built-in token\'s name in the two products', () => {
+  afterEach(() => wordsFor('pro'));
+  const admin = () => {
+    const user = t.repos.users.create({ username: 'admin', passwordHash: 'x', role: 'admin' });
+    const { record, token: session } = t.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+    return { cookie: `${SESSION_COOKIE}=${session}`, [CSRF_HEADER]: record.csrfToken, host: '192.0.2.20:30443' };
+  };
+  const listed = async (headers: Record<string, string>) => (await t.app.inject({ method: 'GET', url: '/api/tokens', headers })).json<ApiTokensResponse>().tokens;
+
+  it('Relay Pro: "Relay Pro Studio (built in)", as it always was', async () => {
+    const { token } = ensure();
+    expect(token.name).toBe('Relay Pro Studio (built in)');
+    expect(token.name).toBe(INTERNAL_TOKEN_NAME);
+    expect((await listed(admin())).find((x) => x.id === token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+  });
+
+  it('Relay Max: a token issued now is "Relay Max overlays (built in)"', () => {
+    wordsFor('max');
+    const { token } = ensure();
+    expect(token.name).toBe('Relay Max overlays (built in)');
+    expect(token.name).toBe(INTERNAL_TOKEN_NAME_MAX);
+    expect(builtinTokenId(t.repos.settings)).toBe(token.id);
+  });
+
+  it('Relay Max on a server set up before: the same token (found by its id, never its name), shown with Relay Max\'s name', async () => {
+    const first = ensure();
+    expect(first.token.name).toBe(INTERNAL_TOKEN_NAME);
+    wordsFor('max');
+    const again = ensure();
+    expect(again.created).toBe(false);
+    expect(again.token.id).toBe(first.token.id);
+    // Stored as it was issued; a person reads this product's name for it.
+    expect(t.repos.apiTokens.list().find((x) => x.id === first.token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+    const tokens = await listed(admin());
+    expect(tokens.find((x) => x.id === first.token.id)).toMatchObject({ name: INTERNAL_TOKEN_NAME_MAX, builtIn: true });
+    expect(JSON.stringify(tokens)).not.toContain('Relay Pro');
+  });
+
+  it('only the built-in token\'s own name is reworded: a token a person named the same keeps its name', async () => {
+    wordsFor('max');
+    const { token } = ensure();
+    const mine = t.repos.apiTokens.create({ name: INTERNAL_TOKEN_NAME, scopes: ['status:read'], createdBy: 'admin' });
+    const tokens = await listed(admin());
+    expect(tokens.find((x) => x.id === mine.token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+    expect(tokens.find((x) => x.id === token.id)?.name).toBe(INTERNAL_TOKEN_NAME_MAX);
+    expect(shownInternalTokenName('My own name')).toBe('My own name');
+    wordsFor('pro');
+    expect(shownInternalTokenName(INTERNAL_TOKEN_NAME_MAX)).toBe(INTERNAL_TOKEN_NAME);
+  });
 });
 
 describe('the built-in Studio token outside the internal link', () => {

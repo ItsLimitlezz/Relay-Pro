@@ -48,6 +48,7 @@
 // The URLs carry the overlays' keys: they go to this hub only, which the owner set up on their
 // network for exactly this (07 §7.6).
 import { shortName } from '../share.js';
+import { overlayName, relayName } from '../../product.js';
 
 export const APP_ID = /^[a-z0-9-]{1,40}$/;
 const EVERY_MS = 30000;
@@ -199,7 +200,7 @@ export function createHub(ctx, { request, appId, profileId, profileSlug, every =
     if (noScenes) all = resourcesFor(items, { ...from, scenes: false });
     else {
       const cut = items.filter((i) => i.scenes && all.some((r) => r.id.split(':')[0] === i.id && (r.meta.scenes?.length || 0) < i.scenes.length)).map((i) => i.slug).join(', ');
-      if (cut && cut !== cutSaid) ctx.log.warn('some scenes are not shared with the OBS plugin: CTD Relay takes 4 KB of details per overlay', { overlays: cut });
+      if (cut && cut !== cutSaid) ctx.log.warn(`some scenes are not shared with the OBS plugin: ${relayName()} takes 4 KB of details per overlay`, { overlays: cut });
       cutSaid = cut;
     }
     let kept = all.slice(0, MAX_RESOURCES);
@@ -215,7 +216,7 @@ export function createHub(ctx, { request, appId, profileId, profileSlug, every =
     } catch (err) {
       if (stopped) return;
       if (err.status === 401) { reauth(); return; }
-      show({ status: 'failed', detail: `Couldn't reach it (${err.message})` }, `Sharing overlays with the OBS plugin through CTD Relay failed (${err.message}); trying again in 30 s.`);
+      show({ status: 'failed', detail: `Couldn't reach it (${err.message})` }, `Sharing overlays with the OBS plugin through ${relayName()} failed (${err.message}); trying again in 30 s.`);
       return;
     }
     if (stopped) return;
@@ -223,25 +224,25 @@ export function createHub(ctx, { request, appId, profileId, profileSlug, every =
     // can't take the scenes: once more without them, and without them from then on.
     if ([400, 413, 422].includes(r.status) && !refused && p.body.resources.some((x) => x.meta.scenes)) {
       refused = true;
-      ctx.log.warn('CTD Relay refused the overlays with their scenes; registering them without', { status: r.status });
+      ctx.log.warn(`${relayName()} refused the overlays with their scenes; registering them without`, { status: r.status });
       return put();
     }
     if (r.status >= 400) {
       const code = r.data?.code;
       const said = str(r.data?.detail) ? r.data.detail.slice(0, 200) : `it answered ${r.status}`;
-      if (r.status === 404) { show({ status: 'off', detail: 'This CTD Relay has no hub to share overlays through (it is older than v1.2).' }); return; }
-      const why = code === 'app_owned' ? `Another CTD Relay token already registered the app "${appId}", so the OBS plugin can't see these overlays. In CTD Relay → Settings → API, delete the old "${appId}" app (or revoke the token that made it): this connection registers again within 30 s.`
-        : code === 'limit' ? 'CTD Relay has as many apps registered as it allows, so these overlays aren\'t shared with the OBS plugin: remove apps you no longer use in its Settings → API.'
+      if (r.status === 404) { show({ status: 'off', detail: `This ${relayName()} has no hub to share overlays through (it is older than v1.2).` }); return; }
+      const why = code === 'app_owned' ? `Another ${relayName()} token already registered the app "${appId}", so the OBS plugin can't see these overlays. In ${relayName()} → Settings → API, delete the old "${appId}" app (or revoke the token that made it): this connection registers again within 30 s.`
+        : code === 'limit' ? `${relayName()} has as many apps registered as it allows, so these overlays aren't shared with the OBS plugin: remove apps you no longer use in its Settings → API.`
           : code === 'missing_scope' ? 'The token can\'t share overlays with the OBS plugin (it lacks apps:write): Connect again to get one that can.'
-            : `CTD Relay refused the overlay list for the OBS plugin: ${said}`;
+            : `${relayName()} refused the overlay list for the OBS plugin: ${said}`;
       show({ status: 'failed', detail: why }, why);
       return;
     }
     ctx.memory.set('hubApp', appId);
     const notes = [];
     if (!ctx.overlays.baseUrl) notes.push(`The OBS plugin sees no overlay URLs: ${ctx.overlays.baseProblem}`);
-    if (p.kept < p.total) notes.push(`Only ${p.kept} of ${p.total} overlay URLs are shared with the OBS plugin: CTD Relay takes ${MAX_RESOURCES} per app. Bind fewer overlays to this connection.`);
-    if (p.noScenes) notes.push(refused ? 'The OBS plugin gets the overlays without their scenes: this CTD Relay refused them (update CTD Relay).' : `The OBS plugin gets the overlays without their scenes: with them they are more than CTD Relay takes per app (${MAX_BODY / 1024} KB). Bind fewer overlays to this connection.`);
+    if (p.kept < p.total) notes.push(`Only ${p.kept} of ${p.total} overlay URLs are shared with the OBS plugin: ${relayName()} takes ${MAX_RESOURCES} per app. Bind fewer overlays to this connection.`);
+    if (p.noScenes) notes.push(refused ? `The OBS plugin gets the overlays without their scenes: this ${relayName()} refused them (update ${relayName()}).` : `The OBS plugin gets the overlays without their scenes: with them they are more than ${relayName()} takes per app (${MAX_BODY / 1024} KB). Bind fewer overlays to this connection.`);
     const addresses = ctx.overlays.addresses;
     show({ status: 'shared', overlays: p.overlays, resources: p.kept, ...(addresses ? { addresses } : {}), at: new Date(ctx.now()).toISOString() }, notes[0]);
     await sendSummary();
@@ -273,7 +274,7 @@ export function createHub(ctx, { request, appId, profileId, profileSlug, every =
     }
     if (r.status >= 400) {
       summaryPause = ctx.now() + SUMMARY_EVERY_MS;
-      ctx.log.warn('CTD Relay refused the overlay summary', { status: r.status, detail: typeof r.data?.detail === 'string' ? r.data.detail.slice(0, 200) : undefined });
+      ctx.log.warn(`${relayName()} refused the overlay summary`, { status: r.status, detail: typeof r.data?.detail === 'string' ? r.data.detail.slice(0, 200) : undefined });
       return;
     }
     summarySent = text;
@@ -309,14 +310,14 @@ export function createHub(ctx, { request, appId, profileId, profileSlug, every =
     if (seen.includes(m.id)) return;
     ctx.memory.set('hubHandled', [...seen, m.id].slice(-HANDLED_KEEP));
     const about = str(m.profileId) ? m.profileId : null;
-    if (about && profileId && about !== profileId) return answer(m, { ok: false, reason: 'This CTD Overlay connection follows another CTD Relay profile.' });
+    if (about && profileId && about !== profileId) return answer(m, { ok: false, reason: `This ${overlayName()} connection follows another ${relayName()} profile.` });
     const feed = every && about ? profileOf(about) : undefined;
-    if (every && about && !feed) return answer(m, { ok: false, reason: `CTD Overlay doesn't follow a CTD Relay profile "${about.slice(0, 100)}" (yet): try again in a moment.` });
-    if (m.type !== 'overlay.create') return answer(m, { ok: false, reason: `CTD Overlay doesn't handle ${m.type.slice(0, 64)}.` });
-    if (isOld(env)) return answer(m, { ok: false, reason: 'CTD Overlay wasn\'t connected when this was asked: ask again.' });
-    if (!allowMaking()) return answer(m, { ok: false, reason: 'Making overlays from other apps is turned off in CTD Overlay (the "Let other apps create overlays" setting of its CTD Relay connection).' });
-    if (!ctx.overlays.baseUrl) return answer(m, { ok: false, reason: `CTD Overlay doesn't know the address OBS would open it at: ${ctx.overlays.baseProblem}` });
-    if (recent(made).length >= MAKES_PER_MINUTE) return answer(m, { ok: false, reason: `CTD Overlay makes at most ${MAKES_PER_MINUTE} overlays a minute for other apps: ask again in a minute.` });
+    if (every && about && !feed) return answer(m, { ok: false, reason: `${overlayName()} doesn't follow a ${relayName()} profile "${about.slice(0, 100)}" (yet): try again in a moment.` });
+    if (m.type !== 'overlay.create') return answer(m, { ok: false, reason: `${overlayName()} doesn't handle ${m.type.slice(0, 64)}.` });
+    if (isOld(env)) return answer(m, { ok: false, reason: `${overlayName()} wasn't connected when this was asked: ask again.` });
+    if (!allowMaking()) return answer(m, { ok: false, reason: `Making overlays from other apps is turned off in ${overlayName()} (the "Let other apps create overlays" setting of its ${relayName()} connection).` });
+    if (!ctx.overlays.baseUrl) return answer(m, { ok: false, reason: `${overlayName()} doesn't know the address OBS would open it at: ${ctx.overlays.baseProblem}` });
+    if (recent(made).length >= MAKES_PER_MINUTE) return answer(m, { ok: false, reason: `${overlayName()} makes at most ${MAKES_PER_MINUTE} overlays a minute for other apps: ask again in a minute.` });
     const d = m.data && typeof m.data === 'object' && !Array.isArray(m.data) ? m.data : {};
     let item;
     try {
