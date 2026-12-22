@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Chat filter by type.** No API revision, no database schema change.
+
+### Added
+- **Chat can show only the chat, the events or the joins,** or any two of them (Chat and Events
+  together hide who joined). On the Chat page, beside the platform filter, and on the dashboard's
+  chat panel; the choice is kept in the browser.
+
+### Fixed
+- **A join line says the name once** ("dj_fan joined"), not twice.
+
 **Relay Max: what the gate of build steps 4 to 7 found.** No API revision, no database schema
 change. Relay Pro: the log view is Relay Max's only; nothing else changed.
 

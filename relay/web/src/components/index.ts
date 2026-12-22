@@ -5,6 +5,7 @@ export { AppShell, LiveIndicator, TestModeIndicator } from './AppShell';
 export { Badge, type BadgeProps } from './Badge';
 export { Button, buttonClass, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
 export { Card, type CardProps } from './Card';
+export { ChatKindFilter, type ChatKindFilterProps } from './ChatKindFilter';
 export { ChatLog, countNewMessages, type ChatLogProps } from './ChatLog';
 export {
   ALERT_KINDS,

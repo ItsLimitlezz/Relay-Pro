@@ -4,10 +4,12 @@ import { PLATFORM_IDS } from '@shared/types';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Card } from '../components/Card';
+import { ChatKindFilter } from '../components/ChatKindFilter';
 import { ChatLog } from '../components/ChatLog';
 import { plural } from '../components/format';
 import { PlatformBadge, platformName } from '../components/PlatformBadge';
 import { ProfileTag } from '../components/ProfileBadge';
+import { chatKindsKey, countChatKinds, filterChatKinds, useChatKinds } from '../state/chat-kinds';
 import { useChat, useLiveActions, useLiveSocketReady, useLiveStatus } from '../state/live';
 import { useProfileId } from '../state/profile';
 
@@ -29,6 +31,7 @@ export default function ChatPage() {
   const { mergeChat } = useLiveActions();
   const profileId = useProfileId();
   const [selected, setSelected] = useState<ReadonlySet<PlatformId>>(() => new Set());
+  const [kinds, setKinds] = useChatKinds();
 
   // REST fallback for history if the live socket isn't up yet on mount or after a profile switch
   // (merge dedupes by id). During the first render after a switch the old profile's socket still
@@ -40,8 +43,10 @@ export default function ChatPage() {
   }, [mergeChat]);
 
   const platforms = useMemo(() => chatPlatforms(chat, selected), [chat, selected]);
-  const messages = useMemo(() => filterChat(chat, selected), [chat, selected]);
-  const filterKey = [...selected].sort().join(',');
+  const onPlatforms = useMemo(() => filterChat(chat, selected), [chat, selected]);
+  const kindCounts = useMemo(() => countChatKinds(onPlatforms), [onPlatforms]);
+  const messages = useMemo(() => filterChatKinds(onPlatforms, kinds), [onPlatforms, kinds]);
+  const filterKey = `${[...selected].sort().join(',')}|${chatKindsKey(kinds)}`;
 
   const toggle = (p: PlatformId) =>
     setSelected((prev) => {
@@ -68,6 +73,7 @@ export default function ChatPage() {
           <span className="muted small">{plural(messages.length, 'message')}</span>
         </div>
       </div>
+      <ChatKindFilter kinds={kinds} onChange={setKinds} counts={kindCounts} />
       {platforms.length > 1 || selected.size > 0 ? (
         <div className="chips" role="group" aria-label="Filter by platform">
           <button type="button" className="chip is-text" aria-pressed={selected.size === 0} onClick={() => setSelected(new Set())}>
@@ -87,7 +93,9 @@ export default function ChatPage() {
           key={filterKey}
           messages={messages}
           emptyText={
-            selected.size > 0
+            kinds.size > 0
+              ? 'Nothing of this type yet.'
+              : selected.size > 0
               ? 'No messages from the selected platforms yet.'
               : 'No chat messages yet. Chat appears here while you are live on platforms with chat support.'
           }

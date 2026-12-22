@@ -19,6 +19,7 @@ import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
 import { Button, buttonClass } from '../components/Button';
 import { Card } from '../components/Card';
+import { ChatKindFilter } from '../components/ChatKindFilter';
 import { ChatLog } from '../components/ChatLog';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { EmptyState } from '../components/EmptyState';
@@ -58,6 +59,7 @@ import { cx, safeHttpUrl, type Tone } from '../components/utils';
 import { Link } from '../router';
 import { useAuth } from '../state/auth';
 import { PullLinkPanel } from '../components/PullLink';
+import { chatKindsKey, filterChatKinds, useChatKinds } from '../state/chat-kinds';
 import { errorMessage, isApiError } from '../state/errors';
 import { useApi, useDestinations, useNow } from '../state/hooks';
 import { destinationIssues, feedIssues } from '../state/issues';
@@ -1091,7 +1093,8 @@ export function DestinationCard({
 
 function ChatPanel() {
   const chat = useChat();
-  const recent = useMemo(() => chat.slice(-150), [chat]);
+  const [kinds, setKinds] = useChatKinds();
+  const recent = useMemo(() => filterChatKinds(chat, kinds).slice(-150), [chat, kinds]);
   return (
     <Card
       className="chat-panel"
@@ -1103,7 +1106,13 @@ function ChatPanel() {
       }
       flush
     >
-      <ChatLog messages={recent} compact emptyText="Chat from every platform shows up here while you're live." />
+      <ChatKindFilter className="chat-panel-filter" kinds={kinds} onChange={setKinds} />
+      <ChatLog
+        key={chatKindsKey(kinds)}
+        messages={recent}
+        compact
+        emptyText={kinds.size > 0 ? 'Nothing of this type yet.' : "Chat from every platform shows up here while you're live."}
+      />
     </Card>
   );
 }
