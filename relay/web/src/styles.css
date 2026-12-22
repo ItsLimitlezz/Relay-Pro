@@ -345,11 +345,12 @@ img {
     transform 0.08s linear,
     box-shadow 0.08s linear;
 }
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--btn-hover);
   text-decoration: none;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -365,14 +366,15 @@ img {
   --btn-hover: var(--accent-hover);
   box-shadow: var(--shadow-offset-magenta);
 }
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) {
   transform: translate(-1px, -1px);
 }
-.btn-primary:active:not(:disabled) {
+.btn-primary:active:not(:disabled, [aria-disabled='true']) {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
   box-shadow: none;
 }
 .btn-danger {
@@ -389,10 +391,10 @@ img {
   --btn-hover: #ff3dca;
   box-shadow: var(--shadow-offset-cyan);
 }
-.btn-hot:hover:not(:disabled) {
+.btn-hot:hover:not(:disabled, [aria-disabled='true']) {
   transform: translate(-1px, -1px);
 }
-.btn-hot:active:not(:disabled) {
+.btn-hot:active:not(:disabled, [aria-disabled='true']) {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
@@ -402,7 +404,7 @@ img {
   --btn-hover: var(--bg-hover);
   --btn-fg: var(--text-muted);
 }
-.btn-ghost:hover:not(:disabled) {
+.btn-ghost:hover:not(:disabled, [aria-disabled='true']) {
   color: var(--text);
 }
 .btn-sm {

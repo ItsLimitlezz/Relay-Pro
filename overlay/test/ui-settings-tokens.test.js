@@ -41,7 +41,7 @@ test('through Relay Pro an admin is sent to Relay Pro\'s API settings; no token 
   const first = await tab(page);
   assert.deepEqual(first.cards, ['API tokens', 'Older tokens']);
   assert.match(first.text, /API tokens are made in .+'s settings, for the whole product: streams, chat, overlays and shows\./);
-  assert.equal(first.link, '/settings?tab=api');
+  assert.equal(first.link, '/settings?tab=api#api-tokens');
   assert.ok(first.buttons.includes('Open API settings'), first.buttons.join(' | '));
   assert.ok(!first.buttons.includes('New token'), first.buttons.join(' | '));
   assert.doesNotMatch(first.text, /New API token|Ask an administrator/);
@@ -57,7 +57,7 @@ test('through Relay Pro an admin is sent to Relay Pro\'s API settings; no token 
   assert.deepEqual(relay.platform.auth.tokens.list(relay.as), []);
   const after = await tab(page);
   assert.deepEqual(after.cards, ['API tokens']);
-  assert.equal(after.link, '/settings?tab=api');
+  assert.equal(after.link, '/settings?tab=api#api-tokens');
 });
 
 test('through Relay Pro an operator is told to ask an administrator: no link to Relay Pro\'s settings, no way to make a token', opts, async (t) => {

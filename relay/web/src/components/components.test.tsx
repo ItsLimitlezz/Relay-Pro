@@ -35,9 +35,18 @@ describe('components (static render)', () => {
       </Button>,
     );
     expect(out).toContain('btn btn-danger btn-sm');
-    expect(out).toContain('disabled=""');
+    // Waiting: a press does nothing, but the button keeps the focus (a disabled one loses it).
+    expect(out).toContain('aria-disabled="true"');
+    expect(out).not.toContain(' disabled=""');
     expect(out).toContain('aria-busy="true"');
     expect(out).toContain('type="button"');
+    expect(html(<Button loading disabled>Save</Button>)).toContain(' disabled=""');
+    expect(html(<Button>Save</Button>)).not.toContain('disabled');
+    const pressed: string[] = [];
+    const press = (el: ReactElement<{ onClick?: (e: unknown) => void }>) => el.props.onClick?.({ preventDefault: () => pressed.push('stopped') });
+    press(Button({ loading: true, onClick: () => pressed.push('sent') }));
+    press(Button({ onClick: () => pressed.push('sent') }));
+    expect(pressed).toEqual(['stopped', 'sent']);
   });
 
   it('Field wires label, help and error to the control', () => {

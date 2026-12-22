@@ -948,7 +948,7 @@ async function tokensTab(panel, ctx, life) {
     mount(panel, h('div.stack',
       card('API tokens',
         h('p', `API tokens are made in ${productName()}'s settings, for the whole product: streams, chat, overlays and shows.`),
-        mayOpen ? h('a.btn.primary', { href: relaySettings('api') }, 'Open API settings') : h('p.muted', 'Ask an administrator for one.')),
+        mayOpen ? h('a.btn.primary', { href: `${relaySettings('api')}#api-tokens` }, 'Open API settings') : h('p.muted', 'Ask an administrator for one.')),
       oldCard,
       admin && others.length ? card('Everyone else\'s tokens', h('p.muted', 'The tokens of the other people who sign in here. Revoke one that leaked, or that belongs to someone who no longer helps run the show.'), othersBox) : null));
     return;
