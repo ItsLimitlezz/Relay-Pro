@@ -243,9 +243,10 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
     const logoOptions = [{ value: '', label: 'No logo (the name shows)' }, ...images];
     for (const url of new Set(logos.values())) if (!logoOptions.some((o) => o.value === url)) logoOptions.push({ value: url, label: 'A saved DJ\'s logo' });
     const logo = choice(logoOptions, row.logo || '', { disabled });
-    // The logo the row's act brought with it, if that is the one it has.
-    let brought = row.logo && logos.get(actKey(row.name)) === row.logo ? row.logo : undefined;
-    logo.addEventListener('change', () => { row.logo = logo.value; brought = undefined; onChange(); });
+    // The logo the row's act brought with it, if that is the one it has. One picked by hand is not,
+    // though it be the same (row.picked: kept on the row, which is drawn again as others move).
+    let brought = !row.picked && row.logo && logos.get(actKey(row.name)) === row.logo ? row.logo : undefined;
+    logo.addEventListener('change', () => { row.logo = logo.value; row.picked = Boolean(logo.value); brought = undefined; onChange(); });
     // A known act picked or typed: its logo too, where the row has none or the act before brought it.
     name.addEventListener('change', () => {
       const known = logos.get(actKey(row.name));

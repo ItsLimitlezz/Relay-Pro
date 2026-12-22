@@ -111,7 +111,12 @@ test('a saved DJ typed in the Lineup and in Acts tonight brings their logo; anot
   await type(page, '[data-view] fieldset select', byHand);
   await type(page, NAME, 'Eddie Born Ready');
   assert.equal(await logo(), byHand);
+  // The DJ's own logo picked by hand stays too, even once the rows are drawn again.
   await type(page, '[data-view] fieldset select', url);
+  await click(page, '[data-view] button', 'Sort by time');
+  await type(page, NAME, 'Someone Else');
+  assert.equal(await logo(), url);
+  await type(page, NAME, 'Eddie Born Ready');
   await click(page, '[data-view] button', 'Save lineup');
   await toastSeen(page, 'Lineup saved');
   assert.deepEqual(platform.shows.get(show.id).lineup.map((s) => [s.name, s.logo]), [['Eddie Born Ready', url]]);
