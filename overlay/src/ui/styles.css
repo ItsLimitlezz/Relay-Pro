@@ -1485,6 +1485,7 @@ dialog.has-close .dialog-body > h2:first-child {
     max-height: calc(100vh - var(--pro-topbar-h)); /* where dvh isn't known */
     max-height: calc(100dvh - var(--pro-topbar-h));
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-top: 0;
     border-bottom: 1px solid var(--pro-border);
     background: var(--pro-bg-elev);

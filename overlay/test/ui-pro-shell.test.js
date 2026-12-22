@@ -534,7 +534,7 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
     const b = m.getBoundingClientRect();
     return { hidden: m.hidden, expanded: document.querySelector('.pro-user-button').getAttribute('aria-expanded'), header: m.querySelector('.pro-menu-header').innerText.split('\\n').map((s) => s.trim()).filter(Boolean), items: [...m.querySelectorAll('[role=menuitem]')].map((i) => [i.textContent, i.getAttribute('href')]), onScreen: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight };
   })()`);
-  assert.deepEqual(menu, { hidden: false, expanded: 'true', header: ['juan', 'Administrator'], items: [['Profile & security', '/profile'], ['Log out', null]], onScreen: true }, 'an admin: Profile and Log out (Relay\'s Settings page has the Studio\'s)');
+  assert.deepEqual(menu, { hidden: false, expanded: 'true', header: ['juan', 'Administrator'], items: [['Account & security', '/profile'], ['Log out', null]], onScreen: true }, 'an admin: Profile and Log out (Relay\'s Settings page has the Studio\'s)');
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   assert.deepEqual(await page.eval('[document.querySelector(".pro-user-menu .pro-menu").hidden, document.activeElement === document.querySelector(".pro-user-button")]'), [true, true]);
 
@@ -619,7 +619,7 @@ test('an operator\'s menu is Relay\'s for them: no Settings item to mark, the St
   // Relay: the account menu, on every page of both halves. Links of this app: no page load.
   const accountMenu = () => page.eval('(() => { const m = document.querySelector(".pro-user-menu .pro-menu"); return { hidden: m.hidden, items: [...m.querySelectorAll("[role=menuitem]")].map((i) => [i.textContent, i.getAttribute("href")]) }; })()');
   await page.eval('window.__same = true; document.querySelector(".pro-user-button").click()');
-  assert.deepEqual(await accountMenu(), { hidden: false, items: [['Profile & security', '/profile'], ['Overlay settings', '#/settings'], ['Connections', '#/connections'], ['Log out', null]] });
+  assert.deepEqual(await accountMenu(), { hidden: false, items: [['Account & security', '/profile'], ['Overlay settings', '#/settings'], ['Connections', '#/connections'], ['Log out', null]] });
   await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Overlay settings');
   await drawn(page, '/settings');
   assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Appearance[\s\S]*Account[\s\S]*API tokens/i);
@@ -1103,6 +1103,29 @@ test('Log out from the small-screen menu; signed out of Relay already, it still 
   assert.equal(relay.asked('/api/auth/logout', 'POST').length, 0, 'nothing left to sign out of');
 });
 
+test('the small-screen menu closes on a press outside it, on Escape with the focus back on its button, and when the focus leaves the header', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/`, { width: 390, height: 844 });
+  await drawn(page);
+  const isOpen = () => page.eval('document.querySelector("#pro-nav").classList.contains("is-open")');
+  const openIt = async () => {
+    await page.eval('document.querySelector(".pro-nav-toggle").click()');
+    assert.equal(await isOpen(), true);
+  };
+  await openIt();
+  await page.eval('document.querySelector("[data-view]").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))');
+  assert.equal(await isOpen(), false);
+  await openIt();
+  await page.eval('document.querySelector("#pro-nav a").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))');
+  assert.equal(await isOpen(), true, 'a press in it is the menu\'s own');
+  await page.eval('document.querySelector("#pro-nav a").focus(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
+  assert.deepEqual([await isOpen(), await page.eval('document.activeElement.className.includes("pro-nav-toggle")')], [false, true]);
+  await openIt();
+  await page.eval('document.querySelector("[data-view]").focus()');
+  assert.equal(await isOpen(), false);
+});
+
 test('a session that ends under Relay Pro\'s header goes to Relay\'s sign-in and back to the page; never round in circles', opts, async (t) => {
   const relay = await relayPro(t);
   const browser = await launchBrowser(t);
@@ -1206,7 +1229,7 @@ function relayHeaderPage(open = 'account') {
 <button type="button" role="menuitemradio" aria-checked="false" class="menu-item profile-menu-item"><span class="profile-dot is-empty" aria-hidden="true"></span><span class="profile-menu-name truncate">Main</span>${liveStatus}<span class="profile-menu-check"></span></button>
 <button type="button" role="menuitemradio" aria-checked="true" class="menu-item profile-menu-item is-current"><span class="profile-dot" style="background:${LOOK_COLOR}" aria-hidden="true"></span><span class="profile-menu-name truncate">Miami or Bust</span><span class="profile-menu-test" title="Test mode">${svg('flask', 14)}<span class="sr-only">test mode</span></span>${liveStatus}<span class="profile-menu-check">${svg('check', 16)}</span></button>
 <a class="menu-item profile-menu-manage" role="menuitem" href="/profiles">${svg('layers', 16)}Manage profiles</a></div>`;
-  const accountMenu = '<div class="menu" role="menu"><div class="menu-header"><div class="truncate"><strong>juan</strong></div><div class="muted small">Administrator</div></div><a class="menu-item" role="menuitem" href="/profile">Profile &amp; security</a><button type="button" class="menu-item is-danger" role="menuitem">Log out</button></div>';
+  const accountMenu = '<div class="menu" role="menu"><div class="menu-header"><div class="truncate"><strong>juan</strong></div><div class="muted small">Administrator</div></div><a class="menu-item" role="menuitem" href="/profile">Account &amp; security</a><button type="button" class="menu-item is-danger" role="menuitem">Log out</button></div>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Relay Pro</title>
 <link rel="stylesheet" href="/styles.css"><link rel="icon" href="/favicon.svg"></head><body><div class="app has-profile-color" style="--profile-color:${LOOK_COLOR}">
 <header class="topbar"><div class="topbar-inner">

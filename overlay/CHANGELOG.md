@@ -12,6 +12,9 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
+  or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
+  and when the focus leaves it.
 - **The header stays when a page opens.** In Relay Pro, opening Live, Shows, Overlays, Templates or
   Media from another page no longer shows an empty page with "Loading…" in a corner that then jumps
   down when the header arrives. The header and menu are there from the first moment (the browser

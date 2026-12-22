@@ -19,7 +19,7 @@ user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) 
 - Overlay prints no setup code of its own; Relay's is the only one. Overlay's setup
   (`POST /api/v1/setup`) answers `409 managed`.
 - Every page of both halves has the same header ([STUDIO.md](STUDIO.md) → One interface), with
-  the signed-in person's menu at its right: their name and role, **Profile & security** (Relay's
+  the signed-in person's menu at its right: their name and role, **Account & security** (Relay's
   `/profile`: password, two-factor) and **Log out**.
 - **Log out**, on a Relay page or a Studio page, signs out of Relay and lands on Relay's sign-in
   page (`/login`). The Studio is signed out with it: Relay signs nothing for a request without a

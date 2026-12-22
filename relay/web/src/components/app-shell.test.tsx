@@ -101,7 +101,9 @@ describe('the frame while the session is being read (AppShell with someone pendi
     expect(out).toContain('<span class="brand-text">Relay Pro</span>');
     expect(out).toContain('<nav id="main-nav" class="nav" aria-label="Main" aria-busy="true"><div class="nav-inner"></div></nav>');
     expect(out).not.toContain('user-menu');
-    expect(out).toContain('<main class="main" id="main">page</main>');
+    expect(out).toContain('<main class="main" id="main" tabindex="-1">page</main>');
+    // Before the menu, for a keyboard: past it.
+    expect(out).toContain('<div class="app"><a class="skip-link" href="#main">Skip to content</a><header class="topbar">');
   });
 });
 

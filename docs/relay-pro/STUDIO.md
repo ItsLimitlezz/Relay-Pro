@@ -307,7 +307,7 @@ header.topbar                       sticky; two rows on wide screens (--topbar-h
     div.user-menu
       button.user-button            span.avatar (first letter) + span.user-name.truncate
       div.menu[role="menu"]         div.menu-header (name, "Administrator" / "Operator"),
-                                    a.menu-item "Profile & security" (/profile),
+                                    a.menu-item "Account & security" (/profile),
                                     a.menu-item … the shell's `account` links (not an admin, the Studio on),
                                     button.menu-item.is-danger "Log out"
   nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below

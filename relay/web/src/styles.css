@@ -239,6 +239,28 @@ img {
   background: var(--accent-soft);
 }
 
+/* The first Tab on a page: past the menu, to the page. */
+.skip-link {
+  position: absolute;
+  top: -60px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.skip-link:focus {
+  top: 8px;
+}
+/* The page itself takes the focus after a link of the menu: it is where reading goes on, not a
+   control to outline. */
+.main:focus,
+.main:focus-visible {
+  box-shadow: none;
+}
+
 /* ---------------------------------------------------------------- utilities */
 
 .sr-only {
@@ -1567,6 +1589,7 @@ img {
     height: auto;
     max-height: calc(100dvh - var(--topbar-h));
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-top: 0;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elev);

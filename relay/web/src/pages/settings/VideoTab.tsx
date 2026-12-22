@@ -13,6 +13,7 @@ import { VERTICAL_OFF_CONFIRM_CODE, VERTICAL_OFF_QUESTION, VIDEO_SETTINGS_LATER,
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
+import { InlineQuestion } from '../../components/focus';
 import { Button, buttonClass } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -438,14 +439,10 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
               {vertical.enabled ? `On: the ${SWITCHER} draws a vertical picture of its own.` : `Off: the ${SWITCHER} draws the landscape picture only.`} The switch applies at once.
             </p>
             {askOff && (
-              <div
-                className="alert alert-warn"
-                role="alertdialog"
+              <InlineQuestion
                 aria-label="Confirm turning off the vertical canvas"
                 aria-describedby="video-vertical-off-question"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setAskOff(null);
-                }}
+                onCancel={() => setAskOff(null)}
               >
                 <p id="video-vertical-off-question">{askOff}</p>
                 <div className="row">
@@ -457,7 +454,7 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
                     Cancel
                   </Button>
                 </div>
-              </div>
+              </InlineQuestion>
             )}
             {verticalNote && (
               <p className="small text-warn" role="status" data-testid="video-vertical-note">

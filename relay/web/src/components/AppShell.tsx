@@ -13,6 +13,7 @@ import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
 import { useServerObsOn, useStudioState } from '../state/shell';
 import { Button } from './Button';
+import { focusIsLost } from './focus';
 import { elapsedSeconds, formatDuration } from './format';
 import { CloseIcon, FlaskIcon, MenuIcon } from './icons';
 import { PairingBanner } from './PairingBanner';
@@ -47,15 +48,44 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
   const accent = profileColor(current);
   const appStyle = accent ? ({ '--profile-color': accent } as CSSProperties) : undefined;
 
-  // Close the mobile menu on navigation and on Escape.
-  useEffect(() => setNavOpen(false), [route.pathname]);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLElement>(null);
+
+  // Another page: the small-screen menu closes, and the focus goes to the page (as the Studio's
+  // pages do), unless the page took it for a field of its own. The first page keeps the browser's.
+  const shown = useRef(route.pathname);
+  useEffect(() => {
+    setNavOpen(false);
+    if (shown.current === route.pathname) return;
+    shown.current = route.pathname;
+    if (focusIsLost() || header.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+  }, [route.pathname]);
+  // The small-screen menu lies over the page: Escape closes it with the focus back on its button; a
+  // press outside it, or the focus leaving the header, closes it too, so nothing behind it has the
+  // focus unseen.
   useEffect(() => {
     if (!navOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setNavOpen(false);
+      if (e.key !== 'Escape') return;
+      setNavOpen(false);
+      toggle.current?.focus();
+    };
+    const onDown = (e: PointerEvent) => {
+      const at = e.target as Element;
+      if (!at.closest('#main-nav') && !toggle.current?.contains(at)) setNavOpen(false);
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (!header.current?.contains(e.target as Node)) setNavOpen(false);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('focusin', onFocus);
+    };
   }, [navOpen]);
 
   // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
@@ -70,9 +100,20 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
-      <header className="topbar">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          main.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <header className="topbar" ref={header}>
         <div className="topbar-inner">
           <button
+            ref={toggle}
             type="button"
             className="icon-btn nav-toggle"
             aria-label={navOpen ? 'Close menu' : 'Open menu'}
@@ -107,7 +148,7 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
           )}
         </MainNav>
       </header>
-      <main className="main" id="main">
+      <main className="main" id="main" tabIndex={-1} ref={main}>
         <PairingBanner />
         <ScopeUpgradeBanner />
         {children}
@@ -270,7 +311,9 @@ export function UserMenu({ username, role, links = [], onLogout, defaultOpen = f
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      ref.current?.querySelector<HTMLButtonElement>('.user-button')?.focus();
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);

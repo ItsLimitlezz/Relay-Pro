@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { SrtEncryptionResponse } from '@shared/srt';
 import { api } from '../../api';
 import { Button } from '../../components/Button';
+import { InlineQuestion } from '../../components/focus';
 import { Card } from '../../components/Card';
 import { CopyField } from '../../components/CopyField';
 import { Spinner } from '../../components/Spinner';
@@ -144,8 +145,16 @@ export function SrtEncryptionView({ data, onChange, initialAsk = null, initialBu
           </Button>
         </div>
         {ask && (
-          <div className="alert alert-warn" role="alertdialog" aria-label="Confirm the SRT encryption change">
-            <p>{srtActionQuestion(ask)}</p>
+          <InlineQuestion
+            aria-label="Confirm the SRT encryption change"
+            aria-describedby="srt-encryption-question"
+            busy={working}
+            onCancel={() => {
+              setAsk(null);
+              setLiveRefusal(null);
+            }}
+          >
+            <p id="srt-encryption-question">{srtActionQuestion(ask)}</p>
             {liveRefusal && <p>{liveRefusal}</p>}
             <div className="row">
               <Button size="sm" variant="danger" loading={working} onClick={() => void run(ask, liveRefusal !== null)}>
@@ -154,6 +163,7 @@ export function SrtEncryptionView({ data, onChange, initialAsk = null, initialBu
               <Button
                 size="sm"
                 variant="ghost"
+                autoFocus
                 disabled={working}
                 onClick={() => {
                   setAsk(null);
@@ -163,7 +173,7 @@ export function SrtEncryptionView({ data, onChange, initialAsk = null, initialBu
                 Cancel
               </Button>
             </div>
-          </div>
+          </InlineQuestion>
         )}
         {data.changedAt && <p className="small muted">Last changed {new Date(data.changedAt).toLocaleString()}.</p>}
       </div>

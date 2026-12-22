@@ -55,7 +55,7 @@ three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own
   profile on screen is the one Relay's web UI remembers (`localStorage[live.profileKey]`), and
   choosing one here is remembered there. Not answering: "Reconnecting…". A shell without `live`
   or `version` draws the header without those parts.
-- The account menu has Relay's `account` links after "Profile & security" (the UI's own Settings
+- The account menu has Relay's `account` links after "Account & security" (the UI's own Settings
   and Connections pages, for someone with no Settings page in Relay).
 - The tab's icon is Relay's while this header is shown (`useIcons` in app.js), and the pages' own
   words name one product (`names.js`: `relayName()`, `overlayName()`).

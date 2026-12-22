@@ -20,6 +20,10 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   the menu no longer shifts sideways, a moment after they appear.
 
 ### Fixed
+- **By keyboard and with a screen reader, you stay where you were.** The first Tab on a page is "Skip
+  to content". The small-screen menu closes on Escape, a press outside it or when you leave it, and
+  a page opened from it has the focus. After a dialog, a question or a button that waited, the
+  focus is back where it was asked. The question about SRT encryption starts on Cancel.
 - **Overlay pages and the Switcher no longer fail to load now and then.** Relay kept its connections
   to them open, and one could be closed just as Relay used it again: the page's file or data came
   back as `502`. A read is now sent once more, and a change goes over a connection of its own.

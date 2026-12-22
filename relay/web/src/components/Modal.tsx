@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { pushModal, removeModal } from '../state/modal-stack';
+import { giveFocusBack } from './focus';
 import { CloseIcon } from './icons';
 import { cx } from './utils';
 
@@ -71,9 +72,15 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', dis
       if (d.open) d.close();
       return;
     }
+    // Closed by close(), the browser gives the focus back itself; a dialog that is removed while it
+    // is open (its page draws it only while it's wanted) needs it done here.
+    const opener = document.activeElement;
     if (!d.open) d.showModal();
     pushModal(d);
-    return () => removeModal(d);
+    return () => {
+      removeModal(d);
+      if (!d.isConnected) giveFocusBack(opener);
+    };
   }, [open]);
 
   return (

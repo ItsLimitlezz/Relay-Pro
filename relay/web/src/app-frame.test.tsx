@@ -31,7 +31,7 @@ beforeEach(() => vi.unstubAllGlobals());
 describe('the frame while the session is being read', () => {
   it('is the whole frame for the person remembered: the header with their menu, the page loading inside it', () => {
     const out = firstDraw({ [PERSON_STORAGE_KEY]: person('alex', 'admin') });
-    expect(out).toContain('<div class="app"><header class="topbar"><div class="topbar-inner">');
+    expect(out).toContain('<header class="topbar"><div class="topbar-inner">');
     expect(out).toContain('<span class="brand-text">Relay Pro</span>');
     // The menu complete, not a row that fills in later: the page under it never moves. (Drawn
     // without a browser, as here, the Studio counts as off: state/shell.ts.)
@@ -41,7 +41,7 @@ describe('the frame while the session is being read', () => {
     expect(out).toContain('aria-label="Account menu for alex"');
     expect(out).toContain('<span class="user-name truncate">alex</span>');
     // The page is loading inside the frame: one spinner, in <main>.
-    expect(out).toContain(`<main class="main" id="main">${SPINNER}</main>`);
+    expect(out).toContain(`<main class="main" id="main" tabindex="-1">${SPINNER}</main>`);
     expect(out.split('class="spinner').length - 1).toBe(1);
   });
 

@@ -215,12 +215,27 @@ async function remove(c, done) {
   if (out) done();
 }
 
+// Draws a box again with the focus where it was: on the same button of the same connection (its
+// place among the card's controls), not lost with the button the redraw replaced.
+const CONTROLS = 'a[href], button, summary';
+function redraw(box, draw) {
+  const at = document.activeElement;
+  const cardOf = (el) => el?.closest('[data-id]') || box;
+  const held = box.contains(at) ? { id: cardOf(at).dataset.id, n: [...cardOf(at).querySelectorAll(CONTROLS)].indexOf(at) } : null;
+  draw();
+  if (!held || held.n < 0 || box.contains(document.activeElement)) return;
+  const card = held.id ? box.querySelector(`[data-id="${CSS.escape(held.id)}"]`) : box;
+  card?.querySelectorAll(CONTROLS)[held.n]?.focus({ preventScroll: true });
+}
+
 async function setEnabled(button, c, on, after) {
   const out = await run(button, () => api.patch(`/api/v1/connections/${api.seg(c.id)}`, { enabled: on }, { ifMatch: c }), {
     done: on ? `${c.name} is on` : `${c.name} is off`,
     onError: (err) => toast(err.status === 412 ? 'It changed since you opened it: here it is again. Try once more.' : err),
   });
-  after(out);
+  await after(out);
+  // The button waited, disabled, and was drawn again: the focus goes to the one in its place.
+  if (document.activeElement === document.body || !document.activeElement) document.querySelector(`[data-switch="${CSS.escape(c.id)}"]`)?.focus({ preventScroll: true });
 }
 
 // Under Relay Pro's header, the line under the page's title (dom.js pageHead).
@@ -259,7 +274,7 @@ export async function list(view, ctx) {
     if (canWrite && pairs(def) && needsConnect(c) && !c.builtIn) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, connectLabel(c)));
     if (canWrite) {
       const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
-      const toggle = h('button.btn', { type: 'button', onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
+      const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
       buttons.push(test, toggle);
     }
     buttons.push(menu('More', [
@@ -283,9 +298,9 @@ export async function list(view, ctx) {
   function draw() {
     // A menu left open, or a button being pressed, waits for the next refresh.
     if (listBox.querySelector('details.menu[open]')) return;
-    mount(listBox, items.length
+    redraw(listBox, () => mount(listBox, items.length
       ? h('div.grid.wide', items.map(card))
-      : emptyState({ icon: EMPTY_ICONS.connections, title: 'Nothing connected yet', text: connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : `This version of ${thePlatform()} has no connectors yet.` }));
+      : emptyState({ icon: EMPTY_ICONS.connections, title: 'Nothing connected yet', text: connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : `This version of ${thePlatform()} has no connectors yet.` })));
     const setUp = () => h('div.grid', connectors.map((d) => h('div.card',
       h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
       h('p.muted', feedsOf(d.capabilities).join(', ')),
@@ -503,7 +518,7 @@ export async function detail(view, ctx) {
 
   function drawStatus() {
     const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
-    const toggle = h('button.btn', { type: 'button', onclick: () => setEnabled(toggle, c, !c.enabled, () => refresh()) }, c.enabled ? 'Turn off' : 'Turn on');
+    const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => refresh()) }, c.enabled ? 'Turn off' : 'Turn on');
     mount(statusBox,
       h('h2', 'Status'),
       statusLine(c),
@@ -690,8 +705,8 @@ export async function detail(view, ctx) {
 
   async function refresh() {
     try { await load(); } catch (err) { if (err.status === 404) { ctx.navigate('/connections'); return; } throw err; }
-    drawHead();
-    drawStatus();
+    redraw(head, drawHead);
+    redraw(statusBox, drawStatus);
     // A box keeps what is being typed in it; the settings are drawn again when the connection
     // changed (renamed after its profile, a profile list arrived) and nobody is editing them.
     const typing = (box) => box.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);

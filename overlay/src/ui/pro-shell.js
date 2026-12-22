@@ -486,7 +486,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     h('div.pro-menu-header',
       h('div.pro-truncate', h('strong', user.username)),
       h('div.pro-muted.pro-small', roleLabel(user.role))),
-    profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Profile & security') : null,
+    profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Account & security') : null,
     // More of Relay's for this person (the Studio's own Settings and Connections, for someone
     // with no Settings page): a page of this app closes the menu as it goes.
     account.map((item) => h('a.pro-menu-item', { href: hrefOf(item.href), role: 'menuitem', dataset: { proAccount: item.id }, onclick: () => setMenu(false) }, item.label)),
@@ -705,7 +705,11 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   const onDown = (e) => {
     if (!menu.hidden && !userMenu.contains(e.target)) setMenu(false);
     if (!pMenu.hidden && !switcher.contains(e.target)) setProfiles(false);
+    if (navEl.classList.contains('is-open') && !navEl.contains(e.target) && !toggle.contains(e.target)) setNav(false);
   };
+  // The small-screen menu lies over the page: the focus leaving the header closes it, so nothing
+  // behind it has the focus unseen.
+  const onFocus = (e) => { if (navEl.classList.contains('is-open') && !el.contains(e.target)) setNav(false); };
   const onKey = (e) => {
     if (e.key !== 'Escape') return;
     if (!menu.hidden) {
@@ -721,6 +725,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   };
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('focusin', onFocus);
 
   const close = () => {
     setNav(false);
@@ -747,6 +752,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       clearInterval(ticking);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', onStorage);
     },
