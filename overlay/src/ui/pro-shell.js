@@ -19,6 +19,7 @@
 // the header is there from the first paint and nothing moves when Relay answers.
 import { h, mount } from './dom.js';
 import { productName } from './names.js';
+import { setProfileOnScreen } from './profile.js';
 
 export const SHELL_PATH = '/api/pro/shell';
 // What isn't in the shell's answer: Relay's home page and its icons, at the origin's root.
@@ -142,6 +143,8 @@ export function readShell(body) {
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
     account: readItems(body.account, 8),
+    settings: readItems(body.settings, MAX_ITEMS), // the tabs of the one Settings page
+    files: readItems(body.files, 8), // the tabs of Media
     logout: readLogout(body.logout),
     live: readLive(body.live),
     version: readVersion(body.version),
@@ -550,6 +553,8 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     const current = list.find((p) => p.id === currentId);
     const name = current?.name ?? (currentId === DEFAULT_PROFILE ? 'Main' : 'Profile');
     const liveText = liveProfilesText(list);
+    // The pages are of this profile too (profile.js), once Relay has said which there are.
+    if (current) setProfileOnScreen({ id: current.id, name: current.name, color: current.color, known: list.map((p) => p.id) });
     const open = !pMenu.hidden;
     const focused = open ? document.activeElement?.dataset?.proProfile : undefined;
 
@@ -748,6 +753,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     },
     stop() {
       stopped = true;
+      setProfileOnScreen(undefined);
       clearTimeout(timer);
       clearInterval(ticking);
       document.removeEventListener('pointerdown', onDown);

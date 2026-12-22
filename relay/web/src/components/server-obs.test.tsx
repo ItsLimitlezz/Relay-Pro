@@ -346,9 +346,9 @@ describe('"CTD OBS" nav item and helpers', () => {
   it('the menu has a "CTD OBS" item (a full-page link to /obs/) only while CTD OBS on this server is on', () => {
     const on = renderToStaticMarkup(<MainNav items={shellNav('operator', true, true)} currentPath="/" open={false} />);
     expect(on).toContain('<a href="/obs/" class="nav-link">Switcher</a>');
-    // After the Studio's items, before Chat.
+    // After the Studio's items.
     expect(on.indexOf('>Media<')).toBeLessThan(on.indexOf('>Switcher<'));
-    expect(on.indexOf('>Switcher<')).toBeLessThan(on.indexOf('>Chat<'));
+    expect(on.indexOf('>Switcher<')).toBeLessThan(on.indexOf('>Reports<'));
     expect(renderToStaticMarkup(<MainNav items={shellNav('admin', true, false)} currentPath="/" open={false} />)).not.toContain('Switcher');
     expect(shellNav('admin', false).map((i) => i.id)).not.toContain('obs'); // the default: off
     expect(shellNav('operator', false, true).map((i) => i.id)).toContain('obs'); // independent of the Studio
@@ -783,10 +783,10 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
 });
 
 describe('one menu: the CTD OBS item', () => {
-  it('is defined once, in the shared menu: after Media, before Chat, labelled "CTD OBS", a page load to /obs/', () => {
+  it('is defined once, in the shared menu: after Media, before the set-up pages, labelled "Switcher", a page load to /obs/', () => {
     const ids = SHELL_NAV.map((i) => i.id);
     expect(ids.indexOf('obs')).toBe(ids.indexOf('media') + 1);
-    expect(ids.indexOf('chat')).toBe(ids.indexOf('obs') + 1);
+    expect(ids.indexOf('destinations')).toBe(ids.indexOf('obs') + 1);
     expect(SHELL_NAV.filter((i) => i.obs)).toEqual([{ id: 'obs', label: 'Switcher', href: '/obs/', adminOnly: false, studio: false, obs: true }]);
     // Both halves get the same item: Relay's web UI from shellNav, the Studio from GET /api/pro/shell.
     for (const role of ['admin', 'operator'] as const) {

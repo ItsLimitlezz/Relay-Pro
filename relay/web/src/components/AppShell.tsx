@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
+import { REPO_URL, SHELL_ASSETS_ID, SHELL_MEDIA_ID, SHELL_NAV, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
 import { IS_MAX, PRODUCT_NAME } from '../edition';
 import type { Role, SessionStatus } from '@shared/types';
 import { api } from '../api';
@@ -170,8 +170,14 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
         {items.map((item) =>
           isServerPage(item.href) ? (
             // A server page is the page shown only when Relay's own page stands in at its address
-            // (the Switcher's, while video is off or not running: pages/SwitcherPage.tsx).
-            <a key={item.id} href={item.href} className="nav-link" aria-current={normalizePath(item.href) === currentPath ? 'page' : undefined}>
+            // (the Switcher's, while video is off or not running: pages/SwitcherPage.tsx). Media has
+            // a tab that is Relay's own page (Assets).
+            <a
+              key={item.id}
+              href={item.href}
+              className="nav-link"
+              aria-current={normalizePath(item.href) === currentPath || (item.id === SHELL_MEDIA_ID && currentPath === ASSETS_PATH) ? 'page' : undefined}
+            >
               {item.label}
             </a>
           ) : (
@@ -185,6 +191,8 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
     </nav>
   );
 }
+
+const ASSETS_PATH = SHELL_NAV.find((i) => i.id === SHELL_ASSETS_ID)?.href;
 
 /** "v0.1.0 · build d6b0c9e (Oct 17, 01:30)" — which server build is running, so tests name it. */
 export function versionLabel(v: VersionResponse): { version: string; build: string } {

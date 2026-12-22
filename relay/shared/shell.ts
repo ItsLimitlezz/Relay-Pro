@@ -6,7 +6,7 @@
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
 import type { VideoChipUi } from './server-obs.js';
-import { SWITCHER, VIDEO } from './words.js';
+import { SWITCHER, VIDEO, VIDEO_CAP } from './words.js';
 
 /**
  * Which product this server is. One codebase, two images: **Relay Pro** (Relay and Overlay; OBS
@@ -74,6 +74,10 @@ export const SHELL_RECORDINGS_PATH = '/recordings';
  */
 export const SHELL_OBS_ROLES: readonly Role[] = ['admin', 'operator'];
 
+/** The Studio's Media page and Relay's Assets page: one item of the menu, Media, with a tab for each. */
+export const SHELL_MEDIA_ID = 'media';
+export const SHELL_ASSETS_ID = 'assets';
+
 const relay = (id: string, label: string, href: string, adminOnly = false): ShellNavDef => ({ id, label, href, adminOnly, studio: false });
 // Studio items are for every signed-in user: Overlay enforces its own permissions.
 const studio = (id: string, label: string): ShellNavDef => ({ id, label, href: `/studio/#/${id}`, adminOnly: false, studio: true });
@@ -82,6 +86,7 @@ const studio = (id: string, label: string): ShellNavDef => ({ id, label, href: `
 export const SHELL_NAV: readonly ShellNavDef[] = [
   relay('dashboard', 'Dashboard', '/'),
   studio('live', 'Live'),
+  relay('chat', 'Chat', '/chat'),
   studio('shows', 'Shows'),
   studio('overlays', 'Overlays'),
   studio('templates', 'Templates'),
@@ -90,11 +95,11 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   // After the Studio's pages and before Relay's own: with them it is what makes the picture, and
   // like them it is another program's page behind Relay's sign-in.
   { id: SHELL_OBS_ID, label: SWITCHER, href: '/obs/', adminOnly: false, studio: false, obs: true },
-  relay('chat', 'Chat', '/chat'),
-  relay('reports', 'Reports', '/reports'),
   relay('destinations', 'Destinations', '/destinations', true),
   relay('accounts', 'Accounts', '/accounts', true),
-  relay('assets', 'Assets', '/assets'),
+  // Only while the Studio is off (shellNav): with it on, the files are one item, Media (SHELL_FILES).
+  relay(SHELL_ASSETS_ID, 'Assets', '/assets'),
+  relay('reports', 'Reports', '/reports'),
   relay('settings', 'Settings', '/settings', true),
   // The signed-in person's own page (password, two-factor): last, as it always was. "My account", not
   // "Profile": a profile here is a streaming profile (the switcher in the top bar). The id and the
@@ -102,26 +107,88 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   relay('profile', 'My account', '/profile'),
 ];
 
-/**
- * The Studio's own Settings and Connections pages are not items of the menu: Relay's Settings page
- * links to them under "Overlays and shows", and on them the menu marks Settings (`settings`).
- */
+/** What the Studio's pages are called where the whole of them is meant (server/src/studio/unavailable-page.ts). */
 export const STUDIO_SETTINGS_TITLE = 'Overlays and shows';
-export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: string; help: string }[] = [
-  { id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings', help: 'Look, API tokens, integrations, access and the audit log of overlays and shows.' },
-  { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections', help: 'What feeds the overlays, and its status.' },
+
+/**
+ * The tabs of the one Settings page. Relay's are drawn by its own web UI; the Studio's two
+ * (STUDIO_SETTINGS_LINKS) are pages of the Studio under the same title and the same row of tabs,
+ * and on them the menu marks Settings (`settings`).
+ */
+export const SETTINGS_TABS = [
+  { id: 'general', label: 'General' },
+  { id: 'remote', label: 'Remote access' }, // Relay Pro §5
+  { id: 'https', label: 'HTTPS' },
+  { id: 'obs', label: 'OBS setup' }, // Relay Pro only
+  { id: 'video', label: VIDEO_CAP }, // Relay Max only
+  { id: 'health', label: 'Health and logs' }, // Relay Max only
+  { id: 'apps', label: 'Developer apps' },
+  { id: 'users', label: 'Users' },
+  // "Basic": the plain combined chat. Designed chat overlays are the Studio's (Templates).
+  { id: 'overlay', label: 'Basic chat overlay' },
+  { id: 'spotify', label: 'Spotify' },
+  { id: 'transcoding', label: 'Transcoding' },
+  { id: 'api', label: 'API' },
+  { id: 'audit', label: 'Audit log' },
+  { id: 'advanced', label: 'Advanced' },
+  { id: 'about', label: 'About' },
+] as const;
+export type SettingsTabDef = (typeof SETTINGS_TABS)[number];
+
+/** The tabs only Relay Max has: Relay Pro neither lists them nor opens them. */
+const MAX_ONLY_TABS: ReadonlySet<string> = new Set(['video', 'health']);
+/**
+ * The tabs only Relay Pro has. OBS setup is what an OBS on a person's own computer is told (the
+ * server address, the stream keys): Relay Max has no such OBS, its video is the server's own.
+ */
+const PRO_ONLY_TABS: ReadonlySet<string> = new Set(['obs']);
+/** Relay's own settings tabs in a product, in order. */
+export function settingsTabsOf(edition: Edition): readonly SettingsTabDef[] {
+  return SETTINGS_TABS.filter((t) => !(edition === 'max' ? PRO_ONLY_TABS : MAX_ONLY_TABS).has(t.id));
+}
+
+/** The Settings tabs that are the Studio's pages, and the tab they come before. */
+export const STUDIO_SETTINGS_LINKS: readonly ShellNavItem[] = [
+  { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' },
+  { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
 ];
+const STUDIO_SETTINGS_BEFORE = 'overlay';
+
+/**
+ * The tabs of the Settings page for one person: an admin's are all of them; anyone else has the
+ * Studio's two (it enforces its own permissions), and none while the Studio is off.
+ */
+export function shellSettings(role: Role, studioEnabled: boolean, edition: Edition = 'pro'): ShellNavItem[] {
+  const studioTabs = studioEnabled ? STUDIO_SETTINGS_LINKS : [];
+  if (role !== 'admin') return [...studioTabs];
+  return settingsTabsOf(edition).flatMap(({ id, label }) => {
+    const own = { id, label, href: `/settings?tab=${id}` };
+    return id === STUDIO_SETTINGS_BEFORE ? [...studioTabs, own] : [own];
+  });
+}
+
+/**
+ * The tabs of the Media page while the Studio is on: files the overlays use (the Studio's Media)
+ * and files OBS itself loads (Relay's Assets). None while it is off: Assets is then alone.
+ */
+export function shellFiles(studioEnabled: boolean, edition: Edition = 'pro'): ShellNavItem[] {
+  if (!studioEnabled) return [];
+  return [
+    { id: SHELL_MEDIA_ID, label: 'For overlays', href: '/studio/#/media' },
+    { id: SHELL_ASSETS_ID, label: edition === 'max' ? `For the ${SWITCHER}` : 'For OBS', href: '/assets' },
+  ];
+}
 
 /**
  * The account menu (under the person's name), between "Account & security" and Log out. Someone
- * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
- * and Connections pages from, so while the Studio is on they are linked here for them.
+ * who is not an admin has no Settings item, so while the Studio is on their settings (the
+ * Studio's two tabs) are linked here.
  */
 export function shellAccountLinks(role: Role, studioEnabled: boolean, obs = false): ShellNavItem[] {
   // Relay Max, while video is on: what Record has recorded, for everyone who can record.
   const recordings: ShellNavItem[] = obs && SHELL_OBS_ROLES.includes(role) ? [{ id: SHELL_RECORDINGS_ID, label: 'Recordings', href: SHELL_RECORDINGS_PATH }] : [];
   if (!studioEnabled || role === 'admin') return recordings;
-  return [...recordings, ...STUDIO_SETTINGS_LINKS.map(({ id, label, href }) => ({ id, label, href }))];
+  return [...recordings, { id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }];
 }
 
 /** A menu item as it is served and shown. */
@@ -137,7 +204,7 @@ export interface ShellNavItem {
  */
 export function shellNav(role: Role, studioEnabled: boolean, obsEnabled = false): ShellNavItem[] {
   const obs = obsEnabled && SHELL_OBS_ROLES.includes(role);
-  return SHELL_NAV.filter((item) => (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obs)).map(({ id, label, href }) => ({ id, label, href }));
+  return SHELL_NAV.filter((item) => !(studioEnabled && item.id === SHELL_ASSETS_ID) && (!item.adminOnly || role === 'admin') && (!item.studio || studioEnabled) && (!item.obs || obs)).map(({ id, label, href }) => ({ id, label, href }));
 }
 
 /**
@@ -205,6 +272,10 @@ export interface ShellResponse {
   nav: ShellNavItem[];
   /** More links of the account menu, for this person (shellAccountLinks). */
   account: ShellNavItem[];
+  /** The tabs of the Settings page, for this person (shellSettings). */
+  settings: ShellNavItem[];
+  /** The tabs of the Media page (shellFiles). */
+  files: ShellNavItem[];
   logout: ShellLogout;
   studio: { enabled: boolean };
   live: ShellLive;
@@ -231,6 +302,8 @@ export function shellResponse(
     user: { username: user.username, role: user.role },
     nav: shellNav(user.role, studioEnabled, obsEnabled),
     account: shellAccountLinks(user.role, studioEnabled, obsEnabled),
+    settings: shellSettings(user.role, studioEnabled, edition),
+    files: shellFiles(studioEnabled, edition),
     logout: SHELL_LOGOUT,
     studio: { enabled: studioEnabled },
     live: {

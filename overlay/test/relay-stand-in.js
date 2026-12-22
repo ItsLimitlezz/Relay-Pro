@@ -33,15 +33,14 @@ const FONTS = fileURLToPath(new URL('../../relay/web/public/fonts/', import.meta
 const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#1e6bff"/></svg>';
 
 // The header's answer as Relay serves it to this person (relay/shared/shell.ts): the admin pages
-// for an admin; for anyone else the Studio's own two pages in the account menu.
+// for an admin; for anyone else their settings (the Studio's two tabs) in the account menu.
 function shellFor(who, edition = 'pro') {
   const admin = who.role === 'admin';
   const max = edition === 'max';
   const nav = [
-    ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['shows', 'Shows', '/studio/#/shows'],
+    ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['chat', 'Chat', '/chat'], ['shows', 'Shows', '/studio/#/shows'],
     ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'], ...(max ? [['obs', 'Switcher', '/obs/']] : []),
-    ['chat', 'Chat', '/chat'], ['reports', 'Reports', '/reports'], ['destinations', 'Destinations', '/destinations'],
-    ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
+    ['destinations', 'Destinations', '/destinations'], ['accounts', 'Accounts', '/accounts'], ['reports', 'Reports', '/reports'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
   ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
   return {
     brand: PRODUCT[edition],
@@ -49,7 +48,13 @@ function shellFor(who, edition = 'pro') {
     ...(max ? { words: { switcher: 'Switcher', video: 'video' } } : {}),
     user: { username: who.name, role: who.role },
     nav,
-    account: admin ? [] : [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],
+    account: admin ? [] : [{ id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }],
+    settings: [
+      ...(admin ? [{ id: 'general', label: 'General', href: '/settings?tab=general' }] : []),
+      { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
+      ...(admin ? [{ id: 'api', label: 'API', href: '/settings?tab=api' }] : []),
+    ],
+    files: [{ id: 'media', label: 'For overlays', href: '/studio/#/media' }, { id: 'assets', label: max ? 'For the Switcher' : 'For OBS', href: '/assets' }],
     logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
     studio: { enabled: true },
     live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: admin ? '/profiles' : null, pairings: admin ? '/settings?tab=api' : null },

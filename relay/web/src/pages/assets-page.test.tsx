@@ -46,9 +46,10 @@ describe('AssetsView', () => {
     expect(ASSETS_INTRO).toContain('OBS set-ups');
     expect(off).not.toContain('/studio/#/media');
     const on = renderToStaticMarkup(<AssetsView isAdmin profiles={[main, club]} data={list} loadError={null} onReload={noop} onDelete={asyncNoop} studio />);
-    expect(on).toContain('Pictures, video and sounds for overlays go to <a href="/studio/#/media">Media</a>.');
-    // The page is still called Assets.
-    expect(on).toContain('<h1>Assets</h1>');
+    // One page with it, Media: this is its tab for what OBS loads.
+    expect(on).toContain('<h1>Media</h1>');
+    expect(on).toContain('<a href="/studio/#/media" class="tab">For overlays</a><a href="/assets" class="tab" aria-current="page">For OBS</a>');
+    expect(off).toContain('<h1>Assets</h1>');
   });
 
   it('Delete asks in a dialog (nothing is deleted by the button itself)', () => {

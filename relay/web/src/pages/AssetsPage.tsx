@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { ASSET_KINDS, type AssetItem, type AssetKind, type AssetsResponse } from '@shared/api';
+import { SHELL_ASSETS_ID } from '@shared/shell';
 import type { ProfileSummary } from '@shared/types';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
@@ -7,6 +8,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
+import { FileTabs } from '../components/FileTabs';
 import { Field } from '../components/Field';
 import { PlusIcon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -99,33 +101,27 @@ export interface AssetsViewProps {
   loadError: string | null;
   onReload: () => void;
   onDelete: (a: AssetItem) => Promise<void>;
-  /** The Studio is on: say that an overlay's own files go to its Media page. */
+  /** The Studio is on: this is a tab of Media, beside the overlays' own files. */
   studio?: boolean;
 }
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
 /** What goes here: the files of the OBS set-ups CTD OBS saves per profile (shared/api.ts: Assets). */
 export const ASSETS_INTRO = 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
-/** The Studio's Media page (a full page load): where an overlay's pictures, video and sounds go. */
-export const STUDIO_MEDIA_HREF = '/studio/#/media';
 
 export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Assets</h1>
+          <h1>{studio ? 'Media' : 'Assets'}</h1>
           <p>
             {ASSETS_INTRO}{' '}
             {isAdmin ? 'Upload a file, name it and choose which profile it is for.' : 'Only admins can upload or delete files.'}
           </p>
-          {studio && (
-            <p>
-              Pictures, video and sounds for overlays go to <a href={STUDIO_MEDIA_HREF}>Media</a>.
-            </p>
-          )}
         </div>
       </div>
+      {studio && <FileTabs current={SHELL_ASSETS_ID} />}
 
       {isAdmin && <UploadCard profiles={profiles} onUploaded={onReload} />}
 

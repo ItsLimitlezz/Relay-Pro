@@ -12,6 +12,11 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **In Relay Pro, one app instead of two side by side.** Live, Shows and Overlays follow the profile
+  chosen in the header, and what other profiles feed is one click away. Settings and Connections are
+  tabs of Relay Pro's one Settings page, everything about overlays on one of them; Media has Relay's
+  Assets beside it. A show that is on air says so in Shows as it does on Live. The connection to
+  Relay Pro itself is called "Your streams". On CTD Overlay's own address nothing changes.
 - **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
   or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
   and when the focus leaves it.

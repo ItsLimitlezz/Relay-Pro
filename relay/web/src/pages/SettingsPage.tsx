@@ -6,12 +6,13 @@ import { EmptyState } from '../components/EmptyState';
 import { LayersIcon } from '../components/icons';
 import { Spinner } from '../components/Spinner';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
-import { Link, setQuery, useQuery } from '../router';
+import { isServerPage, Link, setQuery, useQuery } from '../router';
 import { useApi, type ApiResource } from '../state/hooks';
 import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { useStudioState } from '../state/shell';
 import type { SettingsResponse } from '@shared/api';
+import { shellSettings } from '@shared/shell';
 import { AboutTab } from './settings/AboutTab';
 import { AdvancedTab } from './settings/AdvancedTab';
 import { ApiTab } from './settings/ApiTab';
@@ -25,9 +26,8 @@ import { VideoTab } from './settings/VideoTab';
 import { IS_MAX } from '../edition';
 import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
-import { settingsDocumentTitle, settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
+import { settingsDocumentTitle, settingsTab, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
-import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
 import { UsersTab } from './settings/UsersTab';
 import './settings/admin.css';
@@ -36,8 +36,8 @@ const ID_PREFIX = 'settings';
 
 /** The line under the title. Relay Max has no OBS to set up: its video is the server's own. */
 export const SETTINGS_INTRO = {
-  pro: 'Server, security, OBS and API configuration. OBS setup, the chat overlay and Spotify are per profile; the rest is shared.',
-  max: 'Server, security, video and API configuration. The chat overlay and Spotify are per profile; the rest is shared.',
+  pro: 'What is set once: the server, OBS, overlays, people and the API.',
+  max: 'What is set once: the server, video, overlays, people and the API.',
 } as const;
 
 export default function SettingsPage() {
@@ -46,6 +46,14 @@ export default function SettingsPage() {
   // General, HTTPS and About share one request.
   const settings = useApi(() => api.settings(), []);
   const studio = useStudioState();
+  // One row of tabs for the whole product: the Studio's settings are among them, and open on its
+  // pages, which show this same row (shared/shell.ts).
+  const tabs = shellSettings('admin', studio.enabled, IS_MAX ? 'max' : 'pro').map((t) => ({ ...t, page: isServerPage(t.href) }));
+  const open = (id: string) => {
+    const page = tabs.find((t) => t.id === id && t.page);
+    if (page) window.location.assign(page.href);
+    else setQuery({ tab: id });
+  };
 
   // The tab in the browser's title ("Settings · Users · Relay Pro"), as the Studio has it. The
   // app sets every page's title from the page's name alone (App.tsx: DocumentTitle), and its effect
@@ -74,18 +82,17 @@ export default function SettingsPage() {
         </Link>
       </div>
       {!studio.known ? (
-        // A first visit: whether "Overlays and shows" belongs above the tabs isn't known for a
-        // moment (state/shell.ts). The page waits for it, so nothing moves down afterwards.
+        // A first visit: whether the Studio's tabs belong in the row isn't known for a moment
+        // (state/shell.ts). The page waits for it, so nothing moves afterwards.
         <div className="row muted" role="status">
           <Spinner size="sm" /> Loading settings…
         </div>
       ) : (
         <>
-          {studio.enabled && <StudioSettingsSection />}
           <Tabs
-            tabs={settingsTabs()}
+            tabs={tabs}
             value={tab}
-            onChange={(id) => setQuery({ tab: id })}
+            onChange={open}
             idPrefix={ID_PREFIX}
             aria-label="Settings sections"
           />

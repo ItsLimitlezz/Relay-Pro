@@ -7,7 +7,7 @@
 import * as api from '../api.js';
 import { obsName, thePlatform, thisPlatform } from '../names.js';
 import { throughRelay } from '../through-relay.js';
-import { ago, badge, bytes, confirm, copy, dialog, empty, emptyState, every, h, EMPTY_ICONS, isPhone, menu, mount, notice, pageHead, run, toast } from '../dom.js';
+import { ago, badge, bytes, confirm, copy, dialog, empty, emptyState, every, h, EMPTY_ICONS, isPhone, linkTabs, menu, mount, notice, pageHead, run, toast } from '../dom.js';
 
 // The most one file can be (src/media/library.js, 07 §7.11). Checked before sending: over it the
 // server stops reading mid-upload, and the browser sees a dropped connection, not the reason.
@@ -448,7 +448,7 @@ export async function list(view, ctx) {
   for (const [type, fn] of drag) document.addEventListener(type, fn);
 
   // A long file name breaks rather than pushing the page sideways on a phone (.main wraps words).
-  mount(view, pageHead('Media', { intro: 'The images, clips, sounds and fonts your overlays and lineups use.' }), h('div.stack', uploadPart, filesPart));
+  mount(view, pageHead('Media', { intro: 'The images, clips, sounds and fonts your overlays and lineups use.' }), linkTabs(ctx.tabsOf('files'), 'media', 'Media'), h('div.stack', uploadPart, filesPart));
   renderList();
   showUploads(); // an upload started before leaving Media and coming back
 

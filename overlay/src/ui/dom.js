@@ -571,6 +571,19 @@ export function pageHead(title, { crumbs, actions = [], intro } = {}) {
     actions.length ? h('div.actions', actions) : null);
 }
 
+// linkTabs(items, current, label): a row of tabs that are pages ([{ id, label, href }], as Relay
+// lists them), the current one marked: Settings and Media, whose tabs are partly Relay's pages.
+// Null without items.
+export function linkTabs(items, current, label) {
+  if (!items.length) return null;
+  const here = location.pathname;
+  const el = h('nav.tabs', { 'aria-label': label }, items.map((t) =>
+    h('a', { href: t.href.startsWith(`${here}#`) ? t.href.slice(here.length) : t.href, dataset: { id: t.id }, 'aria-current': t.id === current ? 'page' : undefined }, t.label)));
+  // The current one in view, once the row is in the page (it scrolls sideways when it is long).
+  requestAnimationFrame(() => el.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+  return el;
+}
+
 // tabs([{ id, label, render: (panel) => cleanup? }], { selected, onChange }): an accessible tab list.
 export function tabs(list, { selected = list[0]?.id, onChange } = {}) {
   const bar = h('div.tabs', { role: 'tablist' });

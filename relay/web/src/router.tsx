@@ -34,10 +34,10 @@ const IN_MENU = new Set(SHELL_NAV.map((item) => item.href));
 const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
   { name: 'dashboard', path: '/', label: 'Dashboard', adminOnly: false },
   { name: 'chat', path: '/chat', label: 'Chat', adminOnly: false },
-  { name: 'reports', path: '/reports', label: 'Reports', adminOnly: false },
   { name: 'destinations', path: '/destinations', label: 'Destinations', adminOnly: true },
   { name: 'accounts', path: '/accounts', label: 'Accounts', adminOnly: true },
   { name: 'assets', path: '/assets', label: 'Assets', adminOnly: false },
+  { name: 'reports', path: '/reports', label: 'Reports', adminOnly: false },
   { name: 'settings', path: '/settings', label: 'Settings', adminOnly: true },
   // Streaming profiles (reached from the profile switcher and Settings, not the main menu).
   { name: 'profiles', path: '/profiles', label: 'Profiles', adminOnly: true },
