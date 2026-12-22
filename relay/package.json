@@ -20,6 +20,7 @@
     "test": "vitest run",
     "setup-tools": "node scripts/setup-tools.mjs",
     "smoke": "tsx scripts/smoke-test.ts",
+    "readme:shots": "tsx scripts/readme-shots.ts",
     "e2e:preview": "tsx scripts/preview-e2e.ts",
     "e2e:guests": "tsx scripts/guest-feeds-e2e.ts",
     "e2e:srt": "tsx scripts/srt-e2e.ts",
