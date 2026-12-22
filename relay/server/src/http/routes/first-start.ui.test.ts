@@ -26,7 +26,7 @@ import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
 import { freePort, waitFor } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
 import { Engine } from './first-start-test-helpers.js';
-import { FIRST_START_SETTING } from './system-first-start.js';
+import { FIRST_START_SETTING } from '../../first-start.js';
 import { bundleWebUi } from './web-ui-test-helpers.js';
 
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
@@ -92,7 +92,7 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
   }, 120_000);
 
   beforeEach(() => {
-    services.repos.settings.delete(FIRST_START_SETTING);
+    services.repos.settings.set(FIRST_START_SETTING, { state: 'new' });
     engine = Engine.fresh();
     fake.respond = engine.respond;
   });

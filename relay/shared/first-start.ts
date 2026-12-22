@@ -10,7 +10,7 @@
 
 export const FIRST_START_PATH = '/api/system/first-start';
 
-/** `new`: nobody has finished or skipped it on this server yet. */
+/** `new`: set up with the guide, and nobody has finished or skipped it yet. A server set up before is `done`. */
 export type FirstStartState = 'new' | 'done' | 'skipped';
 
 export interface FirstStartResponse {

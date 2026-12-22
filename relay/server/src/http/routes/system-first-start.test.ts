@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
 import { FIRST_START_PATH, type FirstStartTemplatesResponse } from '../../../../shared/first-start.js';
 import type { Role } from '../../../../shared/types.js';
@@ -16,16 +16,17 @@ import { VIDEO_OVERLAY_MARK } from '../../../../shared/video-overlays.js';
 import { FakeObs } from '../../api/obs-fake/test-helpers.js';
 import { guestFeedsOf } from '../../api/guest-feeds.js';
 import { loadConfig } from '../../config.js';
+import { FIRST_START_SETTING } from '../../first-start.js';
 import { logBufferOf } from '../../log-view.js';
 import { closeAppDatabase, createServices } from '../../main.js';
 import type { AppServices } from '../../services.js';
+import { announceSetupCodeIfNeeded } from '../../security/setup-code.js';
 import { studioOf } from '../../studio/index.js';
 import { bindObs } from '../../studio/obs.js';
 import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
 import { freePort, waitFor } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
 import { CAMERA, Engine, UNNAMED } from './first-start-test-helpers.js';
-import { FIRST_START_SETTING } from './system-first-start.js';
 
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
 const skip = process.env.SKIP_STUDIO_E2E === '1' || !fs.existsSync(path.join(OVERLAY_DIR, 'src', 'main.js'));
@@ -51,6 +52,86 @@ describe('Relay Pro has no first-start guide', () => {
       closeAppDatabase(services);
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('which server shows the guide by itself', () => {
+  let dir: string;
+  let services: AppServices;
+  let app: FastifyInstance;
+  const start = async (edition: 'pro' | 'max') => {
+    services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: edition }));
+    app = await buildApp(services, null);
+  };
+  const stop = async () => {
+    await app.close();
+    await services.orchestrators.shutdown();
+    closeAppDatabase(services);
+  };
+  const restart = async (edition: 'pro' | 'max') => {
+    await stop();
+    await start(edition);
+  };
+  const saved = () => services.repos.settings.get<unknown>(FIRST_START_SETTING, null);
+  /** The one-time setup, with the code from the log. */
+  const setUp = async () => {
+    const warn = vi.fn();
+    announceSetupCodeIfNeeded(services.repos, { warn } as unknown as AppServices['log']);
+    const { setupCode } = warn.mock.calls[0]![0] as { setupCode: string };
+    const send = (code: string) => app.inject({ method: 'POST', url: '/api/setup', payload: { setupCode: code, username: 'admin', password: 'correct-horse-battery' } });
+    expect((await send('WRONG')).statusCode).toBe(403);
+    expect(saved()).toBeNull();
+    const res = await send(setupCode);
+    expect(res.statusCode, res.body).toBe(200);
+  };
+  const signedIn = () => {
+    const { record, token } = services.repos.authSessions.create(services.repos.users.list()[0]!.id, { ip: null, userAgent: null });
+    return { cookie: `${SESSION_COOKIE}=${token}`, [CSRF_HEADER]: record.csrfToken };
+  };
+  const guide = async () => (await app.inject({ method: 'GET', url: FIRST_START_PATH, headers: signedIn() })).json<unknown>();
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-first-start-which-'));
+    vi.stubEnv('STUDIO', 'off');
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a new one, once it is set up, until the guide is finished; a restart changes neither', async () => {
+    await start('max');
+    // Started twice before anyone set it up: still a new server.
+    await restart('max');
+    expect(saved()).toBeNull();
+    await setUp();
+    expect(await guide()).toEqual({ state: 'new', show: true });
+    await restart('max');
+    expect(await guide()).toEqual({ state: 'new', show: true });
+    await app.inject({ method: 'PUT', url: FIRST_START_PATH, headers: signedIn(), payload: { state: 'done' } });
+    await restart('max');
+    expect(await guide()).toEqual({ state: 'done', show: false });
+  });
+
+  it('not one that had an account before it had the guide', async () => {
+    await start('max');
+    services.repos.users.create({ username: 'admin', passwordHash: 'x', role: 'admin' });
+    expect(saved()).toBeNull();
+    await restart('max');
+    expect(saved()).toEqual({ state: 'done' });
+    expect(await guide()).toEqual({ state: 'done', show: false });
+    await restart('max');
+    expect(await guide()).toEqual({ state: 'done', show: false });
+  });
+
+  it('not one set up as Relay Pro, which writes nothing about it', async () => {
+    await start('pro');
+    await setUp();
+    await restart('pro');
+    expect(saved()).toBeNull();
+    await restart('max');
+    expect(await guide()).toEqual({ state: 'done', show: false });
   });
 });
 
@@ -99,7 +180,7 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
   }, 120_000);
 
   beforeEach(() => {
-    services.repos.settings.delete(FIRST_START_SETTING);
+    services.repos.settings.set(FIRST_START_SETTING, { state: 'new' });
     engine = Engine.fresh();
     fake.respond = engine.respond;
   });

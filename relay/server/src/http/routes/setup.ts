@@ -3,6 +3,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { MeResponse, SetupStatusResponse } from '../../../../shared/api.js';
+import { firstStartForNewServer } from '../../first-start.js';
 import { credentialRateLimit, rateLimitErrorHandler } from '../../security/login-guard.js';
 import { hashPassword, passwordSchema, usernameSchema } from '../../security/passwords.js';
 import { clearSetupCode, verifySetupCode } from '../../security/setup-code.js';
@@ -35,6 +36,7 @@ const setupRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     // Re-check after the await: two setup requests may have raced past the first check.
     if (repos.users.count() > 0) return sendError(reply, 409, 'Setup is already complete', 'already_setup');
 
+    firstStartForNewServer(services.config, repos);
     const created = repos.users.create({ username: body.username, passwordHash, role: 'admin' });
     clearSetupCode();
     const user = repos.users.update(created.id, { lastLoginAt: new Date().toISOString() });

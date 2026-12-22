@@ -14,7 +14,7 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
 - **The first-start guide.** A new Relay Max opens with a short guide in place of an empty page: a
   template for the first overlay, the first camera (it waits until the picture arrives), where the show
   goes. It ends in a scene with the camera and the overlay in it. Every step can be skipped, and
-  Settings opens it again.
+  Settings opens it again. A server that was already set up before this update doesn't show it by itself.
 
 ### Changed
 - **Relay Max names only itself.** No page, message, tooltip or example names OBS, CTD Relay,

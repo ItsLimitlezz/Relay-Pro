@@ -1,6 +1,6 @@
 // Relay Max: the first-start guide (shared/first-start.ts; docs/relay-pro/ONE-SCREEN.md).
 //
-// Whether it was finished or skipped is this server's to know, not a browser's: one small setting.
+// Whether to show it is this server's to know, not a browser's: one small setting (first-start.ts).
 // The guide adds the camera and the destination with the routes those have; `finish` does what is
 // left: the camera into the first scene (studio/first-scene.ts) and, if a template was chosen, one
 // overlay from it into the same scene. It can be asked again after it failed half way: a camera
@@ -15,6 +15,7 @@ import { GUEST_SLOT_RE } from '../../../../shared/guest-feeds.js';
 import { VIDEO_CAP } from '../../../../shared/words.js';
 import { guestFeedsOf } from '../../api/guest-feeds.js';
 import { isMax } from '../../edition.js';
+import { FIRST_START_SETTING } from '../../first-start.js';
 import type { AppServices } from '../../services.js';
 import { listFirstTemplates, makeFirstOverlay, TEMPLATE_ID_RE, TemplateNotFound } from '../../studio/first-overlay.js';
 import { putCameraInFirstScene, type FirstScene } from '../../studio/first-scene.js';
@@ -23,9 +24,6 @@ import { obsOf } from '../../studio/obs.js';
 import { ObsWsRefused, ObsWsUnavailable } from '../../studio/obs-ws.js';
 import { addOverlayToScene, OverlayHasNoPage, readStudioOverlay, SceneNotFound, studioCallerFor, StudioUnavailable, type StudioOverlay } from '../../studio/video-overlays.js';
 import { audit, requireAdmin, sendError } from '../guards.js';
-
-/** Settings key: `{ state, overlay? }`. No row: nobody has seen the guide through. */
-export const FIRST_START_SETTING = 'relayMax.firstStart';
 
 interface Saved {
   state?: unknown;
@@ -47,7 +45,7 @@ export function registerFirstStartRoutes(app: FastifyInstance, services: AppServ
   };
   const stateNow = (): FirstStartState => {
     const { state } = saved();
-    return state === 'done' || state === 'skipped' ? state : 'new';
+    return state === 'new' || state === 'skipped' ? state : 'done';
   };
   const answer = (): FirstStartResponse => ({ state: stateNow(), show: stateNow() === 'new' });
   /** False: this is Relay Pro, answered 404. */

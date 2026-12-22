@@ -42,10 +42,11 @@ An admin who opens a new Relay Max gets a short guide in place of an empty Studi
 (the address and key to put into it; the page waits and says when the picture arrives), choose where
 the show goes, and the Studio opens with a scene that has the camera and the overlay in it. Every
 step can be skipped, and so can the whole guide. It shows until an admin has finished
-or skipped it, and to admins only; a server updated from a version without it shows it once too.
-**Open the set-up guide** in Settings shows it again.
+or skipped it, and to admins only. Only a server that was set up (its first admin account made) on a
+version that has the guide shows it; one that was set up before and then updated never shows it by
+itself. **Open the set-up guide** in Settings opens it on either.
 
-What was done or skipped is kept on the server (`GET`/`PUT /api/system/first-start`, admins only;
+The server decides this once and keeps it, with what was done or skipped (`GET`/`PUT /api/system/first-start`, admins only;
 `404` in Relay Pro), so it is not asked again in another browser.
 
 ### Names a person reads

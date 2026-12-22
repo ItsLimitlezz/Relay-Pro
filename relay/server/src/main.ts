@@ -50,6 +50,7 @@ import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsF
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, internalLinkOwner, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { editionOf, isMax } from './edition.js';
+import { decideFirstStart } from './first-start.js';
 import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
 import { alwaysOnEnv, obsCommandProblem } from './studio/obs-config.js';
@@ -284,6 +285,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   const secretBox = createSecretBox(masterKey);
   const db = openDatabase(path.join(config.dataDir, 'app.db'));
   const repos = createRepos(db, secretBox);
+  decideFirstStart(config, repos);
 
   // Relay Pro §5: the tunnel token (TUNNEL_TOKEN, else Settings → Remote access, encrypted), its
   // loopback listener and cloudflared. Nothing runs without a token.
