@@ -33,7 +33,7 @@ function shellFor(who) {
     ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['shows', 'Shows', '/studio/#/shows'],
     ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'],
     ['chat', 'Chat', '/chat'], ['reports', 'Reports', '/reports'], ['destinations', 'Destinations', '/destinations'],
-    ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'Profile', '/profile'],
+    ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
   ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
   return {
     brand: 'Relay Pro',

@@ -13,7 +13,7 @@ import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button, buttonClass } from '../components/Button';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { formatDateTime, formatDuration, plural } from '../components/format';
 import { usePoll } from '../components/GuestRoutes';
@@ -21,7 +21,6 @@ import { Spinner } from '../components/Spinner';
 import { toast } from '../components/Toast';
 import { formatBytes } from '../state/assets';
 import { useAuth } from '../state/auth';
-import { errorMessage } from '../state/errors';
 import { useApi } from '../state/hooks';
 import './settings/admin.css';
 
@@ -46,7 +45,8 @@ export function freeSpaceText(list: Pick<RecordingsResponse, 'freeBytes' | 'tota
 }
 
 export const LOW_SPACE_TEXT = 'The disk is nearly full. A recording stops when there is no room left: download what you want to keep, then delete it here.';
-export const DELETE_QUESTION = 'Delete for good?';
+/** What deleting a recording does, for the dialog that asks first. */
+export const DELETE_RECORDING_CONSEQUENCE = 'The file is deleted from this server for good. Download it first if you want to keep it.';
 
 export default function RecordingsPage() {
   const { isAdmin } = useAuth();
@@ -57,17 +57,16 @@ export default function RecordingsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const remove = async (name: string): Promise<void> => {
     setDeleting(name);
+    // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
     try {
       await api.deleteRecording(name);
       toast.success('Recording deleted.');
-    } catch (err) {
-      toast.error(errorMessage(err));
     } finally {
       setDeleting(null);
       list.reload();
     }
   };
-  return <RecordingsView list={list.data ?? null} error={list.error} loading={list.loading} isAdmin={isAdmin} deleting={deleting} onReload={list.reload} onDelete={(name) => void remove(name)} />;
+  return <RecordingsView list={list.data ?? null} error={list.error} loading={list.loading} isAdmin={isAdmin} deleting={deleting} onReload={list.reload} onDelete={remove} />;
 }
 
 export interface RecordingsViewProps {
@@ -78,7 +77,8 @@ export interface RecordingsViewProps {
   /** The recording being deleted right now. */
   deleting: string | null;
   onReload: () => void;
-  onDelete: (name: string) => void;
+  /** Rejects when the recording couldn't be deleted: the dialog that asked shows why. */
+  onDelete: (name: string) => Promise<void>;
 }
 
 export function RecordingsView({ list, error, loading, isAdmin, deleting, onReload, onDelete }: RecordingsViewProps) {
@@ -165,9 +165,18 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
                             Download
                           </a>
                           {isAdmin && (
-                            <ConfirmButton size="sm" variant="danger" confirmLabel={DELETE_QUESTION} loading={deleting === r.name} disabled={deleting !== null && deleting !== r.name} onConfirm={() => onDelete(r.name)}>
+                            <ConfirmDialogButton
+                              size="sm"
+                              variant="danger"
+                              aria-label={`Delete ${r.name}`}
+                              question={`Delete "${r.name}"?`}
+                              consequence={DELETE_RECORDING_CONSEQUENCE}
+                              confirmLabel="Delete recording"
+                              disabled={deleting !== null && deleting !== r.name}
+                              onConfirm={() => onDelete(r.name)}
+                            >
                               Delete
-                            </ConfirmButton>
+                            </ConfirmDialogButton>
                           )}
                         </>
                       )}

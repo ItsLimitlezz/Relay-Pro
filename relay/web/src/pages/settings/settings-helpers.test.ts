@@ -23,6 +23,10 @@ import {
   parseWholeNumber,
   relativeTime,
   settingsTab,
+  settingsDocumentTitle,
+  SETTINGS_TABS,
+  tokenProfileLockNote,
+  wholeServerScopes,
   tokenModalDismissible,
   tokenModalInitial,
   tokenModalReducer,
@@ -239,5 +243,40 @@ describe('API_SCOPE_INFO', () => {
     }
     const labels = API_SCOPES.map((scope) => API_SCOPE_INFO[scope].label);
     expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe('the settings tab in the browser title, and the tab names', () => {
+  it('names the tab, as the Studio does', () => {
+    expect(settingsDocumentTitle('users', false, null, 'Relay Pro')).toBe('Settings · Users · Relay Pro');
+    expect(settingsDocumentTitle('general', false, null, 'Relay Pro')).toBe('Settings · General · Relay Pro');
+    expect(settingsDocumentTitle('overlay', false, null, 'Relay Max')).toBe('Settings · Basic chat overlay · Relay Max');
+  });
+
+  it('keeps what every page title has: LIVE first, the profile when there are several', () => {
+    expect(settingsDocumentTitle('api', true, 'DPRTMNT', 'Relay Pro')).toBe('LIVE · Settings · API · DPRTMNT · Relay Pro');
+    expect(settingsDocumentTitle('api', false, 'DPRTMNT', 'Relay Pro')).toBe('Settings · API · DPRTMNT · Relay Pro');
+  });
+
+  it('the plain chat overlay tab says it is the basic one (designed ones are under Templates)', () => {
+    expect(SETTINGS_TABS.find((t) => t.id === 'overlay')?.label).toBe('Basic chat overlay');
+  });
+});
+
+describe('new token: permissions that are for the whole server', () => {
+  it('finds them among what is ticked', () => {
+    expect(wholeServerScopes(['chat:read', 'status:read'])).toEqual([]);
+    expect(wholeServerScopes(['chat:read', 'studio:write', 'studio:read'])).toEqual(['studio:read', 'studio:write']);
+    expect(wholeServerScopes(['system:admin'])).toEqual(['system:admin']);
+  });
+
+  it('says beside Profile why it is "Every profile", naming them', () => {
+    expect(tokenProfileLockNote(['chat:read'])).toBeNull();
+    expect(tokenProfileLockNote(['studio:read'])).toBe(
+      'Set to “Every profile” because “Read overlays and shows” works for the whole server, not for one profile. To limit this token to one profile, untick it first.',
+    );
+    expect(tokenProfileLockNote(['studio:read', 'studio:admin', 'system:admin'])).toBe(
+      'Set to “Every profile” because “Operator tools”, “Read overlays and shows” and “Set up the Studio” work for the whole server, not for one profile. To limit this token to one profile, untick them first.',
+    );
   });
 });

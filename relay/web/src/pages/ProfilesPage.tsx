@@ -5,7 +5,7 @@ import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { usePoll } from '../components/GuestRoutes';
@@ -58,12 +58,11 @@ export default function ProfilesPage() {
     );
   }, [refresh]);
 
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const remove = async (p: ProfileSummary) => {
     try {
       await api.deleteProfile(p.id);
       toast.success(`${p.name} deleted.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
     } finally {
       void refresh().catch(() => undefined);
     }
@@ -217,6 +216,14 @@ export function ProfilesList({ profiles, currentId, onSwitch, onEdit, onDelete, 
   );
 }
 
+/**
+ * What deleting a streaming profile does, for the dialog that asks first (server: routes/profiles.ts).
+ * Relay Max has no stream keys to hand out, so none to lose.
+ */
+export function deleteProfileConsequence(max: boolean = IS_MAX): string {
+  return `Everything set up for this profile is deleted for good: its accounts, destinations, ${max ? '' : 'OBS stream keys, '}chat overlay, show set-up, assets, and the API tokens limited to it. Other profiles are not touched.`;
+}
+
 function ProfileRow({
   profile: p,
   current,
@@ -261,7 +268,7 @@ function ProfileRow({
             <Link to={`/accounts?${q}`}>Accounts</Link>
             <Link to={`/destinations?${q}`}>Destinations</Link>
             {!IS_MAX && <Link to={`/settings?tab=obs&${q}`}>OBS setup</Link>}
-            <Link to={`/settings?tab=overlay&${q}`}>Chat overlay</Link>
+            <Link to={`/settings?tab=overlay&${q}`}>Basic chat overlay</Link>
           </nav>
         </div>
       </div>
@@ -274,17 +281,19 @@ function ProfileRow({
         <Button size="sm" onClick={() => onEdit(p)}>
           Edit
         </Button>
-        <ConfirmButton
+        <ConfirmDialogButton
           size="sm"
           variant="ghost"
           disabled={blocked !== null}
-          title={blocked ?? `Deletes ${p.name}'s accounts, destinations, stream keys and chat overlay`}
-          confirmLabel="Delete it and its accounts?"
+          title={blocked ?? undefined}
           aria-label={`Delete ${p.name}`}
+          question={`Delete the streaming profile "${p.name}"?`}
+          consequence={deleteProfileConsequence()}
+          confirmLabel="Delete profile"
           onConfirm={() => onDelete(p)}
         >
           Delete
-        </ConfirmButton>
+        </ConfirmDialogButton>
       </div>
     </li>
   );

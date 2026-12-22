@@ -13,6 +13,10 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg';
   /** Escape / backdrop click close the modal (default true). */
   dismissible?: boolean;
+  /** The id of the text that says what the dialog is about (a confirmation's consequence): read with the title. */
+  describedBy?: string;
+  /** A question that interrupts (ConfirmDialog): announced as an alert dialog. */
+  alert?: boolean;
 }
 
 /** Escape on a non-dismissible modal: stop it before it becomes a close request. Exported for tests. */
@@ -55,7 +59,7 @@ export function modalClosed(
  * Native <dialog> modal: focus trap, Escape and top-layer stacking come from the browser.
  * Children are only mounted while open, so forms inside start fresh each time.
  */
-export function Modal({ open, onClose, title, children, footer, size = 'md', dismissible = true }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, size = 'md', dismissible = true, describedBy, alert = false }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOnBackdrop = useRef(false);
   const titleId = useId();
@@ -76,7 +80,9 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', dis
     <dialog
       ref={ref}
       className={cx('modal', size !== 'md' && `modal-${size}`)}
+      role={alert ? 'alertdialog' : undefined}
       aria-labelledby={titleId}
+      aria-describedby={describedBy}
       onKeyDown={(e) => modalKeyDown(e, dismissible)}
       onCancel={(e) => modalCancel(e, dismissible, onClose)}
       onClose={(e) => modalClosed(e.currentTarget, open, dismissible, onClose)}

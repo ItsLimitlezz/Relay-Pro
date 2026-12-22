@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { CopyField } from '../../components/CopyField';
 import { EmptyState } from '../../components/EmptyState';
 import { Field } from '../../components/Field';
@@ -10,15 +10,28 @@ import { ProfileTag } from '../../components/ProfileBadge';
 import { Spinner } from '../../components/Spinner';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
+import { useStudioEnabled } from '../../state/shell';
 import { OVERLAY_DEFAULT_MAX, OVERLAY_FADE_MAX, OVERLAY_MAX_LIMIT, overlayUrlWithParams, parseWholeNumber } from './settings-helpers';
+
+/** The Studio's Templates page (a full page load): where the designed chat overlays are. */
+export const STUDIO_TEMPLATES_HREF = '/studio/#/templates';
+
+/** "Basic" explained, while the Studio is on: this tab is the plain chat, the designed ones are elsewhere. */
+export function DesignedOverlaysNote() {
+  return (
+    <p className="muted small">
+      This is the plain chat overlay. Designed chat overlays are under <a href={STUDIO_TEMPLATES_HREF}>Templates</a>.
+    </p>
+  );
+}
 
 /** The chat overlay of the current profile (each profile has its own overlay URL and chat). */
 export function OverlayTab() {
   const { profileId, current, profiles } = useProfileContext();
   const overlay = useApi(() => api.overlay(profileId), [profileId]);
+  const studio = useStudioEnabled();
   const [fade, setFade] = useState('');
   const [max, setMax] = useState('');
 
@@ -30,12 +43,9 @@ export function OverlayTab() {
     maxNum !== null && (Number.isNaN(maxNum) || maxNum < 1 || maxNum > OVERLAY_MAX_LIMIT) ? `Use 1–${OVERLAY_MAX_LIMIT} messages.` : undefined;
 
   const rotate = async () => {
-    try {
-      overlay.setData(await api.rotateOverlay(profileId));
-      toast.warn('New overlay URL. Update the browser source in OBS; the old URL stopped working.');
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
+    overlay.setData(await api.rotateOverlay(profileId));
+    toast.warn('New overlay URL. Update the browser source in OBS; the old URL stopped working.');
   };
 
   if (!overlay.data) {
@@ -68,11 +78,12 @@ export function OverlayTab() {
   return (
     <>
       <Card
-        title={current ? `Chat overlay for ${current.name}` : 'Chat overlay'}
+        title={current ? `Basic chat overlay for ${current.name}` : 'Basic chat overlay'}
         subtitle="Combined chat from every platform of this profile as a transparent OBS browser source."
         actions={<ProfileTag />}
       >
         <div className="stack">
+          {studio && <DesignedOverlaysNote />}
           {(profiles?.length ?? 1) > 1 && (
             <p className="muted small">
               Each profile has its own overlay URL showing only its own chat. Switch profile in the top bar for another one.
@@ -99,9 +110,16 @@ export function OverlayTab() {
             </Field>
           </div>
           <div>
-            <ConfirmButton size="sm" variant="ghost" confirmLabel="Rotate? OBS must be updated" onConfirm={rotate}>
+            <ConfirmDialogButton
+              size="sm"
+              variant="ghost"
+              question="Rotate the overlay URL?"
+              consequence="The URL in use now stops working for good, so the chat disappears from every OBS browser source that has it until you paste the new URL in."
+              confirmLabel="Rotate URL"
+              onConfirm={rotate}
+            >
               Rotate overlay URL
-            </ConfirmButton>
+            </ConfirmDialogButton>
           </div>
         </div>
       </Card>

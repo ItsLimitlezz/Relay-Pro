@@ -8,7 +8,7 @@ import {
   connectablePlatforms,
   connectLabel,
   connectMethodFor,
-  deleteConfirmLabel,
+  deleteAccountConsequence,
   destinationsUsing,
   developerAppBadge,
   developerAppMissing,
@@ -152,7 +152,8 @@ describe('connect flow helpers', () => {
     const d = (id: string, accountId: string | null) => ({ id, accountId }) as Destination;
     expect(destinationsUsing([d('1', 'a'), d('2', 'b'), d('3', 'a')], 'a')).toBe(2);
     expect(destinationsUsing(undefined, 'a')).toBe(0);
-    expect(deleteConfirmLabel(0)).toBe('Delete?');
-    expect(deleteConfirmLabel(2)).toBe('Delete and unlink 2?');
+    expect(deleteAccountConsequence(0)).toBe('Its saved login is deleted from this server. To use it again you connect it again.');
+    expect(deleteAccountConsequence(1)).toBe("Its saved login is deleted from this server, and 1 destination that uses it is unlinked: it can't go live until you choose another account.");
+    expect(deleteAccountConsequence(2)).toBe("Its saved login is deleted from this server, and 2 destinations that use it are unlinked: they can't go live until you choose another account.");
   });
 });

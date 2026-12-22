@@ -26,7 +26,11 @@ Rules for pages:
 
 ### ConfirmButton
 A two-step button. The first click arms it and shows `confirmLabel`. A second click within `timeoutMs` runs `onConfirm`. Escape disarms it.
-Props: all `Button` props except `onClick`, plus `onConfirm: () => void | Promise<unknown>` (the spinner shows until the promise settles, and the function must handle its own errors), `confirmLabel` (default "Click again to confirm"), `confirmVariant` (default `'danger'`), `timeoutMs` (default 4000), and `loading`.
+Props: all `Button` props except `onClick`, plus `onConfirm: () => void | Promise<unknown>` (the spinner shows until the promise settles, and the function must handle its own errors), `confirmLabel` (default "Click again to confirm"), `confirmVariant` (default `'danger'`), `timeoutMs` (default 4000), and `loading`. Use it only for small things that are easily put back (end a stream, restart, disconnect something you can connect again).
+
+### ConfirmDialog, ConfirmDialogButton
+The question before something that can't be undone (delete, remove, revoke, rotate a key), as the Studio asks it (docs/PLAN.md §9): a `Modal` that names the thing (`question`: `Delete "Twitch main"?`), says what really happens in one plain sentence (`consequence`) and offers Cancel and a button named after the action (`confirmLabel`: "Delete destination"; red unless `danger={false}`). Focus starts on Cancel, Escape and the backdrop cancel, the action button is busy while `onConfirm` runs (the dialog can't be closed then), and when `onConfirm` rejects the error is shown in the dialog, which stays open. So `onConfirm` must **not** catch and toast its own errors.
+`ConfirmDialogButton` is the button that opens it: all `Button` props except `onClick`, plus `question`, `consequence`, `confirmLabel`, `danger` and `onConfirm`. Give it an `aria-label` naming the thing when its text is only "Delete".
 
 ### Card
 `<Card title subtitle actions flush className {...sectionProps}>{children}</Card>` renders a `<section>`. `actions` sits at the right of the header. `flush` removes the body padding, for lists and chat logs.
@@ -114,7 +118,7 @@ Pure helpers in `dynamic-form.ts`, all exported from the barrel:
 `<LinksEditor id label help error required value={LinkItem[]} onChange disabled />` is the `links` control on its own (a `role="group"` labelled by `label`). Row inputs get ids `${id}-<n>-title` / `${id}-<n>-url` and labels "Link n title" / "Link n URL". Rows keep stable keys, so focus follows a row when it moves; adding focuses the new title and removing focuses the neighbouring row (or Add link). While `error` is set, rows with a problem get a red border and their own message. Add link is disabled at `LINKS_MAX` rows. Stacked inputs keep it usable at 375 px.
 
 ### AlertToggle
-`<AlertToggle label help />` is the "Alert me" switch (on the dashboard status card; the Profile page has the full Alerts card with "Read alerts aloud", the notification permission state and Test alert). `useAlertToggle()` returns `{ enabled, prefs, busy, setEnabled }`. Enabling runs `enableAlerts()` inside the click: it unlocks audio, plays a short chime and asks for notification permission, then toasts what works (`alertsEnabledMessage(status)`).
+`<AlertToggle label help />` is the "Alert me" switch (on the dashboard status card; the Account page (`/profile`) has the full Alerts card with "Read alerts aloud", the notification permission state and Test alert). `useAlertToggle()` returns `{ enabled, prefs, busy, setEnabled }`. Enabling runs `enableAlerts()` inside the click: it unlocks audio, plays a short chime and asks for notification permission, then toasts what works (`alertsEnabledMessage(status)`).
 
 ### ChatLog
 `<ChatLog messages={ChatMessage[]} compact emptyText />` is a scrolling chat list, oldest first. It sticks to the bottom while the user is there. Once the user scrolls up it shows a "N new / Jump to latest" button; the count stays right when moderation removes messages (`countNewMessages(messages, prevLast)`). Each row shows a timestamp, a `PlatformBadge`, the author and the text, all as plain text. Author colors are accepted only as hex. When the message set changes completely, for example a filter change, pass a new `key` to reset it.

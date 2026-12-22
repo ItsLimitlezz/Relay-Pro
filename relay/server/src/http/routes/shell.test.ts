@@ -130,7 +130,7 @@ describe('GET /api/pro/shell', () => {
         { id: 'accounts', label: 'Accounts', href: '/accounts' },
         { id: 'assets', label: 'Assets', href: '/assets' },
         { id: 'settings', label: 'Settings', href: '/settings' },
-        { id: 'profile', label: 'Profile', href: '/profile' },
+        { id: 'profile', label: 'My account', href: '/profile' },
       ],
       account: [],
       logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
@@ -182,14 +182,14 @@ describe('GET /api/pro/shell', () => {
       studio(true);
       obs({ RELAY_PRO_OBS: '1' });
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
-      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
       expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
       // With video on, the account menu has what Record has recorded, for both roles. It is not an
       // item of the main menu, which fills its row at 1280 px as it is.
       expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
       expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
       const operator = (await shell(login('operator'))).json<ShellResponse>();
-      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'Profile']);
+      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'My account']);
       expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
       // Nothing else in the answer changes with it.
       const { nav: _nav, ...rest } = admin;
@@ -202,7 +202,7 @@ describe('GET /api/pro/shell', () => {
       expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
       expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
-      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
       expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
     });
@@ -218,7 +218,7 @@ describe('GET /api/pro/shell', () => {
     studio(true);
     const res = (await shell(login('operator'))).json<ShellResponse>();
     expect(res.user).toEqual({ username: 'operator', role: 'operator' });
-    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'Profile']);
+    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
     // No Settings item and no Settings page for them: the Studio's own Settings and Connections
     // pages are in their account menu instead. The pages for admins are not offered.
     expect(res.account).toEqual([
@@ -229,7 +229,7 @@ describe('GET /api/pro/shell', () => {
   });
 
   it('drops the Studio items when the Studio is off, or none runs here', async () => {
-    const withoutStudio = ['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile'];
+    const withoutStudio = ['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account'];
     const admin = login('admin');
     const none = (await shell(admin)).json<ShellResponse>();
     expect(none.studio).toEqual({ enabled: false });
@@ -240,7 +240,7 @@ describe('GET /api/pro/shell', () => {
     expect(off.studio).toEqual({ enabled: false });
     expect(labels(off)).toEqual(withoutStudio);
     const operator = (await shell(login('operator'))).json<ShellResponse>();
-    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Reports', 'Assets', 'Profile']);
+    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Reports', 'Assets', 'My account']);
     expect(operator.account).toEqual([]);
     expect(shellAccountLinks('admin', true)).toEqual([]);
   });

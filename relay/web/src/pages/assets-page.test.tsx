@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { AssetItem, AssetsResponse } from '@shared/api';
 import type { ProfileSummary } from '@shared/types';
 import { defaultAssetName, defaultKind, deleteBlockedReason, formatBytes, isAcceptedFile, storageLine, usageText, validateAssetName } from '../state/assets';
-import { AssetsView } from './AssetsPage';
+import { ASSETS_INTRO, AssetsView } from './AssetsPage';
 
 const noop = () => undefined;
 const asyncNoop = async () => undefined;
@@ -38,6 +38,21 @@ describe('AssetsView', () => {
     expect(html).toContain('Choose files');
     expect(html).toContain('aria-label="Delete Warm Look"');
     expect(html).toContain('accept=".cube,.png"');
+  });
+
+  it('says what goes here, and where an overlay\'s own files go while the Studio is on', () => {
+    const off = render(true, list);
+    expect(off).toContain(ASSETS_INTRO);
+    expect(ASSETS_INTRO).toContain('OBS set-ups');
+    expect(off).not.toContain('/studio/#/media');
+    const on = renderToStaticMarkup(<AssetsView isAdmin profiles={[main, club]} data={list} loadError={null} onReload={noop} onDelete={asyncNoop} studio />);
+    expect(on).toContain('Pictures, video and sounds for overlays go to <a href="/studio/#/media">Media</a>.');
+    // The page is still called Assets.
+    expect(on).toContain('<h1>Assets</h1>');
+  });
+
+  it('Delete asks in a dialog (nothing is deleted by the button itself)', () => {
+    expect(render(true, list)).toMatch(/aria-haspopup="dialog"[^>]*aria-label="Delete Warm Look"|aria-label="Delete Warm Look"[^>]*aria-haspopup="dialog"/);
   });
 
   it('shows operators the list only', () => {

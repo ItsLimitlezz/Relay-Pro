@@ -157,8 +157,11 @@ export function destinationsUsing(destinations: readonly Destination[] | undefin
   return destinations?.filter((d) => d.accountId === accountId).length ?? 0;
 }
 
-export function deleteConfirmLabel(linked: number): string {
-  return linked > 0 ? `Delete and unlink ${linked}?` : 'Delete?';
+/** What deleting an account does, for the dialog that asks first (`linked`: destinations using it). */
+export function deleteAccountConsequence(linked: number): string {
+  const login = 'Its saved login is deleted from this server';
+  if (linked <= 0) return `${login}. To use it again you connect it again.`;
+  return `${login}, and ${linked === 1 ? '1 destination that uses it is unlinked: it' : `${linked} destinations that use it are unlinked: they`} can't go live until you choose another account.`;
 }
 
 /** "Connect" for accounts that never connected, "Reconnect" otherwise. */

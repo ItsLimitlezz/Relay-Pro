@@ -22,6 +22,7 @@ export {
   type ChatSegment,
 } from './chat-format';
 export { ConfirmButton, type ConfirmButtonProps } from './ConfirmButton';
+export { ConfirmDialog, ConfirmDialogButton, type ConfirmDialogButtonProps, type ConfirmDialogProps } from './ConfirmDialog';
 export { CopyField, type CopyFieldProps } from './CopyField';
 export { DynamicForm, type DynamicFormProps } from './DynamicForm';
 export {

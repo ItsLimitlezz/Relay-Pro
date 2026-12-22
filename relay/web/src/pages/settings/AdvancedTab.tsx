@@ -4,12 +4,11 @@ import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { formatDateTime } from '../../components/format';
 import { Spinner } from '../../components/Spinner';
 import { toast } from '../../components/Toast';
-import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import { chatPackReaders } from './settings-helpers';
 
@@ -20,11 +19,10 @@ export function AdvancedTab() {
 
   const revert = async () => {
     setReverting(true);
+    // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
     try {
       pack.setData(await api.revertInstagramChatPack());
       toast.success('Instagram chat reader: back to the built-in selector pack.');
-    } catch (err) {
-      toast.error(errorMessage(err));
     } finally {
       setReverting(false);
     }
@@ -112,9 +110,16 @@ export function InstagramChatReaderCard({ status, onRevert, reverting = false, o
           text patterns only, never code.
         </p>
         <div className="row">
-          <ConfirmButton onConfirm={onRevert} loading={reverting} disabled={!override} confirmLabel="Click again to revert">
+          <ConfirmDialogButton
+            loading={reverting}
+            disabled={!override}
+            question="Revert to the built-in selector pack?"
+            consequence="The replaced pack is deleted from this server, and the Instagram comments reader goes back to the selectors this version shipped with. To use the replaced pack again it has to be sent again through the API."
+            confirmLabel="Revert to built-in"
+            onConfirm={onRevert}
+          >
             Revert to built-in
-          </ConfirmButton>
+          </ConfirmDialogButton>
           {!override && <span className="muted small">The built-in pack is active.</span>}
         </div>
       </div>

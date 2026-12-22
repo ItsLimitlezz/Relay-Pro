@@ -220,11 +220,13 @@ one app, so it looks and behaves like one.
   (built in)"), app ids, log lines, environment variables and file names keep theirs.
 - **One menu**, the same items in the same order in the same header on every page of both halves:
   Dashboard, Live, Shows, Overlays, Templates, Media, Chat, Reports, Destinations, Accounts,
-  Assets, Settings, and Profile (the signed-in person's own page) last, as Relay always had it.
+  Assets, Settings, and My account (the signed-in person's own page; it was called Profile until
+  2026-12-22, which read as a streaming profile beside the profile switcher; its id `profile` and
+  its address `/profile` stay) last, as Relay always had it.
 
   | Item | Page | Who |
   | --- | --- | --- |
-  | Dashboard, Chat, Reports, Assets, Profile | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
+  | Dashboard, Chat, Reports, Assets, My account | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
   | Destinations, Accounts, Settings | Relay: `/destinations`, `/accounts`, `/settings` | Relay admins |
   | Live, Shows, Overlays, Templates, Media | the Studio: `/studio/#/live`, `/studio/#/shows`, `/studio/#/overlays`, `/studio/#/templates`, `/studio/#/media` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
 
@@ -263,7 +265,7 @@ one app, so it looks and behaves like one.
       { "id": "accounts", "label": "Accounts", "href": "/accounts" },
       { "id": "assets", "label": "Assets", "href": "/assets" },
       { "id": "settings", "label": "Settings", "href": "/settings" },
-      { "id": "profile", "label": "Profile", "href": "/profile" }
+      { "id": "profile", "label": "My account", "href": "/profile" }
     ],
     "logout": {
       "method": "POST",

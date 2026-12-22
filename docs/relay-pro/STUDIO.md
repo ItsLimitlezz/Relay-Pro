@@ -178,7 +178,7 @@ have the same header, the same menu and the same look, and each item of the menu
 page in whichever half it is.
 
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
-Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile.
+Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
 Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
 signed-in person while the Studio is on; the rest are Relay's pages, with Destinations, Accounts
 and Settings for Relay admins. Relay's web UI renders it from that file (Studio pages are full

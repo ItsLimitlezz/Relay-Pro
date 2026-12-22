@@ -95,8 +95,10 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   relay('accounts', 'Accounts', '/accounts', true),
   relay('assets', 'Assets', '/assets'),
   relay('settings', 'Settings', '/settings', true),
-  // The signed-in person's own page (password, two-factor): last, as it always was.
-  relay('profile', 'Profile', '/profile'),
+  // The signed-in person's own page (password, two-factor): last, as it always was. "My account", not
+  // "Profile": a profile here is a streaming profile (the switcher in the top bar). The id and the
+  // address keep the old word.
+  relay('profile', 'My account', '/profile'),
 ];
 
 /**
@@ -110,7 +112,7 @@ export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: 
 ];
 
 /**
- * The account menu (under the person's name), between "Profile & security" and Log out. Someone
+ * The account menu (under the person's name), between "Account & security" and Log out. Someone
  * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
  * and Connections pages from, so while the Studio is on they are linked here for them.
  */

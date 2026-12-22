@@ -238,7 +238,7 @@ export function LiveIndicator() {
 }
 
 /**
- * The account menu under the person's name. `links` come between "Profile & security" and Log
+ * The account menu under the person's name. `links` come between "Account & security" and Log
  * out (shared/shell.ts: the Studio's own Settings and Connections pages for someone who has no
  * Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
  */
@@ -288,7 +288,7 @@ export function UserMenu({ username, role, links = [], onLogout, defaultOpen = f
             <div className="muted small">{role === 'admin' ? 'Administrator' : 'Operator'}</div>
           </div>
           <Link to="/profile" className="menu-item" role="menuitem">
-            Profile &amp; security
+            Account &amp; security
           </Link>
           {links.map((item) =>
             isServerPage(item.href) ? (

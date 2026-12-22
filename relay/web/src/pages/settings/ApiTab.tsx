@@ -17,6 +17,7 @@ import { Badge } from '../../components/Badge';
 import { Button, buttonClass } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { CopyField } from '../../components/CopyField';
 import { EmptyState } from '../../components/EmptyState';
 import { Field } from '../../components/Field';
@@ -61,6 +62,8 @@ import { findProfile, profileLabel } from '../../state/profiles';
 import {
   API_SCOPE_INFO,
   DEFAULT_TOKEN_SCOPES,
+  tokenProfileLockNote,
+  wholeServerScopes,
   DOCK_SCOPES,
   DOCK_TOKEN_NAME,
   dockUrl,
@@ -135,16 +138,13 @@ export function ApiTab() {
   const addToken = (t: ApiTokenInfo) =>
     res.setData((d) => (d ? { ...d, tokens: [...d.tokens.filter((x) => x.id !== t.id), t] } : d));
 
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const revoke = async (t: ApiTokenInfo) => {
-    try {
-      await api.deleteApiToken(t.id);
-      res.setData((d) => (d ? { ...d, tokens: d.tokens.filter((x) => x.id !== t.id) } : d));
-      if (dock?.token.id === t.id) setDock(null);
-      toast.success(`"${t.name}" revoked. Apps using it can't connect anymore.`);
-      void reloadApps(); // its apps were removed with it
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.deleteApiToken(t.id);
+    res.setData((d) => (d ? { ...d, tokens: d.tokens.filter((x) => x.id !== t.id) } : d));
+    if (dock?.token.id === t.id) setDock(null);
+    toast.success(`"${t.name}" revoked. Apps using it can't connect anymore.`);
+    void reloadApps(); // its apps were removed with it
   };
 
   const createDock = async () => {
@@ -345,6 +345,12 @@ function ScopeChecklist({
               <>
                 {' '}
                 <Badge tone="info">requested</Badge>
+              </>
+            )}
+            {ADMIN_ONLY_SCOPES.includes(s) && (
+              <>
+                {' '}
+                <Badge title="A token with this permission is for every profile: it can't be limited to one.">every profile only</Badge>
               </>
             )}
             <span className="check-help">{API_SCOPE_INFO[s].help}</span>
@@ -606,8 +612,19 @@ export function TokensCard({
   onNew: () => void;
   onRevoke: (t: ApiTokenInfo) => Promise<void>;
 }) {
+  // /settings?tab=api#api-tokens: the card is only there once the tab has loaded, so the browser's
+  // own jump to the fragment found nothing. Also when the fragment is added on this page.
+  useEffect(() => {
+    const show = () => {
+      if (location.hash === `#${API_TOKENS_ID}`) document.getElementById(API_TOKENS_ID)?.scrollIntoView({ block: 'start' });
+    };
+    show();
+    window.addEventListener('hashchange', show);
+    return () => window.removeEventListener('hashchange', show);
+  }, []);
   return (
     <Card
+      id={API_TOKENS_ID}
       title="API tokens"
       subtitle="Let other apps use your chat, stream status and profiles: CTD Overlay, the CTD OBS plugin, the OBS dock, bots and scripts. A token can never start, stop or change a stream."
       actions={
@@ -649,6 +666,15 @@ function TokenProfile({ profileId, profiles }: { profileId: string | null | unde
     </span>
   );
 }
+
+/** What revoking a token does, for the dialog that asks first (server: routes/tokens.ts). */
+export const REVOKE_TOKEN_CONSEQUENCE = 'Every app that uses this token is disconnected and leaves the connected apps list. It can’t be brought back: to connect them again, create a new token.';
+
+/**
+ * The API tokens card's id: /settings?tab=api#api-tokens opens the tab and scrolls to it (the
+ * Studio's own token page links here: tokens are Relay's to make).
+ */
+export const API_TOKENS_ID = 'api-tokens';
 
 function TokenRow({
   token: t,
@@ -696,9 +722,17 @@ function TokenRow({
       </div>
       <div className="item-actions">
         {t.builtIn ? null : (
-          <ConfirmButton size="sm" variant="ghost" confirmLabel="Revoke? Apps lose access" onConfirm={() => onRevoke(t)}>
+          <ConfirmDialogButton
+            size="sm"
+            variant="ghost"
+            aria-label={`Revoke ${t.name}`}
+            question={`Revoke "${t.name}"?`}
+            consequence={REVOKE_TOKEN_CONSEQUENCE}
+            confirmLabel="Revoke token"
+            onConfirm={() => onRevoke(t)}
+          >
             Revoke
-          </ConfirmButton>
+          </ConfirmDialogButton>
         )}
       </div>
     </li>
@@ -711,6 +745,7 @@ export function NewTokenForm({
   onCreated,
   onCancel,
   onBusyChange,
+  initialScopes = DEFAULT_TOKEN_SCOPES,
 }: {
   profiles?: Profiles;
   /** Preselected profile (the one on screen). */
@@ -719,12 +754,21 @@ export function NewTokenForm({
   onCancel: () => void;
   /** A create request started (true) or failed (false). On success onCreated replaces the form. */
   onBusyChange?: (busy: boolean) => void;
+  /** What is ticked at the start (default: DEFAULT_TOKEN_SCOPES). */
+  initialScopes?: readonly ApiScope[];
 }) {
   const [name, setName] = useState('');
-  const [scopes, setScopes] = useState<ApiScope[]>(() => [...DEFAULT_TOKEN_SCOPES]);
+  const [scopes, setScopesState] = useState<ApiScope[]>(() => [...initialScopes]);
   const [profileValue, setProfileValue] = useState(() =>
-    !profiles || findProfile(profiles, defaultProfileId) ? defaultProfileId : EVERY_PROFILE,
+    wholeServerScopes(initialScopes).length > 0 || (profiles && !findProfile(profiles, defaultProfileId)) ? EVERY_PROFILE : defaultProfileId,
   );
+  // A permission for the whole server (the Studio's, Operator tools) needs "Every profile": ticking
+  // one sets it, and Profile stays there, with the reason beside it, until they are unticked.
+  const profileLock = tokenProfileLockNote(scopes);
+  const setScopes = (next: ApiScope[]) => {
+    setScopesState(next);
+    if (wholeServerScopes(next).length > 0) setProfileValue(EVERY_PROFILE);
+  };
   const [errors, setErrors] = useState<{ name?: string; scopes?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -768,9 +812,16 @@ export function NewTokenForm({
       </Field>
       <Field
         label="Profile"
-        help="Recommended: limit overlays and docks to one profile. With every profile, the app chooses the profile itself (older tokens work like this)."
+        help={
+          // Always there (a live region must exist before its text changes), so ticking a
+          // whole-server permission is announced as well as shown.
+          <span role="status" className={profileLock ? 'token-profile-lock' : undefined}>
+            {profileLock ??
+              'Recommended: limit overlays and docks to one profile. With every profile, the app chooses the profile itself (older tokens work like this).'}
+          </span>
+        }
       >
-        <Select options={options} value={profileValue} onValueChange={setProfileValue} />
+        <Select options={options} value={profileValue} onValueChange={setProfileValue} disabled={profileLock !== null} />
       </Field>
       <ScopeChecklist scopes={scopes} onChange={setScopes} error={errors.scopes} />
       {scopes.includes('ingest:read') && (

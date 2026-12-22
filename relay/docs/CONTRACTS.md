@@ -116,7 +116,7 @@ Both halves of Relay Pro show one header and one menu. Design and the full answe
 
 Rules: a menu change is made in `shared/shell.ts` only. Item ids are stable (the Studio marks the
 current item by them; `settings` also stands for its own Settings and Connections pages, `profile`
-is the user menu's "Profile & security"). New fields in the answer are additive; nothing secret goes
+is the user menu's "Account & security"). New fields in the answer are additive; nothing secret goes
 in it (the CSRF token stays on `/api/auth/me`). The page frame's elements and rules in
 `AppShell.tsx` / `styles.css` (the header, the pairing banner, the footer) are mirrored by Overlay:
 the same structure, each class with `pro-` before it and each token with `--pro-` before it, in the

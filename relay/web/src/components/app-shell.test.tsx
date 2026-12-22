@@ -38,18 +38,18 @@ describe('the header menu (MainNav)', () => {
       ['Accounts', '/accounts', null],
       ['Assets', '/assets', null],
       ['Settings', '/settings', null],
-      ['Profile', '/profile', null],
+      ['My account', '/profile', null],
     ]);
   });
 
   it('hides the Studio items while the Studio is off, and admin pages from operators', () => {
     const off = links(html(<MainNav items={shellNav('admin', false)} currentPath="/" open={false} />));
-    expect(off.map(([label]) => label)).toEqual(['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+    expect(off.map(([label]) => label)).toEqual(['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
     expect(off[0]).toEqual(['Dashboard', '/', 'page']);
     expect(off.some(([, href]) => href.startsWith('/studio'))).toBe(false);
 
     const operator = links(html(<MainNav items={shellNav('operator', true)} currentPath="/profiles" open={false} />));
-    expect(operator.map(([label]) => label)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'Profile']);
+    expect(operator.map(([label]) => label)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
     // A page outside the menu (streaming profiles) marks nothing.
     expect(operator.every(([, , current]) => current === null)).toBe(true);
   });
@@ -79,7 +79,7 @@ describe('the account menu (UserMenu)', () => {
   it('gives someone with no Settings page the Studio\'s own Settings and Connections, as page loads', () => {
     const out = html(<UserMenu username="alex" role="operator" links={shellAccountLinks('operator', true)} onLogout={() => {}} defaultOpen />);
     expect(items(out)).toEqual([
-      ['Profile &amp; security', '/profile'],
+      ['Account &amp; security', '/profile'],
       ['Overlay settings', '/studio/#/settings'],
       ['Connections', '/studio/#/connections'],
       ['Log out', null],
@@ -92,7 +92,7 @@ describe('the account menu (UserMenu)', () => {
       expect(links).toEqual([]);
       const out = html(<UserMenu username="alex" role="admin" links={links} onLogout={() => {}} defaultOpen />);
       expect(items(out)).toEqual([
-        ['Profile &amp; security', '/profile'],
+        ['Account &amp; security', '/profile'],
         ['Log out', null],
       ]);
     }

@@ -48,6 +48,34 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   the chat filters fade at the edge they scroll past. A control reached with Tab or a link stops
   below the header, not under it.
 
+**One way of asking, one set of names.** No API revision, no database schema change. `GET /api/pro/shell`
+answers the same items with one label changed (`profile` is now "My account").
+
+### Changed
+- **Deleting asks in a dialog that says what happens.** Delete, Remove, Revoke and Rotate used to be
+  a button you clicked twice. Now a dialog names the thing and the consequence in one sentence
+  ("Delete "Twitch main"? Your stream is no longer sent there…"), with Cancel and a button named
+  after the action, as overlays and shows already asked. Focus starts on Cancel, Escape closes it,
+  the button is busy while it works, and an error is shown in the dialog. It covers destinations,
+  accounts, users (and turning off their 2FA), API tokens, streaming profiles, assets, recordings,
+  "Forget this user", extra feeds and their keys, pull links, the OBS stream keys, the chat overlay
+  URL, the OBS webhook, the tunnel token and the Instagram selector pack. The two-click button
+  stays for what is easily put back: ending a stream, stopping a recording, restarting video,
+  disconnecting Spotify, removing a connected app or a route.
+- **New API token: a permission for overlays and shows sets Profile to "Every profile" at once,**
+  and says why beside the field, instead of failing at Create with a message at the bottom. The
+  field stays there until those permissions are unticked; each of them is marked "every profile
+  only" in the list.
+- **`/settings?tab=api#api-tokens`** opens Settings → API at the API tokens card.
+- **The browser tab names the settings tab:** "Settings · Users · Relay Pro", as on the pages of
+  overlays and shows.
+- **"Profile" in the menu is now "My account"** (your own password, alerts and two-factor), so it no
+  longer reads as a streaming profile next to the profile switcher. The page's heading and the
+  menu under your name ("Account & security") say the same. The address stays `/profile`.
+- **Settings → "Chat overlay" is now "Basic chat overlay"**, with a line saying that designed chat
+  overlays are under Templates. The Assets page says what it is for (files for OBS set-ups) and
+  that pictures, video and sounds for overlays go to Media.
+
 **One audit log.** No API revision, no database schema change.
 
 ### Changed

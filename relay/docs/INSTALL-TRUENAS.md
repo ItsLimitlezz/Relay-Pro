@@ -74,7 +74,7 @@ Then continue with:
 - [OBS setup](OBS-SETUP.md): point OBS and the Aitum Vertical plugin at the app.
 - [Platforms](PLATFORMS.md): connect your accounts and create destinations.
 - **Settings → Users**: add `operator` accounts for people who should only go live, change the title and read chat.
-- **Profile**: optionally turn on two-factor authentication (TOTP).
+- **My account**: optionally turn on two-factor authentication (TOTP).
 
 ## HTTPS
 
@@ -145,7 +145,7 @@ Five wrong passwords from one address lock the account for that address for 15 m
   node dist/server/src/cli.js reset-password <username>
   ```
 
-`reset-password` prints a new random password once, turns off 2FA, clears any lockout and signs the user out everywhere. Sign in with it, change the password under **Profile**, and turn 2FA back on there if you use it. The app can keep running while you do this.
+`reset-password` prints a new random password once, turns off 2FA, clears any lockout and signs the user out everywhere. Sign in with it, change the password under **My account**, and turn 2FA back on there if you use it. The app can keep running while you do this.
 
 Anyone with shell access to the container (or to the TrueNAS host) can do this for any user, so treat that access like an admin password.
 

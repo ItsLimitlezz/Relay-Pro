@@ -1392,9 +1392,9 @@ dialog.has-close .dialog-body > h2:first-child {
 /* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
 [data-pro-held] { display: none !important; }
 
-@media (min-width: 1101px) and (max-width: 1240px) {
+@media (min-width: 1101px) and (max-width: 1279px) {
   .pro-nav-link {
-    padding: 0 8px;
+    padding: 0 7px;
     letter-spacing: 0.1em;
   }
 }

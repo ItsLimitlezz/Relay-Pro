@@ -1527,9 +1527,9 @@ img {
 }
 
 /* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */
-@media (min-width: 1101px) and (max-width: 1240px) {
+@media (min-width: 1101px) and (max-width: 1279px) {
   .nav-link {
-    padding: 0 8px;
+    padding: 0 7px;
     letter-spacing: 0.1em;
   }
 }

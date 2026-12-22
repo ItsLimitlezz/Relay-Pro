@@ -187,7 +187,10 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('pull link UI (Chromium)', () => {
 
     // Rotate: confirm, the reader is disconnected, a new key.
     await panel.getByRole('button', { name: 'Rotate key' }).click();
-    await panel.getByRole('button', { name: /Disconnects who is watching/ }).click();
+    const ask = page.getByRole('alertdialog', { name: 'New pull link for extra feed "MacBook"?' });
+    await ask.getByText(/watching through it now is disconnected/).waitFor({ timeout: 10_000 });
+    expect(await pull.readKey(`guest/${slot}`)).toBe(key); // asking changes nothing
+    await ask.getByRole('button', { name: 'Make a new link' }).click();
     await expect.poll(() => kicked).toEqual(['r1']);
     await expect.poll(() => pull.readKey(`guest/${slot}`)).not.toBe(key);
     await pull.apply(conns, Date.now());

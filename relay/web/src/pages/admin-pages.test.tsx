@@ -20,6 +20,8 @@ import {
   PairingsCard,
   TokenSecret,
   TokensCard,
+  API_TOKENS_ID,
+  REVOKE_TOKEN_CONSEQUENCE,
 } from './settings/ApiTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { HttpsTab } from './settings/HttpsTab';
@@ -435,6 +437,38 @@ describe('Settings → API (static render)', () => {
     expect(out).toContain('New token');
     expect(html(<TokensCard tokens={[{ ...token, lastUsedAt: null }]} now={NOW} onNew={noop} onRevoke={asyncNoop} />)).toContain('Never used');
     expect(html(<TokensCard tokens={[]} now={NOW} onNew={noop} onRevoke={asyncNoop} />)).toContain('No tokens yet');
+  });
+
+  it('the API tokens card can be linked to (/settings?tab=api#api-tokens), and Revoke asks in a dialog', () => {
+    const out = html(<TokensCard tokens={[token]} now={NOW} onNew={noop} onRevoke={asyncNoop} />);
+    expect(API_TOKENS_ID).toBe('api-tokens');
+    expect(out).toMatch(/<section[^>]*id="api-tokens"/);
+    expect(out).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>(<[^>]+>)*Revoke</);
+    expect(REVOKE_TOKEN_CONSEQUENCE).toContain('create a new token');
+  });
+
+  it('new token form: a Studio permission sets Profile to "Every profile" and says why beside it', () => {
+    const profiles = [
+      { id: 'default', name: 'Main', color: null },
+      { id: 'club', name: 'Club', color: '#39e7ff' },
+    ] as never;
+    // Nothing for the whole server ticked: the profile on screen, free to change, the usual advice.
+    const free = html(<NewTokenForm profiles={profiles} defaultProfileId="club" onCreated={noop} onCancel={noop} />);
+    expect(free).toMatch(/<option value="club" selected="">/);
+    expect(free).not.toMatch(/<select[^>]*disabled/);
+    expect(free).toContain('Recommended: limit overlays and docks to one profile.');
+    expect(free).not.toContain('token-profile-lock');
+    // A Studio permission ticked: "Every profile", fixed, with the reason in the field's own help
+    // (a live region the select is described by).
+    const locked = html(<NewTokenForm profiles={profiles} defaultProfileId="club" initialScopes={['chat:read', 'studio:read']} onCreated={noop} onCancel={noop} />);
+    expect(locked).toMatch(/<select[^>]*disabled=""/);
+    expect(locked).not.toMatch(/<option value="club" selected="">/);
+    const helpId = /<select[^>]*aria-describedby="([^"]+)"/.exec(locked)?.[1];
+    expect(helpId).toBeTruthy();
+    expect(locked).toMatch(new RegExp(`id="${helpId}"[^>]*><span role="status" class="token-profile-lock">Set to “Every profile” because “Read overlays and shows” works for the whole server`));
+    expect(locked).toContain('untick it first.');
+    // Said before it is ticked, too: on each of the four permissions that are for the whole server.
+    expect(free.match(/every profile only/g)).toHaveLength(4);
   });
 
   it('new token form: name, profile and a checkbox per scope (read-only basics checked)', () => {

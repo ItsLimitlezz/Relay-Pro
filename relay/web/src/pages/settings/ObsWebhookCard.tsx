@@ -7,7 +7,7 @@ import type { ObsWebhookInfo } from '@shared/obs-webhook';
 import { api } from '../../api';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { CopyField } from '../../components/CopyField';
 import { toast } from '../../components/Toast';
 import { errorMessage } from '../../state/errors';
@@ -34,20 +34,19 @@ export function ObsWebhookCard({ profileId, profileName }: { profileId: string; 
       replace(made);
       toast.success(hook ? 'New webhook URL. The old one no longer works: update your OBS script or Stream Deck.' : `Webhook URL made for ${name}.`);
     } catch (err) {
+      // Replacing one was asked in a dialog, which shows the failure itself (ConfirmDialogButton).
+      if (hook) throw err;
       toast.error(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
 
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const revoke = async () => {
-    try {
-      await api.revokeObsWebhook(profileId);
-      replace(null);
-      toast.success('Webhook revoked. Calls to its URL are refused from now on.');
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.revokeObsWebhook(profileId);
+    replace(null);
+    toast.success('Webhook revoked. Calls to its URL are refused from now on.');
   };
 
   // Not an admin (or an older server): nothing to show.
@@ -97,12 +96,26 @@ export function ObsWebhookView({
             . Overlays and CTD Live see it as if the plugin said it.
           </p>
           <div className="row">
-            <ConfirmButton size="sm" confirmLabel="New URL? The old one stops working" onConfirm={onCreate} loading={busy}>
+            <ConfirmDialogButton
+              size="sm"
+              loading={busy}
+              question={`New webhook URL for ${name}?`}
+              consequence="The URL in use now stops working for good: whatever calls it (an OBS script, a Stream Deck) is refused until you give it the new one."
+              confirmLabel="Make a new URL"
+              onConfirm={onCreate}
+            >
               New URL
-            </ConfirmButton>
-            <ConfirmButton size="sm" variant="ghost" confirmLabel="Revoke? Calls are refused" onConfirm={onRevoke}>
+            </ConfirmDialogButton>
+            <ConfirmDialogButton
+              size="sm"
+              variant="ghost"
+              question={`Revoke the webhook of ${name}?`}
+              consequence="Calls to its URL are refused from now on, and the URL can't be brought back: making one again gives a new URL."
+              confirmLabel="Revoke webhook"
+              onConfirm={onRevoke}
+            >
               Revoke
-            </ConfirmButton>
+            </ConfirmDialogButton>
           </div>
         </>
       ) : (

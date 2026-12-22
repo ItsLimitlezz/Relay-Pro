@@ -465,6 +465,15 @@
   align-items: center;
   gap: 5px;
 }
+/* New token: why Profile is fixed to "Every profile" (a whole-server permission is ticked). */
+.token-profile-lock {
+  color: var(--warn);
+  font-weight: 500;
+}
+/* /settings?tab=api#api-tokens: clear of the sticky header. */
+#api-tokens {
+  scroll-margin-top: calc(var(--topbar-h) + 12px);
+}
 .token-profile .profile-dot {
   width: 8px;
   height: 8px;

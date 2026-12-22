@@ -42,7 +42,7 @@ const NAV = [
   ['accounts', 'Accounts', '/accounts'],
   ['assets', 'Assets', '/assets'],
   ['settings', 'Settings', '/settings'],
-  ['profile', 'Profile', '/profile'],
+  ['profile', 'My account', '/profile'],
 ].map(([id, label, href]) => ({ id, label, href }));
 const LOGOUT = { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' };
 const LIVE = { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' };
@@ -429,7 +429,7 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.match(served, /<title>Loading…<\/title>/);
   // Nor its mark: CTD Overlay's icon would show in the tab until the header is drawn.
   assert.doesNotMatch(served, /rel="(?:icon|apple-touch-icon)"/);
-  assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+  assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
   // Relay's pages by their paths (a page load), this app's own by their routes (the router's links).
   assert.deepEqual(first.hrefs, ['/', '#/live', '#/shows', '#/overlays', '#/templates', '#/media', '/chat', '/reports', '/destinations', '/accounts', '/assets', '/settings', '/profile']);
   assert.deepEqual(first.current, ['Live']);
@@ -600,7 +600,7 @@ test('an operator\'s menu is Relay\'s for them: no Settings item to mark, the St
   const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
   await drawn(page);
   const header = await headerOf(page);
-  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'Profile']);
+  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
   assert.deepEqual(header.current, ['Live']);
   // The way to the Studio's own Settings and Connections, for someone with no Settings page in
   // Relay: the account menu, on every page of both halves. Links of this app: no page load.
@@ -851,7 +851,7 @@ test('Relay\'s answer is untrusted: an address of another origin or with a scrip
       { id: 'e7', label: 'Line', href: '/a\njavascript:window.__pwned=1' },
       { id: 'live', label: MARKUP, href: '/studio/#/live' },
       { id: 'chat', label: 'Chat', href: '/chat' },
-      { id: 'profile', label: 'Profile', href: 'javascript:window.__pwned=1' },
+      { id: 'profile', label: 'My account', href: 'javascript:window.__pwned=1' },
     ],
     logout: { method: 'POST', path: '//evil.example/logout', next: 'https://evil.example/' },
     studio: { enabled: true },
@@ -1138,7 +1138,7 @@ test('with the engine on, the menu has its item, the Switcher: after Media and b
   const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
   await drawn(page);
   const header = await headerOf(page);
-  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
   // CTD OBS Web is another page of Relay's origin, not a page of this app: its own path, a page load.
   assert.deepEqual(header.hrefs.slice(5, 8), ['#/media', '/obs/', '/chat']);
   assert.deepEqual(header.current, ['Live'], 'it is never the page shown here');
@@ -1155,7 +1155,7 @@ test('with the engine on, the menu has its item, the Switcher: after Media and b
       toggle: getComputedStyle(document.querySelector('.pro-nav-toggle')).display,
     };
   })()`);
-  // 1280 px, the narrowest width before the menu's tighter spacing (1260), and the narrowest with a menu row at all (1101).
+  // 1280 px, the narrowest width before the menu's tighter spacing (1279), and the narrowest with a menu row at all (1101).
   for (const width of [1440, 1280, 1260, 1240, 1101]) {
     await page.resize(width, 900);
     assert.deepEqual(await row(), { items: 14, tops: 1, height: 30, fits: true, inside: true, sideways: false, toggle: 'none' }, `fourteen items on one row at ${width} px`);

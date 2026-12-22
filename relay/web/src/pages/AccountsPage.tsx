@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Field';
 import { plural } from '../components/format';
@@ -25,7 +25,7 @@ import { ConnectModal, type ConnectState } from './accounts/ConnectModal';
 import {
   ACCOUNT_STATUS_META,
   connectLabel,
-  deleteConfirmLabel,
+  deleteAccountConsequence,
   destinationsUsing,
   isMisconfigured,
   needsDeveloperApp,
@@ -146,14 +146,11 @@ export default function AccountsPage() {
     }
   };
 
+  // A failure is shown in the dialog that asked (ConfirmDialogButton).
   const remove = async (acc: Account) => {
-    try {
-      await api.deleteAccount(acc.id);
-      accounts.setData((list) => list?.filter((a) => a.id !== acc.id));
-      toast.success(`${acc.label} deleted.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.deleteAccount(acc.id);
+    accounts.setData((list) => list?.filter((a) => a.id !== acc.id));
+    toast.success(`${acc.label} deleted.`);
   };
 
   const addButton = (
@@ -328,15 +325,17 @@ function AccountRow({ account, info, appMissing, linked, connecting, checking, o
         <Button size="sm" variant="ghost" onClick={onRename}>
           Rename
         </Button>
-        <ConfirmButton
+        <ConfirmDialogButton
           size="sm"
           variant="ghost"
-          confirmLabel={deleteConfirmLabel(linked)}
-          title={linked > 0 ? `Deleting this account unlinks ${plural(linked, 'destination')}` : undefined}
+          aria-label={`Delete ${account.label}`}
+          question={`Delete "${account.label}"?`}
+          consequence={deleteAccountConsequence(linked)}
+          confirmLabel="Delete account"
           onConfirm={onDelete}
         >
           Delete
-        </ConfirmButton>
+        </ConfirmDialogButton>
       </div>
     </li>
   );

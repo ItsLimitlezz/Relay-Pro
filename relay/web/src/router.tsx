@@ -41,7 +41,7 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
   { name: 'settings', path: '/settings', label: 'Settings', adminOnly: true },
   // Streaming profiles (reached from the profile switcher and Settings, not the main menu).
   { name: 'profiles', path: '/profiles', label: 'Profiles', adminOnly: true },
-  { name: 'profile', path: '/profile', label: 'Profile', adminOnly: false },
+  { name: 'profile', path: '/profile', label: 'My account', adminOnly: false },
   { name: 'login', path: '/login', label: 'Sign in', adminOnly: false },
   { name: 'setup', path: '/setup', label: 'Setup', adminOnly: false },
 ];

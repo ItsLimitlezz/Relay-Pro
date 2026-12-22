@@ -4,7 +4,7 @@
 import type { RecordingsResponse } from '@shared/recordings';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DELETE_QUESTION, freeSpaceText, LOW_SPACE_TEXT, recordingHref, recordingLength, RecordingsView } from './RecordingsPage';
+import { DELETE_RECORDING_CONSEQUENCE, freeSpaceText, LOW_SPACE_TEXT, recordingHref, recordingLength, RecordingsView } from './RecordingsPage';
 
 const GIB = 1024 ** 3;
 const LIST: RecordingsResponse = {
@@ -17,7 +17,7 @@ const LIST: RecordingsResponse = {
 };
 const noop = () => {};
 const view = (o: Partial<Parameters<typeof RecordingsView>[0]> = {}) =>
-  renderToStaticMarkup(<RecordingsView list={LIST} error={null} loading={false} isAdmin deleting={null} onReload={noop} onDelete={noop} {...o} />);
+  renderToStaticMarkup(<RecordingsView list={LIST} error={null} loading={false} isAdmin deleting={null} onReload={noop} onDelete={async () => undefined} {...o} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('what the page says of a recording', () => {
@@ -57,7 +57,7 @@ describe('the page', () => {
     expect(out).toContain('download="2026-12-18 04-00-00.mkv"');
     expect(out.match(/>Download</g)).toHaveLength(2);
     expect(out.match(/>(<[^>]+>)*Delete</g)).toHaveLength(2);
-    expect(DELETE_QUESTION).toBe('Delete for good?');
+    expect(DELETE_RECORDING_CONSEQUENCE).toBe('The file is deleted from this server for good. Download it first if you want to keep it.');
     expect(out).not.toContain('data-testid="recordings-low-space"');
   });
 

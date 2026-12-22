@@ -9,7 +9,7 @@ import { PLATFORM_IDS, type PlatformId } from '@shared/types';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Field';
 import { IssueHistoryCard } from '../components/Issues';
@@ -374,6 +374,9 @@ function feedSummary(minutes: readonly { feed: string; online: boolean; codec: s
   });
 }
 
+/** What "Forget this user" does, for the dialog that asks first (server: reports/store.ts forgetUser). */
+export const FORGET_USER_CONSEQUENCE = 'Everything the reports hold about this person is deleted from every stream: their chat counts, joins and watch time. If they come back they are counted as someone new.';
+
 function UserView({ id, profile }: { id: string; profile: string }) {
   const { isAdmin } = useAuth();
   const r = useApi(() => api.reports.user(id, { profile }), [id, profile]);
@@ -387,14 +390,11 @@ function UserView({ id, profile }: { id: string; profile: string }) {
       </div>
     );
   }
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const forget = async () => {
-    try {
-      await api.reports.forgetUser(id);
-      toast.success('Forgotten: every report row about them is deleted.');
-      navigate('/reports');
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.reports.forgetUser(id);
+    toast.success('Forgotten: every report row about them is deleted.');
+    navigate('/reports');
   };
   return (
     <div className="page stack-lg">
@@ -411,9 +411,16 @@ function UserView({ id, profile }: { id: string; profile: string }) {
           </p>
         </div>
         {isAdmin && (
-          <ConfirmButton variant="danger" size="sm" confirmLabel="Click again to forget" onConfirm={forget}>
+          <ConfirmDialogButton
+            variant="danger"
+            size="sm"
+            question={`Forget "${d.user.displayName}"?`}
+            consequence={FORGET_USER_CONSEQUENCE}
+            confirmLabel="Forget this user"
+            onConfirm={forget}
+          >
             Forget this user
-          </ConfirmButton>
+          </ConfirmDialogButton>
         )}
       </header>
       <Card title="Totals">
