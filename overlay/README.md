@@ -427,4 +427,4 @@ started, the clip playing, counters), other uploads and `crash.log` stay behind.
 
 ## License
 
-CTD Overlay is licensed under the GNU AGPL v3.0 only; see [LICENSE](LICENSE).
+CTD Overlay is licensed under the GNU AGPL v3.0 only; see [LICENSE](../LICENSE).
