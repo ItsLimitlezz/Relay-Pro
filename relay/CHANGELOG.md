@@ -32,6 +32,22 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   recording whose running time goes on while nothing reaches the disk is seen only with `bytes`
   (`docs/relay-pro/OBS.md` → A recording that stands still or won't stop).
 
+**Phones and touch screens.** No API revision, no database schema change.
+
+### Changed
+- **Easier to press on a phone or tablet:** buttons, filter chips, tabs, menu items and a dialog's
+  Close are 44 px tall on a touch screen or a narrow window; switches and the top bar's menu button,
+  profile, LIVE pill and account button look the same and take a press 44 px tall. Nothing changes
+  with a mouse on a wide screen. The Studio's header has the same sizes.
+- **Easier to read in a light theme:** green, amber and red are a step darker; "You", a user's
+  initial and counts no longer show pale cyan on pale cyan; names and alert tags in chat keep their
+  colour but are dark enough on white. In the dark theme the time on an alert's row and "LIVE" in
+  the profile menu are easier to read.
+- Settings → Transcoding lists each encoder as its own block on a phone instead of a table that
+  scrolls sideways. A long badge in "Add an account" wraps inside its card. The Settings tabs and
+  the chat filters fade at the edge they scroll past. A control reached with Tab or a link stops
+  below the header, not under it.
+
 **One audit log.** No API revision, no database schema change.
 
 ### Changed

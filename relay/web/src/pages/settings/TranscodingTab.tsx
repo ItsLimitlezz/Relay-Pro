@@ -179,7 +179,7 @@ export function EncodersCard({ caps, isAdmin, checking, onRecheck }: { caps: Tra
           <div className="alert alert-warn">This FFmpeg build has none of the encoders Relay uses.</div>
         ) : (
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table is-stacked">
               <thead>
                 <tr>
                   <th scope="col">Encoder</th>
@@ -194,9 +194,9 @@ export function EncodersCard({ caps, isAdmin, checking, onRecheck }: { caps: Tra
                     <th scope="row" className="cell-mono">
                       {r.encoder}
                     </th>
-                    <td>{r.codec}</td>
-                    <td>{r.runsOn}</td>
-                    <td className="cell-wrap">
+                    <td data-label="Codec">{r.codec}</td>
+                    <td data-label="Runs on">{r.runsOn}</td>
+                    <td data-label="Test" className="cell-wrap">
                       <Badge tone={r.ok ? 'success' : 'neutral'}>{r.ok ? 'Works' : 'Not available'}</Badge>{' '}
                       <span className={r.ok ? undefined : 'muted'}>{r.ok ? r.result.replace(/^Works(?: · )?/, '') : r.result}</span>
                     </td>

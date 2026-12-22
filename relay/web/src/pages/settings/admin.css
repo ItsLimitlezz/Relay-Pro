@@ -126,6 +126,20 @@
 .platform-card .row {
   gap: 6px;
 }
+/* A long badge ("Portrait only" beside "Experimental and more") wraps inside the card. */
+.platform-card .row {
+  min-width: 0;
+  max-width: 100%;
+}
+.platform-card .badge {
+  height: auto;
+  min-height: 24px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .platform-card-notes {
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -181,7 +195,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   cursor: pointer;
 }
@@ -301,10 +315,16 @@
     padding: 10px 14px;
     border-top: 1px solid var(--border);
   }
-  .data-table.is-stacked td {
+  .data-table.is-stacked td,
+  .data-table.is-stacked tbody th {
     display: block;
     padding: 1px 0;
     border: 0;
+  }
+  /* A row's heading (an encoder's name) is the first line of its block, in the ink. */
+  .data-table.is-stacked tbody th {
+    color: var(--text);
+    overflow-wrap: anywhere;
   }
   .data-table.is-stacked td[data-label]::before {
     content: attr(data-label) ': ';
@@ -366,7 +386,7 @@
 }
 .details-toggle > summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.9rem;
   font-weight: 600;
   list-style-position: inside;
@@ -383,7 +403,7 @@
   height: 32px;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   text-transform: uppercase;
 }
