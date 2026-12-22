@@ -24,6 +24,13 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   already on a phone's home screen changes when it is added again.
 - **`/favicon.ico` answers with the icon** (it got the web UI's page), so the OBS dock, the chat
   overlay and other pages that name no icon have the same one.
+**A request can't hide in another's body.** No API revision, no database schema change.
+
+### Security
+- **A chunked body on a GET, HEAD, DELETE or OPTIONS request was passed to the Studio (and to Relay
+  Max's Switcher) without its framing,** so what was in it could be read there as a second request
+  that Relay had not checked, with a client address of the sender's choosing. It needed no sign-in.
+  Such a body now stays part of its request.
 
 **Chat filter by type.** No API revision, no database schema change.
 

@@ -465,6 +465,26 @@ describe('/obs/ proxy', () => {
     expect(headers.status).toBe(431);
   });
 
+  it.each(['GET', 'HEAD', 'DELETE', 'OPTIONS', 'POST'])('a chunked body on %s stays that request\'s body: it never reaches the child as a second request', async (method) => {
+    const hidden = 'POST /hidden HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 192.0.2.9\r\nContent-Length: 0\r\n\r\n';
+    for (const path of ['/obs/api/x']) {
+      seen.length = 0;
+      await new Promise<void>((resolve, reject) => {
+        const req = http.request(`${url}${path}`, { method, agent: false, headers: { cookie: as(OWNER), origin: url, 'transfer-encoding': 'chunked' } }, (res) => {
+          res.resume();
+          res.on('end', resolve);
+        });
+        req.on('error', reject);
+        req.write(hidden);
+        req.end();
+      });
+      // Another request over the same pooled connection: nothing was left on it.
+      await raw(url, path, { headers: { cookie: as(OWNER) } });
+      expect(seen.map((s) => s.url), path).not.toContain('/hidden');
+      expect(seen.map((s) => [s.method, s.bytes]), path).toEqual([[method, hidden.length], ['GET', 0]]);
+    }
+  });
+
   it('refuses a cross-site change: a foreign Origin or Sec-Fetch-Site: cross-site (reads are fine)', async () => {
     const foreign = await raw(url, '/obs/api/x', { method: 'POST', headers: { cookie: as(OWNER), origin: 'https://evil.example', 'content-length': 0 } });
     expect(foreign.status).toBe(403);
