@@ -812,7 +812,7 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
 - Dashboard: no card for the engine (the Video chip, and Settings › Health and logs). The input
   cards of the profile it feeds say where their picture comes from (The feed cards, above).
 - Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
-  too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
+  too, from `GET /api/pro/shell`): after Media and before Destinations, for admins and operators, a full
   page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).
 
 What each state says (`web/src/state/server-obs.ts`):
