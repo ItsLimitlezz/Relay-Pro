@@ -22,6 +22,7 @@ import { SESSION_COOKIE } from '../../../shared/api.js';
 import { studioRequestHeaders, type StudioIdentity, type StudioTokenCaller } from './identity.js';
 import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
+import { PROBLEM_TYPE } from '../api/http.js';
 import { studioUnavailablePage, type StudioUnavailable } from './unavailable-page.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
@@ -210,6 +211,8 @@ export interface ForwardOptions {
   token?: StudioTokenCaller;
   /** Headers for the answer, in place of Overlay's own of those names. */
   answerHeaders?: Record<string, string>;
+  /** Asked once the answer turns out to be an event stream: a release for when it closes, or null when no more may be open (429). */
+  holdStream?: () => (() => void) | null;
 }
 
 export interface StudioProxy {
@@ -230,7 +233,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     const status = opts.status();
     if (api) {
       const detail = status ? "The Studio can't be reached right now. Streaming is not affected; it restarts by itself, so try again shortly." : 'The Studio is turned off on this server (STUDIO=off).';
-      sendRaw(res, 503, { type: 'about:blank', title: 'Temporarily unavailable', status: 503, code: 'unavailable', detail }, { 'content-type': 'application/problem+json', ...(status ? { 'retry-after': '5' } : {}), 'access-control-allow-origin': '*' });
+      sendRaw(res, 503, { type: PROBLEM_TYPE, title: 'Temporarily unavailable', status: 503, code: 'unavailable', detail }, { 'content-type': 'application/problem+json', ...(status ? { 'retry-after': '5' } : {}), 'access-control-allow-origin': '*' });
       return;
     }
     if (!status) {
@@ -290,6 +293,18 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         // Overlay's answer as it is: its own security headers (CSP, CORS for overlay pages), not
         // the ones Relay's helmet put on the raw response for Relay's own pages.
         for (const name of res.getHeaderNames()) res.removeHeader(name);
+        const events = String(up.headers['content-type'] ?? '').startsWith('text/event-stream');
+        if (events && fwd.holdStream) {
+          const release = fwd.holdStream();
+          if (!release) {
+            up.on('error', () => undefined);
+            upstream.destroy();
+            sendRaw(res, 429, { type: PROBLEM_TYPE, title: 'Too many requests', status: 429, code: 'rate_limited', detail: 'This token has as many event streams open as it may: close one first.' }, { 'content-type': 'application/problem+json', 'retry-after': '30', ...fwd.answerHeaders });
+            return;
+          }
+          if (res.destroyed) release();
+          else res.once('close', release);
+        }
         const out: OutgoingHttpHeaders = {};
         for (const [name, value] of Object.entries(up.headers)) {
           if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
@@ -299,9 +314,11 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         if (cookies.length) out['set-cookie'] = cookies;
         else delete out['set-cookie'];
         if (fwd.answerHeaders) Object.assign(out, fwd.answerHeaders);
+        // Overlay's own count of a token's requests; the limit that holds is Relay's, over all of the API.
+        if (fwd.token) for (const name of Object.keys(out)) if (name.startsWith('ratelimit')) delete out[name];
         res.writeHead(up.statusCode ?? 502, up.statusMessage, { ...out, ...closeIfUnread(res) });
         // Server-Sent Events: headers now, each event as it comes.
-        if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+        if (events) {
           res.socket?.setNoDelay(true);
           res.flushHeaders();
           // Overlay checked the identity once, when the stream opened: Relay ends it when the

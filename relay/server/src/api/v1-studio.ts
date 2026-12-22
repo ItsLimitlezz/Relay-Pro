@@ -19,7 +19,7 @@ import { STUDIO_PREFIX } from '../studio/config.js';
 import { createStudioProxy } from '../studio/proxy.js';
 import { normalizedTarget } from '../studio/routes.js';
 import { brandOf } from '../edition.js';
-import { sendProblem } from './http.js';
+import { sendProblem, type ConcurrencyLimiter } from './http.js';
 import { STUDIO_API_PREFIX, STUDIO_HIDDEN } from './openapi-studio.js';
 import type { V1Context } from './v1.js';
 
@@ -50,7 +50,7 @@ export function studioUpstreamPath(rawUrl: string, apiPrefix: string): string | 
   return `/api/v1/${rest}${at.search}`;
 }
 
-export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, cors: Record<string, string>): void {
+export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, cors: Record<string, string>, streams: ConcurrencyLimiter): void {
   const { services, requireToken, authOf } = ctx;
   const studio = studioOf(services);
   const off = 'The Studio is turned off on this server (STUDIO=off).';
@@ -100,6 +100,8 @@ export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, co
       proxy.forward(req, reply, path, STUDIO_PREFIX, {
         token: { id: token.id, name: token.name, level },
         answerHeaders,
+        // The same few open at once per token, whichever of the API's event streams they are.
+        holdStream: () => (streams.acquire(token.id) ? () => streams.release(token.id) : null),
         // An open event stream ends when the token is revoked or loses the scope.
         stillAllowed: () => studioLevelOf(services.repos.apiTokens.verify(secret)?.scopes ?? []) !== null,
       });

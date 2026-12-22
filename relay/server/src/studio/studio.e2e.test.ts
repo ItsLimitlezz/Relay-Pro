@@ -320,6 +320,34 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     expect(await users()).toBe(before);
     expect(logLines.join('\n')).not.toMatch(/ctd_pat_[A-Za-z0-9]{8}/);
 
+    // What a refusal names is a scope that can be ticked here; the limit it lives under is Relay's.
+    const setup = await call(write, '/connections');
+    expect(((await setup.json()) as { detail: string }).detail).toContain('studio:admin');
+    expect(setup.headers.get('ratelimit-remaining')).toBeNull();
+
+    // Event streams: five open per token, Relay's and the Studio's together; a closed one frees its place.
+    const viewer = make(['studio:read', 'status:read']);
+    const open = async (path: string) => {
+      const stop = new AbortController();
+      const res = await fetch(`${url}/api/v1${path}`, { headers: { authorization: `Bearer ${viewer}` }, signal: stop.signal });
+      return { status: res.status, res, stop };
+    };
+    const streams = [await open('/events'), ...(await Promise.all([1, 2, 3, 4].map(() => open('/studio/events'))))];
+    expect(streams.map((s) => s.status)).toEqual([200, 200, 200, 200, 200]);
+    const sixth = await open('/studio/events');
+    expect([sixth.status, sixth.res.headers.get('retry-after'), ((await sixth.res.json()) as { code: string }).code]).toEqual([429, '30', 'rate_limited']);
+    expect((await open('/events')).status).toBe(429);
+    streams[4]!.stop.abort();
+    let freed = 0;
+    for (let i = 0; i < 50 && freed !== 200; i++) {
+      const again = await open('/studio/events');
+      freed = again.status;
+      again.stop.abort();
+      if (freed !== 200) await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(freed).toBe(200);
+    for (const s of streams) s.stop.abort();
+
     // One document for all of it, open to anyone as it always was.
     const doc = (await (await fetch(`${url}/api/v1/openapi.json`)).json()) as { paths: Record<string, unknown> };
     expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(['/status', '/studio/overlays', '/studio/shows/{ref}']));

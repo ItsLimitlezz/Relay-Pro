@@ -565,7 +565,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   registerPullLinkApiRoutes(app, ctx);
   registerPlatformRoutes(app, ctx);
   registerReportApiRoutes(app, ctx);
-  registerStudioApiRoutes(app, ctx, CORS_HEADERS);
+  registerStudioApiRoutes(app, ctx, CORS_HEADERS, streamSlots);
   registerObsWebhookRoute(app, ctx); // Relay Pro §3: POST /hooks/obs/:secret (no token)
   registerObsLocalApiRoutes(app, ctx); // Relay Max §21: GET /obs/local/media, GET|PUT /profiles/:id/obs/local
 };

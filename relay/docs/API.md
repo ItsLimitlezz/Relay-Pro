@@ -82,7 +82,7 @@ hashed; revoking one in Settings → API takes effect immediately (open streams 
 30 s) and removes the apps it registered.
 
 Limits: 600 requests/minute per token (`429` + `Retry-After`), 5 concurrent event streams per token
-(a 6th gets `429` with `Retry-After: 30`), 120 `POST /messages` per minute per token. Without a
+(`/events` and `/studio/events` together; a 6th gets `429` with `Retry-After: 30`), 120 `POST /messages` per minute per token. Without a
 token: `POST /pairing` 10 per minute and `POST /pairing/{id}/token` 120 per minute per address
 (an IPv6 address counts by its /64).
 
