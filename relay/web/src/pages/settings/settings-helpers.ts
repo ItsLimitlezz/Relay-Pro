@@ -1,7 +1,7 @@
 // Pure helpers for the settings tabs (and a few shared with the accounts/destinations pages).
 
 import type { ApiAccessInfo, AppSettings, PlatformAppStatus, TranscodeCapabilities, TranscodeEncoderResult, TranscodeVideoCodec } from '@shared/api';
-import type { ApiScope, AuditEntry, FieldSpec, TlsMode, TlsStatus } from '@shared/types';
+import type { ApiScope, FieldSpec, TlsMode, TlsStatus } from '@shared/types';
 import { API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
@@ -460,18 +460,7 @@ export function tokenModalDismissible(state: TokenModalState<unknown>): boolean 
 
 export const AUDIT_PAGE_SIZE = 100;
 
-/** Append an older page (newest first overall), dropping duplicates by id. */
-export function appendAudit(existing: readonly AuditEntry[], page: readonly AuditEntry[]): AuditEntry[] {
-  const seen = new Set(existing.map((e) => e.id));
-  return existing.concat(page.filter((e) => !seen.has(e.id)));
-}
-
-/** Cursor for the next (older) page: the smallest id seen. */
-export function auditCursor(entries: readonly AuditEntry[]): number | undefined {
-  let min: number | undefined;
-  for (const e of entries) if (min === undefined || e.id < min) min = e.id;
-  return min;
-}
+// The paging and the merge of the two logs: audit-merge.ts.
 
 // ---------------------------------------------------------------------------
 // Errors

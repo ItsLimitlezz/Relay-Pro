@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { TranscodeCapabilities } from '@shared/api';
-import type { AuditEntry, FieldSpec } from '@shared/types';
+import type { FieldSpec } from '@shared/types';
 import { API_SCOPES } from '@shared/types';
 import {
   API_SCOPE_INFO,
   apiSiteRoot,
-  appendAudit,
   appFormValues,
   appSubmitValues,
-  auditCursor,
   dockUrl,
   dockUrlFor,
   expiryTone,
@@ -128,14 +126,6 @@ describe('settings helpers', () => {
     expect(parseWholeNumber('')).toBeNull();
     expect(parseWholeNumber(' 12 ')).toBe(12);
     expect(parseWholeNumber('1e3')).toBeNaN();
-  });
-
-  it('pages the audit log', () => {
-    const e = (id: number): AuditEntry => ({ id, ts: '2026-10-11T00:00:00Z', userId: null, username: null, action: 'x', detail: null, ip: null });
-    const first = [e(10), e(9), e(8)];
-    expect(auditCursor(first)).toBe(8);
-    expect(auditCursor([])).toBeUndefined();
-    expect(appendAudit(first, [e(8), e(7)]).map((x) => x.id)).toEqual([10, 9, 8, 7]);
   });
 
   it('builds the OBS dock URL from the LAN address, else the HTTPS one', () => {

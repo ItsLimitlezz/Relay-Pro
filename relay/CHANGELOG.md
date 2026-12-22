@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One audit log.** No API revision, no database schema change.
+
+### Changed
+- **Settings → Audit log shows the whole product:** what was done to overlays, templates and shows is
+  in the same list as sign-ins, destinations and go-live actions, newest first, with Everything /
+  Streams and accounts / Overlays and shows to narrow it. The page reads the Studio's entries with
+  the signed-in session, so nothing new is trusted on the server. When the Studio is off or can't be
+  reached, the list shows the rest and says so in one line.
+
 **One API.** API 1.24 (additive). No database schema change.
 
 ### Added
