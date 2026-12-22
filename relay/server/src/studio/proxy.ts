@@ -139,7 +139,20 @@ export function upstreamHeaders(
   out['x-forwarded-host'] = req.host;
   if (prefix) out['x-forwarded-prefix'] = prefix;
   for (const [name, value] of Object.entries(extra)) out[name.toLowerCase()] = value;
+  frameBody(incoming, out);
   return out;
+}
+
+/**
+ * A chunked body stays chunked upstream. The client's Transfer-Encoding is its own connection's and
+ * isn't passed on, but for GET, HEAD, DELETE and OPTIONS Node's client adds none itself: it would
+ * write the body bare, and the child would read it as another request on the connection, one that
+ * Relay never checked. (A body with a Content-Length keeps it, and has exactly that many bytes.)
+ */
+export function frameBody(incoming: IncomingHttpHeaders, out: OutgoingHttpHeaders): void {
+  if (incoming['transfer-encoding'] === undefined) return;
+  delete out['content-length'];
+  out['transfer-encoding'] = 'chunked';
 }
 
 /**
