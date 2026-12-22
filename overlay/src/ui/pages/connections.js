@@ -21,6 +21,7 @@
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
 import { productName, relayName, switcherName } from '../names.js';
+import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
 
@@ -51,7 +52,9 @@ const feedsOf = (caps = []) => caps.map((c) => FEEDS[c]).filter(Boolean);
 const platformName = (p) => PLATFORM[p] || p;
 // A connector's app icon, for the CTD family's own apps (decorative: the name is beside it).
 const APP_ICONS = { 'ctd-multistream': 'ui/relay.svg' };
-const appIcon = (id) => (APP_ICONS[id] ? h('img.app-icon', { src: APP_ICONS[id], alt: '', width: 28, height: 28 }) : null);
+const appIcon = (id, src = APP_ICONS[id]) => (src ? h('img.app-icon', { src, alt: '', width: 28, height: 28 }) : null);
+// The built-in link under Relay Pro's header is this product itself: its own mark, the header's.
+const connectionIcon = (c) => appIcon(c.connector, c.builtIn && relayName() === productName() ? ICONS.icon : undefined);
 const signsIn = (def) => Boolean(def && SIGN_IN.has(def.auth));
 const pairs = (def) => def?.auth === 'pairing';
 // Relay Pro §3: a connection built into Relay Pro (the built-in CTD Relay link): no delete, no
@@ -242,7 +245,7 @@ export async function list(view, ctx) {
       canWrite && !c.builtIn ? { label: 'Delete…', danger: true, onSelect: () => remove(c, () => load()) } : null,
     ], { ariaLabel: `More for ${c.name}` }));
     return h('article.card', { dataset: { id: c.id } },
-      h('div.card-head', h('h2.with-icon', appIcon(c.connector), h('a', { href: `#/connections/${api.seg(c.id)}` }, c.name))),
+      h('div.card-head', h('h2.with-icon', connectionIcon(c), h('a', { href: `#/connections/${api.seg(c.id)}` }, c.name))),
       statusLine(c),
       profileLine(c),
       h('p.small.muted', [def?.name || c.connector, feeds.length ? `feeds ${feeds.join(', ').toLowerCase()}` : ''].filter(Boolean).join(' · ')),

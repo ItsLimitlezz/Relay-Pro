@@ -83,6 +83,29 @@ export function webManifest(file: string, brand: string): string | null {
   }
 }
 
+/** Relay Max's icons, made by scripts/icons.mjs with the names Relay Pro's have (web/public/max/). */
+const MAX_ICONS: Record<string, string> = {
+  'favicon.svg': 'image/svg+xml',
+  'favicon.ico': 'image/x-icon',
+  'icon-192.png': 'image/png',
+  'icon-512.png': 'image/png',
+  'icon-maskable.svg': 'image/svg+xml',
+  'apple-touch-icon.png': 'image/png',
+};
+
+/** Those of them that are there, by the address each is served at; one that is missing leaves Relay Pro's file at it. */
+export function maxIcons(dir: string): Map<string, { type: string; body: Buffer }> {
+  const icons = new Map<string, { type: string; body: Buffer }>();
+  for (const [name, type] of Object.entries(MAX_ICONS)) {
+    try {
+      icons.set(`/${name}`, { type, body: fs.readFileSync(path.join(dir, 'max', name)) });
+    } catch {
+      // Not in this build.
+    }
+  }
+  return icons;
+}
+
 export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial | null): Promise<FastifyInstance> {
   const { config } = services;
   const app = Fastify({
@@ -187,7 +210,8 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
 
   // The web UI's page and home-screen manifest carry the product's name. The files are built once,
   // as Relay Pro's; Relay Max's are those with the name changed and the edition written in, made
-  // here at start (webPage, webManifest) and served in place of the files.
+  // here at start (webPage, webManifest) and served in place of the files. So are its icons, at the
+  // same addresses: every page of both halves names /favicon.svg and gets this product's.
   const dir = webDir();
   const edition = editionOf(config);
   const page = dir && edition === 'max' ? webPage(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), edition, brandOf(config)) : null;
@@ -204,10 +228,10 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   if (dir) {
     // Files this edition answers itself. The static plugin passes them on (allowedPath) and they
     // are answered below, with every other address it does not know.
-    const own = new Map<string, { type: string; body: string }>();
+    const own = new Map<string, { type: string; body: string | Buffer }>(edition === 'max' ? maxIcons(dir) : []);
     if (page !== null) own.set('/index.html', { type: 'text/html; charset=utf-8', body: page });
     if (manifest !== null) own.set('/manifest.webmanifest', { type: 'application/manifest+json; charset=utf-8', body: manifest });
-    const sendOwn = (reply: FastifyReply, file: { type: string; body: string }) => reply.type(file.type).header('cache-control', 'no-cache').send(file.body);
+    const sendOwn = (reply: FastifyReply, file: { type: string; body: string | Buffer }) => reply.type(file.type).header('cache-control', 'no-cache').send(file.body);
     const sendPage = (reply: FastifyReply) => {
       const mine = own.get('/index.html');
       return mine ? sendOwn(reply, mine) : reply.type('text/html').sendFile('index.html');

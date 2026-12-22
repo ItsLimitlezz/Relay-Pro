@@ -120,8 +120,9 @@ test('through the proxy at /studio/: the UI, its files, setup and the API; overl
   const index = await fetch(`${proxy.url}/studio/`);
   assert.equal(index.status, 200);
   const html = await index.text();
+  // The icon is app.js's to name (whose it is depends on the header), at an address like the others.
   for (const file of ['ui/app.js', 'ui/styles.css', 'ui/icon.svg']) {
-    assert.match(html, new RegExp(`"${file.replace('.', '\\.')}"`), file);
+    if (file !== 'ui/icon.svg') assert.match(html, new RegExp(`"${file.replace('.', '\\.')}"`), file);
     assert.equal((await fetch(`${proxy.url}/studio/${file}`)).status, 200, file);
   }
   assert.doesNotMatch(html, /"\/ui\//, 'nothing at the root\'s /ui/');

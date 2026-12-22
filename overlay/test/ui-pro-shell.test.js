@@ -427,6 +427,8 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   // Until the app has drawn, the page as served names no product: not "CTD Overlay" in a Relay Pro tab.
   const served = await (await fetch(`${relay.url}/studio/`)).text();
   assert.match(served, /<title>Loading…<\/title>/);
+  // Nor its mark: CTD Overlay's icon would show in the tab until the header is drawn.
+  assert.doesNotMatch(served, /rel="(?:icon|apple-touch-icon)"/);
   assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
   // Relay's pages by their paths (a page load), this app's own by their routes (the router's links).
   assert.deepEqual(first.hrefs, ['/', '#/live', '#/shows', '#/overlays', '#/templates', '#/media', '/chat', '/reports', '/destinations', '/accounts', '/assets', '/settings', '/profile']);
