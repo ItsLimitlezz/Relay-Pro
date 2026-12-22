@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { REPO_URL } from '@shared/shell';
 import type { TranscodeCapabilities } from '@shared/api';
 import type { StudioStatusResponse } from '@shared/studio-status';
 import { PRODUCT_NAME } from '../../edition';
@@ -9,7 +10,7 @@ import { useApi } from '../../state/hooks';
 import { transcodeSummary } from './settings-helpers';
 import { STUDIO_STATUS_POLL_MS, studioStatusLine, studioStatusSettling } from './studio-status';
 
-/** Docs in the repository (shown as plain paths: the app has no fixed public docs URL). */
+/** Docs in the repository, shown as links (REPO_URL). */
 export const DOC_LINKS: { path: string; label: string }[] = [
   { path: 'README.md', label: 'Overview and quick start' },
   { path: 'relay/docs/INSTALL-TRUENAS.md', label: 'Installing on TrueNAS' },
@@ -42,11 +43,13 @@ export function AboutTab({ version }: { version: string | null }) {
         </dl>
         <div className="stack-sm">
           <h3>Documentation</h3>
-          <p className="muted small">In the project's repository:</p>
+          <p className="muted small">On GitHub:</p>
           <ul className="steps">
             {DOC_LINKS.map((d) => (
               <li key={d.path}>
-                <code>{d.path}</code> <span className="muted">— {d.label}</span>
+                <a href={`${REPO_URL}/blob/main/${d.path}`} target="_blank" rel="noreferrer">
+                  {d.label}
+                </a>
               </li>
             ))}
           </ul>

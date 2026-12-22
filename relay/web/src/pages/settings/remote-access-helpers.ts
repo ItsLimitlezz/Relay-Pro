@@ -1,10 +1,11 @@
 // Settings → Remote access (Relay Pro §5): labels and checks, kept apart from the component so they
 // can be tested without a DOM.
 
+import { REPO_URL } from '@shared/shell';
 import type { RemoteAccessResponse, TunnelState } from '@shared/tunnel';
 import type { Tone } from '../../components/utils';
 
-export const REMOTE_ACCESS_DOCS_URL = 'https://github.com/ItsLimitlezz/ctd-overlay/blob/relay-pro/docs/relay-pro/REMOTE-ACCESS.md';
+export const REMOTE_ACCESS_DOCS_URL = `${REPO_URL}/blob/main/docs/relay-pro/REMOTE-ACCESS.md`;
 
 export const TUNNEL_STATE: Record<TunnelState, { label: string; tone: Tone }> = {
   off: { label: 'Off', tone: 'neutral' },
