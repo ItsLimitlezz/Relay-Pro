@@ -48,10 +48,12 @@ function shellFor(who) {
 }
 const STATUS = { profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }], pairings: [] };
 
-// → { platform, url, as }: the platform, the stand-in's address, and the person as the platform's
-// own functions take them (the account the first request through Relay made). env: more SKP_*
-// settings for Overlay.
+// → { platform, url, as, setStatus }: the platform, the stand-in's address, the person as the
+// platform's own functions take them (the account the first request through Relay made), and
+// setStatus(body): what GET /api/pro/status answers from now on. env: more SKP_* settings for
+// Overlay.
 export async function relayPro(t, who, { header = false, env = {} } = {}) {
+  let status = STATUS; // what Relay says of its profiles now: setStatus() changes it (a profile goes live)
   const root = tempDir(t);
   const secret = randomBytes(32);
   const file = path.join(root, 'relay-identity.key');
@@ -72,7 +74,7 @@ export async function relayPro(t, who, { header = false, env = {} } = {}) {
       req.resume();
       const at = new URL(req.url, 'http://relay.invalid').pathname;
       if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shellFor(who));
-      else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, STATUS);
+      else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, status);
       else if (header && at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
       else if (header && /^\/fonts\/[\w-]+\.woff2$/.test(at)) {
         const font = path.join(FONTS, path.basename(at));
@@ -99,5 +101,5 @@ export async function relayPro(t, who, { header = false, env = {} } = {}) {
   // The first request through Relay makes the person's account here: the one a token belongs to.
   assert.equal((await fetch(`${url}${PREFIX}/api/v1/tokens`)).status, 200);
   const user = platform.auth.users.list().find((u) => u.username === who.name);
-  return { platform, url, as: { kind: 'relay', user } };
+  return { platform, url, as: { kind: 'relay', user }, setStatus: (next) => { status = next; } };
 }

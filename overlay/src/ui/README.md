@@ -19,7 +19,7 @@ them at its root too.
 | `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
 | `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
-| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header. |
+| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header; whether that header is shown (`inRelayPro()`), and what a sentence calls the overlay half and this UI's Settings page. |
 | `through-relay.js` | Whether the person came through Relay Pro (managed mode, a session through Relay), who may open Relay Pro's settings, and the addresses of its pages. The Settings and Connections pages ask it, to not offer what Relay Pro's own pages do. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
@@ -76,6 +76,26 @@ three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own
   managed mode nothing is asked and nothing changes.
 
 `ctx.proShell` is true while Relay Pro's header is the one shown.
+
+Under that header a page is drawn and worded as one of Relay's own. A page does not branch for
+most of it: `dom.js` asks `names.js` (`inRelayPro()`) and `styles.css` has the rules (the block
+"under Relay Pro's header: a page of Relay's", on `:root[data-header="pro"]`).
+- `pageHead(title, { intro })`: one line under the title saying what the page is for (Relay's
+  `.page-header p`). A page of the menu gives one; it is not drawn on the UI's own header.
+- `emptyState({ icon, title, text, actions })`: an empty list with what it is a list of drawn over
+  it (`EMPTY_ICONS`), an uppercase title and a card of its own unless it is in one. `empty()` is
+  the same without an icon. On the UI's own header neither has an icon, a card or capitals.
+- `dialog()`, `prompt()` and `formDialog()` get a ✕ named "Close" as their first element
+  (`closeButton(d, { blocked })`, which a page's own `<dialog>` calls too); a button of a dialog
+  that is neither `.primary` nor `.danger` is Relay's quiet one; a `.field` holding a required,
+  enabled control has a red asterisk after its label (CSS, not read out).
+- Words: `thisPlatform()` and `thePlatform()` for the overlay half in a sentence ("this platform"
+  on its own, the product's name here), `settingsName()` for this UI's Settings page ("Overlay
+  settings" here, where "Settings" is Relay's page). A role is named as the person's sign-in names
+  it: through Relay Pro (`throughRelay(session)`) "an administrator", on its own "owners and admins".
+- Live's "Go live on the Dashboard" reads the header's status pill (`a[data-pro-status]`: its
+  `aria-label` ends in the status, its `href` is the Dashboard) instead of asking Relay again: a
+  change to that pill in `pro-shell.js` is a change to `dashboardLink()` in `pages/live.js`.
 
 ## The look
 
@@ -232,7 +252,8 @@ link back) and show it in the page.
 - `countdown(ms)`, `clock(iso, timeZone)`, `ago(iso)`, `bytes(n)`.
 - `every(ms, fn)` → stop.
 - `empty(title, text, ...actions)`, `notice(text, kind)`, `badge(text, kind)`,
-  `statusDot(kind, label)`, `pageHead(title, { crumbs, actions })`,
+  `emptyState({ icon, title, text, actions })`,
+  `statusDot(kind, label)`, `pageHead(title, { crumbs, actions, intro })`,
   `tabs([{ id, label, render(panel) → cleanup? }], { selected, onChange })`,
   `field(label, input, { hint, error })`.
 

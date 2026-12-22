@@ -3,7 +3,7 @@
 // name, and a logo picked from the images in Media or uploaded there and then. A lineup and Acts
 // tonight offer them as a name is typed, and the logo comes with the name.
 import * as api from '../api.js';
-import { confirm, empty, field, formDialog, h, menu, mount, notice, pageHead, run, toast } from '../dom.js';
+import { confirm, EMPTY_ICONS, emptyState, field, formDialog, h, menu, mount, notice, pageHead, run, toast } from '../dom.js';
 
 const ACCEPT = 'image/png,image/webp,image/jpeg,image/avif,image/gif';
 const NO_LOGO = 'No logo (the name shows)';
@@ -115,7 +115,7 @@ export async function list(view, ctx) {
   function draw() {
     mount(body, djs.length
       ? h('div.grid', djs.map(card))
-      : empty('No saved DJs yet', 'Save a DJ once, then pick them in any lineup.'));
+      : emptyState({ icon: EMPTY_ICONS.people, title: 'No saved DJs yet', text: 'Save a DJ once, then pick them in any lineup.' }));
   }
   async function reload() {
     djs = await api.all('/api/v1/djs');

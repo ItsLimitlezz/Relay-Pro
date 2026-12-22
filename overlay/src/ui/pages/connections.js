@@ -23,8 +23,8 @@
 // page: the list says so in place of what later versions add, and setting up a connection to
 // another server is folded away under "Connect another server".
 import * as api from '../api.js';
-import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { productName, relayName, switcherName } from '../names.js';
+import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
+import { productName, relayName, switcherName, thePlatform } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
@@ -217,10 +217,16 @@ async function setEnabled(button, c, on, after) {
   after(out);
 }
 
+// Under Relay Pro's header, the line under the page's title (dom.js pageHead).
+const INTRO = 'What feeds the overlays their chat, alerts and counts, and how each one is doing.';
+// Who sets connections up, in the role's name where the person signed in: Relay Pro has
+// administrators and operators (relay/shared/shell.ts), Overlay on its own an owner and admins.
+const adminsSetUp = (ctx) => (throughRelay(ctx.session) ? 'An administrator sets connections up.' : 'Owners and admins set connections up.');
+
 // ---- the list ------------------------------------------------------------------------------------
 export async function list(view, ctx) {
   ctx.setTitle('Connections');
-  if (!ctx.can('connections:read')) return operatorList(view);
+  if (!ctx.can('connections:read')) return operatorList(view, ctx);
   const canWrite = ctx.can('connections:write');
   let connectors = [];
   let items = [];
@@ -231,7 +237,7 @@ export async function list(view, ctx) {
   const inRelay = throughRelay(ctx.session);
   const anotherBody = h('div');
   const another = h('details.more', h('summary', 'Connect another server'), anotherBody);
-  mount(view, pageHead('Connections'), listBox, addBox);
+  mount(view, pageHead('Connections', { intro: INTRO }), listBox, addBox);
 
   const defOf = (id) => connectors.find((d) => d.id === id);
   async function load() {
@@ -273,12 +279,12 @@ export async function list(view, ctx) {
     if (listBox.querySelector('details.menu[open]')) return;
     mount(listBox, items.length
       ? h('div.grid.wide', items.map(card))
-      : empty('Nothing connected yet', connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : 'This version of the platform has no connectors yet.'));
+      : emptyState({ icon: EMPTY_ICONS.connections, title: 'Nothing connected yet', text: connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : `This version of ${thePlatform()} has no connectors yet.` }));
     const setUp = () => h('div.grid', connectors.map((d) => h('div.card',
       h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
       h('p.muted', feedsOf(d.capabilities).join(', ')),
       d.platforms?.length > 1 ? h('p.small.muted', `For ${d.platforms.map(platformName).join(', ')}`) : null,
-      canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', 'Owners and admins set connections up.'))));
+      canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', adminsSetUp(ctx)))));
     if (inRelay) {
       // Twitch, Kick, YouTube, Spotify and OBS are not coming later here: Relay Pro has them, and
       // they reach the overlays through the built-in connection. Its Accounts page is its admins'.
@@ -320,12 +326,13 @@ export async function list(view, ctx) {
 }
 
 // What an operator sees: every connection's status, as the Live strip has it.
-async function operatorList(view) {
+async function operatorList(view, ctx) {
+  const inRelay = throughRelay(ctx.session);
   let health;
   try { health = await api.get('/api/v1/system/health'); } catch { health = {}; }
   const list = Array.isArray(health.connections) ? health.connections : [];
-  mount(view, pageHead('Connections'),
-    notice('Owners and admins set up connections and their sign-ins. Here is how each one is doing.'),
+  mount(view, pageHead('Connections', { intro: INTRO }),
+    notice(`${inRelay ? 'An administrator sets up' : 'Owners and admins set up'} connections and their sign-ins. Here is how each one is doing.`),
     list.length
       ? h('ul.list', list.map((c) => {
         const [kind, label] = statusOf(c);
@@ -334,7 +341,7 @@ async function operatorList(view) {
           profiles.length ? h('div.chips', { role: 'list', 'aria-label': `${relayName()} profiles` }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
         Number.isFinite(c.viewers) ? h('span', `${c.viewers.toLocaleString()} viewers`) : null);
       }))
-      : empty('Nothing connected yet', 'Ask an owner or admin to connect your services.'));
+      : empty('Nothing connected yet', inRelay ? 'Ask an administrator to connect your services.' : 'Ask an owner or admin to connect your services.'));
   return undefined;
 }
 
@@ -368,7 +375,7 @@ export async function create(view, ctx) {
   ctx.setTitle('New connection');
   const crumbs = [{ label: 'Connections', href: '#/connections' }];
   if (!ctx.can('connections:write')) {
-    mount(view, pageHead('New connection', { crumbs }), notice('Owners and admins set connections up.'));
+    mount(view, pageHead('New connection', { crumbs }), notice(adminsSetUp(ctx)));
     return undefined;
   }
   let def;
@@ -376,7 +383,7 @@ export async function create(view, ctx) {
     def = await api.get(`/api/v1/connectors/${api.seg(ctx.params.connector)}`);
   } catch (err) {
     if (err.status !== 404) throw err;
-    mount(view, pageHead('New connection', { crumbs }), empty(`There is no connector "${ctx.params.connector}"`, 'This version of the platform doesn\'t offer it.', h('a.btn', { href: '#/connections' }, 'Back to Connections')));
+    mount(view, pageHead('New connection', { crumbs }), empty(`There is no connector "${ctx.params.connector}"`, `This version of ${thePlatform()} doesn't offer it.`, h('a.btn', { href: '#/connections' }, 'Back to Connections')));
     return undefined;
   }
   ctx.setTitle(`Connect ${def.name}`);
@@ -442,7 +449,7 @@ export async function detail(view, ctx) {
   ctx.setTitle('Connection');
   const crumbs = [{ label: 'Connections', href: '#/connections' }];
   if (!ctx.can('connections:read')) {
-    mount(view, pageHead('Connection', { crumbs }), notice('Owners and admins see and change connections.'));
+    mount(view, pageHead('Connection', { crumbs }), notice(throughRelay(ctx.session) ? 'An administrator sees and changes connections.' : 'Owners and admins see and change connections.'));
     return undefined;
   }
   const id = ctx.params.id;
@@ -661,7 +668,7 @@ export async function detail(view, ctx) {
         if (out) { c = out; drawAll(); }
       } },
       field('Name', nameInput),
-      form ? form.el : notice(`The connector "${c.connector}" isn't in this version of the platform: its settings can't be changed.`, 'warn'),
+      form ? form.el : notice(`The connector "${c.connector}" isn't in this version of ${thePlatform()}: its settings can't be changed.`, 'warn'),
       c.secretFields?.length ? h('p.small.muted', 'Saved secrets aren\'t shown. Leave a secret empty to keep it.') : null,
       h('div.form-actions', save)));
   }

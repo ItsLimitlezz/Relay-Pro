@@ -1,6 +1,12 @@
 // The admin UI's building blocks. Pages build DOM with h() (text is always text, never HTML), and
 // use these for the things every page needs the same way: dialogs (a form in one too), menus,
 // toasts, previews, copying, busy buttons, time. See README.md for the conventions.
+//
+// Under Relay Pro's header (names.js inRelayPro()) a few of them are drawn as Relay's own pages
+// draw theirs, so a page here reads as a page of the one product: a page's one-line intro under
+// its title, an empty list's icon, a dialog's ✕. On the Studio's own port and in CTD Overlay on
+// its own they are as they always were.
+import { inRelayPro } from './names.js';
 
 // h('button.btn.primary', { onclick, type: 'button', 'aria-label': … }, 'Save', child, [more])
 // A tag may carry classes after dots and an id after #. Attributes: on* are listeners, class,
@@ -124,6 +130,41 @@ export function focusBack() {
   return () => returnFocus(invoker);
 }
 
+// An icon as Relay draws its own (relay/web/src/components/icons.tsx): 24 px box, a 2 px stroke in
+// the text's colour, decorative. paths: the d of each path.
+const SVG = 'http://www.w3.org/2000/svg';
+export function icon(paths, size = 20) {
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, String(v));
+  for (const d of [].concat(paths)) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+// What an empty list is a list of (emptyState's icon). Relay's own drawings where it has one.
+export const EMPTY_ICONS = {
+  live: ['M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2'],
+  shows: ['M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],
+  overlays: ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 13 9 5 9-5'],
+  templates: ['M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  media: ['M4 5h16v14H4z', 'M8 9.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0', 'm4 16 5-5 4 4 3-3 4 4'],
+  connections: ['M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5'],
+  people: ['M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8'],
+};
+const CLOSE = 'M18 6 6 18M6 6l12 12';
+
+// A dialog's ✕, as Relay's modal has in its title bar: under Relay Pro's header only (nothing is
+// added otherwise). It closes the dialog as Escape does, with nothing chosen; blocked() true (a
+// request in flight) leaves it open. It is the dialog's first element, so Tab reaches it before
+// the form, as in Relay. A page's own <dialog> calls this too.
+export function closeButton(d, { blocked } = {}) {
+  if (!inRelayPro()) return;
+  d.classList.add('has-close');
+  d.prepend(h('button.dialog-close', { type: 'button', 'aria-label': 'Close', onclick: () => { if (!blocked?.()) d.close(); } }, icon(CLOSE)));
+}
+
 // dialog({ title, body, actions: [{ label, value, kind }], describe }) → the chosen value, or
 // undefined. describe: the body is what the dialog is about, read with its title (a confirmation's
 // consequence); leave it off for a long body, a form or a plan.
@@ -139,6 +180,7 @@ export function dialog({ title, body, actions = [{ label: 'OK', value: true, kin
       }, a.label))));
     d.addEventListener('cancel', (e) => { if (!dismissable) e.preventDefault(); });
     d.addEventListener('close', () => { d.remove(); returnFocus(invoker); resolve(result); });
+    if (dismissable) closeButton(d);
     document.body.append(d);
     d.showModal();
     // Focus the safe choice first, so Enter doesn't destroy anything.
@@ -184,6 +226,7 @@ export function prompt({ title, intro, fields, submitLabel = 'Save' }) {
     });
     const d = h('dialog', { 'aria-labelledby': id }, form);
     d.addEventListener('close', () => { d.remove(); returnFocus(invoker); resolve(result); });
+    closeButton(d);
     document.body.append(d);
     d.showModal();
     Object.values(inputs)[0]?.focus();
@@ -507,13 +550,24 @@ export function every(ms, fn) {
 }
 
 // ---- small pieces --------------------------------------------------------------------------
-export const empty = (title, text, ...actions) => h('div.empty', h('h2', title), text ? h('p', text) : null, actions.length ? h('div.row', { class: 'center' }, actions) : null);
+export const empty = (title, text, ...actions) => emptyState({ title, text, actions });
+// A page's own empty state, with what it is a list of drawn over it (an EMPTY_ICONS entry) as Relay's
+// EmptyState has it: under Relay Pro's header only, where it is a card of its own unless it is in
+// one (styles.css).
+export function emptyState({ icon: paths, title, text, actions = [] }) {
+  return h('div.empty',
+    paths && inRelayPro() ? h('div.empty-icon', icon(paths, 36)) : null,
+    h('h2', title), text ? h('p', text) : null, actions.length ? h('div.row', { class: 'center' }, actions) : null);
+}
 export const notice = (text, kind) => h('div.notice', { class: kind, role: kind === 'danger' ? 'alert' : undefined }, text);
 export const badge = (text, kind) => h('span.badge', { class: kind }, text);
 export const statusDot = (kind, label) => h('span.dot', { class: kind, role: 'img', 'aria-label': label });
-export function pageHead(title, { crumbs, actions = [] } = {}) {
+// intro: what the page is for, in one line under its title, as Relay's pages have (.page-header p):
+// under Relay Pro's header only.
+export function pageHead(title, { crumbs, actions = [], intro } = {}) {
   return h('div.page-head',
-    h('div', crumbs ? h('div.crumbs', crumbs.map((c, i) => [i ? ' / ' : '', c.href ? h('a', { href: c.href }, c.label) : c.label])) : null, h('h1', title)),
+    h('div', crumbs ? h('div.crumbs', crumbs.map((c, i) => [i ? ' / ' : '', c.href ? h('a', { href: c.href }, c.label) : c.label])) : null, h('h1', title),
+      intro && inRelayPro() ? h('p.page-intro', intro) : null),
     actions.length ? h('div.actions', actions) : null);
 }
 

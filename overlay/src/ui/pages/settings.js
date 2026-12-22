@@ -14,7 +14,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
-import { overlayName, productName, relayName } from '../names.js';
+import { inRelayPro, overlayName, productName, relayName, settingsName, thePlatform, thisPlatform } from '../names.js';
 import { opensRelaySettings, relaySettings, throughRelay } from '../through-relay.js';
 
 // ---- words -----------------------------------------------------------------------------------
@@ -267,7 +267,9 @@ export async function settings(view, ctx) {
   if (asked !== undefined && !list.some((t) => t.id === asked)) return ctx.navigate('/settings', { replace: true });
   const routeTab = asked ?? shown[0].id;
   const route = list.find((t) => t.id === routeTab);
-  ctx.setTitle(`Settings · ${route.label}`);
+  // "Overlay settings" under Relay Pro's header (names.js), on the page and in the tab.
+  const heading = settingsName();
+  ctx.setTitle(`${heading} · ${route.label}`);
 
   // Choosing a tab changes the route (so a reload or a shared link opens it), and the route
   // renders the page again with that tab: only the route's own tab renders, so it loads once.
@@ -294,7 +296,7 @@ export async function settings(view, ctx) {
     panel.removeAttribute('aria-labelledby');
     stopMoved = load(panel, (p, life) => route.build(p, ctx, life));
   }
-  mount(view, pageHead('Settings'), root);
+  mount(view, pageHead(heading), root);
   const tabButton = q(`#tab-${routeTab}`, view);
   tabButton?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   if (refocus === routeTab) tabButton?.focus();
@@ -379,7 +381,7 @@ async function appearanceTab(panel, ctx, life) {
   sync();
 
   mount(panel, h('div.stack',
-    card('How the admin looks',
+    card(ctx.proShell ? 'How these pages look' : 'How the admin looks',
       // Under Relay Pro's header the page is light or dark as the device is and its accent is
       // Relay Pro's, like Relay's own pages and that header (styles.css, app.js): there is neither
       // to choose, so only the density is offered. What was chosen on Overlay's own port is kept
@@ -485,7 +487,7 @@ function installationCard(ctx, life) {
       if (!out) return;
       current = out;
       ctx.applySystem(out);
-      ctx.setTitle('Settings · Appearance');
+      ctx.setTitle(`${settingsName()} · Appearance`);
     });
     mount(body, form);
   };
@@ -894,7 +896,7 @@ async function tokensTab(panel, ctx, life) {
     if (oldCard) oldCard.hidden = !tokens.length;
     mount(box, tokens.length
       ? h('ul.list', tokens.map((t) => row(t)))
-      : empty('No API tokens', 'A token lets an app, like a Stream Deck or a chat bot, use this platform without your password.'));
+      : empty('No API tokens', `A token lets an app, like a Stream Deck or a chat bot, use ${thisPlatform()} without your password.`));
     mount(othersBox, others.length
       ? h('ul.list', others.map((t) => row(t, { whose: true })))
       : h('p.muted', 'Nobody else has an API token.'));
@@ -1189,7 +1191,7 @@ async function integrationsTab(panel, ctx, life) {
     });
     mount(deviceBox,
       problem ? notice(problem, 'danger') : null,
-      h('p.muted', 'Or sign in on GitHub instead of making a token: GitHub shows the account and asks you to approve. This gives the platform the repo scope: it can read every repository your account can.'),
+      h('p.muted', `Or sign in on GitHub instead of making a token: GitHub shows the account and asks you to approve. This gives ${thePlatform()} the repo scope: it can read every repository your account can.`),
       h('div.row', go));
   }
 
@@ -1208,7 +1210,7 @@ async function integrationsTab(panel, ctx, life) {
     return h('details.more',
       h('summary', status?.clientId ? 'The GitHub app for signing in' : 'Set up Sign in with GitHub (optional)'),
       h('p.small', 'Signing in with GitHub needs an OAuth app of your own, once: on GitHub open ', h('a', { href: APPS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Settings → Developer settings → OAuth Apps'),
-        ', choose New OAuth App (any name; homepage and callback URL can be this platform\'s address), tick Enable Device Flow, register it, and copy its Client ID here. No client secret is needed.'),
+        `, choose New OAuth App (any name; homepage and callback URL can be ${thisPlatform()}'s address), tick Enable Device Flow, register it, and copy its Client ID here. No client secret is needed.`),
       form);
   }
 
@@ -1226,7 +1228,7 @@ async function integrationsTab(panel, ctx, life) {
     if (owner && !saved) mount(formBox, tokenForm());
     mount(body,
       h('div.card-head', h('h2', 'GitHub'), h('div.actions', actions)),
-      h('p.muted', 'For templates shipped as releases of a private GitHub repository: this platform installs them, and checks them for updates, with a token you give it here.'),
+      h('p.muted', `For templates shipped as releases of a private GitHub repository: ${thisPlatform()} installs them, and checks them for updates, with a token you give it here.`),
       state(),
       formBox,
       owner ? deviceBox : h('p.small.muted', 'Only the owner can connect or disconnect GitHub.'),
@@ -1243,7 +1245,7 @@ async function integrationsTab(panel, ctx, life) {
   repo.addEventListener('input', () => tester.reset());
   repo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tester.button.click(); } });
   const testCard = card('Test a repository',
-    h('p.muted', 'Check that this platform can read a repository, and see its releases. Nothing is installed.'),
+    h('p.muted', `Check that ${thisPlatform()} can read a repository, and see its releases. Nothing is installed.`),
     h('div.inline-form', field('GitHub repository (owner/name)', repo), tester.button),
     tester.results);
 
@@ -1373,6 +1375,9 @@ async function aboutTab(panel, ctx, life) {
   if (!life.alive) return;
   if (infoR.status === 'rejected' && healthR.status === 'rejected') throw infoR.reason;
 
+  // The half these pages are, by the name Relay Pro's settings give it (relay/shared/shell.ts
+  // STUDIO_SETTINGS_TITLE): its version and what is in it, not Relay Pro's (its own About has that).
+  const platformTitle = () => (inRelayPro() ? 'Overlays and shows' : 'This platform');
   let platform;
   if (infoR.status === 'fulfilled') {
     const info = infoR.value || {};
@@ -1380,7 +1385,7 @@ async function aboutTab(panel, ctx, life) {
     const caps = info.capabilities || {};
     const counts = info.counts || {};
     const storeName = store.kind === 'sqlite' ? 'SQLite' : store.kind === 'json' ? 'JSON files' : store.kind || 'Unknown';
-    platform = card('This platform', kv([
+    platform = card(platformTitle(), kv([
       ['Version', info.version || 'Unknown'],
       ['Standard', info.standard || 'Unknown'],
       ['Running for', duration(info.uptimeS) || 'Unknown'],
@@ -1392,7 +1397,7 @@ async function aboutTab(panel, ctx, life) {
       ['API', h('a', { href: api.url('/api/v1/openapi.json'), target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
     ]));
   } else {
-    platform = card('This platform', notice(infoR.reason?.message || 'It could not load.', 'danger'));
+    platform = card(platformTitle(), notice(infoR.reason?.message || 'It could not load.', 'danger'));
   }
 
   let health;
@@ -1405,7 +1410,7 @@ async function aboutTab(panel, ctx, life) {
       off.length
         ? [h('p', 'These overlays are off air: their template is missing. Install it again, or move them to another template.'),
           h('ul', off.map((slug) => h('li', h('a', { href: `#/overlays/${encodeURIComponent(slug)}` }, slug))))]
-        : !ok ? h('p', `The platform reports "${hv.status || 'unknown'}".`) : null);
+        : !ok ? h('p', `${inRelayPro() ? 'It' : 'The platform'} reports "${hv.status || 'unknown'}".`) : null);
   } else {
     health = card('Health', notice(healthR.reason?.message || 'It could not load.', 'danger'));
   }

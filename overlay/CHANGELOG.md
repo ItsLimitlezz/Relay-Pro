@@ -41,8 +41,26 @@ is set.
   keeps its own header; outside managed mode nothing changes.
   Four details of the look are Relay's too: a page's title stays at the top of its row beside
   taller buttons (the same place on every page), an empty list's title is in the heading face (as
-  written, not uppercase: it can carry a name), a tab is as tall as Relay's (41 px), and on a phone
-  the title keeps its size.
+  written on Overlay's own port, where it can carry a name; uppercase under Relay Pro's header, see
+  below), a tab is as tall as Relay's (41 px), and on a phone the title keeps its size.
+- **Pages that read as Relay Pro's own.** Under Relay Pro's header (on Overlay's own port every
+  page is as it was):
+  - Live, Shows, Overlays, Templates, Media and Connections say what they are for in one line under
+    the title, as Relay's pages do.
+  - An empty list is drawn as Relay's: an icon of what it is a list of, an uppercase title, in a
+    card.
+  - A dialog has a ✕ (named "Close") in its title bar, Cancel is the quiet button, and a box that
+    must be filled in has a red asterisk after its label.
+  - The Settings page is headed **Overlay settings**, as the link to it says, and so is the
+    browser tab; sentences that point to it say "Overlay settings" too.
+  - **Live** has **Go live on the Dashboard** while the profile on screen is offline.
+  - A template's "Connections it can use" says where they are connected now: the platforms under
+    Accounts, Spotify and OBS in Settings (links for an admin; "Ask an administrator" otherwise),
+    not "on the Connections page".
+  - The pages' own sentences say Relay Pro where they said "this platform" or "the platform", the
+    About tab's card is "Overlays and shows", and where a role is named it is Relay Pro's ("An
+    administrator sets connections up", not "Owners and admins").
+  A toast's words are the same size as before; the toast itself is the page's text size, as Relay's.
 - **Settings and Connections, through Relay Pro, without what Relay Pro's own pages do.** For
   someone who came through Relay Pro (not on Overlay's own port, where every page is as it was):
   - **Users** is no tab: people, their roles, passwords and two-factor are managed in Relay Pro's

@@ -17,11 +17,11 @@
 // ctx.guardLeave); moving the show to its next night keeps them.
 import * as api from '../api.js';
 import { notDrawn } from '../action-needs.js';
-import { badge, clock, confirm, empty, every, field, formDialog, h, menu, mount, notice, pageHead, run, statusDot, tabs, toast } from '../dom.js';
+import { badge, clock, confirm, empty, emptyState, every, field, formDialog, h, EMPTY_ICONS, menu, mount, notice, pageHead, run, statusDot, tabs, toast } from '../dom.js';
 import { nightBoundary } from '../night.js';
 import { followObsCard } from '../obs.js';
 import { addDays, browserZone, dateField, dateLabel, newNight, onWeekday, partsIn, showDayNow, weekdayName, zoneInput } from '../show-day.js';
-import { relayName } from '../names.js';
+import { relayName, thePlatform } from '../names.js';
 import { addToShow, makeShow, suggestedShow } from '../show-from-overlay.js';
 import { timeInput, timeProblem } from '../time-field.js';
 import { bindingName, fedByForm, fedByWords } from '../streams.js';
@@ -422,7 +422,7 @@ export async function list(view, ctx) {
   const body = h('div');
   let free = []; // the overlays in no show that read one, as last drawn: New show picks those of one template
   const newButton = canWrite ? h('button.btn.primary', { type: 'button', onclick: () => run(newButton, () => newShow(ctx, { loose: free })) }, 'New show') : null;
-  mount(view, pageHead('Shows', { actions: [h('a.btn', { href: '#/shows/djs' }, 'Saved DJs'), newButton].filter(Boolean) }), body);
+  mount(view, pageHead('Shows', { intro: 'A show is one night: the overlays that change together, its lineup and its timeline.', actions: [h('a.btn', { href: '#/shows/djs' }, 'Saved DJs'), newButton].filter(Boolean) }), body);
 
   let last;
   // Overlays in no show whose template reads a show (set times, the countdown, who's on: 02 §2.5)
@@ -464,9 +464,12 @@ export async function list(view, ctx) {
       canWrite ? h('div.row', groups.map(({ group, suggested }) => [suggested ? add(group, suggested) : null, make(group)])) : null,
     ], 'warn') : null;
     if (!shows.length) {
-      mount(body, looseNote, empty('No shows yet',
-        'A show is a night: the overlays that change together (like a horizontal and a vertical feed), its lineup with the set times, the countdown to going live, and a timeline that runs by itself. An overlay shows none of these until it is in a show.',
-        canWrite ? h('button.btn.primary', { type: 'button', onclick: (e) => run(e.currentTarget, () => newShow(ctx, { loose: free })) }, 'New show') : null));
+      mount(body, looseNote, emptyState({
+        icon: EMPTY_ICONS.shows,
+        title: 'No shows yet',
+        text: 'A show is a night: the overlays that change together (like a horizontal and a vertical feed), its lineup with the set times, the countdown to going live, and a timeline that runs by itself. An overlay shows none of these until it is in a show.',
+        actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: (e) => run(e.currentTarget, () => newShow(ctx, { loose: free })) }, 'New show') : null],
+      }));
       return;
     }
     const sorted = [...shows].sort((a, b) => (b.live === true) - (a.live === true) || String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
@@ -1395,7 +1398,7 @@ export async function detail(view, ctx) {
     drawRecipe();
     mount(panel, h('div.card.stack',
       h('div.spread', h('h2', 'Timeline'), actions),
-      h('p.muted', `Cues fire on the platform at their time, even with every browser closed. Times are in the show's time zone${zoneNote(tz())}. A cue more than 5 minutes late is marked missed instead of firing.`),
+      h('p.muted', `Cues fire on ${thePlatform()} at their time, even with every browser closed. Times are in the show's time zone${zoneNote(tz())}. A cue more than 5 minutes late is marked missed instead of firing.`),
       recipeEl,
       listEl));
     // Cues change state as the night goes: kept current, but never redrawn under an open menu.
@@ -1417,7 +1420,7 @@ export async function detail(view, ctx) {
     const addButton = canWrite ? h('button.btn.primary', { type: 'button', onclick: (e) => run(e.currentTarget, () => edit()) }, 'Plan a date') : null;
     const listCard = h('div.card',
       h('div.card-head', h('h2', 'Planned dates'), addButton ? h('div.actions', addButton) : null),
-      h('p.muted', 'Save the show for a future night, with its own lineup and go-live: at the start of that day, the platform makes it the show with no browser open. A plan never changes a show that is live; it waits until the show ends.'),
+      h('p.muted', `Save the show for a future night, with its own lineup and go-live: at the start of that day, ${thePlatform()} makes it the show with no browser open. A plan never changes a show that is live; it waits until the show ends.`),
       listEl);
 
     // The plans, and the show as it is now (whether it is live says what a plan can do).
@@ -1614,7 +1617,7 @@ export async function detail(view, ctx) {
       drawOwn();
       mount(panel, h('div.card',
         heading,
-        h('p.muted', `At the start of that day (the day boundary, ${timeLabel(b)}${zoneNote(tz())}), the platform makes it the show: its date, and what you set here. A show that is live then isn't changed until it ends.`),
+        h('p.muted', `At the start of that day (the day boundary, ${timeLabel(b)}${zoneNote(tz())}), ${thePlatform()} makes it the show: its date, and what you set here. A show that is live then isn't changed until it ends.`),
         h('div.grid',
           dateField('Date', date, { hint: 'A night still to come.', zone: tz, boundary: boundaryNow, future: true }),
           field('Goes live at', goLive, { hint: noGoLive ? 'No go-live time that night, so no countdown: set one here, or leave it so.' : `Empty: the show keeps its go-live time${show.goLive ? ` (${timeLabel(show.goLive)})` : ''}.` })),

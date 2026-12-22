@@ -12,10 +12,10 @@
 import * as api from '../api.js';
 import { compareVersions } from '../versions.js';
 import { needsWords } from '../action-needs.js';
-import { ago, badge, confirm, copy, copyField, dialog, empty, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
+import { ago, badge, confirm, copy, copyField, dialog, EMPTY_ICONS, emptyState, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
 import { actsCard } from '../acts-tonight.js';
-import { relayName, switcherName } from '../names.js';
+import { relayName, settingsName, switcherName, thisPlatform } from '../names.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
@@ -180,7 +180,7 @@ async function newOverlay(ctx, all, preset = {}) {
   const templates = all.filter((t) => !t.hidden);
   if (!templates.length) {
     if (all.length) {
-      toast('Every template is hidden from this list: Settings → Templates shows them here again.');
+      toast(`Every template is hidden from this list: ${settingsName()} → Templates shows them here again.`);
       ctx.navigate('/settings/templates');
       return;
     }
@@ -216,6 +216,9 @@ async function newOverlay(ctx, all, preset = {}) {
 }
 
 // ---- the list ------------------------------------------------------------------------------
+// Under Relay Pro's header, the line under the page's title (dom.js pageHead).
+const INTRO = 'An overlay is a page OBS shows over your stream: a template with your settings, at its own URL.';
+
 export async function list(view, ctx) {
   ctx.setTitle('Overlays');
   const canWrite = ctx.can('overlays:write');
@@ -230,11 +233,14 @@ export async function list(view, ctx) {
 
   if (!overlays.length) {
     mount(view,
-      pageHead('Overlays'),
-      h('div.card', empty('No overlays yet',
-        'An overlay is a template with your settings, and its own URL to paste into OBS. Start from a template.',
-        h('a.btn.primary', { href: '#/templates' }, 'Browse templates'),
-        canWrite && templates.length ? h('button.btn', { type: 'button', onclick: create }, 'New overlay') : null)));
+      pageHead('Overlays', { intro: INTRO }),
+      h('div.card', emptyState({
+        icon: EMPTY_ICONS.overlays,
+        title: 'No overlays yet',
+        text: 'An overlay is a template with your settings, and its own URL to paste into OBS. Start from a template.',
+        actions: [h('a.btn.primary', { href: '#/templates' }, 'Browse templates'),
+          canWrite && templates.length ? h('button.btn', { type: 'button', onclick: create }, 'New overlay') : null],
+      })));
     return;
   }
 
@@ -252,7 +258,7 @@ export async function list(view, ctx) {
   };
 
   mount(view,
-    pageHead('Overlays', { actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: create }, 'New overlay') : null].filter(Boolean) }),
+    pageHead('Overlays', { intro: INTRO, actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: create }, 'New overlay') : null].filter(Boolean) }),
     h('div.grid', overlays.map(card)));
 }
 
@@ -407,7 +413,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     const on = !overlay.keyRequired;
     const yes = await confirm(on
       ? { title: 'Require the key in the URL?', consequence: 'OBS sources using the URL without its key will stop working: copy the new URL into them.', confirmLabel: 'Require the key' }
-      : { title: 'Let the URL work without its key?', consequence: 'Anyone who can reach this platform and knows the overlay\'s name can open it. The URL in OBS keeps working.', confirmLabel: 'Stop requiring the key' });
+      : { title: 'Let the URL work without its key?', consequence: `Anyone who can reach ${thisPlatform()} and knows the overlay's name can open it. The URL in OBS keeps working.`, confirmLabel: 'Stop requiring the key' });
     if (!yes) return;
     try {
       overlay = await api.patch(ref(), { keyRequired: on }, { ifMatch: overlay });
@@ -616,7 +622,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     h('p.small', 'This URL never changes when you change the settings, the theme or the template version. It changes only if you rename the overlay or make a new key.'),
     h('p.small.muted', overlay.keyRequired
       ? 'The URL carries the overlay\'s key: anyone who has it can show this overlay. Paste it only into OBS.'
-      : 'This URL works without its key: anyone who can reach this platform and knows the overlay\'s name can open it.'));
+      : `This URL works without its key: anyone who can reach ${thisPlatform()} and knows the overlay's name can open it.`));
 
   // ---- settings (04 §4.3) ----------------------------------------------------------------
   const schema = settingsSchemaOf(manifest);
@@ -1025,7 +1031,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       plan.migrated === true ? h('p.muted', 'The version\'s update script carried your settings over.') : null,
       migrateBox ? [
         h('h3', 'Update script'),
-        h('p.small.muted', 'This version comes with a script that carries your settings over. It is code from the template and runs on this platform\'s server: allow it only for a template you trust. Without it, renamed settings show above as dropped.'),
+        h('p.small.muted', `This version comes with a script that carries your settings over. It is code from the template and runs on ${thisPlatform()}'s server: allow it only for a template you trust. Without it, renamed settings show above as dropped.`),
         field('Run the update script, then show me the changes again', migrateBox),
       ] : null);
   }

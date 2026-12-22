@@ -58,14 +58,14 @@ test('through Relay Pro an admin has no Users and no Security tab; their address
   const relay = await relayPro(t, ADMIN, { header: true, env: { SKP_HOSTS: '192.168.1.50:4850', SKP_PUBLIC_URL: 'https://overlay.example.com' } });
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}${PREFIX}/#/settings`, { width: 1280, height: 900 });
-  await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "How the admin looks")', 20000);
+  await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "How these pages look")', 20000);
 
   // Appearance: the density, which works under Relay Pro's header. No theme, no accent, and no
   // name and logo of the installation (they are in the Studio's own header only).
   const look = await seen(page);
   assert.deepEqual(look.tabs, ['Appearance', 'Account', 'API tokens', 'Templates', 'Integrations', 'About']);
   assert.deepEqual(look.selected, ['Appearance']);
-  assert.deepEqual(look.cards, ['How the admin looks']);
+  assert.deepEqual(look.cards, ['How these pages look']);
   assert.deepEqual(look.buttons, ['Comfortable', 'Compact']);
   assert.equal(look.colour, false);
   assert.match(look.text, /Light or dark follows this device's setting\./);
@@ -81,7 +81,7 @@ test('through Relay Pro an admin has no Users and no Security tab; their address
   assert.deepEqual(users.links, ['/settings?tab=users']);
   assert.equal(users.forms, 0);
   assert.doesNotMatch(users.text, /Add a user|Set a new password|Turn off two-factor|Change role|Ask an administrator/);
-  assert.equal(users.title, 'Settings · Users · Relay Pro');
+  assert.equal(users.title, 'Overlay settings · Users · Relay Pro');
 
   // Security, at its old address: Relay Pro's Remote access and HTTPS, and none of its own words.
   const security = await at(page, 'security', 'Security');
@@ -98,7 +98,7 @@ test('through Relay Pro an admin has no Users and no Security tab; their address
   await page.waitFor('location.hash === "#/settings/about" && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "Overlay addresses")', 20000);
   const about = await seen(page);
   assert.deepEqual(about.selected, ['About']);
-  assert.deepEqual(about.cards, ['Health', 'This platform', 'Overlay addresses']);
+  assert.deepEqual(about.cards, ['Health', 'Overlays and shows', 'Overlay addresses']);
   assert.match(about.text, /Overlays on your networkhttp:\/\/192\.168\.1\.50:4850/);
   assert.match(about.text, /Overlays on the internethttps:\/\/overlay\.example\.com\s*default for apps/);
 

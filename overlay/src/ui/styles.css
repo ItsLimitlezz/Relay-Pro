@@ -620,15 +620,16 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 10px 6px 10px 14px;
   border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border)); border-radius: var(--radius);
   background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow);
-  font-size: 0.92rem; overflow-wrap: anywhere; animation: toast-in 0.18s ease-out;
+  overflow-wrap: anywhere; animation: toast-in 0.18s ease-out;
 }
-.toast > span { flex: 1; min-width: 0; }
+/* The words at Relay's size for them (.toast-msg), on a toast of the page's own size as Relay's is. */
+.toast > span { flex: 1; min-width: 0; font-size: 0.92rem; }
 .toast.error { --tone: var(--danger); }
 /* Dismiss: Relay's icon button; a finger wide on a touch screen, reaching into the toast's padding
    so the toast stays slim. */
 .toast button {
   flex: none; min-width: var(--tap-sm); min-height: var(--tap-sm);
-  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; font-size: 0.92rem; line-height: 1; cursor: pointer;
 }
 .toast button:hover { background: var(--bg-hover); color: var(--text); }
 @media (pointer: coarse), (max-width: 759.98px) { .toast button { margin: -8px -4px -8px 0; } }
@@ -724,6 +725,49 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
    is, Relay's bottom line (.pro-app-footer) at the foot of a short page. */
 :root[data-header="pro"] body { display: flex; flex-direction: column; }
 :root[data-header="pro"] .main { flex: 1 0 auto; }
+
+/* ---- under Relay Pro's header: a page of Relay's ------------------------------------------- */
+/* What Relay's own pages have that this UI's had not, so a person going from one to the other
+   sees one product (dom.js draws them only under that header; on the Studio's own port nothing
+   here applies). Relay's rules are in relay/web/src/styles.css under the names given. */
+
+/* The line under a page's title (.page-header p): what the page is for. */
+.page-intro { margin: 4px 0 0; color: var(--text-muted); }
+
+/* An empty list (.empty with Relay's EmptyState in a Card): what it is a list of drawn over an
+   upper-case title, in a card of its own unless it is in one already. */
+.empty-icon { margin-bottom: 4px; color: var(--text-faint); line-height: 0; }
+:root[data-header="pro"] .empty { padding: 50px 16px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+:root[data-header="pro"] .card .empty, :root[data-header="pro"] dialog .empty { padding: 32px 16px; background: none; border: 0; border-radius: 0; }
+:root[data-header="pro"] .empty h2 { text-transform: uppercase; }
+
+/* A dialog (.modal): the ✕ in its title bar (.icon-btn in .modal-header), a finger wide on a
+   touch screen; the title makes room for it and the bar is as tall as Relay's. */
+.dialog-close {
+  position: absolute; top: 13px; right: 12px; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  width: max(36px, var(--tap-sm)); height: max(36px, var(--tap-sm)); padding: 0;
+  background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); cursor: pointer;
+}
+.dialog-close:hover { background: var(--bg-hover); color: var(--text); }
+dialog.has-close .dialog-body > h2:first-child {
+  display: flex; align-items: center; min-height: calc(max(36px, var(--tap-sm)) + 27px);
+  padding: 13px calc(max(36px, var(--tap-sm)) + 24px) 13px 18px;
+}
+/* The way out beside the main action is Relay's quiet button (.btn-ghost: its Cancel). */
+:root[data-header="pro"] dialog .form-actions .btn:not(.primary):not(.danger) {
+  --btn-bg: transparent;
+  --btn-border: transparent;
+  --btn-hover: var(--bg-hover);
+  --btn-fg: var(--text-muted);
+}
+:root[data-header="pro"] dialog .form-actions .btn:not(.primary):not(.danger):hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); }
+
+/* A box that must be filled in (.field-required): a red asterisk after its label, not read out
+   (the box itself says it is required). */
+:root[data-header="pro"] .field:has(:required:not(:disabled)) > label::after,
+:root[data-header="pro"] .field:has(:required:not(:disabled)) > .label::after {
+  content: '*'; content: '*' / ''; margin-left: 3px; color: var(--danger);
+}
 
 /* ==== RELAY PRO HEADER: BEGIN ==================================================================
    The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of

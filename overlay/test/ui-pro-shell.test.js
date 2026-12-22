@@ -831,7 +831,7 @@ test('the menu is read again when the session is: a change made in Relay shows, 
   while (relay.asked('/api/pro/shell').length === asked && Date.now() < until) await sleep(50);
   await sleep(300);
   const header = await headerOf(page);
-  assert.deepEqual([header.pro, header.own, header.labels.length, header.title], [true, false, 10, 'Settings · Appearance · Relay Pro']);
+  assert.deepEqual([header.pro, header.own, header.labels.length, header.title], [true, false, 10, 'Overlay settings · Appearance · Relay Pro']);
 });
 
 test('Relay\'s answer is untrusted: an address of another origin or with a script is left out, markup in a label or a name shows as text', opts, async (t) => {

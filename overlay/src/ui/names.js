@@ -32,3 +32,15 @@ export const productName = () => product;
 export const relayName = () => (relayPro ? product : 'CTD Relay');
 // This app.
 export const overlayName = () => (relayPro ? product : 'CTD Overlay');
+// Whether the two are one product now: Relay's header is the one shown. What a page only does to
+// look and read as a page of that product (dom.js: a page's one-line intro, an empty list's icon
+// and card, a dialog's ✕) asks this; on the Studio's own port and in CTD Overlay on its own it is
+// false and they are as they always were.
+export const inRelayPro = () => relayPro;
+// The overlay half in a sentence of its own: "this platform" and "the platform" on its own, the
+// product's name under its header ("anyone who can reach Relay Pro").
+export const thisPlatform = () => (relayPro ? product : 'this platform');
+export const thePlatform = () => (relayPro ? product : 'the platform');
+// This UI's own Settings page. Under Relay Pro's header "Settings" is Relay Pro's page, and this
+// one is what the link to it there calls it (relay/shared/shell.ts STUDIO_SETTINGS_LINKS).
+export const settingsName = () => (relayPro ? 'Overlay settings' : 'Settings');
