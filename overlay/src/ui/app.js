@@ -287,19 +287,17 @@ async function loadShell() {
 }
 
 // The tab's icon goes with the header: Relay Pro's (at its origin's root, like the mark in its
-// header) under Relay Pro's, the admin UI's own (index.html) otherwise. The <link> is replaced,
-// not changed: not every browser reads a changed href again.
-const ownIcons = new Map();
+// header) under Relay Pro's, the admin UI's own otherwise. index.html has none, as its title names
+// no product: whose page it is isn't known until the header is, and the wrong mark would show in
+// the tab until then. The <link> is replaced, not changed: not every browser reads a changed href again.
+const OWN_ICONS = { icon: 'ui/icon.svg', 'apple-touch-icon': 'ui/icon-1024.png' };
 function useIcons(relayPro) {
-  for (const [rel, address] of Object.entries(pro.ICONS)) {
+  for (const [rel, href] of Object.entries(relayPro ? pro.ICONS : OWN_ICONS)) {
     const link = q(`link[rel="${rel}"]`);
-    if (!link) continue;
-    if (!ownIcons.has(rel)) ownIcons.set(rel, link.getAttribute('href'));
-    const href = relayPro ? address : ownIcons.get(rel);
-    if (link.getAttribute('href') === href) continue;
-    const next = link.cloneNode(false);
-    next.setAttribute('href', href);
-    link.replaceWith(next);
+    if (link?.getAttribute('href') === href) continue;
+    const next = h('link', { rel, href, ...(href.endsWith('.svg') ? { type: 'image/svg+xml' } : {}) });
+    if (link) link.replaceWith(next);
+    else document.head.append(next);
   }
 }
 

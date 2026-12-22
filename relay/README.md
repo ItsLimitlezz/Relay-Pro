@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/public/favicon.svg" alt="CTD Relay icon" width="112" height="112">
+  <img src="../docs/images/icons/relay.png" alt="CTD Relay icon" width="112" height="112">
 </p>
 
 <h1 align="center">CTD Relay</h1>

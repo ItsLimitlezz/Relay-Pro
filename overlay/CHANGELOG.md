@@ -12,6 +12,8 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **Relay Pro's logo from the first moment.** Under Relay Pro the browser tab no longer shows CTD
+  Overlay's icon while the page loads, and the built-in connection has Relay Pro's logo.
 - **Saved DJs.** Shows → **Saved DJs** keeps DJ names, each with its logo. Pick one in a lineup or in
   Acts tonight and the logo comes with the name. Deleting or changing one leaves lineups already
   saved as they are. API: `/api/v1/djs`; `GET /api/v1/acts` lists them first (`saved: true`).

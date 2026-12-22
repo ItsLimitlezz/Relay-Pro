@@ -20,11 +20,14 @@ import { closeAppDatabase, createServices } from '../main.js';
 import type { AppServices } from '../services.js';
 import { obsLinkOf } from '../studio/obs-link.js';
 import { obsOf } from '../studio/obs.js';
-import { buildApp, webManifest, webPage } from './app.js';
+import { buildApp, maxIcons, webManifest, webPage } from './app.js';
 
 const WEB = path.resolve(import.meta.dirname, '../../../web');
 const PAGE = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-const MANIFEST = fs.readFileSync(path.join(WEB, 'public/manifest.webmanifest'), 'utf8');
+const PUBLIC = path.join(WEB, 'public');
+const MANIFEST = fs.readFileSync(path.join(PUBLIC, 'manifest.webmanifest'), 'utf8');
+/** Every icon of the product, by its name in web/public/ (Relay Max's have the same names in max/). */
+const ICONS = ['favicon.svg', 'favicon.ico', 'icon-192.png', 'icon-512.png', 'icon-maskable.svg', 'apple-touch-icon.png'];
 
 interface Relay {
   services: AppServices;
@@ -41,7 +44,8 @@ async function relay(edition: 'pro' | 'max' | undefined, engine = false): Promis
   fs.mkdirSync(web);
   fs.writeFileSync(path.join(web, 'index.html'), PAGE);
   fs.writeFileSync(path.join(web, 'manifest.webmanifest'), MANIFEST);
-  fs.writeFileSync(path.join(web, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  for (const name of ICONS) fs.copyFileSync(path.join(PUBLIC, name), path.join(web, name));
+  fs.cpSync(path.join(PUBLIC, 'max'), path.join(web, 'max'), { recursive: true });
   vi.stubEnv('WEB_DIR', web);
   vi.stubEnv('STUDIO', 'off'); // the Studio reads Relay's environment itself; off, so nothing but Relay runs here
   if (engine) {
@@ -165,12 +169,41 @@ describe('RELAY PRO HAS NOTHING OF THE VIDEO ENGINE, whatever its environment sa
         expect([url, res.statusCode, res.body]).toEqual([url, 200, PAGE]);
       }
       expect((await r.app.inject({ method: 'GET', url: '/manifest.webmanifest' })).body).toBe(MANIFEST);
+      for (const name of ICONS) expect([name, (await r.app.inject({ method: 'GET', url: `/${name}` })).rawPayload.equals(fs.readFileSync(path.join(PUBLIC, name)))]).toEqual([name, true]);
 
       // Nothing of it on disk, and nothing in the settings or the API tokens.
       expect(fs.readdirSync(path.join(r.dir, 'data')).filter((name) => /(^|[^a-z])obs/i.test(name))).toEqual([]); // obs-config, obs-data…
       expect(r.services.repos.apiTokens.list().filter((t) => /obs/i.test(t.name))).toEqual([]);
     });
   }
+});
+
+describe('the icons', () => {
+  it('Relay Max has each of Relay Pro\'s, a different picture', () => {
+    const max = maxIcons(PUBLIC);
+    expect([...max.keys()].sort()).toEqual(ICONS.map((name) => `/${name}`).sort());
+    for (const name of ICONS) expect([name, max.get(`/${name}`)!.body.equals(fs.readFileSync(path.join(PUBLIC, name)))]).toEqual([name, false]);
+    expect(maxIcons(path.join(PUBLIC, 'fonts')).size).toBe(0); // a build without them: Relay Pro's files stay
+  });
+
+  it('are the drawings, made by npm run icons', () => {
+    for (const [drawing, dir] of [['relay-pro', PUBLIC], ['relay-max', path.join(PUBLIC, 'max')]] as const) {
+      const svg = fs.readFileSync(path.join(WEB, 'icons', `${drawing}.svg`), 'utf8');
+      expect(fs.readFileSync(path.join(dir, 'icon-maskable.svg'), 'utf8')).toBe(svg);
+      expect(fs.readFileSync(path.join(dir, 'favicon.svg'), 'utf8').replace(' rx="228"', '')).toBe(svg);
+    }
+    // T3 Code shows a project with the picture its t3.json names (before any it would find itself): Relay Pro's.
+    const root = path.resolve(WEB, '../..');
+    const t3 = JSON.parse(fs.readFileSync(path.join(root, 't3.json'), 'utf8')) as { iconPath: string };
+    expect(path.resolve(root, t3.iconPath)).toBe(path.join(PUBLIC, 'favicon.svg'));
+  });
+
+  it('every address a page or the manifest names is one of them', () => {
+    const named = [...PAGE.matchAll(/rel="(?:icon|apple-touch-icon)"[^>]*href="([^"]+)"/g)].map((m) => m[1]!);
+    const listed = (JSON.parse(MANIFEST) as { icons: { src: string }[] }).icons.map((i) => i.src);
+    expect(named).toHaveLength(3);
+    for (const url of [...named, ...listed]) expect(ICONS.map((name) => `/${name}`)).toContain(url);
+  });
 });
 
 describe('Relay Max', () => {
@@ -188,8 +221,13 @@ describe('Relay Max', () => {
     expect(manifest.headers['content-type']).toBe('application/manifest+json; charset=utf-8');
     expect(manifest.json()).toMatchObject({ name: 'Relay Max', short_name: 'Relay Max', start_url: '/' });
     expect((await r.app.inject({ method: 'HEAD', url: '/manifest.webmanifest' })).statusCode).toBe(200);
-    // Every other file is served as it is, and the API's unknown addresses stay JSON.
-    expect((await r.app.inject({ method: 'GET', url: '/favicon.svg' })).body).toContain('<svg');
+    // Its own icons, at the addresses every page names.
+    for (const name of ICONS) {
+      const res = await r.app.inject({ method: 'GET', url: `/${name}?v=1` });
+      expect([name, res.statusCode, res.rawPayload.equals(fs.readFileSync(path.join(PUBLIC, 'max', name)))]).toEqual([name, 200, true]);
+      expect(res.headers['content-type']).toBe({ svg: 'image/svg+xml', ico: 'image/x-icon', png: 'image/png' }[name.split('.')[1]!]);
+    }
+    // The API's unknown addresses stay JSON.
     expect((await r.app.inject({ method: 'GET', url: '/api/no-such' })).json()).toMatchObject({ code: 'not_found' });
   });
 

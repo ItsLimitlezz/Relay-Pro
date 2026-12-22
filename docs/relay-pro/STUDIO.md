@@ -219,7 +219,8 @@ the one Relay's web UI remembers in this browser (`localStorage`, the shell's `l
 choosing another in the Studio's switcher is remembered there too, so Relay's pages open on it.
 While Relay doesn't answer the status says "Reconnecting…", as Relay's own does. The footer is
 drawn from the shell's `version`; its build link is Relay Pro's repository with the commit.
-Under Relay Pro's header the tab's icon is Relay's (`/favicon.svg`), the page's own words say
+Under Relay Pro's header the tab's icon is Relay's (`/favicon.svg`: this product's, Relay Max's in
+Relay Max; both are made by `npm run icons` in `relay/`), the page's own words say
 Relay Pro (`overlay/src/ui/names.js`), and a theme or an accent chosen in the Studio is not
 applied (the page, like its header, has Relay's colours and follows the system).
 

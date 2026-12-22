@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Pro's own logo.** No API revision, no database schema change.
+
+### Changed
+- **The logo is Relay Pro's everywhere:** the header, the sign-in page, the browser tab, the
+  home-screen icon, notifications and the Studio's pages all had CTD Relay's. Relay Max shows Relay
+  Max's. Every size is made from the two drawings in `web/icons/` by `npm run icons`. An icon
+  already on a phone's home screen changes when it is added again.
+- **`/favicon.ico` answers with the icon** (it got the web UI's page), so the OBS dock, the chat
+  overlay and other pages that name no icon have the same one.
+
 **Chat filter by type.** No API revision, no database schema change.
 
 ### Added
