@@ -7,6 +7,31 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: a recording that isn't being saved, or won't stop, is said.** No new API revision
+(issue kind `record.stuck` joins v1.24, additive), no database schema change. Relay Pro is unchanged.
+
+### Fixed
+- **Record no longer fails without a word.** Once, the video engine went on saying it was
+  recording while the file stayed empty, Stop answered as if it had worked, and the dashboard kept
+  showing RECORDING (why the file stayed empty is not known; it did not happen again). Relay
+  now watches what the engine reports of the recording at each look it already takes (every 5 s,
+  no new timer, no disk read):
+  - **Nothing added for 20 seconds** while it records and is not paused: the Recording row says
+    **Not being saved**, why that matters and what to do. A recording that just started or is
+    paused is never judged.
+  - **Stop tells the truth.** While the recording still runs after Stop the row says **Stopping…**
+    (`POST /api/system/record` answers `202 { stopping: true }`, not `200`; a healthy stop can
+    take several seconds). Still running 30 seconds later: **Did not stop**, and Stop pressed again answers `409 obs_record_not_stopped`.
+  - **The way out is on the row:** **Restart video** for an admin, the same action and the same
+    question as in Settings › Video, which says what a restart costs while a show is live. An
+    operator is told an admin can do it. After the restart the row is back to normal at once.
+  - It is also in the Recording row of Settings › Health and logs, and among Relay's issues in
+    every profile (`record.stuck`, a warning). No toast or sound goes with it.
+- What Relay goes by is the engine's own report: the bytes written so far when the engine says them
+  (`record.bytes`, which today's engine does not send yet), else the recording's running time. A
+  recording whose running time goes on while nothing reaches the disk is seen only with `bytes`
+  (`docs/relay-pro/OBS.md` → A recording that stands still or won't stop).
+
 **One audit log.** No API revision, no database schema change.
 
 ### Changed

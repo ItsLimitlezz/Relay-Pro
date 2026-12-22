@@ -177,9 +177,49 @@ live: **Recording** ([ONE-APP.md](ONE-APP.md), build step 7). For admins and ope
   status is not read, video is not running or the engine reports no recording, it says which, and
   Record waits.
 
+### A recording that stands still or won't stop
+
+The engine can say "recording" while nothing is written (seen once: a 0-byte file that never
+grew; why is not known, and it did not happen again), and can take a stop, answer `200` and go on
+recording. Its own word is then no use, so Relay keeps count itself
+(`relay/server/src/studio/obs-record-watch.ts`):
+
+- **What it goes by:** only what the engine reports of its recording at each look Relay already
+  takes at it (its `/healthz`, every 5 s, sooner after a change): no timer of its own, no disk
+  read, no extra call, and nothing per browser. What has to move is `record.bytes` (what it has
+  written so far) from an engine that reports it, else the running time (`record.timecode`).
+  Today's engine reports the running time only.
+- **Standing still:** it records, is not paused, and that has not moved for **20 s**
+  (`RECORD_STALL_MS`: four looks in a row, where a recording that works moves every fraction of a
+  second, also right after its start). The count starts when the recording is first seen and
+  again at a resume; a paused one is never judged. It ends once the report has moved again for
+  10 s, so it does not flip.
+- **Stop:** a stop is a success only once the engine says it no longer records. Until then
+  `POST /api/system/record` answers `202 { record, stopping: true }` and the row says
+  **Stopping…** (the engine finishes the file after Stop: a healthy stop has been seen to take
+  about 6 s, so some seconds of this are normal). Still recording **30 s** later (`RECORD_STOP_MS`): **Did not stop**, and Stop pressed again answers
+  `409 { error, code: "obs_record_not_stopped" }`.
+- **Where it is said:** the status every page reads (`GET /api/system/obs` → `recordTrouble:
+  { kind: "not-writing" | "stopping" | "not-stopped", since }`, absent while nothing is noticed);
+  the Recording row on the dashboard, in words, with why it matters; the Recording row of the
+  Video card in Settings › Health and logs; and Relay's issues (`record.stuck`, `relay/docs/API.md`
+  §17.2), a warning in every profile, not for "stopping". No notice (toast, sound) goes with it.
+  Relay's log has one line when it starts and one when it is over. None of it names a file or a
+  folder.
+- **The way out:** **Restart video**, on the row itself for an admin: the same action with the
+  same question as in Settings › Video, which says what a restart costs while a show is live. An
+  operator is told that an admin can do it. After the restart nothing is said any more, at once.
+- **What it can't see:** with an engine that reports no `bytes`, a recording whose running time
+  goes on while nothing reaches the disk; bytes the engine has handed on that never reach the
+  file; a recording that writes a little every few seconds.
+
 Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in engine, whose
 `/api/record` follows the engine's), `web/src/components/record-control.test.tsx`, and in Chromium
-`http/routes/server-obs.ui.test.ts`.
+`http/routes/server-obs.ui.test.ts`. For a recording that stands still or won't stop:
+`relay/server/src/studio/obs-record-watch.test.ts` (the counting, with a clock the test moves),
+`relay/server/src/http/routes/system-record-stuck.test.ts` (the stand-in engine with its faults,
+`POST /__stub/record { noWrite, noStop, bytes }`: the answers, the status, the issue, Restart
+video) and `relay/server/src/api/issues-recording.test.ts`.
 
 ## Recordings
 

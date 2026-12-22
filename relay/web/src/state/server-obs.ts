@@ -15,9 +15,11 @@ import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import {
   NO_GPU_BOTH_FORMATS_WARNING,
   NO_GPU_SUPPORTED_SETUP,
+  RECORD_TROUBLE_TEXT,
   SERVER_OBS_ENV,
   SERVER_OBS_HELD_PREFIX,
   SERVER_OBS_PRODUCT,
+  type RecordTrouble,
   type ServerObsHealth,
   type ServerObsOutputHealth,
   type ServerObsStatus,
@@ -410,7 +412,12 @@ export function olderVideoNumbers(health: ServerObsHealth | null | undefined): b
   return health.renderTimeMs == null && health.renderLagged == null && health.encodeLagged == null && health.memoryMb == null && health.record == null;
 }
 
-export function recordingValue(record: ServerObsHealth['record'] | null | undefined): string {
+/**
+ * `trouble` is what Relay itself noticed (the status' `recordTrouble`): a recording that stands
+ * still or did not stop is said in those words, the engine's "Recording" is not repeated.
+ */
+export function recordingValue(record: ServerObsHealth['record'] | null | undefined, trouble?: RecordTrouble | null): string {
+  if (trouble && record?.active !== false) return RECORD_TROUBLE_TEXT[trouble.kind].state;
   if (!record) return '—';
   const at = record.timecode ? record.timecode.replace(/[.,]\d+$/, '') : '';
   if (!record.active) return 'Not recording';

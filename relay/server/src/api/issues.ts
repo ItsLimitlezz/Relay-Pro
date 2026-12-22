@@ -11,6 +11,8 @@
 //   guest.feed.codec    a guest sends video that isn't H.264 (docs/API.md §18.5)
 //   studio.down       Relay Pro's Studio (overlays and shows) should run and doesn't (studio/health.ts
 //                     decides when; server-wide, so it is open in every profile, §17.2)
+//   record.stuck      Relay Max: the recording runs and nothing is added to it, or it did not stop
+//                     (studio/obs-record-watch.ts decides when; server-wide like studio.down)
 //
 // Each open issue has one stable id (`<kind>|<subject key>`); hold times keep blips from becoming
 // alerts; a raise of an open id is an update; clears carry a resolution. Pure logic plus timers:
@@ -27,7 +29,7 @@ import type {
   IssueResolution,
   IssueSeverity,
 } from './types.js';
-import { SWITCHER, wordsAreMax } from '../../../shared/words.js';
+import { SWITCHER, VIDEO, VIDEO_CAP, wordsAreMax } from '../../../shared/words.js';
 
 export const ISSUE_HOLDS = {
   /** feed.offline: long enough for the plugin's clean-stop report to arrive first. */
@@ -74,6 +76,32 @@ const STUDIO_MESSAGE: Record<StudioDownReason, string> = {
 /** studio.down in words, for the issue and for the notice that goes with it (studio/health.ts). */
 export function studioDownText(reason: StudioDownReason): { title: string; message: string } {
   return { title: STUDIO_TITLE, message: STUDIO_MESSAGE[reason] };
+}
+
+/** The one id of record.stuck (one video engine per server, one recording at a time). */
+export const RECORD_ISSUE_ID = 'record.stuck';
+
+/**
+ * What is wrong with the recording, as studio/obs-record-watch.ts reports it: it runs and nothing
+ * is added to it (`not-writing`), or a stop was taken and it still runs (`not-stopped`).
+ */
+export type RecordStuckReason = 'not-writing' | 'not-stopped';
+
+// What a person reads. No file and no folder: the engine's log has those.
+const RECORD_TEXT: Record<RecordStuckReason, { title: string; message: string }> = {
+  'not-writing': {
+    title: "The recording isn't being saved",
+    message: `${VIDEO_CAP} says it is recording, but nothing is being added to the recording, so it may be empty or cut short. Streaming goes on. Stop recording on the dashboard; if it won't stop, an admin can restart ${VIDEO} in Settings › ${VIDEO_CAP} (a live show loses its picture meanwhile).`,
+  },
+  'not-stopped': {
+    title: "The recording didn't stop",
+    message: `Stop was pressed and the recording is still running. Streaming goes on. An admin can end it by restarting ${VIDEO} in Settings › ${VIDEO_CAP} (a live show loses its picture meanwhile).`,
+  },
+};
+
+/** record.stuck in words. */
+export function recordStuckText(reason: RecordStuckReason): { title: string; message: string } {
+  return RECORD_TEXT[reason];
 }
 
 export interface IssueSource {
@@ -218,6 +246,8 @@ export class IssueTracker {
   private closed = false;
   /** Why the Studio is down; null = it runs, or isn't meant to. Server-wide: the same for every profile. */
   private studioDown: StudioDownReason | null = null;
+  /** What is wrong with the engine's recording (Relay Max); null = nothing. Server-wide too. */
+  private recordStuck: RecordStuckReason | null = null;
 
   constructor(deps: IssueTrackerDeps) {
     this.deps = deps;
@@ -277,6 +307,39 @@ export class IssueTracker {
       if (down) this.refreshStudio(st, profileId);
       else this.drop(st, profileId, STUDIO_ISSUE_ID, 'recovered');
     }
+  }
+
+  /**
+   * The engine's recording is stuck (how), or fine again (null). One engine and one recording for
+   * the whole server, so the issue is open in every profile, a warning in each: a recording never
+   * changes a show. No hold here: studio/obs-record-watch.ts already waited.
+   */
+  recording(stuck: RecordStuckReason | null): void {
+    this.recordStuck = stuck;
+    for (const [profileId, st] of this.profiles) {
+      if (stuck) this.refreshRecording(st, profileId);
+      else this.drop(st, profileId, RECORD_ISSUE_ID, 'recovered');
+    }
+  }
+
+  private refreshRecording(st: ProfileState, profileId: string): void {
+    if (this.recordStuck) this.want(st, profileId, RECORD_ISSUE_ID, 0, () => this.recordingDraft());
+  }
+
+  private recordingDraft(): IssueDraft | null {
+    const stuck = this.recordStuck;
+    if (!stuck) return null;
+    return {
+      id: RECORD_ISSUE_ID,
+      kind: 'record.stuck',
+      rule: null,
+      severity: 'warning',
+      ...RECORD_TEXT[stuck],
+      subject: { type: 'recording' },
+      onProgram: null,
+      scene: null,
+      src: { connection: 'core', platform: 'core' },
+    };
   }
 
   private refreshStudio(st: ProfileState, profileId: string): void {
@@ -682,6 +745,7 @@ export class IssueTracker {
       };
       this.profiles.set(profileId, st);
       this.refreshStudio(st, profileId); // a profile made while the Studio is down has the issue too
+      this.refreshRecording(st, profileId); // and so with a recording that is stuck
     }
     return st;
   }
@@ -808,6 +872,8 @@ export class IssueTracker {
         return { type: 'guest.feed', slot: id.split('|')[1] ?? '', name: '' };
       case 'studio.down':
         return { type: 'studio' };
+      case 'record.stuck':
+        return { type: 'recording' };
       default:
         return null;
     }

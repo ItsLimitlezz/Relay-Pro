@@ -7,7 +7,7 @@ import type { Feed, PlatformId } from './types.js';
 export type IssueSeverity = 'info' | 'warning' | 'critical';
 export const ISSUE_SEVERITIES: readonly IssueSeverity[] = ['info', 'warning', 'critical'];
 
-export type IssueKind = 'feed.offline' | 'destination.down' | 'stream.down' | 'obs.output.down' | 'obs.issue' | 'guest.feed.offline' | 'guest.feed.codec' | 'studio.down';
+export type IssueKind = 'feed.offline' | 'destination.down' | 'stream.down' | 'obs.output.down' | 'obs.issue' | 'guest.feed.offline' | 'guest.feed.codec' | 'studio.down' | 'record.stuck';
 
 export type IssueResolution = 'recovered' | 'ended' | 'removed' | 'stale';
 
@@ -20,7 +20,9 @@ export type ApiIssueSubject =
   /** A guest feed slot (docs/API.md §18, v1.17). */
   | { type: 'guest.feed'; slot: string; name: string }
   /** Relay Pro's Studio, the overlays and shows (kind studio.down, v1.24): one per server, so no key. */
-  | { type: 'studio' };
+  | { type: 'studio' }
+  /** Relay Max's recording (kind record.stuck, v1.24): one per server, so no key. */
+  | { type: 'recording' };
 
 /** An open issue (GET /status → issues; issue.raised without `update`). */
 export interface ApiIssue {
@@ -134,6 +136,8 @@ export function issueAffects(subject: ApiIssueSubject): string {
       return subject.name ? `Extra feed ${subject.name}` : 'An extra feed';
     case 'studio':
       return 'Overlays and shows';
+    case 'recording':
+      return 'The recording';
     default:
       return 'Relay';
   }

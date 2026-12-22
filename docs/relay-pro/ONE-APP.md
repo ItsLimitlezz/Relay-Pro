@@ -38,7 +38,7 @@ Four things do not exist in Relay today and are built for Max. The tables below 
 | **Settings › Video** | A Settings tab, admins | Canvas size and frame rate, encoder and bitrate, audio, the vertical canvas switch with its no-graphics-card notes, recording format and quality, which profile the Switcher feeds, **Restart video**. |
 | **Settings › Health and logs** | A Settings tab, admins | A Video group (state, frames drawn and sent, render time, lag, skipped frames, CPU, memory, "Software rendering (no graphics card)", restarts) and one log view: Relay's log and the video engine's, with addresses and keys masked. |
 | **Video chip** | Relay's status chips in the header, everyone | Running, Starting, Restarting, Stopped or Problem. For an admin it opens Settings › Health and logs. |
-| **Record** | Dashboard, next to Go live, admins and operators | Start, stop, pause and resume a recording, with its running time. |
+| **Record** | Dashboard, next to Go live, admins and operators | Start, stop, pause and resume a recording, with its running time. A recording that stands still or won't stop is said there, with Restart video ([OBS.md](OBS.md) → Record). |
 
 ## Relay's side
 
@@ -174,7 +174,7 @@ CTO's changes before either side builds.
 |------|-------|-------------------|
 | `GET /api/video` | As built: `{ video: { baseWidth, baseHeight, outputWidth, outputHeight, fpsNum, fpsDen }, encoder: { mode: "simple" \| "advanced", id, bitrateKbps, preset, keyframeSec }, audio: { sampleRate, channels }, recording: { format, quality, formats: [{ value, label }], qualities: [{ value, label }] }, vertical: { enabled, warning, width, height } \| null, sending: { landscape, vertical, recording }, resetNeeded: { video, encoder, audio, recording, verticalSize, verticalEnabled } }`. `resetNeeded` says what each group needs before it can change: `stop` (nothing sending and no recording running), `stop-vertical`, `stop-recording`, `restart` or `none`, so Relay can warn before Save while `sending` is true. `recording.quality` is null and `qualities` empty in Advanced output. | Settings › Video. |
 | `PUT /api/video` | Any part of the same shape (admins). Every value is checked first (400 `{ error, group }`). 200 `{ applied: true, groups, restartNeeded, video }`. 409 `{ error, group, groups }` when the change needs the show stopped: the words are for the person as they are, and nothing changes until they stop it. Nothing is ever stopped to apply a change. The vertical switch needs no stop. The 409 is the backstop behind the warning. | Settings › Video. |
-| `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }` with the last file's name (never its path), next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
+| `/healthz`, more fields | `renderTimeMs`, `renderLagged`, `encodeLagged`, `memoryMb`, `record: { active, paused, timecode }` with the last file's name (never its path) and, wanted, `bytes` (what it has written to the recording so far: Relay notices a recording that stands still by it, and by `timecode` until the engine reports it), next to today's `fps`, `fpsTarget`, `cpu`, `skippedFrames`, `renderer`, `rendererName`, `verticalCanvas`, `outputs` | The Video chip, Settings › Health and logs, Record. |
 | `POST /api/record` | `{ action: "start" \| "stop" \| "pause" \| "resume" }`. No path from Relay: the engine records into the image's recordings folder (`CTD_OBS_RECORDINGS_DIR`). | Record. |
 | `GET /api/logs?tail=N` | The engine's current log as plain text, one line each with its time, addresses and keys masked | The one log view. |
 
@@ -238,6 +238,8 @@ Relay's side:
 7. Record on the dashboard, when `POST /api/record` exists.
    **Built:** [OBS.md](OBS.md) → Record. It is a row under Go live in the stream status card (the
    row with Test mode and Go live has no room for a running time and two buttons on a phone).
+   A recording the engine says is running while nothing is written, or after a stop it took, is
+   said there in words with Restart video (OBS.md → A recording that stands still or won't stop).
 8. A walkthrough at desktop and phone width, from sign-in to a test-mode live and back.
    **Built:** `relay/server/src/http/routes/walkthrough.ui.test.ts` walks it in Chromium at 1280
    and 390 px with the stand-in engine: sign in, the dashboard, the Switcher from the menu,

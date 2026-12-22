@@ -27,11 +27,12 @@ import {
   VIDEO_SIZE_MIN,
   type VideoSettingsSaved,
 } from '../../../../shared/video-settings.js';
-import { RECORD_ACTIONS, type RecordResponse } from '../../../../shared/server-obs.js';
+import { RECORD_ACTIONS, RECORD_TROUBLE_TEXT, type RecordResponse } from '../../../../shared/server-obs.js';
 import { VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import type { AppServices } from '../../services.js';
 import { parseObsRecord } from '../../studio/obs-health.js';
 import { obsOf } from '../../studio/obs.js';
+import { recordWatchOf } from '../../studio/obs-record-watch.js';
 import { obsCall, obsCallError, type ObsCallResult } from '../../studio/obs-call.js';
 import { audit, requireAdmin, requireUser, sendError } from '../guards.js';
 
@@ -91,6 +92,15 @@ export function registerVideoSettingsRoutes(app: FastifyInstance, services: AppS
       audit(services, req, 'obs.record', parsed.data.action);
       obs.lookSoon(); // the status every page reads has the recording's state within the second
       const saved: RecordResponse = { record: parseObsRecord(body.record) ?? null };
+      // The engine takes a stop and answers at once, with the recording as it is then: often
+      // still running for a moment, and for good when it is stuck. So a stop is a success only
+      // once the engine says it no longer records. Until then: 202, still trying to stop; and
+      // once it has run on for RECORD_STOP_MS after a stop, 409: it did not stop.
+      if (parsed.data.action === 'stop') {
+        const trouble = recordWatchOf(services)?.stopTaken(obs.status(), saved.record) ?? null;
+        if (trouble?.kind === 'not-stopped') return sendError(reply, 409, RECORD_TROUBLE_TEXT['not-stopped'].message, 'obs_record_not_stopped');
+        if (saved.record?.active) return reply.code(202).send({ ...saved, stopping: true } satisfies RecordResponse);
+      }
       return reply.send(saved);
     }
     const error = answer.status === 404 ? RECORD_TOO_OLD : (obsCallError(answer) ?? UNREADABLE);

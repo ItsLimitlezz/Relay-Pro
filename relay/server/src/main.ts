@@ -54,6 +54,7 @@ import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
 import { alwaysOnEnv, obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
+import { bindRecordWatch, createRecordWatch, recordWatchOf } from './studio/obs-record-watch.js'; // Relay Max: a recording that stands still or won't stop
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
@@ -544,6 +545,16 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // Its status says when Relay makes the vertical input from landscape, and how that is going.
   obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
+  // Its recording is watched at each of those reads (no timer of its own): the engine goes on
+  // saying "recording" while nothing is written, or after a stop it took (studio/obs-record-watch.ts).
+  const watchedObs = obsOf(services);
+  if (watchedObs) {
+    const recordWatch = createRecordWatch({ log: log.child({ mod: 'obs' }) });
+    bindRecordWatch(services, recordWatch);
+    watchedObs.setRecordSource((status) => recordWatch.trouble(status));
+    watchedObs.onHealth(() => recordWatch.look(watchedObs.status()));
+    watchedObs.onNotRunning(() => recordWatch.look(watchedObs.status()));
+  }
   // Relay's vertical picture follows what CTD OBS reports at once, not at its own next look…
   obsOf(services)?.onHealth(() => verticalCrop.check());
   // …and when the vertical input of the profile CTD OBS feeds goes offline while CTD OBS runs (its
@@ -662,6 +673,9 @@ export async function main(): Promise<void> {
       })
     : null;
   studioHealth?.start();
+  // Relay Max: a recording that stands still or did not stop is one of Relay's issues too
+  // (record.stuck). No notice goes with it: the issue is said once, where the issues are.
+  recordWatchOf(services)?.onStuck((stuck) => apiEvents.recordHealth(stuck));
   // CTD OBS (when it is on) starts once Relay serves too, and restarts by itself if it exits.
   const obs = obsOf(services);
   if (obs) {

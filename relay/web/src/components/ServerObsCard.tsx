@@ -4,7 +4,7 @@
 // which the page knows from the shell's answer (state/shell.ts): with it off, nothing is asked.
 
 import { useEffect, useState } from 'react';
-import { SERVER_OBS_PRODUCT } from '@shared/server-obs';
+import { RECORD_TROUBLE_TEXT, SERVER_OBS_PRODUCT } from '@shared/server-obs';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import type { SessionStatus } from '@shared/types';
 import { api } from '../api';
@@ -273,7 +273,9 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
         <dt>Memory</dt>
         <dd>{formatMemory(health?.memoryMb)}</dd>
         <dt>Recording</dt>
-        <dd>{recordingValue(health?.record)}</dd>
+        <dd className={status.recordTrouble && status.recordTrouble.kind !== 'stopping' ? 'text-warn' : undefined} title={status.recordTrouble ? RECORD_TROUBLE_TEXT[status.recordTrouble.kind].message : undefined}>
+          {recordingValue(health?.record, status.recordTrouble)}
+        </dd>
         <dt>Restarts</dt>
         <dd>{restartsValue(status)}</dd>
         {health?.renderer === 'software' && (

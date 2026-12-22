@@ -2251,6 +2251,7 @@ detectors add a `kind`, not a new event.
 | `obs.output` | `appId`, `output`, `canvas` (or `null`) | An OBS output (`obs.output`, §10) |
 | `obs.source` | `appId`, `source`, `path` (or `null`) | A source inside OBS: a camera, a CTD Live Source feed, a media source (`obs.feed.state`, §10) |
 | `studio` | — | Relay Pro's Studio: the overlays and shows Relay runs on the server (v1.24). One per server, not one per profile |
+| `recording` | — | Relay Max's recording (v1.24). One per server, not one per profile |
 
 ### 17.2 Kinds (v1.16)
 
@@ -2262,6 +2263,14 @@ detectors add a `kind`, not a new event.
 | `obs.output.down` | `obs.output.down\|<appId>\|<output>` | warning | An OBS output reports `reconnecting` for **3 s**, and no `feed.offline` already tells it (OBS streams elsewhere, Relay isn't live, or the feed never reached Relay this session) | It reports `live` (`recovered`) or `stopped` (`ended`); its app goes away (`removed` / `stale`) |
 | `obs.issue` | `obs.issue\|<appId>\|<plugin issue id>` | the plugin's | The plugin sends `obs.issue.raised` (it applies its own hold time) | The plugin sends `obs.issue.cleared` (`recovered`); its app unregisters (`removed`) or goes offline (`stale`) |
 | `studio.down` (v1.24) | `studio.down` | warning; **critical** in a profile whose session is running (`starting`/`live`): its overlays in OBS are on air | The Studio is switched on and has not been running for **20 s** (it doesn't come up, or keeps exiting and being restarted: a run shorter than 10 s doesn't count as up); at once when it stopped on a wrong setting, or could not be set up at all. Never while it is switched off, and never for a normal start or a single restart | It has been running for **10 s** (`recovered`); the profile is deleted (`removed`) |
+
+| `record.stuck` (v1.24, Relay Max only) | `record.stuck` | warning | The video engine says it is recording (not paused) and what it reports of the recording has not moved for **20 s**; or it took a stop and still records **30 s** later. Never for a paused recording or one that just started | The recording moves again for **10 s**, ends, or video is restarted (`recovered`); the profile is deleted (`removed`) |
+
+**`record.stuck` is about the server too**, like `studio.down` below: one recording, so the issue is
+open in every profile with the same `id`. It is a warning in each, also where a session runs (a
+recording never changes a show), and it does not end with the session. `title` is "The recording
+isn't being saved" or "The recording didn't stop"; `message` says what to do and never names a file
+or a folder. No `system.notice` goes with it. Relay Pro has no video engine and never raises it.
 
 **`studio.down` is about the server, not one profile.** There is one Studio, so the issue is open in
 **every** profile with the same `id`, and `issue.raised` / `issue.cleared` are sent once per profile
@@ -2317,7 +2326,7 @@ Relay sends at most one `issue.raised` per change; the plugin's 60 s state resen
 | `removed` | Its destination, app or profile was deleted |
 | `stale` | The OBS app that reported it went offline (§9.2's 90 s rule); its state is unknown. Relay forgets what that app reported. When it returns, its own next report raises whatever is still wrong (`update: false`, a new `firstSeen`); a problem that ended while it was away never comes back |
 
-`src` is the usual envelope source: `core` for `feed`, `stream` and `studio` subjects, the destination for
+`src` is the usual envelope source: `core` for `feed`, `stream`, `studio` and `recording` subjects, the destination for
 `destination`, and `{ connection: <appId>, platform: "obs" }` for OBS subjects. `src.profile` is
 the profile.
 
@@ -3086,6 +3095,8 @@ the revision in `info.version`.
   `studio:write` and `studio:admin`, and its routes in the OpenAPI document.
 - **Issue kind `studio.down` (§17.2, additive):** the Studio (overlays and shows) should run and
   doesn't. Subject type `studio`. Server-wide: open in every profile, critical where a session runs.
+- **Issue kind `record.stuck` (§17.2, additive, Relay Max only):** the recording runs and nothing is
+  added to it, or it did not stop. Subject type `recording`. Server-wide: open in every profile, a warning.
 
 ### v1.23
 

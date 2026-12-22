@@ -14,7 +14,7 @@
 // return addresses with `addChildEnv()`.
 
 import type { Logger } from 'pino';
-import type { VerticalFromLandscape } from '../../../shared/server-obs.js';
+import type { RecordTrouble, VerticalFromLandscape } from '../../../shared/server-obs.js';
 import { DEFAULT_PROFILE_ID, type User } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { SettingsRepo } from '../services.js';
@@ -101,6 +101,11 @@ export interface ObsStatus {
    * vertical canvas off: media/vertical-crop.ts): how that is going.
    */
   verticalFromLandscape?: VerticalFromLandscape;
+  /**
+   * Only while Relay has noticed something about the recording that the engine does not say
+   * (studio/obs-record-watch.ts): it stands still, or a stop has not ended it.
+   */
+  recordTrouble?: RecordTrouble;
 }
 
 /** The `obs` block of GET /api/v1/status (additive): what an app needs, no pid or ports. */
@@ -170,8 +175,20 @@ export interface Obs {
    * come straight back here).
    */
   setVerticalSource(source: (status: ObsStatus) => VerticalFromLandscape | null): void;
+  /**
+   * Where the status reads `recordTrouble` from (studio/obs-record-watch.ts): null while nothing
+   * is noticed. Handed the status it is being added to, as setVerticalSource's is.
+   */
+  setRecordSource(source: (status: ObsStatus) => RecordTrouble | null): void;
   /** Called after every /healthz read that was kept on the status (what it says may have changed). */
   onHealth(listener: () => void): void;
+  /**
+   * Called when the child is found not running: at each regular look that finds it so (every
+   * OBS_HEALTH_INTERVAL_MS while it restarts or stays stopped) and once when it has been stopped
+   * (an admin's stop or restart, the switch, a hung kill). No /healthz read is kept then, so
+   * onHealth says nothing: what was noticed about the process that is gone no longer holds.
+   */
+  onNotRunning(listener: () => void): void;
   /**
    * Something happened that CTD OBS will report within seconds (an input it fed went offline: its
    * vertical canvas may have been switched off). Its /healthz is read now and a few more times
@@ -327,6 +344,16 @@ export function createObs(opts: CreateObsOptions): Obs {
    */
   let reading: Promise<ObsHealthProbe> | null = null;
   const healthListeners = new Set<() => void>();
+  const notRunningListeners = new Set<() => void>();
+  const sayNotRunning = (): void => {
+    for (const fn of notRunningListeners) {
+      try {
+        fn();
+      } catch (err) {
+        log.warn({ error: err instanceof Error ? err.message : String(err) }, `${OBS_NAME}: a listener failed`);
+      }
+    }
+  };
   let soonTimers: NodeJS.Timeout[] = [];
   let closeTimer: NodeJS.Timeout | null = null;
   let closely: (() => boolean) | null = null;
@@ -372,6 +399,7 @@ export function createObs(opts: CreateObsOptions): Obs {
    */
   let sending: (() => boolean) | null = null;
   let verticalSource: ((status: ObsStatus) => VerticalFromLandscape | null) | null = null;
+  let recordSource: ((status: ObsStatus) => RecordTrouble | null) | null = null;
   let silentSince: number | null = null;
   const watchSilence = (p: ObsHealthProbe, forRun: StudioSupervisor | null): void => {
     if (!sup || sup !== forRun || sup.status().state !== 'running' || p.status !== null) {
@@ -399,7 +427,10 @@ export function createObs(opts: CreateObsOptions): Obs {
       const state = sup?.status().state;
       const forRun = sup;
       if (state === 'running') void readHealth().then((p) => watchSilence(p, forRun));
-      else if (state !== 'starting') health = null; // restarting, stopped: nothing to show
+      else if (state !== 'starting') {
+        health = null; // restarting, stopped: nothing to show
+        sayNotRunning();
+      }
     }, healthIntervalMs);
     healthTimer.unref();
     // The closer watch: only reads (the silence watch stays with the regular read above).
@@ -472,6 +503,7 @@ export function createObs(opts: CreateObsOptions): Obs {
     }
     sup = null;
     since = new Date(now()).toISOString();
+    sayNotRunning();
   };
 
   /**
@@ -510,7 +542,8 @@ export function createObs(opts: CreateObsOptions): Obs {
   const status = (): ObsStatus => {
     const own = ownStatus();
     const made = own.enabled ? (verticalSource?.(own) ?? null) : null;
-    return made ? { ...own, verticalFromLandscape: made } : own;
+    const trouble = own.enabled ? (recordSource?.(own) ?? null) : null;
+    return made || trouble ? { ...own, ...(made ? { verticalFromLandscape: made } : {}), ...(trouble ? { recordTrouble: trouble } : {}) } : own;
   };
 
   const ownStatus = (): ObsStatus => {
@@ -576,8 +609,14 @@ export function createObs(opts: CreateObsOptions): Obs {
     setVerticalSource(source) {
       verticalSource = source;
     },
+    setRecordSource(source) {
+      recordSource = source;
+    },
     onHealth(listener) {
       healthListeners.add(listener);
+    },
+    onNotRunning(listener) {
+      notRunningListeners.add(listener);
     },
     setWatchClosely(fn) {
       closely = fn;
