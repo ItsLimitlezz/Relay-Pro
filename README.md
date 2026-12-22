@@ -4,17 +4,67 @@
 
 <h1 align="center">Relay Pro</h1>
 
-CTD Relay and CTD Overlay as one product: stream to every platform, merge the chat, and run the
-show's graphics, from one server, with one sign-in and one connection for CTD OBS and the phone
-app. Self-hosted (TrueNAS or any Docker host), run privately by its owner. AGPL-3.0-only.
+<p align="center"><strong>Stream everywhere, read one chat and run your show's graphics, from one server you own.</strong></p>
 
-**Status: built and audited, not released yet.** Sections 1–6 of
-[`docs/PLAN.md`](docs/PLAN.md) are merged, with the OBS uplink, SRT encryption and the audit's
-fixes; what still needs the owner or other repositories (the CTD OBS plugin's uplink side, the
-first release of the image, a real TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay
-and CTD Overlay are the products to use.
+<p align="center">
+  <a href="#run-it">Run it</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#documents">Documents</a> ·
+  <a href="#develop">Develop</a> ·
+  <a href="LICENSE">AGPL-3.0</a>
+</p>
 
-## What it is
+<p align="center">
+  <img src="docs/images/screens/dashboard.png" alt="The Relay Pro dashboard during a live stream: both OBS feeds with their pictures, the stream title and the combined chat" width="900">
+</p>
+
+Relay Pro is CTD Relay and CTD Overlay as one product. It streams to every platform, merges the
+chat and runs the show's graphics, with one sign-in and one connection for CTD OBS and the phone
+app. You host it yourself, on TrueNAS or any Docker host.
+
+> [!NOTE]
+> **Status: built and audited, not released yet.** Sections 1–6 of [`docs/PLAN.md`](docs/PLAN.md)
+> are merged, with the OBS uplink, SRT encryption and the audit's fixes; what still needs the owner
+> or other repositories (the CTD OBS plugin's uplink side, the first release of the image, a real
+> TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay and CTD Overlay are
+> the products to use.
+
+## What you get
+
+- **Every platform from one OBS.** Send a landscape and a vertical feed. Each destination takes the
+  one it needs: Twitch, YouTube, Kick, Facebook, X, Instagram, TikTok or your own RTMP server.
+- **One title everywhere.** Set it once, before or during the stream.
+- **One chat.** Every platform's chat in one list. Show only some platforms, or only the chat, the
+  events (subs, gifts, raids) or who joined.
+- **Graphics in the same place.** The Studio holds your overlays, templates and shows.
+- **Shows that start themselves.** When a profile goes live, its show starts with it.
+- **One sign-in, one connection.** Sign in once for all of it. CTD OBS and the phone app connect to
+  this one server.
+- **Yours.** It runs on your own server, and the code is open source.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screens/chat.png" alt="The chat page: messages from every platform, with filters by type and by platform"><br><sub><b>Chat</b>: every platform in one list, filtered by type or platform</sub></td>
+    <td width="50%"><img src="docs/images/screens/destinations.png" alt="The destinations page: each platform under the OBS feed it uses"><br><sub><b>Destinations</b>: each one takes the landscape or the vertical feed</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screens/studio-live.png" alt="The Studio's Live page: the shows and overlays you can run"><br><sub><b>Live</b>: run the show while you stream</sub></td>
+    <td width="50%"><img src="docs/images/screens/studio-shows.png" alt="The Studio's Shows page: planned shows with their dates and overlays"><br><sub><b>Shows</b>: overlays, date and lineup, planned ahead</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screens/studio-overlays.png" alt="The Studio's Overlays page: the overlays made for OBS"><br><sub><b>Overlays</b>: each has a permanent address for OBS</sub></td>
+    <td width="50%"><img src="docs/images/screens/templates.png" alt="The Studio's Templates page: the designs an overlay can start from"><br><sub><b>Templates</b>: the designs overlays are made from</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/images/screens/phone.png" alt="The dashboard on a phone during a live stream" width="300"><br><sub><b>On a phone</b>: the same dashboard in the browser</sub></td>
+  </tr>
+</table>
+
+The pictures use made-up names and data. `cd relay && npm run readme:shots` takes them again.
+
+## How it works
 
 - **One server.** Relay (`relay/`, TypeScript) is the front door: streaming, platforms, chat, the
   API CTD OBS and CTD Live connect to. It runs Overlay (`overlay/`, plain JavaScript) as a child
