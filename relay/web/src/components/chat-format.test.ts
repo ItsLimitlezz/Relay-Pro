@@ -11,9 +11,22 @@ import {
   MAX_SEGMENTS,
   messageAlert,
   safeImageUrl,
+  withoutAuthor,
 } from './chat-format';
 
 const US = 'en-US';
+
+describe('withoutAuthor', () => {
+  const text = (over: Partial<ChatMessage>) => withoutAuthor({ kind: 'event', author: { name: 'dj_fan' }, text: 'dj_fan joined', ...over }).text;
+  it('drops the name in front of a join line, and nothing else', () => {
+    expect(text({ join: true })).toBe('joined');
+    expect(text({ join: true, text: 'dj_fan and 3 others joined' })).toBe('and 3 others joined');
+    expect(text({ text: 'dj_fan2 joined' })).toBe('dj_fan2 joined');
+    expect(text({ text: 'joined' })).toBe('joined');
+    expect(text({ kind: 'message' })).toBe('dj_fan joined');
+    expect(text({ alert: { kind: 'superchat', user: { name: 'dj_fan' } } })).toBe('dj_fan joined');
+  });
+});
 
 describe('formatMoney', () => {
   it('formats the decimal string with the currency', () => {

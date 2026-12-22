@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ChatAlertKind, ChatMessage } from '@shared/types';
-import { alertParts, chatSegments, messageAlert } from './chat-format';
+import { alertParts, chatSegments, messageAlert, withoutAuthor } from './chat-format';
 import { formatClock } from './format';
 import { ArrowDownIcon, BoltIcon, CoinIcon, CrownIcon, GemIcon, GiftIcon, HeartIcon, StarIcon, UsersIcon } from './icons';
 import { PlatformBadge } from './PlatformBadge';
@@ -170,7 +170,7 @@ const ChatRow = memo(function ChatRow({ message: m, compact }: { message: ChatMe
           {m.author.name}
         </span>
         {/* /me: the whole line in the author's color, like the platforms show it. */}
-        <MessageText message={m} style={action ? colorStyle : undefined} />
+        <MessageText message={withoutAuthor(m)} style={action ? colorStyle : undefined} />
       </div>
     </div>
   );

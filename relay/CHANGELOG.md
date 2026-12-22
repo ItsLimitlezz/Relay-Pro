@@ -14,6 +14,9 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   together hide who joined). On the Chat page, beside the platform filter, and on the dashboard's
   chat panel; the choice is kept in the browser.
 
+### Fixed
+- **A join line says the name once** ("dj_fan joined"), not twice.
+
 **Relay Max: what the gate of build steps 4 to 7 found.** No API revision, no database schema
 change. Relay Pro: the log view is Relay Max's only; nothing else changed.
 

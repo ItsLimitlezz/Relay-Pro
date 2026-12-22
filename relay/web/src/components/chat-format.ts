@@ -130,6 +130,17 @@ export function alertSummary(alert: ChatAlert, locale?: string | string[]): stri
 
 export type ChatSegment = { kind: 'text'; text: string } | { kind: 'mention'; text: string } | { kind: 'emote'; text: string; src: string };
 
+/**
+ * The line without the author's name in front, which is shown before the text anyway: "dj_fan
+ * joined" -> "joined", "dj_fan and 3 others joined" -> "and 3 others joined". Only for event lines
+ * without an alert: comments and Super Chats are people's own words.
+ */
+export function withoutAuthor<T extends Pick<ChatMessage, 'kind' | 'alert' | 'author' | 'text' | 'fragments'>>(m: T): T {
+  const lead = `${m.author.name} `;
+  if (m.kind !== 'event' || m.alert || !m.text.startsWith(lead) || m.text.length === lead.length) return m;
+  return { ...m, text: m.text.slice(lead.length), fragments: undefined };
+}
+
 /** Emote images: https only (the page CSP allows https images; never http, data: or javascript:). */
 export function safeImageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > 2048) return null;
