@@ -322,7 +322,7 @@ one app, so it looks and behaves like one.
   Overlay can't be reached or the Studio is off, a browser loading a page under `/studio/` gets
   the same 502 or 503 as a small static page in Relay Pro's name with a link back, instead of
   JSON with no way back. What is forwarded, to whom, and every other answer are as they were.
-- **Status: built on the branch `one-interface`, not merged.**
+- **Status: done, merged (pull request #13).**
   - Relay: `relay/shared/shell.ts` (the menu, the name, the sign-out description),
     `relay/server/src/http/routes/shell.ts` (`GET /api/pro/shell`), the header in
     `relay/web/src/components/AppShell.tsx` with its rules in `relay/web/src/styles.css` (the

@@ -9,11 +9,11 @@ import { transcodeSummary } from './settings-helpers';
 /** Docs in the repository (shown as plain paths: the app has no fixed public docs URL). */
 export const DOC_LINKS: { path: string; label: string }[] = [
   { path: 'README.md', label: 'Overview and quick start' },
-  { path: 'docs/INSTALL-TRUENAS.md', label: 'Installing on TrueNAS' },
-  { path: 'docs/OBS-SETUP.md', label: 'OBS setup (landscape + Aitum Vertical)' },
-  { path: 'docs/PLATFORMS.md', label: 'Platform notes and developer apps' },
-  { path: 'docs/SECURITY.md', label: 'Security, HTTPS and port forwarding' },
-  { path: 'docs/ARCHITECTURE.md', label: 'How it works' },
+  { path: 'relay/docs/INSTALL-TRUENAS.md', label: 'Installing on TrueNAS' },
+  { path: 'relay/docs/OBS-SETUP.md', label: 'OBS setup (landscape + Aitum Vertical)' },
+  { path: 'relay/docs/PLATFORMS.md', label: 'Platform notes and developer apps' },
+  { path: 'relay/docs/SECURITY.md', label: 'Security, HTTPS and port forwarding' },
+  { path: 'relay/docs/ARCHITECTURE.md', label: 'How it works' },
 ];
 
 /** While the startup probe runs, ask again this often. */

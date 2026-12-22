@@ -93,7 +93,7 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
 - **Own sign-in off.** `POST /api/v1/auth/login` answers `403 managed`, except **break-glass**: the
   owner, with their Overlay password, from the local network (a private address), for when Relay
   is down. Their session works only from the local network. The owner's break-glass password is
-  set on the machine (`skp user password <owner>`), or is the one they had before Relay Pro.
+  set on the machine (`relay-pro skp user password <owner>` in the image), or is the one they had before Relay Pro.
   Sessions of anyone else are refused.
 - **API tokens** keep working: Overlay's (`skp_pat_…`) straight on port 4848 and through Relay at
   `/studio/api/` (Relay passes them on without a sign-in, Overlay checks them; LAN-only as before),

@@ -8,10 +8,12 @@ APP="${RELAY_PRO_APP:-/app}"
 case "${1:-}" in
   import) shift; exec node "$APP/dist/server/src/import.js" "$@" ;;
   cli) shift; exec node "$APP/dist/server/src/cli.js" "$@" ;;
+  skp) shift; [ $# -gt 0 ] || set -- --help; export SKP_DATA_DIR="${SKP_DATA_DIR:-${DATA_DIR:-/data}/overlay}" SKP_CONFIG_DIR="${SKP_CONFIG_DIR:-${DATA_DIR:-/data}/overlay-config}"; exec node "${OVERLAY_DIR:-$APP/overlay}/src/main.js" "$@" ;;
   start) shift; cd "$APP"; exec node dist/server/src/index.js "$@" ;;
   *)
     echo "Usage: relay-pro import [--relay DIR] [--overlay DIR --overlay-config DIR] [--dry-run] [--force] [--live] [--verbose]" >&2
     echo "       relay-pro cli list-users | reset-password <username>" >&2
+    echo "       relay-pro skp <command>   overlays and shows: templates, media, user password, key rotate" >&2
     echo "       relay-pro start" >&2
     echo "relay-pro import --help says more." >&2
     exit 2
