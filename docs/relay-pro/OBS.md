@@ -236,18 +236,38 @@ In Relay Max an overlay goes on stream with one click. Nobody copies a URL, and 
 - When video is not running, or the person may not use the Switcher, the page says so in Relay's
   own sentence and nothing is added.
 
-The routes (a signed-in web session; the POST with its CSRF token; never cached; `404` in Relay
+**In the Studio's right column** (tab **Overlays**, `relay/web/src/components/desk/DeskSide.tsx`)
+each overlay says whether it is on air in the scene that is on air, with one button: **Show** puts
+it there (and adds it to the scene first when it isn't in it), **Hide** takes it off air and leaves
+it in the scene. **Overlay from a template** makes a new one: a template, a name, and it is made and
+on air. An overlay that can't draw says why in words. What somebody else changes, in the Switcher or
+in another browser, shows within a few seconds.
+
+The routes (a signed-in web session; the POSTs with its CSRF token; never cached; `404` in Relay
 Pro; `403` for a role that is neither admin nor operator):
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/system/video/overlays` | `{ overlays: [{ id, name, width, height, updatedAt }] }`: the Studio's overlays as this person may read them. No URL and no key. `updatedAt` is always `null` today (the Studio keeps no such time). `width` and `height` are the landscape canvas' and `null` when the template names none |
+| `GET /api/system/video/overlays` | `{ overlays: [{ id, name, width, height, updatedAt, onProgram, problem }], scene, videoProblem }`: the Studio's overlays as this person may read them. No URL and no key. `updatedAt` is always `null` today (the Studio keeps no such time). `width` and `height` are the landscape canvas' and `null` when the template names none |
 | `POST /api/system/video/overlays/:id/add` | Body `{ "scene"?: "<a scene's name>" }` and nothing else (anything more is `400 invalid`). Without `scene`: the scene that is on air. `200 { result: "added" \| "already", scene, source }`, `source` being the source's name in the engine |
+| `POST /api/system/video/overlays/:id/show` | No body. Puts it on air in the scene that is on air. `200 { result: "added" \| "shown" \| "already", scene, source }`: it was not in the scene, it was there and hidden, it was on air |
+| `POST /api/system/video/overlays/:id/hide` | No body. Hides it in that scene; it stays in it. `200 { result: "hidden" \| "already", scene, source }`. Works while the Studio's overlay half is down, and for an overlay that was deleted |
+| `GET /api/system/video/overlays/templates` | `{ templates: [{ id, name, description, preview }] }`: what a new overlay can be made from. `preview` is a picture's path on this origin, or `null` |
+| `POST /api/system/video/overlays` | Body `{ "template": "<id>", "name": "<what the person typed>" }`. Makes the overlay in the Studio as the person who asked, then shows it. `201 { overlay: { id, name }, shown, problem }`; when it was made but is not on air, `shown` is `null` and `problem` says why |
 
-What the POST answers when it adds nothing: `404 overlay_not_found` (no overlay with that id; a
+In the list, `onProgram` is `on-air`, `hidden` (in the scene, not visible), `absent`, `not-drawing`
+(only as a source made by hand from the overlay's public address, which can't be relied on to draw
+in the engine; showing it puts Relay's own in and hides that one), or `null` when video could not be
+asked: then `videoProblem` says why, and the list answers all the same. `scene` is the scene that is
+on air. `problem` is why the overlay can't draw (its template is missing or can't be used), else
+`null`. An overlay inside a group or a nested scene is not seen as being in the scene.
+
+What the POSTs answer when they change nothing: `404 overlay_not_found` (no overlay with that id; a
 name in place of the id is not taken), `404 scene_not_found` (the engine lists no scene with that
 name), `409 overlay_no_page`, `503 studio_unavailable`, `503 obs_unavailable` (video is not
-running), `502 obs_refused`. Each with one sentence for a person in `error`.
+running), `502 obs_refused`, `409 no_program_scene`, `409 overlay_cannot_draw`; for a new one also
+`400 invalid_name`, `404 template_not_found`, `409 name_taken`, `502 overlay_not_made`. Each with one
+sentence for a person in `error`.
 
 How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
 
@@ -267,6 +287,9 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   `height`) or `CreateSceneItem`, and `SetSceneItemIndex` to put it on top. Every request is
   written in Relay's code; nothing from the browser is part of one except the scene's name, and
   only after the engine's own list had it.
+- **The list is read over one connection that is kept** (`obs-kept.ts`) while somebody has the page
+  open, and closed 20 seconds after the last read: the engine writes two lines in its log for every
+  connection, and the list is asked every few seconds. Changes use a connection of their own.
 - **Relay marks each source it makes** with the overlay's id in the source's own settings:
   `relay_overlay_id`. By that mark it finds the source again. The source is named
   `Overlay: <the overlay's name>` (with ` 2`, ` 3` … when that name is taken).

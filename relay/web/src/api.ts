@@ -13,6 +13,15 @@ import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { StudioStatusResponse } from '@shared/studio-status'; // Relay Pro: the Studio's state
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
+import {
+  VIDEO_OVERLAYS_PATH,
+  type VideoOverlayCreateRequest,
+  type VideoOverlayCreateResponse,
+  type VideoOverlayHideResponse,
+  type VideoOverlayShowResponse,
+  type VideoOverlaysResponse,
+  type VideoOverlayTemplatesResponse,
+} from '@shared/video-overlays'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
@@ -379,6 +388,12 @@ export const api = {
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
   // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).
   record: (action: RecordAction) => post<RecordResponse>('/api/system/record', { action }),
+  // Relay Max, the Studio's right column: the overlays and where each is on air (admins and operators).
+  videoOverlays: () => get<VideoOverlaysResponse>(VIDEO_OVERLAYS_PATH),
+  showVideoOverlay: (id: string) => post<VideoOverlayShowResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(id)}/show`),
+  hideVideoOverlay: (id: string) => post<VideoOverlayHideResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(id)}/hide`),
+  videoOverlayTemplates: () => get<VideoOverlayTemplatesResponse>(`${VIDEO_OVERLAYS_PATH}/templates`),
+  createVideoOverlay: (body: VideoOverlayCreateRequest) => post<VideoOverlayCreateResponse>(VIDEO_OVERLAYS_PATH, body),
   // Relay Max, the Recordings page: what the engine has recorded. A download is a plain link (pages/RecordingsPage.tsx).
   recordings: () => get<RecordingsResponse>('/api/system/recordings'),
   deleteRecording: (name: string) => del<{ deleted: true }>(`/api/system/recordings/${encodeURIComponent(name)}`),
