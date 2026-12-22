@@ -1,0 +1,103 @@
+// A stand-in for Relay Pro in front of Overlay, for the admin UI's tests of what a person who came
+// through Relay Pro sees (the part of ui-pro-shell.test.js's that signs who is asking).
+//
+// Overlay runs in managed mode, and in front of it is what Relay's proxy does: /studio/… goes on
+// with the prefix taken off and the signed identity of the person signed in to Relay. With
+// { header: true } Relay's own answers for its header are there too (GET /api/pro/shell, GET
+// /api/pro/status, its fonts), so the Studio draws Relay Pro's header; without, they are not
+// (404) and the Studio keeps its own header. Relay's own pages are never here.
+import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startPlatform } from '../src/app.js';
+import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
+import { loadConfig } from '../src/config.js';
+import { defer, FIXTURE_TEMPLATES, memoryLogger, tempDir } from './helpers.js';
+
+export const PREFIX = '/studio';
+export const ADMIN = { uid: '6f1c3a2e-0000-4000-8000-000000000001', name: 'juan', role: 'admin', owner: true };
+export const OPERATOR = { uid: '6f1c3a2e-0000-4000-8000-000000000002', name: 'alex', role: 'operator', owner: false };
+
+// Relay's fonts, when this is Relay Pro's checkout (overlay/ beside relay/).
+const FONTS = fileURLToPath(new URL('../../relay/web/public/fonts/', import.meta.url));
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#1e6bff"/></svg>';
+
+// The header's answer as Relay serves it to this person (relay/shared/shell.ts): the admin pages
+// for an admin; for anyone else the Studio's own two pages in the account menu.
+function shellFor(who) {
+  const admin = who.role === 'admin';
+  const nav = [
+    ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['shows', 'Shows', '/studio/#/shows'],
+    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'],
+    ['chat', 'Chat', '/chat'], ['reports', 'Reports', '/reports'], ['destinations', 'Destinations', '/destinations'],
+    ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'Profile', '/profile'],
+  ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
+  return {
+    brand: 'Relay Pro',
+    user: { username: who.name, role: who.role },
+    nav,
+    account: admin ? [] : [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],
+    logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
+    studio: { enabled: true },
+    live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: admin ? '/profiles' : null, pairings: admin ? '/settings?tab=api' : null },
+    version: { version: '0.2.120', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: '1.22' },
+  };
+}
+const STATUS = { profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }], pairings: [] };
+
+// → { platform, url, as }: the platform, the stand-in's address, and the person as the platform's
+// own functions take them (the account the first request through Relay made). env: more SKP_*
+// settings for Overlay.
+export async function relayPro(t, who, { header = false, env = {} } = {}) {
+  const root = tempDir(t);
+  const secret = randomBytes(32);
+  const file = path.join(root, 'relay-identity.key');
+  writeFileSync(file, `${secret.toString('hex')}\n`, { mode: 0o600 });
+  const config = loadConfig({
+    argv: ['--port', '0'],
+    env: {
+      SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config'), SKP_EXPOSURE: 'lan', SKP_HOST: '127.0.0.1',
+      SKP_TRUST_PROXY: '127.0.0.1,::1', SKP_BASE_PATH: PREFIX, SKP_RELAY_IDENTITY_FILE: file, ...env,
+    },
+  });
+  const platform = await startPlatform(config, { log: memoryLogger().log, scrypt: { N: 1024 }, templateDirs: [FIXTURE_TEMPLATES] });
+  defer(t, () => platform.stop());
+  const target = new URL(platform.url);
+  const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+  const server = http.createServer((req, res) => {
+    if (!req.url.startsWith(`${PREFIX}/`)) {
+      req.resume();
+      const at = new URL(req.url, 'http://relay.invalid').pathname;
+      if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shellFor(who));
+      else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, STATUS);
+      else if (header && at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
+      else if (header && /^\/fonts\/[\w-]+\.woff2$/.test(at)) {
+        const font = path.join(FONTS, path.basename(at));
+        res.writeHead(200, { 'content-type': 'font/woff2' }).end(existsSync(font) ? readFileSync(font) : '');
+      } else res.writeHead(404).end();
+      return;
+    }
+    const asked = req.url.slice(PREFIX.length);
+    const headers = { ...req.headers, host: target.host, 'x-forwarded-for': '192.168.1.10', 'x-forwarded-proto': 'http', 'x-forwarded-host': req.headers.host, 'x-forwarded-prefix': PREFIX };
+    if (headers.origin === `http://${req.headers.host}`) headers.origin = target.origin;
+    const iat = Date.now();
+    const body = `v1.${Buffer.from(JSON.stringify({ v: 1, sid: 'sid-00000001-abcdefghij', ...who, iat, exp: iat + 30_000, jti: randomBytes(16).toString('base64url'), m: req.method, p: asked })).toString('base64url')}`;
+    headers[IDENTITY_HEADER] = `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`;
+    const forwarded = http.request({ host: target.hostname, port: target.port, method: req.method, path: asked, headers }, (up) => {
+      res.writeHead(up.statusCode, up.headers);
+      up.pipe(res);
+    });
+    forwarded.on('error', () => res.destroy());
+    req.pipe(forwarded);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  defer(t, () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  // The first request through Relay makes the person's account here: the one a token belongs to.
+  assert.equal((await fetch(`${url}${PREFIX}/api/v1/tokens`)).status, 200);
+  const user = platform.auth.users.list().find((u) => u.username === who.name);
+  return { platform, url, as: { kind: 'relay', user } };
+}

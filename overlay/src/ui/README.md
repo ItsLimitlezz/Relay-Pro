@@ -20,6 +20,7 @@ them at its root too.
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
 | `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
 | `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header. |
+| `through-relay.js` | Whether the person came through Relay Pro (managed mode, a session through Relay), who may open Relay Pro's settings, and the addresses of its pages. The Settings and Connections pages ask it, to not offer what Relay Pro's own pages do. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
 | `schema-form.js` | The settings form generated from a template's schema (04 §4.3). |

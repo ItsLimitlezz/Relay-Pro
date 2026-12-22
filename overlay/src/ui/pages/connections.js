@@ -18,12 +18,17 @@
 // Seeing connections takes connections:read and changing them connections:write (owners and
 // admins); operators see each one's status, from GET /api/v1/system/health. Secrets are password
 // fields that are never filled in (the API never sends them); leaving one empty keeps it.
+//
+// Through Relay Pro (through-relay.js) the platforms are connected in Relay Pro, on its Accounts
+// page: the list says so in place of what later versions add, and setting up a connection to
+// another server is folded away under "Connect another server".
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
 import { productName, relayName, switcherName } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
+import { opensRelaySettings, RELAY_ACCOUNTS, throughRelay } from '../through-relay.js';
 
 const STATUS = {
   connected: ['ok', 'Connected'],
@@ -221,6 +226,11 @@ export async function list(view, ctx) {
   let items = [];
   const listBox = h('div.section');
   const addBox = h('div.section');
+  // Through Relay Pro: few connect another server, so that is closed until asked for. Made once, so
+  // a redraw (every 10 s, and on a status change) leaves it open or closed as the person has it.
+  const inRelay = throughRelay(ctx.session);
+  const anotherBody = h('div');
+  const another = h('details.more', h('summary', 'Connect another server'), anotherBody);
   mount(view, pageHead('Connections'), listBox, addBox);
 
   const defOf = (id) => connectors.find((d) => d.id === id);
@@ -264,15 +274,27 @@ export async function list(view, ctx) {
     mount(listBox, items.length
       ? h('div.grid.wide', items.map(card))
       : empty('Nothing connected yet', connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : 'This version of the platform has no connectors yet.'));
+    const setUp = () => h('div.grid', connectors.map((d) => h('div.card',
+      h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
+      h('p.muted', feedsOf(d.capabilities).join(', ')),
+      d.platforms?.length > 1 ? h('p.small.muted', `For ${d.platforms.map(platformName).join(', ')}`) : null,
+      canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', 'Owners and admins set connections up.'))));
+    if (inRelay) {
+      // Twitch, Kick, YouTube, Spotify and OBS are not coming later here: Relay Pro has them, and
+      // they reach the overlays through the built-in connection. Its Accounts page is its admins'.
+      mount(anotherBody, h('p.muted', `For overlays that also show another server's chat and counts. ${productName()} itself is connected already.`), setUp());
+      mount(addBox,
+        h('p.muted', opensRelaySettings(ctx.session)
+          ? [`Twitch, Kick, YouTube and the other platforms are connected in ${productName()}, under `, h('a', { href: RELAY_ACCOUNTS }, 'Accounts'), '.']
+          : `Twitch, Kick, YouTube and the other platforms are connected in ${productName()}. Ask an administrator.`),
+        connectors.length ? another : null);
+      return;
+    }
     const coming = COMING.filter((s) => !connectors.some((d) => d.id === s.id || (s.id === 'twitch' && d.platform === 'twitch')));
     mount(addBox,
       connectors.length ? h('section.section',
         h('h2', 'Add a connection'),
-        h('div.grid', connectors.map((d) => h('div.card',
-          h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
-          h('p.muted', feedsOf(d.capabilities).join(', ')),
-          d.platforms?.length > 1 ? h('p.small.muted', `For ${d.platforms.map(platformName).join(', ')}`) : null,
-          canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', 'Owners and admins set connections up.'))))) : null,
+        setUp()) : null,
       coming.length ? h('section.section',
         h('h2', 'Coming in later versions'),
         h('div.grid', coming.map((s) => h('div.card',

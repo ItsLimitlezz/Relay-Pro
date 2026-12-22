@@ -1371,8 +1371,8 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   // So Settings → Appearance offers neither a theme nor an accent here; the density stays.
   const offered = await page.eval('({ buttons: [...document.querySelectorAll("[data-view] .card button")].map((b) => b.textContent), text: document.querySelector("[data-view] .card").innerText, accent: !!document.querySelector("[data-view] input[type=color]") })');
   assert.deepEqual(offered.buttons.filter((b) => ['System', 'Light', 'Dark', 'Default'].includes(b)), [], 'no theme and no accent to choose');
-  assert.match(offered.text, /Light or dark follows this device's setting, as everywhere in Relay Pro\./);
-  assert.match(offered.text, /Accent colour\s+Relay Pro's own, as everywhere in Relay Pro\./i);
+  assert.match(offered.text, /Light or dark follows this device's setting\./);
+  assert.doesNotMatch(offered.text, /Theme|Accent colour/i, 'only what works here is shown');
   assert.equal(offered.accent, false);
   assert.ok(offered.buttons.includes('Comfortable') && offered.buttons.includes('Compact'), offered.buttons.join(', '));
 
@@ -1403,6 +1403,8 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   await drawn(page, '/settings/appearance');
   await page.waitFor('document.querySelector("[data-view] input[type=color]")', 10000);
   assert.deepEqual(await page.eval('[document.documentElement.dataset.accent, document.documentElement.style.getPropertyValue("--accent"), document.querySelector("[data-view] input[type=color]").value]'), ['own', '#ff8800', '#ff8800']);
+  // The installation's name and logo stay away: the person still came through Relay Pro.
+  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] section.card h2")].map((h) => h.textContent)'), ['How the admin looks']);
   // Nothing failed but the shell this test took away.
   assert.deepEqual(page.problems.filter((p) => !p.includes('/api/pro/shell')), []);
 });

@@ -3,6 +3,11 @@
 // who can reach the platform, the audit log, and what is running. Routes #/settings and
 // #/settings/:tab. Each tab loads on its own: one whose request fails shows its error in the tab,
 // and the others still work (H17).
+//
+// Through Relay Pro (through-relay.js) what Relay Pro's own settings do is not offered here too:
+// Users and Security are not tabs, and their addresses say where those settings are; API tokens
+// says the same and lists the older ones; Appearance has what works under Relay Pro's header;
+// About has the overlay addresses Security had.
 import * as api from '../api.js';
 import {
   ago, badge, confirm, copy, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead,
@@ -10,6 +15,7 @@ import {
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
 import { overlayName, productName, relayName } from '../names.js';
+import { opensRelaySettings, relaySettings, throughRelay } from '../through-relay.js';
 
 // ---- words -----------------------------------------------------------------------------------
 const ROLES = {
@@ -240,43 +246,86 @@ let refocus; // the tab a click or an arrow key chose: focused again once the ro
 
 export async function settings(view, ctx) {
   signedOut = ctx.signedOut;
+  // Through Relay Pro, Users and Security are Relay Pro's: no tab, and the old address (a
+  // bookmark, a link in a message) shows where they are now (moved).
+  const inRelay = throughRelay(ctx.session);
   const list = [
     { id: 'appearance', label: 'Appearance', build: appearanceTab },
     { id: 'account', label: 'Account', build: accountTab },
-    ctx.can('users:admin') ? { id: 'users', label: 'Users', build: usersTab } : null,
+    inRelay ? { id: 'users', label: 'Users', build: usersMoved, moved: true }
+      : ctx.can('users:admin') ? { id: 'users', label: 'Users', build: usersTab } : null,
     { id: 'tokens', label: 'API tokens', build: tokensTab },
     ctx.can('templates:write') ? { id: 'templates', label: 'Templates', build: templatesTab } : null,
     ctx.can('templates:write') ? { id: 'integrations', label: 'Integrations', build: integrationsTab } : null,
-    { id: 'security', label: 'Security', build: securityTab },
+    inRelay ? { id: 'security', label: 'Security', build: securityMoved, moved: true } : { id: 'security', label: 'Security', build: securityTab },
     ctx.can('audit:read') ? { id: 'audit', label: 'Audit log', build: auditTab } : null,
     { id: 'about', label: 'About', build: aboutTab },
   ].filter(Boolean);
+  const shown = list.filter((t) => !t.moved);
   const asked = ctx.params?.tab;
   // A tab that doesn't exist, or that this role can't see: the first one.
   if (asked !== undefined && !list.some((t) => t.id === asked)) return ctx.navigate('/settings', { replace: true });
-  const routeTab = asked ?? list[0].id;
-  ctx.setTitle(`Settings · ${list.find((t) => t.id === routeTab).label}`);
+  const routeTab = asked ?? shown[0].id;
+  const route = list.find((t) => t.id === routeTab);
+  ctx.setTitle(`Settings · ${route.label}`);
 
   // Choosing a tab changes the route (so a reload or a shared link opens it), and the route
   // renders the page again with that tab: only the route's own tab renders, so it loads once.
-  const root = tabs(list.map((t) => ({
+  let drawing = true; // tabs() says which tab it starts on: that is no choice of the person's
+  const root = tabs(shown.map((t) => ({
     id: t.id,
     label: t.label,
     render: (panel) => (t.id === routeTab ? load(panel, (p, life) => t.build(p, ctx, life)) : undefined),
   })), {
-    selected: routeTab,
+    selected: route.moved ? shown[0].id : routeTab,
     onChange: (id) => {
-      if (id === routeTab) return;
+      if (drawing || id === routeTab) return;
       refocus = id;
       ctx.navigate(`/settings/${id}`, { replace: true });
     },
   });
+  drawing = false;
+  let stopMoved;
+  if (route.moved) {
+    // The address of a tab that is not listed: no tab is marked, and under them is its card.
+    for (const b of root.querySelectorAll('[role="tab"]')) b.setAttribute('aria-selected', 'false');
+    const panel = q('[role="tabpanel"]', root);
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-labelledby');
+    stopMoved = load(panel, (p, life) => route.build(p, ctx, life));
+  }
   mount(view, pageHead('Settings'), root);
   const tabButton = q(`#tab-${routeTab}`, view);
   tabButton?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   if (refocus === routeTab) tabButton?.focus();
   refocus = undefined;
-  return () => root.destroy?.();
+  return () => { root.destroy?.(); stopMoved?.(); };
+}
+
+// ---- Through Relay Pro: what is set in Relay Pro's own settings ----------------------------------
+// A card at the old address of a tab that is not listed: what is set there, and the way to it for
+// an admin (Relay Pro's Settings page is its admins'; anyone else asks one of them).
+// links: [a tab of Relay Pro's settings, the button's words].
+function movedCard(ctx, title, text, links, ...more) {
+  return card(title,
+    h('p', text),
+    opensRelaySettings(ctx.session)
+      ? h('div.row', links.map(([tab, label], i) => h(i ? 'a.btn' : 'a.btn.primary', { href: relaySettings(tab) }, label)))
+      : h('p.muted', 'Ask an administrator.'),
+    more);
+}
+
+async function usersMoved(panel, ctx) {
+  mount(panel, h('div.stack', movedCard(ctx, 'Users',
+    `People are managed in ${productName()}'s settings: who signs in, their roles, passwords and two-factor.`,
+    [['users', 'Open Users']])));
+}
+
+async function securityMoved(panel, ctx) {
+  mount(panel, h('div.stack', movedCard(ctx, 'Security',
+    `Who can reach ${productName()}, and HTTPS, are set in ${productName()}'s settings.`,
+    [['remote', 'Open Remote access'], ['https', 'Open HTTPS']],
+    spaced(h('p.small.muted', 'The addresses OBS opens the overlays at are in ', h('a', { href: '#/settings/about' }, 'About'), '.')))));
 }
 
 // ---- Appearance (08 §8.6) ----------------------------------------------------------------------
@@ -325,16 +374,19 @@ async function appearanceTab(panel, ctx, life) {
 
   mount(panel, h('div.stack',
     card('How the admin looks',
-      h('p.muted', 'Just for you, on every device you sign in on. Overlays never change.'),
-      // Through Relay Pro the page is light or dark as the device is and its accent is Relay
-      // Pro's, like Relay's own pages and its header (styles.css, app.js): there is neither to
-      // choose. What was chosen on Overlay's own port is kept for there.
-      ctx.proShell ? h('div.field', h('span.label', 'Theme'), h('span.hint', `Light or dark follows this device's setting, as everywhere in ${productName()}.`)) : theme,
-      ctx.proShell
-        ? h('div.field', h('span.label', 'Accent colour'), h('span.hint', `${productName()}'s own, as everywhere in ${productName()}.`))
-        : h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
+      // Under Relay Pro's header the page is light or dark as the device is and its accent is
+      // Relay Pro's, like Relay's own pages and that header (styles.css, app.js): there is neither
+      // to choose, so only the density is offered. What was chosen on Overlay's own port is kept
+      // for there.
+      h('p.muted', ctx.proShell
+        ? 'Just for you, on every device you sign in on. Light or dark follows this device\'s setting. Overlays never change.'
+        : 'Just for you, on every device you sign in on. Overlays never change.'),
+      ctx.proShell ? null : theme,
+      ctx.proShell ? null : h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
-    ctx.can('system:admin') ? installationCard(ctx, life) : null));
+    // The name and logo are in the Studio's own header and its tab title only (app.js applySystem):
+    // through Relay Pro both are Relay Pro's, so there is nothing to set from here.
+    ctx.can('system:admin') && !throughRelay(ctx.session) ? installationCard(ctx, life) : null));
 }
 
 // ---- Templates: which built-in ones Overlays → New overlay offers (templates:write) ------------
@@ -370,13 +422,11 @@ async function templatesTab(panel, ctx, life) {
     h('p.small.muted', 'Templates you installed are always offered: uninstall one to take it out.'))));
 }
 
-// The installation's name and logo, for everyone (system:admin).
+// The installation's name and logo, for everyone (system:admin). Not through Relay Pro: there the
+// header and the tab are Relay Pro's (appearanceTab).
 function installationCard(ctx, life) {
   const body = h('div');
-  // Under Relay Pro's header (app.js) the name and logo shown are Relay Pro's.
-  const el = card('This installation', h('p.muted', ctx.proShell
-    ? `The name and logo in the header and the browser tab when overlays and shows are opened at their own address, not through ${productName()}: here the header is ${productName()}'s.`
-    : 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
+  const el = card('This installation', h('p.muted', 'The name and logo in the header and the browser tab, for everyone who signs in.'), body);
   const attempt = async () => {
     mount(body, h('p.loading', 'Loading…'));
     const [settingsR, mediaR] = await Promise.allSettled([api.get('/api/v1/system/settings'), api.all('/api/v1/media')]);
@@ -665,6 +715,7 @@ function sessionsCard(life) {
 }
 
 // ---- Users (users:admin; 07 §7.5) --------------------------------------------------------------
+// Not through Relay Pro (usersMoved): people, their roles, passwords and two-factor are Relay Pro's.
 async function usersTab(panel, ctx, life) {
   const myId = ctx.session?.user?.id;
   const box = h('div');
@@ -819,7 +870,7 @@ async function tokensTab(panel, ctx, life) {
   const admin = ctx.can('users:admin');
   // Under Relay Pro's header a token is made in Relay Pro's settings, one for the whole product:
   // here only the ones made before are listed, to revoke.
-  const inRelay = ctx.session?.managed === true && ctx.session?.via === 'relay';
+  const inRelay = throughRelay(ctx.session);
   const read = async () => {
     const [own, all] = await Promise.all([api.all('/api/v1/tokens'), admin ? api.all('/api/v1/tokens', { query: { all: 'true' } }) : []]);
     const ownIds = new Set(own.map((t) => t.id));
@@ -882,13 +933,13 @@ async function tokensTab(panel, ctx, life) {
 
   if (inRelay) {
     // Relay Pro's Settings page is its admins'; anyone else asks one of them.
-    const mayOpen = ['admin', 'owner'].includes(ctx.session?.user?.role);
+    const mayOpen = opensRelaySettings(ctx.session);
     if (tokens.length) oldCard = card('Older tokens', h('p.muted', 'Made here before. They keep working; revoke the ones you no longer use.'), box);
     show();
     mount(panel, h('div.stack',
       card('API tokens',
         h('p', `API tokens are made in ${productName()}'s settings, for the whole product: streams, chat, overlays and shows.`),
-        mayOpen ? h('a.btn.primary', { href: '/settings?tab=api' }, 'Open API settings') : h('p.muted', 'Ask an administrator for one.')),
+        mayOpen ? h('a.btn.primary', { href: relaySettings('api') }, 'Open API settings') : h('p.muted', 'Ask an administrator for one.')),
       oldCard,
       admin && others.length ? card('Everyone else\'s tokens', h('p.muted', 'The tokens of the other people who sign in here. Revoke one that leaked, or that belongs to someone who no longer helps run the show.'), othersBox) : null));
     return;
@@ -1208,6 +1259,7 @@ function appAddressRows(a) {
 }
 
 // ---- Security & exposure (07 §7.8; read only) --------------------------------------------------
+// Not through Relay Pro (securityMoved): who can reach it and HTTPS are set in Relay Pro's settings.
 async function securityTab(panel, ctx, life) {
   const info = await api.get('/api/v1/system/info');
   if (!life.alive) return;
@@ -1352,5 +1404,9 @@ async function aboutTab(panel, ctx, life) {
     health = card('Health', notice(healthR.reason?.message || 'It could not load.', 'danger'));
   }
 
-  mount(panel, h('div.stack', health, platform));
+  // Through Relay Pro there is no Security tab, where these are otherwise: the addresses OBS is
+  // given for the overlays are the Studio's own (SKP_HOSTS, SKP_PUBLIC_URL) and shown nowhere else.
+  const addresses = throughRelay(ctx.session) && infoR.status === 'fulfilled' ? appAddressRows(infoR.value?.appAddresses) : [];
+  mount(panel, h('div.stack', health, platform,
+    addresses.length ? card('Overlay addresses', h('p.muted', 'Where OBS, or another app, opens the overlays.'), kv(addresses)) : null));
 }

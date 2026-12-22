@@ -33,6 +33,20 @@ is set.
   taller buttons (the same place on every page), an empty list's title is in the heading face (as
   written, not uppercase: it can carry a name), a tab is as tall as Relay's (41 px), and on a phone
   the title keeps its size.
+- **Settings and Connections, through Relay Pro, without what Relay Pro's own pages do.** For
+  someone who came through Relay Pro (not on Overlay's own port, where every page is as it was):
+  - **Users** is no tab: people, their roles, passwords and two-factor are managed in Relay Pro's
+    settings. Its address (`#/settings/users`) says so, with a button to Relay Pro's Users tab.
+  - **Security** is no tab: who can reach it, and HTTPS, are Relay Pro's Remote access and HTTPS
+    tabs. Its address (`#/settings/security`) says so, with buttons to both. The addresses OBS
+    opens the overlays at, which only that tab had, are in **About** ("Overlay addresses").
+  - **Appearance** has what works under Relay Pro's header, the density. The theme and the accent
+    are not listed, and the installation's name and logo (the Studio's own header only) are away.
+  - **Connections** says that Twitch, Kick, YouTube and the other platforms are connected in Relay
+    Pro, under Accounts, in place of "Coming in later versions". The connections it has stay; a
+    connection to another server is set up from "Connect another server", closed until asked for.
+  Relay Pro's Settings and Accounts pages are its admins': anyone else reads "Ask an
+  administrator" where an admin gets the link, as on the API tokens tab.
 - **Fixed: a template's live preview through Relay Pro.** The preview was asked for at the root
   `/o/~p.…`, which Relay forwards without saying who is signed in, so it stayed empty (401). It is
   asked for under the base path now, like the preview images.
