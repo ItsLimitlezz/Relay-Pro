@@ -11,7 +11,7 @@ import { REPO_URL } from '@shared/shell';
 import { SWITCHER, VIDEO } from '@shared/words';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
 import type { ApiScope, ApiTokenInfo, ConnectedApp, PairingRequest, ProfileSummary, ScopeUpgradeRequest } from '@shared/types';
-import { API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
+import { ADMIN_ONLY_SCOPES, API_SCOPES, DEFAULT_PROFILE_ID } from '@shared/types';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Button, buttonClass } from '../../components/Button';
@@ -742,8 +742,9 @@ export function NewTokenForm({
     setErrors(v);
     setFormError(null);
     if (hasErrors(v)) return;
-    if (profileId !== null && scopes.includes('system:admin')) {
-      setFormError(`${API_SCOPE_INFO['system:admin'].label} changes the whole server: choose "Every profile" for this token.`);
+    const adminOnly = scopes.find((s) => ADMIN_ONLY_SCOPES.includes(s));
+    if (profileId !== null && adminOnly !== undefined) {
+      setFormError(`${API_SCOPE_INFO[adminOnly].label} is for the whole server: choose "Every profile" for this token.`);
       return;
     }
     setBusy(true);

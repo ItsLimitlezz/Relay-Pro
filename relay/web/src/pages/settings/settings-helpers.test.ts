@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TranscodeCapabilities } from '@shared/api';
 import type { AuditEntry, FieldSpec } from '@shared/types';
+import { API_SCOPES } from '@shared/types';
 import {
+  API_SCOPE_INFO,
   apiSiteRoot,
   appendAudit,
   appFormValues,
@@ -234,5 +236,18 @@ describe('transcodeSummary', () => {
     expect(transcodeSummary({ ...base, state: 'unavailable', error: "FFmpeg can't run: spawn ffmpeg ENOENT" })).toBe(
       "Unavailable: FFmpeg can't run: spawn ffmpeg ENOENT",
     );
+  });
+});
+
+describe('API_SCOPE_INFO', () => {
+  it('names and explains every scope, each with its own label', () => {
+    for (const scope of API_SCOPES) {
+      const info = API_SCOPE_INFO[scope];
+      expect(info, scope).toBeDefined();
+      expect(info.label.trim(), scope).not.toBe('');
+      expect(info.help.trim(), scope).not.toBe('');
+    }
+    const labels = API_SCOPES.map((scope) => API_SCOPE_INFO[scope].label);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });
