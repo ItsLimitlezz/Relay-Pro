@@ -7,6 +7,23 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**The header stays between pages.** No API revision, no database schema change.
+
+### Changed
+- **The header no longer vanishes while a page loads:** coming back from Live, Shows, Overlays,
+  Templates or Media, and on any reload, the header with its menu and the bottom line are on screen
+  from the first moment, with the page's spinner inside the frame, instead of an empty page with a
+  spinner in the middle. Those five pages do the same, with the same spinner in the same place. The
+  browser remembers a name, a role and the build for this (nothing secret) and forgets them at
+  sign-out; what a person may open is still decided by the server.
+- **The header's fonts and logo load with the page,** so its words no longer change typeface, and
+  the menu no longer shifts sideways, a moment after they appear.
+
+### Fixed
+- **Overlay pages and the Switcher no longer fail to load now and then.** Relay kept its connections
+  to them open, and one could be closed just as Relay used it again: the page's file or data came
+  back as `502`. A read is now sent once more, and a change goes over a connection of its own.
+
 **Relay Max: an overlay goes on stream with one click.** No API revision, no database schema
 change. Relay Pro is unchanged.
 

@@ -313,6 +313,13 @@ one app, so it looks and behaves like one.
   shows; the profile on screen is the one Relay's web UI remembers in the browser), and Relay's
   footer from the shell's `version`. The tab's icon is Relay's, the pages' own words say Relay
   Pro, and a theme or an accent chosen in the Studio is not applied under this header.
+- **The frame from the first paint.** Going between the two halves stays a full page load, and the
+  frame is there through it: each half draws it before anything is asked, from what this browser
+  remembers (Relay: who it was last drawn for and the build; the Studio: Relay's last shell answer,
+  checked again as untrusted input), and the live answers take their place. A remembered menu is
+  on screen for someone else no longer than the session's answer takes; a sign-out forgets it. The
+  page that is loading shows the same spinner in the same place in both halves. Details:
+  `docs/relay-pro/STUDIO.md` → The frame from the first paint.
 - **One look.** Overlay's admin stylesheet takes Relay's design tokens from
   `relay/web/src/styles.css` (colours, fonts, radii, spacing, buttons, inputs, cards, tables, focus
   rings; Night by default, Paper with `prefers-color-scheme: light`). Relay's fonts are at

@@ -102,6 +102,9 @@
   --bar-h: 56px;
   --nav-h: 40px;
   --topbar-h: calc(var(--bar-h) + var(--nav-h));
+  /* The bottom line of every page (.app-footer), one line of it (54.06 px), rounded up: a page
+     that is loading is never taller than the window. */
+  --footer-h: 55px;
   --gutter: 16px;
 }
 
@@ -1526,6 +1529,16 @@ img {
   padding: 24px var(--gutter);
   color: var(--text-muted);
   text-align: center;
+}
+
+/* A page loading inside the frame: the spinner in the middle of the room between the header and
+   the bottom line, whether that line is there yet or not, so it stays where it is from the first
+   paint to the page. The Studio's pages have theirs in the same place (overlay/src/ui/styles.css,
+   .loading under Relay Pro's header). */
+.main > .full-center {
+  min-height: calc(100dvh - var(--topbar-h) - 60px - var(--footer-h));
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 /* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */

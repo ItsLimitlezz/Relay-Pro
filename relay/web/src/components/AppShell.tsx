@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { VersionResponse } from '@shared/api';
 import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
 import { IS_MAX, PRODUCT_NAME } from '../edition';
-import type { SessionStatus } from '@shared/types';
+import type { Role, SessionStatus } from '@shared/types';
 import { api } from '../api';
 import { isServerPage, Link, normalizePath, useRoute } from '../router';
 import { useAuth } from '../state/auth';
+import { readBuild, storeBuild } from '../state/frame';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
@@ -30,9 +31,14 @@ import { VideoChip } from './VideoChip';
  * with "--pro-", in overlay/src/ui/pro-shell.js and the block "RELAY PRO HEADER" of
  * overlay/src/ui/styles.css. Keep them in step (docs/relay-pro/STUDIO.md → One interface);
  * overlay/test/ui-pro-shell.test.js compares the two part by part.
+ *
+ * `pending`: while the session is being read on a page load (App.tsx), the frame is drawn for the
+ * person this browser remembers (state/frame.ts), so the header is there from the first paint and
+ * nothing moves when the session answers; the signed-in person takes their place then.
  */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, pending = null }: { children: ReactNode; pending?: { username: string; role: Role } | null }) {
   const { user, logout } = useAuth();
+  const who = user ?? pending;
   const { current } = useProfileContext();
   const route = useRoute();
   const studio = useStudioState();
@@ -58,7 +64,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // this server is on. It comes with the same answer as the Studio's (and is remembered with it),
   // so the menu is still drawn once, and a server with CTD OBS off is asked nothing more.
   const obsOn = useServerObsOn();
-  const items = studio.known ? shellNav(user?.role ?? 'operator', studio.enabled, obsOn) : [];
+  // Nor before it is known who for: an admin's menu has items an operator's has not.
+  const known = studio.known && who !== null;
+  const items = known ? shellNav(who.role, studio.enabled, obsOn) : [];
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -84,13 +92,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TestModeIndicator />
           {IS_MAX && <VideoChip />}
           <LiveIndicator />
-          {user && <UserMenu username={user.username} role={user.role} links={shellAccountLinks(user.role, studio.enabled, obsOn)} onLogout={() => void logout()} />}
+          {who && <UserMenu username={who.username} role={who.role} links={shellAccountLinks(who.role, studio.enabled, obsOn)} onLogout={() => void logout()} />}
         </div>
-        <MainNav items={items} currentPath={route.path} open={navOpen} busy={!studio.known}>
-          {user && (
+        <MainNav items={items} currentPath={route.path} open={navOpen} busy={!known}>
+          {who && (
             <div className="nav-mobile-footer">
               <span className="muted small truncate">
-                Signed in as <strong>{user.username}</strong> ({user.role})
+                Signed in as <strong>{who.username}</strong> ({who.role})
               </span>
               <Button size="sm" onClick={() => void logout()}>
                 Log out
@@ -149,16 +157,24 @@ export function versionLabel(v: VersionResponse): { version: string; build: stri
   };
 }
 
-/** Bottom line of every page: app version, build (commit + date) and API revision. */
+/**
+ * Bottom line of every page: app version, build (commit + date) and API revision. Drawn at once
+ * from what this browser last read (state/frame.ts), so the line is there with the header on a
+ * page load; the server's answer takes its place.
+ */
 function AppFooter() {
-  const [info, setInfo] = useState<VersionResponse | null>(null);
+  const [info, setInfo] = useState<VersionResponse | null>(() => readBuild());
   const connected = useLiveStatus();
   // Re-read after the live connection comes back: that's when an updated server restarted.
   useEffect(() => {
     if (!connected) return;
     let cancelled = false;
     api.version().then(
-      (v) => !cancelled && setInfo(v),
+      (v) => {
+        if (cancelled) return;
+        setInfo(v);
+        storeBuild(v);
+      },
       () => {},
     );
     return () => {

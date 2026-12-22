@@ -155,7 +155,7 @@ test('through the proxy at /studio/: the UI, its files, setup and the API; overl
   const direct = await (await fetch(`${platform.url}/api/v1/overlays/diag/url`, { headers: signed })).json();
   assert.equal(new URL(direct.urls[0].url).origin, platform.url);
   const index2 = await fetch(`${platform.url}/`);
-  assert.match(await index2.text(), /<script type="module" src="ui\/app\.js"><\/script>/);
+  assert.match(await index2.text(), /<script type="module" src="ui\/app\.js" blocking="render"><\/script>/);
 });
 
 test('a proxy that doesn\'t say its prefix moves nothing: overlay URLs keep the platform\'s address', async (t) => {

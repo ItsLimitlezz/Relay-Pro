@@ -295,77 +295,94 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         unavailable(res, page, fwd.token !== undefined);
         return;
       }
-      let headers: OutgoingHttpHeaders;
-      try {
-        const { token } = fwd;
-        const identity = token ? (opts.identity?.headersForToken?.(token, req.method, path) ?? {}) : studioRequestHeaders(opts.identity ?? null, req, path, prefix);
-        headers = upstreamHeaders(req, opts.target, prefix, identity);
-        if (token) for (const name of ['authorization', 'cookie', 'origin', 'referer', 'x-skp-csrf']) delete headers[name];
-      } catch (err) {
-        opts.log.warn({ error: err instanceof Error ? err.message : String(err) }, 'studio proxy: could not build the request');
-        req.raw.resume();
-        sendRaw(res, 500, { error: 'Internal error', code: 'studio_proxy' });
-        return;
-      }
-      const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent });
-      let answered = false;
-      upstream.on('response', (up) => {
-        answered = true;
-        // Overlay's answer as it is: its own security headers (CSP, CORS for overlay pages), not
-        // the ones Relay's helmet put on the raw response for Relay's own pages.
-        for (const name of res.getHeaderNames()) res.removeHeader(name);
-        const out: OutgoingHttpHeaders = {};
-        for (const [name, value] of Object.entries(up.headers)) {
-          if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
-        }
-        // Relay's session cookie is Relay's to set and to clear, never Overlay's (isRelaySetCookie).
-        const cookies = (up.headers['set-cookie'] ?? []).filter((line) => !isRelaySetCookie(line));
-        if (cookies.length) out['set-cookie'] = cookies;
-        else delete out['set-cookie'];
-        if (fwd.answerHeaders) Object.assign(out, fwd.answerHeaders);
-        // Overlay's own count of a token's requests; the limit that holds is Relay's, over all of the API.
-        // And no cookies on this API, from either half.
-        if (fwd.token) for (const name of Object.keys(out)) if (name.startsWith('ratelimit') || name === 'set-cookie' || name === 'access-control-allow-credentials') delete out[name];
-        res.writeHead(up.statusCode ?? 502, up.statusMessage, { ...out, ...closeIfUnread(res) });
-        // Server-Sent Events: headers now, each event as it comes.
-        if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
-          res.socket?.setNoDelay(true);
-          res.flushHeaders();
-          // Overlay checked the identity once, when the stream opened: Relay ends it when the
-          // person signs out of Relay (or is removed), as Overlay does for its own sessions.
-          const still = fwd.stillAllowed;
-          if (still) {
-            const timer = setInterval(() => {
-              if (!still()) {
-                clearInterval(timer);
-                upstream.destroy();
-                res.destroy();
-              }
-            }, opts.recheckMs ?? 30_000);
-            timer.unref();
-            res.on('close', () => clearInterval(timer));
-          }
-        }
-        up.on('error', () => res.destroy());
-        up.pipe(res);
-      });
-      upstream.on('error', (err) => {
-        if (answered || res.headersSent) {
-          res.destroy();
+      // Overlay closes a connection that has been idle for 5 s, and a request can be written just as
+      // it does: the connection breaks with nothing answered. A read is then sent once more. A
+      // change can't be (Overlay may have made it), so it never goes over a connection kept from
+      // before: it gets its own, which on loopback costs nothing.
+      const read = (req.method === 'GET' || req.method === 'HEAD') && req.headers['content-length'] === undefined && req.headers['transfer-encoding'] === undefined;
+      let current: http.ClientRequest | undefined;
+      const send = (again: boolean): void => {
+        let headers: OutgoingHttpHeaders;
+        try {
+          const { token } = fwd;
+          const identity = token ? (opts.identity?.headersForToken?.(token, req.method, path) ?? {}) : studioRequestHeaders(opts.identity ?? null, req, path, prefix);
+          headers = upstreamHeaders(req, opts.target, prefix, identity);
+          if (token) for (const name of ['authorization', 'cookie', 'origin', 'referer', 'x-skp-csrf']) delete headers[name];
+        } catch (err) {
+          opts.log.warn({ error: err instanceof Error ? err.message : String(err) }, 'studio proxy: could not build the request');
+          req.raw.resume();
+          sendRaw(res, 500, { error: 'Internal error', code: 'studio_proxy' });
           return;
         }
-        opts.log.debug({ error: err.message }, 'studio proxy: Overlay not reachable');
-        // Read and drop the rest of the body, so the answer arrives and the connection stays usable.
-        req.raw.unpipe(upstream);
-        req.raw.resume();
-        unavailable(res, page, fwd.token !== undefined);
-      });
+        const upstream = http.request({ host: opts.target.host, port: opts.target.port, method: req.method, path, headers, agent: read && !again ? agent : false });
+        current = upstream;
+        let answered = false;
+        upstream.on('response', (up) => {
+          answered = true;
+          // Overlay's answer as it is: its own security headers (CSP, CORS for overlay pages), not
+          // the ones Relay's helmet put on the raw response for Relay's own pages.
+          for (const name of res.getHeaderNames()) res.removeHeader(name);
+          const out: OutgoingHttpHeaders = {};
+          for (const [name, value] of Object.entries(up.headers)) {
+            if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
+          }
+          // Relay's session cookie is Relay's to set and to clear, never Overlay's (isRelaySetCookie).
+          const cookies = (up.headers['set-cookie'] ?? []).filter((line) => !isRelaySetCookie(line));
+          if (cookies.length) out['set-cookie'] = cookies;
+          else delete out['set-cookie'];
+          if (fwd.answerHeaders) Object.assign(out, fwd.answerHeaders);
+          // Overlay's own count of a token's requests; the limit that holds is Relay's, over all of the API.
+          // And no cookies on this API, from either half.
+          if (fwd.token) for (const name of Object.keys(out)) if (name.startsWith('ratelimit') || name === 'set-cookie' || name === 'access-control-allow-credentials') delete out[name];
+          res.writeHead(up.statusCode ?? 502, up.statusMessage, { ...out, ...closeIfUnread(res) });
+          // Server-Sent Events: headers now, each event as it comes.
+          if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+            res.socket?.setNoDelay(true);
+            res.flushHeaders();
+            // Overlay checked the identity once, when the stream opened: Relay ends it when the
+            // person signs out of Relay (or is removed), as Overlay does for its own sessions.
+            const still = fwd.stillAllowed;
+            if (still) {
+              const timer = setInterval(() => {
+                if (!still()) {
+                  clearInterval(timer);
+                  upstream.destroy();
+                  res.destroy();
+                }
+              }, opts.recheckMs ?? 30_000);
+              timer.unref();
+              res.on('close', () => clearInterval(timer));
+            }
+          }
+          up.on('error', () => res.destroy());
+          up.pipe(res);
+        });
+        upstream.on('error', (err) => {
+          if (answered || res.headersSent) {
+            res.destroy();
+            return;
+          }
+          if (read && !again && upstream.reusedSocket && !res.destroyed) {
+            send(true);
+            return;
+          }
+          opts.log.debug({ error: err.message }, 'studio proxy: Overlay not reachable');
+          // Read and drop the rest of the body, so the answer arrives and the connection stays usable.
+          req.raw.unpipe(upstream);
+          req.raw.resume();
+          unavailable(res, page, fwd.token !== undefined);
+        });
+        // A read has no body: its end is said here, so that it can be sent again.
+        if (read) upstream.end();
+        else req.raw.pipe(upstream);
+      };
       // The client went away (a closed tab ends its event stream): end the upstream request too.
       res.on('close', () => {
-        if (!res.writableFinished) upstream.destroy();
+        if (!res.writableFinished) current?.destroy();
       });
-      req.raw.on('error', () => upstream.destroy());
-      req.raw.pipe(upstream);
+      req.raw.on('error', () => current?.destroy());
+      if (read) req.raw.resume();
+      send(false);
     },
 
     close() {

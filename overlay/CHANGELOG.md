@@ -12,6 +12,13 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **The header stays when a page opens.** In Relay Pro, opening Live, Shows, Overlays, Templates or
+  Media from another page no longer shows an empty page with "Loading…" in a corner that then jumps
+  down when the header arrives. The header and menu are there from the first moment (the browser
+  remembers them from the last visit; Relay still decides what is shown, and signing out forgets
+  them), and a page that is loading shows the same spinner in the same place as the rest of Relay
+  Pro. The page also asks for everything it needs at once, so it is ready sooner. On CTD Overlay's
+  own address nothing changes.
 - **Inside Relay Max, "Add to the Switcher".** An overlay's page has one button that puts the
   overlay into the scene on air in the Switcher, at its own size, on top, and says what happened.
   The page sends the overlay's id only; Relay's server does the rest. The URLs to copy stay,

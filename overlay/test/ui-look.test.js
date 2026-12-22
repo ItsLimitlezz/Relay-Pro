@@ -32,7 +32,7 @@ test('the tokens are Relay\'s: every colour, shadow and radius of its Night and 
   const page = ours.slice(0, ours.indexOf('RELAY PRO HEADER: BEGIN')); // the header block has its own
   // What is Relay's alone: its faces (asked for only under its header), its header's sizes, the
   // ring (an outline here), a shadow it sets to none, and its session test mode.
-  const notHere = /^--(font|mono|font-heading|font-display|bar-h|nav-h|topbar-h|focus-ring|shadow-sm|test|test-fg|test-soft)$/;
+  const notHere = /^--(font|mono|font-heading|font-display|bar-h|nav-h|topbar-h|footer-h|focus-ring|shadow-sm|test|test-fg|test-soft)$/;
   const same = (theirs, mine, what) => {
     const names = Object.keys(theirs).filter((n) => !notHere.test(n));
     assert.ok(names.length >= 10, `${what}: ${names.length} tokens read`);

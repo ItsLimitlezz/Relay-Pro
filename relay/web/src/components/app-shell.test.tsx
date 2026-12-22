@@ -7,7 +7,9 @@ import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, STUDIO_SETTINGS_LI
 import { API_DOCS_URL } from '../pages/settings/ApiTab';
 import { API_SCOPE_INFO } from '../pages/settings/settings-helpers';
 import { StudioSettingsSection } from '../pages/settings/StudioSection';
-import { MainNav, UserMenu } from './AppShell';
+import { AuthProvider } from '../state/auth';
+import { LiveProvider } from '../state/live';
+import { AppShell, MainNav, UserMenu } from './AppShell';
 import { AuthLayout } from './AuthLayout';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -70,6 +72,36 @@ describe('the menu before it is known whether the Studio is on', () => {
     const out = html(<MainNav items={[]} currentPath="/" open={false} busy />);
     expect(out).toBe('<nav id="main-nav" class="nav" aria-label="Main" aria-busy="true"><div class="nav-inner"></div></nav>');
     expect(html(<MainNav items={shellNav('operator', false)} currentPath="/" open={false} />)).not.toContain('aria-busy');
+  });
+});
+
+describe('the frame while the session is being read (AppShell with someone pending)', () => {
+  const frame = (pending?: { username: string; role: 'admin' | 'operator' }) =>
+    html(
+      <AuthProvider>
+        <LiveProvider>
+          <AppShell pending={pending}>page</AppShell>
+        </LiveProvider>
+      </AuthProvider>,
+    );
+
+  it('is drawn for the person remembered: their menu and their name, before anyone is known to be signed in', () => {
+    const admin = frame({ username: 'alex', role: 'admin' });
+    expect(links(admin.slice(admin.indexOf('<nav'), admin.indexOf('<div class="nav-mobile-footer">'))).map(([label]) => label)).toEqual(shellNav('admin', false).map((item) => item.label));
+    expect(admin).toContain('aria-label="Account menu for alex"');
+    expect(admin).toContain('Signed in as <strong>alex</strong> (admin)');
+    expect(admin).not.toContain('aria-busy');
+    const operator = frame({ username: 'sam', role: 'operator' });
+    expect(links(operator.slice(operator.indexOf('<nav'), operator.indexOf('<div class="nav-mobile-footer">'))).map(([label]) => label)).toEqual(shellNav('operator', false).map((item) => item.label));
+    expect(operator).toContain('aria-label="Account menu for sam"');
+  });
+
+  it('with nobody to draw it for, keeps the brand and the menu\'s row, empty and busy: nobody\'s menu, the same height', () => {
+    const out = frame();
+    expect(out).toContain('<span class="brand-text">Relay Pro</span>');
+    expect(out).toContain('<nav id="main-nav" class="nav" aria-label="Main" aria-busy="true"><div class="nav-inner"></div></nav>');
+    expect(out).not.toContain('user-menu');
+    expect(out).toContain('<main class="main" id="main">page</main>');
   });
 });
 

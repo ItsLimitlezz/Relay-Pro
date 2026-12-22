@@ -15,7 +15,7 @@ import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
 import { overlayName, productName, relayName, setRelayPro, switcherName } from '../src/ui/names.js';
-import { currentItem, currentProfileId, formatDuration, liveProfilesText, pairingText, pendingPairings, readShell, readStatus, REPO_URL, routeOf, safePath, showLiveSummary, signInAddress, versionLabel } from '../src/ui/pro-shell.js';
+import { BRAND_KEY, BRANDS, currentItem, currentProfileId, forget, formatDuration, FRAME_KEY, liveProfilesText, pairingText, pendingPairings, readKept, readShell, readStatus, recall, remember, REPO_URL, routeOf, safePath, sameShell, showLiveSummary, signInAddress, versionLabel } from '../src/ui/pro-shell.js';
 import { profileWords } from '../src/ui/streams.js';
 import { browserSkip, launchBrowser } from './cdp.js';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir, TESTBED } from './helpers.js';
@@ -77,7 +77,9 @@ function sign(secret, claims) {
 // the person signed in to Relay; signed out, a page load goes to /login?next=… and an API call
 // gets 401. Like Relay's own server: GET /api/pro/shell (relay.shell: the answer's body, or a
 // function that answers; undefined is a 404), GET /api/auth/me, POST /api/auth/logout, and pages
-// at /, /login, /chat… relay.requests is every request it got.
+// at /, /login, /chat… relay.requests is every request it got. relay.who is the person signed in
+// to Relay (the owner unless a test says otherwise); relay.slow(path) is how many ms an answer to
+// that path is held back (a far-away server), none by default.
 async function relayPro(t, { managed = true } = {}) {
   const root = tempDir(t);
   const secret = randomBytes(32);
@@ -94,13 +96,19 @@ async function relayPro(t, { managed = true } = {}) {
   defer(t, () => platform.stop());
   const target = new URL(platform.url);
 
-  const relay = { platform, shell: SHELL, status: STATUS, signedIn: true, logoutStatus: 200, refuse: undefined, requests: [] };
+  const relay = { platform, shell: SHELL, status: STATUS, signedIn: true, logoutStatus: 200, refuse: undefined, requests: [], who: OWNER, slow: undefined };
   const json = (res, status, body, headers = {}) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }).end(JSON.stringify(body));
   const page = (res, title) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><link rel="icon" href="/favicon.svg"></head><body><h1>${title}</h1></body></html>`);
   const server = http.createServer((req, res) => {
+    const at = new URL(req.url, 'http://relay.invalid').pathname;
+    relay.requests.push({ method: req.method, path: at, headers: req.headers, at: Date.now() });
+    const ms = relay.slow?.(at) || 0;
+    if (ms) setTimeout(() => answer(req, res), ms);
+    else answer(req, res);
+  });
+  function answer(req, res) {
     const url = new URL(req.url, 'http://relay.invalid');
     const at = url.pathname;
-    relay.requests.push({ method: req.method, path: at, headers: req.headers });
     if (at === PREFIX || at.startsWith(`${PREFIX}/`)) {
       if (managed && (!relay.signedIn || relay.refuse?.(at))) {
         // A page load goes to the sign-in page; a script's request (the app's files too) gets 401.
@@ -117,7 +125,7 @@ async function relayPro(t, { managed = true } = {}) {
       if (headers.origin === own) headers.origin = target.origin;
       if (managed) {
         const iat = Date.now();
-        headers[IDENTITY_HEADER] = sign(secret, { v: 1, sid: 'sid-00000001-abcdefghij', ...OWNER, iat, exp: iat + 30_000, jti: randomBytes(16).toString('base64url'), m: req.method, p: asked });
+        headers[IDENTITY_HEADER] = sign(secret, { v: 1, sid: 'sid-00000001-abcdefghij', ...relay.who, iat, exp: iat + 30_000, jti: randomBytes(16).toString('base64url'), m: req.method, p: asked });
       }
       const forwarded = http.request({ host: target.hostname, port: target.port, method: req.method, path: asked, headers }, (up) => {
         // The session cookie Relay gave at sign-in, here with the Studio's page.
@@ -173,7 +181,7 @@ async function relayPro(t, { managed = true } = {}) {
     } else {
       res.writeHead(404).end();
     }
-  });
+  }
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   defer(t, () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
   relay.url = `http://127.0.0.1:${server.address().port}`;
@@ -805,6 +813,9 @@ test('the live side for someone who is not an admin, and when Relay\'s answer is
 
   // A shell that names no place to ask (an older Relay): the header without the live side, and
   // without a footer when it names no build. Nothing asked.
+  // (As on a first visit: the header this browser remembers from the page before did name one,
+  // and would ask it once before Relay's answer takes its place.)
+  await page.eval(`localStorage.removeItem(${JSON.stringify(FRAME_KEY)})`);
   const asked = relay.asked('/api/pro/status').length;
   relay.shell = { ...OPERATOR_SHELL, live: undefined, version: undefined };
   await page.goto(`${relay.url}/studio/?older`);
@@ -1412,4 +1423,497 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] section.card h2")].map((h) => h.textContent)'), ['How the admin looks']);
   // Nothing failed but the shell this test took away.
   assert.deepEqual(page.problems.filter((p) => !p.includes('/api/pro/shell')), []);
+});
+
+// ---- the frame from the first paint ------------------------------------------------------------
+// Going between Relay's pages and the Studio's is a page load. The Studio remembers Relay's last
+// answer in this browser and draws the frame from it before anything is asked (pro-shell.js:
+// recall, remember, forget; first-paint.js; app.js start()).
+const FIRST_PAINT = fileURLToPath(new URL('../src/ui/first-paint.js', import.meta.url));
+const RELAY_FRAME = fileURLToPath(new URL('../../relay/web/src/state/frame.ts', import.meta.url));
+const STUDIO = '/studio/';
+function memoryStorage(initial = {}) {
+  const items = new Map(Object.entries(initial));
+  return { items, getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)); }, removeItem: (k) => { items.delete(k); } };
+}
+const blockedStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+
+test('the frame this browser remembers: Relay\'s answer as checked, whose it is and which product; only under a path, and nothing secret', () => {
+  const shell = readShell(SHELL);
+  const storage = memoryStorage();
+  const at = { storage, pathname: STUDIO };
+  assert.equal(recall(at), undefined, 'a first visit');
+  remember(shell, { id: 'usr_1', role: 'owner', csrf: 'a-csrf-token', token: 'a-session-token' }, at);
+  assert.deepEqual([...storage.items.keys()].sort(), [BRAND_KEY, FRAME_KEY].sort());
+  assert.equal(storage.getItem(BRAND_KEY), 'Relay Pro');
+  const stored = JSON.parse(storage.getItem(FRAME_KEY));
+  assert.deepEqual(Object.keys(stored).sort(), ['id', 'role', 'shell', 'v']);
+  assert.doesNotMatch(storage.getItem(FRAME_KEY), /a-csrf-token|a-session-token/, 'of the session, only whose it is');
+  const back = recall(at);
+  assert.deepEqual(back, { brand: 'Relay Pro', who: { id: 'usr_1', role: 'owner' }, shell });
+  // What Relay then answers with is the same frame: nothing is drawn again (app.js).
+  assert.equal(sameShell(back.shell, readShell(SHELL)), true);
+  assert.equal(sameShell(back.shell, readShell({ ...SHELL, nav: NAV.slice(0, -1) })), false);
+  assert.equal(sameShell(back.shell, readShell(OPERATOR_SHELL)), false);
+  assert.equal(sameShell(undefined, shell), false);
+  assert.equal(sameShell(undefined, undefined), false);
+  // What Relay's answer has beyond the frame is not kept: readShell() leaves it out.
+  remember(readShell({ ...SHELL, token: 'tok-in-the-answer', user: { ...SHELL.user, more: 'more-about-the-user' } }), { id: 'usr_1', role: 'owner' }, at);
+  assert.doesNotMatch(storage.getItem(FRAME_KEY), /tok-in-the-answer|more-about-the-user/);
+
+  // The Studio's own port ("/"): nothing read, nothing written.
+  assert.equal(recall({ storage, pathname: '/' }), undefined);
+  const own = memoryStorage();
+  remember(shell, { id: 'usr_1', role: 'owner' }, { storage: own, pathname: '/' });
+  assert.equal(own.items.size, 0);
+  // Any path under one is Relay Pro's place for it.
+  assert.equal(recall({ storage, pathname: '/studio/index.html' })?.brand, 'Relay Pro');
+
+  // A sign-out forgets whose frame it was; which product this is stays, so the next person's page
+  // still has the frame's place from its first paint.
+  forget({ storage });
+  assert.deepEqual([...storage.items.keys()], [BRAND_KEY]);
+  assert.deepEqual(recall(at), { brand: 'Relay Pro' });
+  forget({ product: true, storage });
+  assert.equal(storage.items.size, 0);
+  assert.equal(recall(at), undefined);
+
+  // Relay Max is the other product; any other name is nobody's frame to draw.
+  remember(readShell({ ...SHELL, brand: 'Relay Max' }), { id: 'usr_1', role: 'owner' }, at);
+  assert.equal(recall(at).brand, 'Relay Max');
+  assert.deepEqual(BRANDS, ['Relay Pro', 'Relay Max']);
+  const other = memoryStorage();
+  remember(readShell({ ...SHELL, brand: 'Some Other Thing' }), { id: 'usr_1', role: 'owner' }, { storage: other, pathname: STUDIO });
+  assert.equal(other.getItem(BRAND_KEY), null);
+  assert.equal(recall({ storage: other, pathname: STUDIO }), undefined);
+  // The server changed over to the other product since: its name, and not that person's frame under it.
+  storage.setItem(BRAND_KEY, 'Relay Pro');
+  assert.deepEqual(recall(at), { brand: 'Relay Pro' });
+  // Without whose it is, nothing is kept.
+  const nobody = memoryStorage();
+  remember(shell, undefined, { storage: nobody, pathname: STUDIO });
+  remember(shell, { role: 'owner' }, { storage: nobody, pathname: STUDIO });
+  remember(undefined, { id: 'usr_1', role: 'owner' }, { storage: nobody, pathname: STUDIO });
+  assert.equal(nobody.items.size, 0);
+
+  // Storage that can't be used (blocked, private): as on a first visit, and nothing throws.
+  assert.equal(recall({ storage: blockedStorage, pathname: STUDIO }), undefined);
+  assert.equal(recall({ storage: undefined, pathname: STUDIO }), undefined);
+  assert.doesNotThrow(() => remember(shell, { id: 'usr_1', role: 'owner' }, { storage: blockedStorage, pathname: STUDIO }));
+  assert.doesNotThrow(() => forget({ product: true, storage: blockedStorage }));
+});
+
+test('what is remembered is untrusted when read back: checked as Relay\'s answer is, or not used at all', () => {
+  const shell = readShell(SHELL);
+  const kept = (over = {}) => JSON.stringify({ v: 1, id: 'usr_1', role: 'owner', shell, ...over });
+  assert.deepEqual(readKept(kept()), { id: 'usr_1', role: 'owner', shell });
+  // Checking what was checked changes nothing: the frame drawn from memory is the frame Relay's
+  // answer draws, so the answer finds nothing to redraw.
+  for (const answer of [SHELL, OPERATOR_SHELL, { ...SHELL, nav: NAV_WITH_OBS, brand: 'Relay Max' }]) assert.deepEqual(readShell(readShell(answer)), readShell(answer));
+  const junk = {
+    'nothing': null, 'not text': { v: 1 }, 'not JSON': '{"v":1,', 'a list': '[]', 'a word': '"frame"', 'empty': '',
+    'another version': kept({ v: 2 }), 'no version': kept({ v: undefined }),
+    'nobody': kept({ id: undefined }), 'an id that is not one': kept({ id: 'usr 1<script>' }), 'an id too long': kept({ id: 'u'.repeat(81) }),
+    'no role': kept({ role: undefined }), 'a role that is not one': kept({ role: 'Owner!' }),
+    'no shell': kept({ shell: undefined }), 'a shell with no menu': kept({ shell: { ...shell, nav: [] } }), 'a shell with nobody': kept({ shell: { ...shell, user: {} } }),
+    'far too long': kept({ pad: 'x'.repeat(20000) }),
+  };
+  for (const [what, raw] of Object.entries(junk)) {
+    assert.equal(readKept(raw), undefined, what);
+    assert.deepEqual(recall({ storage: memoryStorage({ [BRAND_KEY]: 'Relay Pro', ...(typeof raw === 'string' ? { [FRAME_KEY]: raw } : {}) }), pathname: STUDIO }), { brand: 'Relay Pro' }, what);
+  }
+  // Written by something else on this origin: an address that leaves it or runs a script is left
+  // out, as from Relay's answer; the rest is still only text and paths.
+  const planted = readKept(kept({
+    shell: {
+      ...SHELL,
+      nav: [...NAV, { id: 'x', label: 'X', href: 'javascript:alert(1)' }, { id: 'y', label: 'Y', href: 'https://evil.example/' }, { id: 'z', label: 'Z', href: '//evil.example/' }],
+      account: [{ id: 'a', label: 'A', href: 'data:text/html,<script>alert(1)</script>' }],
+      logout: { ...LOGOUT, path: 'https://evil.example/logout', next: 'https://evil.example/' },
+    },
+  }));
+  assert.deepEqual(planted?.shell.nav, shell.nav);
+  assert.deepEqual(planted.shell.account, []);
+  assert.doesNotMatch(JSON.stringify(planted), /evil\.example|javascript:|data:/);
+  // The product's name is one of the two, or nothing is drawn: never a name someone wrote there.
+  assert.equal(recall({ storage: memoryStorage({ [BRAND_KEY]: '<img src=x onerror=alert(1)>', [FRAME_KEY]: kept() }), pathname: STUDIO }), undefined);
+});
+
+test('the three places that name what this browser remembers agree: pro-shell.js, first-paint.js, Relay\'s web UI', { skip: existsSync(RELAY_FRAME) ? false : 'Relay\'s web UI is not beside overlay/ (not Relay Pro\'s checkout)' }, () => {
+  const firstPaint = readFileSync(FIRST_PAINT, 'utf8');
+  const relay = readFileSync(RELAY_FRAME, 'utf8');
+  assert.ok(firstPaint.includes(`localStorage.getItem('${BRAND_KEY}')`), 'first-paint.js reads the product under the same key');
+  for (const brand of BRANDS) assert.ok(firstPaint.includes(`'${brand}'`), `first-paint.js knows ${brand}`);
+  assert.match(relay, new RegExp(`BRAND_STORAGE_KEY = '${BRAND_KEY.replace('.', '\\.')}'`));
+  assert.match(relay, new RegExp(`STUDIO_FRAME_STORAGE_KEY = '${FRAME_KEY.replaceAll('.', '\\.')}'`));
+
+  // The header's faces, asked for with the page (first-paint.js here, <link rel="preload"> in
+  // Relay's page): the files the header's own stylesheet names, the same on both sides.
+  const css = readFileSync(fileURLToPath(new URL('../src/ui/styles.css', import.meta.url)), 'utf8');
+  const header = css.slice(css.indexOf('RELAY PRO HEADER: BEGIN'));
+  const faces = [...header.matchAll(/@font-face \{[^}]*url\('(\/fonts\/[\w-]+\.woff2)'\)/g)].map((m) => m[1]).sort();
+  assert.equal(faces.length, 3);
+  assert.deepEqual([...firstPaint.matchAll(/'(\/fonts\/[\w-]+\.woff2)'/g)].map((m) => m[1]).sort(), faces);
+  const page = readFileSync(fileURLToPath(new URL('../../relay/web/index.html', import.meta.url)), 'utf8');
+  assert.deepEqual([...page.matchAll(/<link rel="preload" href="(\/fonts\/[\w-]+\.woff2)" as="font" type="font\/woff2" crossorigin \/>/g)].map((m) => m[1]).sort(), faces);
+  for (const text of [firstPaint, page]) assert.ok(text.includes('/favicon.svg'), 'and its mark');
+});
+
+// Every frame the page draws, from the first: what a person sees as it loads. Put in the page
+// before its own scripts; a row is kept when it differs from the one before. header: 'pro' (the
+// header with someone's menu), 'bare' (the frame alone), 'held' (its place only), null (none);
+// el: which header element it is (1 for the first one seen); top: where the page's content starts.
+const WATCH = `(() => {
+  const rows = [];
+  window.__frames = rows;
+  let last = '';
+  let seen = 0;
+  const tick = () => {
+    if (document.body) {
+      const root = document.documentElement;
+      const head = document.querySelector('header.pro-topbar');
+      const view = document.querySelector('[data-view]');
+      const ring = document.querySelector('[data-view] > .loading .loading-ring');
+      const box = ring && getComputedStyle(ring).display !== 'none' ? ring.getBoundingClientRect() : null;
+      const own = document.querySelector('[data-shell]');
+      if (head && !head.__n) head.__n = ++seen;
+      const row = {
+        title: document.title,
+        header: head ? (head.hasAttribute('data-pro-shell') ? 'pro' : head.dataset.proFrame || '?') : (root.dataset.frame === 'held' ? 'held' : null),
+        el: head ? head.__n : null,
+        shown: head ? !head.hidden && getComputedStyle(head).display !== 'none' : false,
+        height: head ? Math.round(head.getBoundingClientRect().height) : (root.dataset.frame === 'held' ? Math.round(parseFloat(getComputedStyle(document.body, '::before').height)) : 0),
+        links: head ? [...head.querySelectorAll('.pro-nav-link')].map((a) => a.textContent) : [],
+        user: head?.querySelector('.pro-user-name')?.textContent ?? null,
+        own: own ? !own.hidden : false,
+        top: view ? Math.round(view.getBoundingClientRect().top) : null,
+        page: getComputedStyle(document.body).backgroundColor,
+        ring: box ? [box.left + box.width / 2, box.top + box.height / 2, ring.offsetWidth] : null, // it turns: its centre stays
+        wide: root.clientWidth,
+        scroll: document.documentElement.scrollHeight > innerHeight,
+      };
+      const text = JSON.stringify(row);
+      if (text !== last && rows.length < 400) rows.push(row);
+      last = text;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})()`;
+const watch = (page) => page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+const frames = (page) => page.eval('window.__frames');
+const remembered = (page) => page.eval(`[localStorage.getItem(${JSON.stringify(BRAND_KEY)}), localStorage.getItem(${JSON.stringify(FRAME_KEY)})]`);
+const LABELS = NAV.map((item) => item.label);
+const tops = (rows) => [...new Set(rows.map((r) => r.top))];
+// app.js is asked for with blocking="render": the browser draws nothing until it has it. It runs it
+// a task after that, so once in a while a frame comes in between: the frame's place held (the bar,
+// its height, Relay's colours: first-paint.js) and nothing in it yet. Those frames, checked (the
+// place is the header's, the page under it where it stays), and the frames after them.
+function afterHeld(rows) {
+  const n = Math.max(rows.findIndex((r) => r.header !== 'held'), 0);
+  for (const r of rows.slice(0, n)) assert.deepEqual([r.height, r.top, r.own, /^Relay (Pro|Max)$/.test(r.title)], [96, 96, false, true], 'the frame\'s place, held');
+  return rows.slice(n);
+}
+
+test('back in the Studio from a page of Relay\'s, the header is there from the first frame: drawn from what this browser remembers, the same element when Relay answers, nothing moving, everything asked for at once', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open('about:blank', { width: 1280, height: 900 });
+  await scheme(page, 'light');
+  await watch(page);
+
+  // The first time in this browser: nothing is remembered, so the frame comes with Relay's answer,
+  // and is remembered then: Relay's answer as checked, for this session's person.
+  await page.goto(`${relay.url}/studio/`);
+  await drawn(page);
+  const first = await frames(page);
+  assert.equal(first[0].header, null, 'nothing to draw it from yet');
+  assert.equal(first[0].title, 'Loading…');
+  assert.equal(first.at(-1).header, 'pro');
+  const session = await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json())');
+  const [brand, raw] = await remembered(page);
+  assert.equal(brand, 'Relay Pro');
+  assert.deepEqual(readKept(raw), { id: session.user.id, role: session.role, shell: readShell(SHELL) });
+  assert.ok(!raw.includes(session.csrf) && !raw.includes(CSRF), 'no token of the session');
+
+  // A theme of the person's own, chosen on the Studio's port: not applied under Relay Pro's
+  // header, and not for a moment while the page loads either.
+  assert.equal(await page.eval(`fetch('/studio/api/v1/auth/preferences', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-skp-csrf': ${JSON.stringify(session.csrf)} }, body: JSON.stringify({ theme: 'dark' }) }).then((r) => r.status)`), 200);
+
+  // Back from a page of Relay's (a page load), every answer far away: the header is in the first
+  // frame, with the menu, the page's item marked and its name in the tab; the page's content
+  // starts where it will stay; the spinner is in the middle of the room under it.
+  const SLOW = 700;
+  relay.slow = (at) => (['/studio/api/v1/auth/session', '/api/pro/shell', '/api/pro/status', '/studio/api/v1/system/settings', '/studio/ui/pages/shows.js'].includes(at) ? SLOW : 0);
+  // (Up to three times for the very first frame: see afterHeld.)
+  let from;
+  let all;
+  for (let n = 1; n <= 3 && all?.[0].header !== 'pro'; n += 1) {
+    from = relay.requests.length;
+    await page.goto(`${relay.url}/studio/?back=${n}#/shows`);
+    all = await frames(page);
+    assert.ok(afterHeld(all).length, 'app.js has drawn the header by the time the page has loaded');
+  }
+  assert.equal(all[0].header, 'pro', 'the very first frame the browser draws has the header in it');
+  const served = await (await fetch(`${relay.url}/studio/`)).text();
+  assert.match(served, /<script src="ui\/first-paint\.js"><\/script>\s*<link rel="stylesheet"/, 'the frame\'s place is held before anything is drawn');
+  assert.match(served, /<script type="module" src="ui\/app\.js" blocking="render"><\/script>/);
+  for (const file of ['api', 'dom', 'names', 'pro-shell']) assert.ok(served.includes(`<link rel="modulepreload" href="ui/${file}.js">`), `${file}.js is asked for with the page`);
+  const early = afterHeld(all);
+  assert.deepEqual([early[0].header, early[0].shown, early[0].el, early[0].own], ['pro', true, 1, false], 'the first frame');
+  assert.deepEqual(early[0].links, LABELS);
+  assert.equal(early[0].user, 'juan');
+  assert.equal(early[0].title, 'Shows · Relay Pro');
+  assert.equal(early[0].page, 'rgb(242, 251, 255)', 'Paper, as the system is');
+  // The spinner, where Relay's own pages have theirs (relay/web/src/styles.css, .main > .full-center):
+  // the middle of the room between the header and the bottom line. 96: the header; 20 and 40: the
+  // page's own padding; 55: the bottom line.
+  const [ringX, ringY, ringSize] = early[0].ring;
+  assert.equal(ringSize, 32);
+  assert.ok(Math.abs(ringX - early[0].wide / 2) <= 1 && Math.abs(ringY - (96 + 20 + (900 - 96 - 60 - 55) / 2)) <= 1, `the spinner is at ${ringX}, ${ringY}`);
+  assert.equal(early[0].scroll, false, 'the page is no taller than the window while it loads');
+  assert.equal(await page.eval('document.querySelector("[data-view] > .loading").textContent'), 'Loading…', 'in words for a screen reader');
+  assert.equal(await page.eval('document.querySelector(".pro-nav-link[aria-current=page]").textContent'), 'Shows');
+  await drawn(page, '/shows');
+  await page.waitFor('document.querySelector("[data-pro-status]") && !/Connecting/.test(document.querySelector("[data-pro-status]").textContent)', 10000);
+  const back = afterHeld(await frames(page));
+  assert.deepEqual(back.filter((r) => r.header !== 'pro' || !r.shown || r.el !== 1 || r.own), [], 'one header, the same element from the first frame to the last: Relay\'s answer found nothing to redraw');
+  assert.deepEqual(back.filter((r) => r.links.join() !== LABELS.join() || r.user !== 'juan'), []);
+  assert.deepEqual(tops(back), [early[0].top], 'the content never moves');
+  assert.deepEqual([...new Set(back.map((r) => r.page))], ['rgb(242, 251, 255)'], 'never another theme, the person\'s own neither');
+  assert.deepEqual([...new Set(back.map((r) => r.title))], ['Shows · Relay Pro'], 'the tab never says "Loading…"');
+  assert.deepEqual([...new Set(back.map((r) => r.height))], [early[0].height]);
+  // Asked for at once, not one after the other: each was on its way before the first was answered.
+  const sent = (at) => relay.requests.slice(from).find((r) => r.path === at)?.at;
+  const start = sent('/studio/api/v1/auth/session');
+  for (const at of ['/api/pro/shell', '/api/pro/status', '/studio/api/v1/system/settings', '/studio/ui/pages/shows.js']) {
+    assert.ok(sent(at) - start < SLOW, `${at} asked for ${sent(at) - start} ms after the session, which took ${SLOW} ms to answer`);
+  }
+  assert.equal(relay.requests.slice(from).filter((r) => r.path === '/api/pro/shell').length, 1, 'Relay asked once');
+  assert.deepEqual(page.problems, []);
+
+  // Relay's menu changed since (an item gone): the remembered one is on screen until Relay
+  // answers, then the answer's; still nothing moves, and the answer is what is remembered now.
+  relay.slow = (at) => (at === '/api/pro/shell' ? SLOW : 0);
+  relay.shell = { ...SHELL, nav: NAV.filter((item) => item.id !== 'reports') };
+  await page.goto(`${relay.url}/studio/?changed#/shows`);
+  await drawn(page, '/shows');
+  await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 12', 10000);
+  const changed = afterHeld(await frames(page));
+  assert.deepEqual(changed[0].links, LABELS, 'what was remembered, first');
+  assert.deepEqual(changed.at(-1).links, LABELS.filter((l) => l !== 'Reports'));
+  assert.deepEqual(changed.filter((r) => r.header !== 'pro' || !r.shown || r.own), [], 'a header in every frame');
+  assert.deepEqual(tops(changed), [early[0].top]);
+  assert.deepEqual(readKept((await remembered(page))[1])?.shell, readShell(relay.shell));
+  assert.deepEqual(page.problems, []);
+
+  // Night, when the system is: from the first frame too.
+  await scheme(page, 'dark');
+  // And the header's faces and mark are asked for with the page, before app.js is even here: there
+  // when the header is first drawn, so its words don't change face a moment later.
+  relay.slow = (at) => (['/studio/api/v1/auth/session', '/api/pro/shell'].includes(at) ? 300 : at === '/studio/ui/app.js' ? SLOW : 0);
+  from = relay.requests.length;
+  await page.goto(`${relay.url}/studio/?night#/shows`);
+  await drawn(page, '/shows');
+  for (const at of ['/fonts/ChakraPetch-Bold.woff2', '/fonts/SpaceMono-Regular.woff2', '/fonts/SpaceMono-Bold.woff2', '/favicon.svg']) {
+    assert.ok(sent(at) - sent('/studio/ui/app.js') < SLOW, `${at} asked for ${sent(at) - sent('/studio/ui/app.js')} ms after app.js, which took ${SLOW} ms to come`);
+  }
+  const night = await frames(page);
+  assert.deepEqual([...new Set(night.map((r) => r.page))], ['rgb(4, 7, 12)'], 'the frame\'s place too, when only that is drawn');
+  assert.deepEqual(tops(night), [96]);
+});
+
+test('a remembered menu is never someone else\'s to use: at the session\'s answer it goes, the frame alone stays until Relay says what theirs is; signing out forgets it', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open('about:blank', { width: 1280, height: 900 });
+  await watch(page);
+  await page.goto(`${relay.url}/studio/`);
+  await drawn(page);
+  assert.equal(readKept((await remembered(page))[1])?.shell.user.role, 'admin', 'the owner\'s frame, remembered');
+
+  // Someone else signs in to Relay in this browser, an operator: no Destinations, Accounts or
+  // Settings for them. Relay's answer is far away; the session's comes first.
+  const operator = { uid: '6f1c3a2e-0000-4000-8000-000000000002', name: 'alex', role: 'operator', owner: false };
+  relay.who = operator;
+  relay.shell = OPERATOR_SHELL;
+  relay.slow = (at) => (at === '/api/pro/shell' ? 2500 : at === '/studio/api/v1/auth/session' ? 300 : 0);
+  await page.goto(`${relay.url}/studio/?other`);
+  await page.waitFor('document.querySelector("header.pro-topbar[data-pro-frame=bare]")', 10000);
+  // The session has answered and Relay hasn't: the frame alone, nothing in it to press.
+  assert.equal(relay.asked('/api/pro/shell').length, 2);
+  const alone = await page.eval(`(() => {
+    const head = document.querySelector('header.pro-topbar');
+    return {
+      brand: head.querySelector('.pro-brand').textContent, links: document.querySelectorAll('.pro-nav-link').length, busy: head.querySelector('.pro-nav').getAttribute('aria-busy'),
+      account: Boolean(document.querySelector('.pro-user-button, .pro-user-menu, .pro-profile-button')), toggle: head.querySelector('.pro-nav-toggle').disabled,
+      height: Math.round(head.getBoundingClientRect().height), footer: Boolean(document.querySelector('.pro-app-footer')),
+    };
+  })()`);
+  assert.deepEqual(alone, { brand: 'Relay Pro', links: 0, busy: 'true', account: false, toggle: true, height: 96, footer: false });
+  assert.deepEqual(await remembered(page), ['Relay Pro', null], 'the owner\'s frame is no longer remembered');
+  await drawn(page);
+  await page.waitFor('document.querySelector("header[data-pro-shell] .pro-user-button")', 10000);
+  const other = afterHeld(await frames(page));
+  const operatorLabels = OPERATOR_SHELL.nav.map((item) => item.label);
+  // In order: what was remembered (until the session answered), the frame alone, their own menu.
+  const phases = other.map((r) => (r.header === 'bare' ? 'alone' : r.links.join() === LABELS.join() ? 'remembered' : r.links.join() === operatorLabels.join() ? 'theirs' : `? ${r.links.join()}`));
+  assert.deepEqual(phases.filter((p, i) => p !== phases[i - 1]), ['remembered', 'alone', 'theirs']);
+  assert.deepEqual(other.filter((r) => r.header === 'bare' && (r.links.length || r.user)), []);
+  assert.deepEqual(other.filter((r) => !r.shown || r.own), [], 'a frame in every frame');
+  assert.deepEqual(tops(other).length, 1, 'and nothing moves as one takes the other\'s place');
+  assert.deepEqual([...new Set(other.map((r) => r.height))], [96]);
+  assert.equal(other.at(-1).user, 'alex');
+  const mine = readKept((await remembered(page))[1]);
+  assert.deepEqual([mine?.shell.user.username, mine?.role], ['alex', (await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json())')).role], 'theirs is remembered now');
+  assert.deepEqual(page.problems, []);
+
+  // Log out: the frame is forgotten with the session; which product this is stays.
+  relay.slow = undefined;
+  await page.eval('document.querySelector(".pro-user-button").click()');
+  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Log out');
+  await page.waitFor('location.pathname === "/login" && document.title === "Relay sign-in"', 15000);
+  assert.deepEqual(await remembered(page), ['Relay Pro', null]);
+
+  // The next person to sign in (the owner again): the frame alone from the first frame, the
+  // product's name in the tab, then their menu; nothing moves.
+  relay.signedIn = true;
+  relay.who = OWNER;
+  relay.shell = SHELL;
+  relay.slow = (at) => (at === '/api/pro/shell' ? 500 : 0);
+  await page.goto(`${relay.url}/studio/?next`);
+  await drawn(page);
+  const next = afterHeld(await frames(page));
+  assert.deepEqual([next[0].header, next[0].shown, next[0].links.length, next[0].user, next[0].title, next[0].height], ['bare', true, 0, null, 'Live · Relay Pro', 96]);
+  assert.deepEqual([next.at(-1).header, next.at(-1).links.length, next.at(-1).user], ['pro', LABELS.length, 'juan']);
+  assert.deepEqual(next.filter((r) => !r.shown || r.own || r.header === 'held' || r.header === null), []);
+  assert.equal(tops(next).length, 1);
+
+  // A session that ends while the page is open (signed out in another tab): forgotten when the
+  // page finds out, before it leaves for Relay's sign-in.
+  relay.slow = undefined;
+  assert.equal(readKept((await remembered(page))[1])?.shell.user.username, 'juan');
+  relay.signedIn = false;
+  await page.eval('location.hash = "#/shows"');
+  await page.waitFor('location.pathname === "/login" && document.title === "Relay sign-in"', 15000);
+  assert.deepEqual(await remembered(page), ['Relay Pro', null]);
+});
+
+test('what is remembered is only a head start: without Relay\'s answer the admin UI\'s own header, and nothing drawn from memory the next time; markup planted there is text', opts, async (t) => {
+  const relay = await relayPro(t);
+  const browser = await launchBrowser(t);
+  const page = await browser.open('about:blank', { width: 1280, height: 900 });
+  await watch(page);
+  await page.goto(`${relay.url}/studio/`);
+  await drawn(page);
+  const session = await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json())');
+
+  // Something on this origin wrote a frame of its own there: under this person's id, with markup
+  // in every word and addresses that leave or run a script. Relay's answer is far away, so the
+  // page is drawn from it for a while: text, and nothing that goes anywhere but this origin.
+  const evil = '<img src=x onerror="window.__pwned=1">';
+  const plantedShell = {
+    ...SHELL, user: { username: evil, role: 'admin' },
+    nav: [...NAV.map((item) => (item.id === 'live' ? { ...item, label: evil } : item)), { id: 'x', label: 'X', href: 'javascript:window.__pwned=1' }, { id: 'y', label: 'Y', href: 'https://evil.example/' }],
+  };
+  await page.eval(`localStorage.setItem(${JSON.stringify(FRAME_KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, id: session.user.id, role: session.role, shell: plantedShell }))})`);
+  relay.slow = (at) => (at === '/api/pro/shell' ? 1200 : 0);
+  await page.goto(`${relay.url}/studio/?planted`);
+  await page.waitFor(`[...document.querySelectorAll(".pro-nav-link")].some((a) => a.textContent === ${JSON.stringify(evil)})`, 5000);
+  const plantedPage = await page.eval(`({
+    labels: [...document.querySelectorAll('.pro-nav-link')].map((a) => a.textContent),
+    away: [...document.querySelectorAll('header.pro-topbar a')].filter((a) => new URL(a.href).origin !== location.origin || !/^https?:$/.test(new URL(a.href).protocol)).length,
+    made: document.querySelectorAll('header.pro-topbar img[src="x"], header.pro-topbar script').length,
+    pwned: window.__pwned ?? null,
+  })`);
+  assert.deepEqual(plantedPage, { labels: LABELS.map((l) => (l === 'Live' ? evil : l)), away: 0, made: 0, pwned: null });
+  await drawn(page);
+  await page.waitFor('[...document.querySelectorAll(".pro-nav-link")].some((a) => a.textContent === "Live")', 10000);
+  assert.deepEqual((await headerOf(page)).labels, LABELS, 'Relay\'s answer in its place');
+  assert.equal(await page.eval('window.__pwned ?? null'), null);
+  assert.deepEqual(page.problems, [], 'and nothing the page\'s policy had to stop');
+
+  // Relay has no shell to give on this page load (an older Relay, an error): the header drawn
+  // from memory goes, the admin UI's own is the one, as with nothing remembered; and nothing is
+  // remembered any more, so the next page load starts as its own.
+  relay.slow = undefined;
+  relay.shell = undefined;
+  await page.goto(`${relay.url}/studio/?gone`);
+  await drawn(page);
+  const gone = afterHeld(await frames(page));
+  assert.equal(gone[0].header, 'pro', 'a head start that turned out wrong');
+  assert.deepEqual([gone.at(-1).header, gone.at(-1).own, gone.at(-1).title], [null, true, 'Live · CTD Overlay']);
+  assert.deepEqual(await remembered(page), [null, null]);
+  assert.deepEqual(await page.eval('[document.documentElement.dataset.header ?? null, document.documentElement.dataset.frame ?? null]'), [null, null]);
+  const asked = relay.asked('/api/pro/shell').length;
+  await page.goto(`${relay.url}/studio/?own`);
+  await drawn(page);
+  const own = await frames(page);
+  assert.deepEqual(own.filter((r) => r.header !== null), [], 'no frame of Relay Pro\'s in any frame');
+  assert.equal(own[0].title, 'Loading…');
+  assert.equal(relay.asked('/api/pro/shell').length, asked + 1, 'asked as on any first visit');
+
+  // The Studio's own port is another origin and another page: what is written there under the
+  // same names is never read. Its own words while it loads, no ring.
+  const direct = await browser.open('about:blank', { width: 1280, height: 900 });
+  await watch(direct);
+  await direct.goto(`${relay.platform.url}/`);
+  await direct.eval(`(() => {
+    localStorage.setItem(${JSON.stringify(BRAND_KEY)}, 'Relay Pro');
+    localStorage.setItem(${JSON.stringify(FRAME_KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, id: session.user.id, role: session.role, shell: readShell(SHELL) }))});
+  })()`);
+  const before = direct.problems.length;
+  await direct.goto(`${relay.platform.url}/?again`);
+  await direct.waitFor('location.hash.startsWith("#/login") && document.querySelector("input[name=username]")', 15000);
+  const port = await frames(direct);
+  assert.deepEqual(port.filter((r) => r.header !== null || r.ring || /Relay/.test(r.title)), [], 'nothing of Relay Pro\'s in any frame');
+  assert.equal(port[0].title, 'Loading…');
+  assert.equal(await direct.eval('document.title'), 'Sign in · CTD Overlay');
+  assert.deepEqual(await direct.eval(`(() => {
+    const p = document.createElement('p');
+    p.className = 'loading loading-page';
+    const ring = document.createElement('span');
+    ring.className = 'loading-ring';
+    const words = document.createElement('span');
+    words.className = 'loading-words';
+    words.textContent = 'Loading…';
+    p.append(ring, words);
+    document.querySelector('[data-view]').append(p);
+    const out = [getComputedStyle(ring).display, getComputedStyle(p).display, Math.round(words.getBoundingClientRect().width) > 20];
+    p.remove();
+    return out;
+  })()`), ['none', 'block', true], 'a page loading there says so in words, as it did');
+  assert.deepEqual(direct.problems.slice(before).filter((p) => /pro\/shell|pro\/status|fonts\//.test(p)), [], 'and nothing of Relay\'s is asked for');
+  assert.deepEqual(await direct.eval(`[localStorage.getItem(${JSON.stringify(BRAND_KEY)}), JSON.parse(localStorage.getItem(${JSON.stringify(FRAME_KEY)})).id]`), ['Relay Pro', session.user.id], 'nor touched');
+});
+
+test('outside managed mode a frame planted in this browser\'s storage is dropped, and after it nothing is asked of Relay', opts, async (t) => {
+  const relay = await relayPro(t, { managed: false });
+  const { platform } = relay;
+  await platform.auth.createOwner({ code: platform.auth.setupCode, username: 'juan', password: PASSWORD }, { ip: '127.0.0.1' });
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
+  await page.waitFor('location.hash.startsWith("#/login") && document.querySelector("input[name=username]")', 15000);
+  assert.equal(await page.eval(`fetch('/studio/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'juan', password: ${JSON.stringify(PASSWORD)} }) }).then((r) => r.status)`), 200);
+  const session = await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json())');
+  assert.notEqual(session.managed, true);
+  assert.equal(relay.asked('/api/pro/shell').length, 0);
+  await page.eval(`(() => {
+    localStorage.setItem(${JSON.stringify(BRAND_KEY)}, 'Relay Pro');
+    localStorage.setItem(${JSON.stringify(FRAME_KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, id: 'usr_someone', role: 'owner', shell: readShell(SHELL) }))});
+  })()`);
+  await page.goto(`${relay.url}/studio/?planted#/live`);
+  await drawn(page);
+  const header = await headerOf(page);
+  assert.deepEqual([header.pro, header.own, header.flagged, header.title], [false, true, false, 'Live · CTD Overlay']);
+  assert.equal(await page.eval('document.querySelector("header.pro-topbar")'), null);
+  assert.deepEqual(await remembered(page), [null, null], 'dropped: this is not Relay Pro');
+  const asked = relay.requests.filter((r) => !r.path.startsWith('/studio/') && r.path !== '/favicon.ico').length;
+  const before = page.problems.length;
+  await watch(page);
+  await page.goto(`${relay.url}/studio/?after#/live`);
+  await drawn(page);
+  assert.deepEqual((await frames(page)).filter((r) => r.header !== null || /Relay/.test(r.title)), []);
+  assert.equal(relay.requests.filter((r) => !r.path.startsWith('/studio/') && r.path !== '/favicon.ico').length, asked, 'nothing outside /studio/ any more');
+  assert.deepEqual(page.problems.slice(before), []);
 });

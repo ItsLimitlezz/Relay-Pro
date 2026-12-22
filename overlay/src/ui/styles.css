@@ -294,6 +294,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
 }
 .main.narrow { max-width: 440px; padding-top: max(6vh, 24px); }
 .loading { color: var(--text-muted); }
+/* A page loading: the words on the admin UI's own port; under Relay Pro's header its spinner in
+   the middle of the page, where Relay's own pages have theirs (the block at the end). */
+.loading-ring { display: none; }
 
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 /* The title keeps its place at the top, as on Relay's pages, when the actions beside it are taller. */
@@ -849,6 +852,8 @@ dialog.has-close .dialog-body > h2:first-child {
   --pro-bar-h: 56px;
   --pro-nav-h: 40px;
   --pro-topbar-h: calc(var(--pro-bar-h) + var(--pro-nav-h));
+  /* The bottom line of every page, one line of it (54.06 px), rounded up: Relay's --footer-h. */
+  --pro-footer-h: 55px;
   --pro-gutter: 16px;
 }
 @media (prefers-color-scheme: light) {
@@ -1405,6 +1410,56 @@ dialog.has-close .dialog-body > h2:first-child {
 .pro-app-footer a:focus-visible { outline: none; box-shadow: var(--pro-focus-ring); }
 /* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
 [data-pro-held] { display: none !important; }
+
+/* The frame's place, held from the first paint (first-paint.js, when this browser has been here
+   through Relay Pro) until app.js has drawn the header in it: the page under it never moves. */
+:root[data-frame="held"] body::before {
+  content: '';
+  flex: none;
+  height: var(--pro-topbar-h);
+  border-bottom: 1px solid var(--pro-border);
+  background: var(--pro-bg-elev);
+}
+
+/* A page loading, as in Relay (.main > .full-center with its .spinner-lg): the spinner in the
+   middle of the room between the header and the bottom line, the same place on every page of
+   both halves, so it stays where it is when a page of one loads after a page of the other. The
+   words are for a screen reader. Only the page's own placeholder (.loading-page: index.html,
+   app.js): a part of a page that loads (.loading alone) keeps its words where they are. */
+:root[data-header="pro"] .loading-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - var(--pro-topbar-h) - 60px - var(--pro-footer-h));
+  min-height: calc(100dvh - var(--pro-topbar-h) - 60px - var(--pro-footer-h));
+  margin: 0;
+  color: var(--pro-text-muted);
+}
+:root[data-header="pro"] .loading-ring {
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--pro-border-strong); /* where color-mix() isn't known */
+  border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: pro-spin 0.7s linear infinite;
+}
+:root[data-header="pro"] .loading-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes pro-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Slower, not still, as Relay's: it is the only sign that the page is loading. */
+  :root[data-header="pro"] .loading-ring { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+}
 
 @media (min-width: 1101px) and (max-width: 1279px) {
   .pro-nav-link {

@@ -31,8 +31,11 @@ const ROUTES = [
 // place: where the page shown is in the tab's history (placeOf); pushing: the address the app is
 // moving to with a new entry; undoing: a move away from unsaved edits being undone (undo()).
 // shell: Relay Pro's shell when the header shown is Relay Pro's (loadShell), for the user shellFor;
-// header: that header.
-const state = { session: undefined, system: {}, shell: undefined, shellFor: undefined, header: undefined, cleanup: undefined, seq: 0, guards: new Set(), asking: undefined, place: 0, pushing: undefined, undoing: undefined };
+// header: that header. bare: the header is the frame alone, nobody's menu in it yet. early: the
+// frame was drawn from what this browser remembers and the session hasn't answered yet (start());
+// kept: whose the remembered frame is ({ id, role }). confirmed: the shell is one Relay answered
+// with since this page loaded, not only remembered. shellRead: Relay has been asked once.
+const state = { session: undefined, system: {}, shell: undefined, shellFor: undefined, header: undefined, bare: false, early: false, kept: undefined, confirmed: false, shellRead: false, cleanup: undefined, seq: 0, guards: new Set(), asking: undefined, place: 0, pushing: undefined, undoing: undefined };
 
 function match(hashPath) {
   const parts = hashPath.split('/').filter(Boolean);
@@ -259,33 +262,87 @@ const productName = () => state.shell?.brand || state.system.name || 'CTD Overla
 // sign-in) or doesn't answer with one, the admin UI's own header stays; a later read that fails
 // keeps the header the same person already has. Outside managed mode nothing is asked and nothing
 // changes.
-async function loadShell() {
-  const session = state.session;
-  const who = session?.user?.id;
-  let shell;
-  if (session?.managed === true && session.via === 'relay') shell = (await pro.fetchShell()) ?? (who && who === state.shellFor ? state.shell : undefined);
-  if (session !== state.session) return; // read again meanwhile: that read draws it
-  state.shellFor = shell ? who : undefined;
-  if (shell && shell === state.shell) return;
+//
+// Coming from a page of Relay's is a page load, so the frame is also drawn before any of that is
+// known, from what this browser remembers (start()): the last person's header, or the frame alone
+// with the product's name. The session's answer then says whether it is theirs (sessionAnswered),
+// and Relay's answer takes its place only where it differs (loadShell). A remembered frame is
+// only that: when Relay doesn't answer with a shell on this page load, the admin UI's own header
+// is the one, as it is without anything remembered, and what was remembered is dropped.
+const throughRelay = (session) => session?.managed === true && session.via === 'relay';
+
+// Puts Relay Pro's frame in the page for a shell, or takes it away (undefined): the header, what
+// it shows over every page, the page, its bottom line; the tab's icon, Relay's faces and the
+// pages' own words go with it. bare: the frame alone, for a shell that is only a product's name.
+// One step, nothing drawn in between: the header that goes hands the one that comes what it knows
+// of the live side.
+function setShell(shell, { bare = false } = {}) {
+  const from = state.header?.live();
   state.header?.stop();
   for (const part of headerParts()) part.remove();
   state.shell = shell;
-  state.header = shell ? pro.header(shell, { onLogout: logOutOfRelay }) : undefined;
+  state.bare = Boolean(shell) && bare;
+  state.header = shell ? (bare ? pro.bareHeader(shell.brand) : pro.header(shell, { onLogout: logOutOfRelay, from })) : undefined;
   if (state.header) {
-    // Shown by updateShell(). Relay's page frame: the header, what it shows over every page, the
-    // page, its bottom line.
-    for (const part of headerParts()) part.dataset.proHeld = '';
-    state.header.el.hidden = true;
+    // Relay's page frame: the header, what it shows over every page, the page, its bottom line.
     q('[data-shell]')?.before(state.header.el, state.header.banners);
     if (state.header.footer) q('[data-toasts]')?.before(state.header.footer);
   }
+  const root = document.documentElement;
   // styles.css: a control focused under the header stops below it, whichever header it is.
-  if (shell) document.documentElement.dataset.header = 'pro';
-  else delete document.documentElement.dataset.header;
+  if (shell) root.dataset.header = 'pro';
+  else delete root.dataset.header;
+  delete root.dataset.frame; // first-paint.js held the frame's place until here
   useIcons(Boolean(shell));
   setRelayPro(Boolean(shell), shell?.brand, shell?.words); // names.js: the pages' own words name one product
   setSwitcher(shell); // switcher.js: Relay Max's "Add to the Switcher", when Relay offers it
   applyPreferences(lookPrefs); // the accent goes with the header
+  updateShell();
+}
+
+// The session has answered: is the frame drawn from memory this person's? Signed out, or not
+// through Relay Pro after all: no frame, and nothing remembered. Someone else, or the same person
+// in another role: their menu is not this person's to use, so it goes at once, not when Relay
+// answers, and the frame alone stays until then.
+function sessionAnswered() {
+  if (!state.early) return;
+  state.early = false;
+  const session = state.session;
+  if (!throughRelay(session)) {
+    pro.forget({ product: Boolean(session) });
+    state.shellFor = undefined;
+    setShell(undefined);
+  } else if (!state.bare && !(session.user?.id === state.kept?.id && session.role === state.kept?.role)) {
+    pro.forget();
+    state.shellFor = undefined;
+    setShell({ brand: state.shell.brand }, { bare: true });
+  }
+}
+
+// asked: Relay's answer, already on its way (start()).
+async function loadShell(asked) {
+  const session = state.session;
+  const who = session?.user?.id;
+  let shell;
+  let live;
+  if (throughRelay(session)) {
+    live = await (asked ?? pro.fetchShell());
+    shell = live ?? (who && who === state.shellFor && state.confirmed ? state.shell : undefined);
+  }
+  if (session !== state.session) return; // read again meanwhile: that read draws it
+  state.shellRead = true;
+  state.shellFor = shell ? who : undefined;
+  // For the next page load (pro-shell.js): this person's frame, from the first paint. And a frame
+  // drawn from memory that Relay didn't confirm is not drawn from memory again.
+  if (live && who) pro.remember(live, { id: who, role: session.role });
+  else if (state.shell && !state.confirmed) pro.forget({ product: true });
+  state.confirmed = Boolean(shell);
+  // The header on screen is this one already (drawn from memory, or kept): nothing is drawn again.
+  if (shell && !state.bare && pro.sameShell(shell, state.shell)) {
+    applyPreferences(lookPrefs);
+    return;
+  }
+  setShell(shell);
 }
 
 // The tab's icon goes with the header: Relay Pro's (at its origin's root, like the mark in its
@@ -332,6 +389,7 @@ function leaveTo(address) {
   dropGuards();
   state.session = null;
   api.endSession();
+  pro.forget(); // the frame this browser remembers was theirs
   if (address) location.assign(address);
   else location.reload();
 }
@@ -353,7 +411,11 @@ async function loadSession() {
     const session = await api.get('/api/v1/auth/session');
     state.session = session;
     api.setCsrf(session.csrf, session.user?.id);
-    applyPreferences(session.user?.preferences);
+    // Through Relay Pro the look goes with its header (the theme chosen here isn't applied under
+    // it): until Relay has been asked once, the look waits for loadShell(), so a theme of the
+    // user's own doesn't show for the moment before the header does.
+    if (throughRelay(session) && !state.shellRead && !state.shell) lookPrefs = session.user?.preferences || {};
+    else applyPreferences(session.user?.preferences);
     return session;
   } catch (err) {
     if (err.status === 401) {
@@ -407,6 +469,7 @@ function context(route, params, seq) {
     signedOut: () => {
       state.session = null;
       api.endSession();
+      pro.forget();
       updateShell();
       navigate('/login', { replace: true });
     },
@@ -430,13 +493,15 @@ function updateShell() {
   // One header: Relay Pro's when there is one, else the admin UI's own.
   if (shell) shell.hidden = !state.session || Boolean(state.header);
   if (state.header) {
-    // styles.css: [data-pro-held] hides a part, whatever it shows of its own accord (a banner
-    // only while a pairing request waits).
+    // Shown to someone signed in, and before the session has answered when it is drawn from what
+    // this browser remembers (start()). styles.css: [data-pro-held] hides a part, whatever it
+    // shows of its own accord (a banner only while a pairing request waits).
+    const shown = Boolean(state.session) || state.early;
     for (const part of headerParts()) {
-      if (state.session) delete part.dataset.proHeld;
+      if (shown) delete part.dataset.proHeld;
       else part.dataset.proHeld = '';
     }
-    state.header.el.hidden = !state.session;
+    state.header.el.hidden = !shown;
     state.header.mark(path);
   }
   for (const a of document.querySelectorAll('[data-nav] a')) {
@@ -454,7 +519,8 @@ function freshView() {
   if (!old) return undefined;
   const view = old.cloneNode(false); // id, data-view, tabindex: the skip link and styles still find it
   view.className = 'main';
-  view.append(h('p.loading', 'Loading…'));
+  // As index.html has it: the words, and under Relay Pro's header its spinner (styles.css).
+  view.append(h('p.loading.loading-page', h('span.loading-ring', { 'aria-hidden': 'true' }), h('span.loading-words', 'Loading…')));
   old.replaceWith(view);
   return view;
 }
@@ -552,6 +618,7 @@ async function start() {
   wireShell();
   api.onUnauthenticated(() => {
     if (!state.session) return;
+    pro.forget(); // the frame this browser remembers was this session's
     // Under Relay Pro's header the session that ended is Relay's: its sign-in page, and back to
     // this page after it. The admin UI's own sign-in can't sign anyone in to Relay.
     if (state.shell && !sentToSignIn()) {
@@ -574,12 +641,36 @@ async function start() {
   });
   window.addEventListener('hashchange', onHashChange);
   document.addEventListener('click', onLinkClick);
-  await loadSession().catch(() => { state.session = null; });
-  await loadShell();
-  if (state.session) await loadSystem();
   // This entry's place: its own after a reload, else the first.
   if (!location.hash || location.hash === '#' || location.hash === '#/') history.replaceState(history.state, '', '#/live');
   mark(placeOf(history.state) ?? 0);
+
+  // Through Relay Pro before, in this browser (pro-shell.js: recall())? Then its frame is drawn now,
+  // before anything is asked: the last person's header, or the frame alone under the product's
+  // name. app.js is asked for with blocking="render" (index.html), so where the browser knows that,
+  // this is in the first paint. And what the page needs is asked for at once, not one after the
+  // other: the session, Relay's shell, the installation's settings, the page's own file.
+  const kept = pro.recall();
+  let asked;
+  if (kept) {
+    state.early = true;
+    state.kept = kept.who;
+    state.shellFor = kept.who?.id;
+    setShell(kept.shell ?? { brand: kept.brand }, { bare: !kept.shell });
+    const found = match(location.hash.replace(/^#/, '').split('?')[0]);
+    document.title = found ? `${found.route.title} · ${productName()}` : productName();
+    asked = pro.fetchShell();
+    if (found && !found.route.open) import(`./pages/${found.route.page}.js`).catch(() => {}); // render() asks again, and says so if it can't be had
+  } else {
+    delete document.documentElement.dataset.frame; // nothing to draw after all
+  }
+  const session = loadSession().catch(() => { state.session = null; }).then(sessionAnswered);
+  if (kept) {
+    await Promise.all([session.then(() => loadShell(asked)), loadSystem()]);
+  } else {
+    await session;
+    await Promise.all([loadShell(), state.session ? loadSystem() : undefined]);
+  }
   await render();
 }
 

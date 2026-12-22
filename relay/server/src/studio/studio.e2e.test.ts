@@ -255,7 +255,7 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
       const res = await raw(port, p, { headers });
       expect(res.status, p).toBe(200);
       // The admin UI's page (its app script), not an overlay page.
-      expect(res.body, p).toContain('<script type="module" src="ui/app.js"></script>');
+      expect(res.body, p).toContain('<script type="module" src="ui/app.js" blocking="render"></script>');
       expect(res.body, p).toContain('<title>Loading…</title>');
       expect(res.headers['content-security-policy'], p).toContain("frame-ancestors 'none'");
     }

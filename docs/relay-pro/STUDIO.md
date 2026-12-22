@@ -244,6 +244,47 @@ Relay Max; both are made by `npm run icons` in `relay/`), the page's own words s
 Relay Pro (`overlay/src/ui/names.js`), and a theme or an accent chosen in the Studio is not
 applied (the page, like its header, has Relay's colours and follows the system).
 
+**The frame from the first paint.** Going between a page of Relay's and a page of the Studio's is
+a full page load, and that stays. So that the frame doesn't vanish on each one, both halves draw it
+before anything has been asked, from what this browser remembers (`localStorage`, this origin):
+
+| Key | Written by | What |
+|---|---|---|
+| `relaypro.brand` | both | The product, "Relay Pro" or "Relay Max". Nobody's own: it stays after a sign-out. |
+| `relaypro.who` | Relay's web UI | `{ v, id, username, role }`: who the frame was last drawn for. |
+| `relaypro.build` | Relay's web UI | `{ v, version, commit, buildDate, apiRevision }`: the footer's line. |
+| `skp.pro.frame` | the Studio | `{ v, id, role, shell }`: the last `GET /api/pro/shell` answer as the Studio checked it, and the Studio session it was for. |
+
+Nothing in them is secret (a name, a role, a menu, a build), and none of them decides what a
+person may do: the pages behind the frame check the session as they always did. The three that are
+a person's are dropped at a sign-out in either half and when a session turns out to be over.
+
+- **Relay's web UI** (`web/src/App.tsx`, `state/frame.ts`): while `GET /api/auth/me` is on its way,
+  the frame is drawn for the person remembered (their menu by role, their name, the footer), with
+  the page's spinner inside it; the answer takes its place in the same elements. With nobody
+  remembered it is the spinner alone, as before (signed out, the next page is the sign-in page,
+  which has no frame). The built page's `<script>` has `blocking="render"` (`vite.config.ts`) and
+  the first render is synchronous (`main.tsx`), so the first thing a browser draws is the frame.
+- **The Studio** (`overlay/src/ui/first-paint.js`, `pro-shell.js`: `recall`, `remember`, `forget`;
+  `app.js`): a small script in `<head>` holds the frame's place and Relay's colours before anything
+  is drawn; `app.js`, asked for with `blocking="render"`, then draws the header from the remembered
+  shell and asks for the session, the shell, the settings and the page's file at once. What is read
+  back from storage is checked exactly as Relay's answer is. When the session answers and it is
+  someone else's (another person, or another role), the remembered menu goes at once and the frame
+  alone stays (the name, an empty menu row marked busy) until Relay's answer says what theirs is.
+  Relay's answer replaces the header only where it differs. If Relay gives no shell on that page
+  load, the Studio's own header is the one, as with nothing remembered, and the memory is dropped.
+  Only under a path (`/studio/`): on the Studio's own port nothing is read and nothing changes.
+- **One loading look**: a 32 px ring in the middle of the room between the header and the footer,
+  in both halves (`.main > .full-center` in Relay, `.loading-page` in the Studio). The header's
+  fonts and mark are asked for with the page (`<link rel="preload">` in Relay's page; the Studio's
+  first script adds the same), so its words don't change face a moment after they appear.
+- A browser that doesn't know `blocking="render"` draws once before the script has run, and one
+  that does may still, now and then, draw a frame between having the script and running it. In the
+  Studio that frame has the header's place held (the bar's height and colours, the spinner) and
+  the header's content comes a frame or two later; in Relay it is the empty page. Nothing moves
+  in either.
+
 **The page frame**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; the
 header's rules are the block "The header, the same in both halves" in `relay/web/src/styles.css`).
 The Studio draws the same structure with the same look, each class with `pro-` before it
