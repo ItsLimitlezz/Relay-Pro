@@ -75,22 +75,22 @@ export const OBS_RELAY_CLOSE = {
 } as const;
 
 // Close reasons are shown to people as they are (≤ 123 bytes, see closeReason).
-const NOT_CONFIGURED_TEXT = "CTD Relay doesn't know OBS's address yet: stream to Relay once, or set it in Settings → API.";
-const SHARING_OFF_TEXT = "OBS isn't shared with CTD Relay: turn sharing on in OBS's CTD Relay dock, and OBS's WebSocket server.";
-const AUTH_FAILED_TEXT = "OBS rejected CTD Relay's OBS password. Fix it in Relay: Settings → API → OBS.";
-const NEEDS_PASSWORD_TEXT = 'OBS asks for a password: enter it in CTD Relay, Settings → API → OBS.';
+const NOT_CONFIGURED_TEXT = "Relay doesn't know OBS's address yet: stream to Relay once, or set it in Settings → API.";
+const SHARING_OFF_TEXT = "OBS isn't shared with Relay: turn sharing on in OBS's CTD Relay dock, and OBS's WebSocket server.";
+const AUTH_FAILED_TEXT = "OBS rejected Relay's OBS password. Fix it in Relay: Settings → API → OBS.";
+const NEEDS_PASSWORD_TEXT = 'OBS asks for a password: enter it in Relay, Settings → API → OBS.';
 const OBS_CLOSED_TEXT = 'OBS closed the connection (OBS quit or restarted).';
-const IDENTIFY_TIMEOUT_TEXT = "OBS didn't answer CTD Relay in time.";
-const REVOKED_TEXT = 'This phone was disconnected in CTD Relay. Scan a new code.';
+const IDENTIFY_TIMEOUT_TEXT = "OBS didn't answer Relay in time.";
+const REVOKED_TEXT = 'This phone was disconnected in Relay. Scan a new code.';
 const UPLINK_AUTH_FAILED_TEXT = "OBS rejected the CTD OBS plugin's sign-in: check OBS's WebSocket password, then restart OBS.";
-const RESTARTING_TEXT = 'CTD Relay is restarting.';
+const RESTARTING_TEXT = 'Relay is restarting.';
 // The local CTD OBS's own reasons. "Unreachable" is the dial-in's text adapted: no address in it
 // (it is always this server), and what to do is wait, not look for OBS.
 export const LOCAL_UNREACHABLE_TEXT = "CTD OBS on the server isn't answering (starting or restarting): try again in a moment.";
 export const LOCAL_AUTH_FAILED_TEXT = 'CTD OBS on the server rejected its WebSocket password: restart CTD OBS in Settings.';
 export const LOCAL_NO_PASSWORD_TEXT = "CTD OBS on the server has no usable WebSocket password file: restart CTD OBS in Settings.";
 const LOCAL_OFF_TEXT = "CTD OBS isn't running on the server (server mode is off): pick another OBS.";
-const PICKED_GONE_TEXT = "That OBS isn't connected to CTD Relay right now: open OBS with the CTD OBS plugin, or pick another OBS.";
+const PICKED_GONE_TEXT = "That OBS isn't connected to Relay right now: open OBS with the CTD OBS plugin, or pick another OBS.";
 
 const OP = { hello: 0, identify: 1, identified: 2, request: 6, requestResponse: 7 } as const;
 
@@ -204,7 +204,7 @@ export function closeReason(text: string): string {
 }
 
 function unreachableText(target: { host: string; port: number }): string {
-  return `CTD Relay can't reach OBS at ${target.host}:${target.port}. Is OBS open, with its WebSocket server on?`;
+  return `Relay can't reach OBS at ${target.host}:${target.port}. Is OBS open, with its WebSocket server on?`;
 }
 
 type ObsMessage = { op: number; d: Record<string, unknown> };

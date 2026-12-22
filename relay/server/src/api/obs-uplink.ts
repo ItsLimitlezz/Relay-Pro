@@ -62,7 +62,7 @@ const CHANNEL_PREFIX_RE = /^(0|[1-9]\d{0,8})$/;
 const MAX_PREFIX_BYTES = 10;
 const REASON_MAX_BYTES = 123;
 
-export const UPLINK_DROPPED_TEXT = "The CTD OBS plugin's connection to CTD Relay dropped (OBS closed or offline).";
+export const UPLINK_DROPPED_TEXT = "The CTD OBS plugin's connection to Relay dropped (OBS closed or offline).";
 export const UPLINK_NO_HELLO_TEXT = "OBS didn't answer through the CTD OBS plugin in time.";
 export const UPLINK_UNREACHABLE_TEXT = "The CTD OBS plugin can't reach OBS's WebSocket server: turn it on in OBS, Tools → WebSocket Server Settings.";
 export const UPLINK_FULL_TEXT = 'Too many OBS sessions through the CTD OBS plugin at once; close one first.';
@@ -267,7 +267,7 @@ export class ObsUplink {
   sendFrame(channel: number, payload: RawData | string): void {
     if (this.closed || this.socket.readyState !== WebSocket.OPEN) return;
     if (this.socket.bufferedAmount > UPLINK_MAX_BUFFERED_BYTES) {
-      this.close(UPLINK_CLOSE.tooSlow, 'Too far behind on frames from CTD Relay.');
+      this.close(UPLINK_CLOSE.tooSlow, 'Too far behind on frames from Relay.');
       return;
     }
     this.socket.send(frame(channel, payload), { binary: false });
@@ -520,11 +520,11 @@ export class ObsUplinks {
   /** Close the uplinks `stale` says no longer count (app removed or taken over, token revoked). */
   revalidate(stale: (owner: UplinkOwner) => boolean): void {
     for (const u of [...this.byApp.values()]) {
-      if (stale(u.owner)) u.close(UPLINK_CLOSE.revoked, 'This app was removed from CTD Relay or its token was revoked.');
+      if (stale(u.owner)) u.close(UPLINK_CLOSE.revoked, 'This app was removed from Relay or its token was revoked.');
     }
   }
 
   closeAll(): void {
-    for (const u of [...this.byApp.values()]) u.close(UPLINK_CLOSE.restarting, 'CTD Relay is restarting.');
+    for (const u of [...this.byApp.values()]) u.close(UPLINK_CLOSE.restarting, 'Relay is restarting.');
   }
 }

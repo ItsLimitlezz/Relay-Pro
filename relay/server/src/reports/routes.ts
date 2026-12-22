@@ -95,7 +95,7 @@ export function registerReportRoutes(app: FastifyInstance, base: string, o: Repo
   const service = (reply: FastifyReply): ReportsService | null => {
     const r = o.reports();
     if (!r.available) {
-      fail(reply, 503, 'unavailable', 'Stream reports are off: the report tables were made by a newer CTD Relay. Update the app.');
+      fail(reply, 503, 'unavailable', 'Stream reports are off: the report tables were made by a newer version. Update the app.');
       return null;
     }
     return r;

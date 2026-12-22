@@ -283,7 +283,7 @@ export function buildXlsx(input: readonly Sheet[], opts: { title?: string; creat
       data:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-        `<dc:title>${xmlEscape(opts.title ?? 'CTD Relay report')}</dc:title><dc:creator>CTD Relay</dc:creator>` +
+        `<dc:title>${xmlEscape(opts.title ?? 'Relay report')}</dc:title><dc:creator>Relay</dc:creator>` +
         `<dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created>` +
         '</cp:coreProperties>',
     },

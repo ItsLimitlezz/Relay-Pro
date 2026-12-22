@@ -235,7 +235,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     }
     if (!status) {
       if (page) sendUnavailablePage(res, 503, 'off', opts.brand);
-      else sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      else sendRaw(res, 503, { error: 'The Studio is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
       return;
     }
     if (page) {
@@ -244,7 +244,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     }
     const state = status.state === 'running' ? 'not answering' : status.state;
     sendRaw(res, 502, {
-      error: `The Studio (CTD Overlay) can't be reached right now (${state}). Streaming is not affected; it restarts by itself, so try again shortly.`,
+      error: `The Studio can't be reached right now (${state}). Streaming is not affected; it restarts by itself, so try again shortly.`,
       code: 'studio_unavailable',
       studio: { state: status.state, restarts: status.restarts },
     });

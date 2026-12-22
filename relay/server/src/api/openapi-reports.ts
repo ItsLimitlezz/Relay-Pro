@@ -31,7 +31,7 @@ export function reportPaths(c: { errors: object }): Record<string, unknown> {
   const scope = 'Needs `reports:read`. A token limited to one profile sees that profile only.';
   const id = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
   const notFound = problem('No stream report with this id, or one of another profile (`not_found`)');
-  const unavailable = problem('The report tables were made by a newer CTD Relay (`unavailable`)');
+  const unavailable = problem('The report tables were made by a newer version (`unavailable`)');
   return {
     '/reports/sessions': {
       get: {

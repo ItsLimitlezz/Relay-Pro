@@ -416,7 +416,7 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     const deviceName = parsed.data.deviceName?.trim() || 'CTD Live mobile';
     const claimed = connectOffersFor(services).claim(parsed.data.code, deviceName);
     if (!claimed) {
-      return sendProblem(reply, 410, 'expired', 'This QR code was already used or has expired. Show a new one in CTD Relay (Settings → API → Connect a phone).');
+      return sendProblem(reply, 410, 'expired', 'This QR code was already used or has expired. Show a new one in Relay (Settings → API → Connect a phone).');
     }
     services.log.info({ tokenId: claimed.token.id, ip: req.ip }, 'connect: a phone connected with a QR code');
     return reply.header('cache-control', 'no-store').send({
