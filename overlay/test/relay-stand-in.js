@@ -10,9 +10,10 @@
 // (Relay Max's, say), and routes(req, res, at, json) → true when it answered a request outside
 // /studio/ (a route of Relay's own).
 //
-// { edition: 'max' } is Relay Max: the header's answer names it, has its words and the Switcher's
-// item, and Overlay is started with its name (SKP_PRODUCT_NAME), as Relay starts it. Relay Pro
-// otherwise, named the same way.
+// { edition: 'max' } is Relay Max: the header's answer is Relay Max's (relay-max-shell.js: its menu
+// of five, the Library's tabs, the sections of Settings, where the Switcher is), and Overlay is
+// started with its name (SKP_PRODUCT_NAME), as Relay starts it. Relay Pro otherwise, named the
+// same way.
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
+import { maxShell } from './relay-max-shell.js';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, tempDir } from './helpers.js';
 
 export const PREFIX = '/studio';
@@ -36,17 +38,16 @@ const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect wi
 // for an admin; for anyone else the Studio's own two pages in the account menu.
 function shellFor(who, edition = 'pro') {
   const admin = who.role === 'admin';
-  const max = edition === 'max';
+  if (edition === 'max') return maxShell(shellFor(who));
   const nav = [
     ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['shows', 'Shows', '/studio/#/shows'],
-    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'], ...(max ? [['obs', 'Switcher', '/obs/']] : []),
+    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'],
     ['chat', 'Chat', '/chat'], ['reports', 'Reports', '/reports'], ['destinations', 'Destinations', '/destinations'],
     ['accounts', 'Accounts', '/accounts'], ['assets', 'Assets', '/assets'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
   ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
   return {
     brand: PRODUCT[edition],
     edition,
-    ...(max ? { words: { switcher: 'Switcher', video: 'video' } } : {}),
     user: { username: who.name, role: who.role },
     nav,
     account: admin ? [] : [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],

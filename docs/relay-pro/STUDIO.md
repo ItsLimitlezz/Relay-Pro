@@ -177,6 +177,8 @@ Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page o
 have the same header, the same menu and the same look, and each item of the menu leads to its
 page in whichever half it is.
 
+(Relay Max has another menu: [Relay Max: five items](#relay-max-five-items), below.)
+
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
 Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
 Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
@@ -195,16 +197,7 @@ apiRevision } }`. `nav` is already filtered for the person's role and the Studio
 (`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
 answer also has `words: { switcher, video }`, its two words for the video engine
 ([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
-**Relay Max only:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
-`{ "id": "obs", "label": "Switcher", "href": "/obs/" }`, after Media and before Chat: with the
-Studio's pages it is what makes the picture, and like them it is another program's page behind
-Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
-`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
-off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
-on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
-down to 1101 px, where the menu goes behind its button, in both halves
-(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
-Also Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
+Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
 Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
 are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
 (`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
@@ -340,6 +333,38 @@ that is sent to Relay's sign-in like any signed-out page load.
 fonts from `/fonts/*.woff2`, which Relay serves on the same origin; with fallbacks for when the
 admin UI is opened on Overlay's own port. Overlay pages for OBS (`/o/`, `/sdk/`, templates) keep
 their own styles.
+
+### Relay Max: five items
+
+Relay Max ([ONE-SCREEN.md](ONE-SCREEN.md)) has five items for everyone who signs in (`SHELL_NAV_MAX`):
+**Studio** (`/`), **Shows** (`/studio/#/shows`), **Library** (`/library`), **Reports** (`/reports`)
+and **Settings** (`/settings`). Its answer differs from Relay Pro's in this:
+
+- An item of `nav` can have `covers`: the other addresses it is marked on, each with everything
+  under it. `/status`, `/chat`, `/obs` and `/studio/#/live` are the Studio's. `shellCurrent`
+  (Relay's pages) and `currentOf` (`overlay/src/ui/pro-shell.js`) read it the same way.
+- `sections: { library, settings }`: the Library's tabs and the sections of Settings for this
+  person (`LIBRARY_SECTIONS`, `SETTINGS_SECTIONS`), each `{ id, label, href, group?, covers? }`.
+- `video: { href: "/obs/" }` while video is on, for admins and operators. The Switcher is no item of
+  the menu, so this is how a page knows video is on (`shellHasObs`) and where the Switcher is.
+- `account` is **Account & security** (`/profile`), and `live.home` is `/status`: the old
+  dashboard, which the header's status chip opens.
+- The Studio's item has the id `obs`. The Switcher's own page, built in another repository, draws
+  this menu too and marks the item with that id as the page shown.
+
+**The Library and Settings are made of pages with an address each**, some Relay's and some the
+overlay pages'. Both halves draw the same list beside such a page: the Library's tabs above it, the
+sections of Settings at its left, or behind one button at 900 px and below
+(`relay/web/src/components/SectionFrame.tsx`, `overlay/src/ui/sections.js`; one block of styles in
+both, `section-frame.css` and "SECTIONS" in `overlay/src/ui/styles.css`, compared by
+`overlay/test/ui-sections.test.js`). So there is one header, no page inside a page, and every old
+address is still the page's own. `/library` opens the first tab. A new section is one line in
+`shared/shell.ts`, and both halves list it.
+
+What both halves have a page for is one section, Relay's: `/studio/#/settings/users`, `security`,
+`audit` and `account` go to it. Tokens made in the overlay settings before keep their page
+(`/studio/#/settings/tokens`), linked from Settings › API. An address with no page says "Page not
+found" in both halves; in Relay Pro it opens the dashboard or Live, as it always did.
 
 ## Settings
 

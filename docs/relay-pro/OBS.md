@@ -317,9 +317,8 @@ What Record has recorded is on the **Recordings** page (`/recordings`), for admi
   is marked and has neither, until the recording is stopped.
 - **The disk:** how much is free of how much. Under 8 GiB free (about three hours of a 6,000 kbps
   recording) the page warns: a recording stops when the disk is full.
-- **Where it is reached from:** the dashboard's Recording row ("Recordings") and the account menu
-  under the person's name, while video is on. It is not an item of the main menu: with the Studio
-  on, an admin's menu already fills its one row at 1280 px (`shared/shell.ts`).
+- **Where it is reached from:** the Library, whose Recordings tab it is, and the Recording row at
+  `/status` ("Recordings").
 - **The routes** (`relay/server/src/http/routes/system-recordings.ts`; `404` in Relay Pro):
   `GET /api/system/recordings` (anyone signed in), `GET /api/system/recordings/<name>` (anyone
   signed in; one byte range, so a download resumes), `DELETE /api/system/recordings/<name>`
@@ -811,9 +810,9 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   and the engine's settings (Settings › Video, above). No switch to run or stop it.
 - Dashboard: no card for the engine (the Video chip, and Settings › Health and logs). The input
   cards of the profile it feeds say where their picture comes from (The feed cards, above).
-- Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
-  too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
-  page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).
+- Navigation: the Switcher is no item of the menu. Its page is at `/obs/`, for admins and operators,
+  and belongs to the Studio, whose item is marked there; `GET /api/pro/shell` says where it is while
+  video is on (`video`: [STUDIO.md](STUDIO.md) → Relay Max: five items).
 
 What each state says (`web/src/state/server-obs.ts`):
 

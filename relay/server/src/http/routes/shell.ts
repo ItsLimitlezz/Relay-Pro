@@ -21,7 +21,7 @@ const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     const studioEnabled = studioOf(services)?.config.enabled === true;
     const { version, build } = services.config;
     const running = { version, commit: build?.commit ?? null, buildDate: build?.date ?? null, apiRevision: API_REVISION };
-    // Relay Max: the CTD OBS item (/obs/) while CTD OBS on this server is on.
+    // Relay Max: where the Switcher is (/obs/) while video is on.
     const obsEnabled = obsOf(services)?.status().enabled === true;
     const edition = editionOf(services.config);
     // Relay Max: where the Studio's overlays are for the Switcher (routes/system-video-overlays.ts),

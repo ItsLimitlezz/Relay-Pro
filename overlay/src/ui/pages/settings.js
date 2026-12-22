@@ -14,7 +14,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
-import { inRelayPro, obsName, overlayName, ownName, productName, relayName, settingsName, thePlatform, thisPlatform } from '../names.js';
+import { inRelayPro, obsName, overlayName, ownName, productName, relayName, settingsName, switcherName, thePlatform, thisPlatform } from '../names.js';
 import { opensRelaySettings, relaySettings, throughRelay } from '../through-relay.js';
 
 // ---- words -----------------------------------------------------------------------------------
@@ -262,8 +262,9 @@ export async function settings(view, ctx) {
     ctx.can('audit:read') ? { id: 'audit', label: 'Audit log', ...(inRelay ? { build: auditMoved, moved: true } : { build: auditTab }) } : null,
     { id: 'about', label: 'About', build: aboutTab },
   ].filter(Boolean);
-  const shown = list.filter((t) => !t.moved);
   const asked = ctx.params?.tab;
+  if (inRelay && switcherName()) return section(view, ctx, list, asked);
+  const shown = list.filter((t) => !t.moved);
   // A tab that doesn't exist, or that this role can't see: the first one.
   if (asked !== undefined && !list.some((t) => t.id === asked)) return ctx.navigate('/settings', { replace: true });
   const routeTab = asked ?? shown[0].id;
@@ -303,6 +304,32 @@ export async function settings(view, ctx) {
   if (refocus === routeTab) tabButton?.focus();
   refocus = undefined;
   return () => { root.destroy?.(); stopMoved?.(); };
+}
+
+// ---- Relay Max: a section of the one Settings ----------------------------------------------------
+// Relay Max has one Settings, and each part of it one section with its own address, some of them
+// here and some Relay's own pages; the list of them is beside the page (sections.js), so there are
+// no tabs here and the section's name is the page's title. What both halves had a page for is one
+// section, Relay's: the old address here goes there, or tells someone who may not open it to ask.
+const SECTION_NAMES = { tokens: 'Older overlay tokens', about: 'About overlays' }; // the others are called what their tab is
+const IN_RELAY = { users: 'users', security: 'remote', audit: 'audit' };
+const FOR_ADMINS = { templates: 'Templates', integrations: 'Integrations', audit: 'Audit log' };
+function section(view, ctx, list, asked) {
+  if (asked === undefined) return ctx.navigate('/settings/appearance', { replace: true });
+  const elsewhere = asked === 'account' ? '/profile' : IN_RELAY[asked] && opensRelaySettings(ctx.session) ? relaySettings(IN_RELAY[asked]) : undefined;
+  if (elsewhere) {
+    mount(view, h('p.loading.loading-page', h('span.loading-ring', { 'aria-hidden': 'true' }), h('span.loading-words', 'Loading…')));
+    return location.replace(elsewhere);
+  }
+  const tab = list.find((t) => t.id === asked);
+  const name = SECTION_NAMES[asked] ?? tab?.label ?? (Object.hasOwn(FOR_ADMINS, asked) ? FOR_ADMINS[asked] : undefined);
+  if (!name) return ctx.notFound(view);
+  ctx.setTitle(`${settingsName()} · ${name}`);
+  const panel = h('div');
+  mount(view, pageHead(name), panel);
+  if (tab) return load(panel, (p, life) => tab.build(p, ctx, life));
+  mount(panel, empty('Admins only', 'Ask an administrator if you need access to this page.'));
+  return undefined;
 }
 
 // ---- Through Relay Pro: what is set in Relay Pro's own settings ----------------------------------

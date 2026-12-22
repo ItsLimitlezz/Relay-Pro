@@ -141,8 +141,8 @@ describe('the address', () => {
   it('Relay Max: every address under /obs is this page, as it was typed', () => {
     for (const path of ['/obs', '/obs/', '/obs/scenes', '/obs/api/x', '/obs/Scenes']) expect(matchRoute(path, true)).toBe(SWITCHER_ROUTE);
     // The server's /obs/ is lower case only: /OBS/ is an unknown address there, and so it is here.
-    for (const path of ['/OBS', '/OBS/', '/Obs/scenes']) expect(matchRoute(path, true).name).toBe('dashboard');
-    expect(matchRoute('/obstacles', true).name).toBe('dashboard');
+    for (const path of ['/OBS', '/OBS/', '/Obs/scenes']) expect(matchRoute(path, true).name).toBe('notfound');
+    expect(matchRoute('/obstacles', true).name).toBe('notfound');
     expect(matchRoute('/chat', true).name).toBe('chat');
     expect(SWITCHER_ROUTE).toEqual({ name: 'switcher', path: '/obs', label: 'Switcher', adminOnly: false, nav: false });
   });

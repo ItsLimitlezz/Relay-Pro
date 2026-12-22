@@ -63,8 +63,9 @@ function readLogout(raw) {
 
 // Links as Relay lists them ([{ id, label, href }]), checked: one with an href that isn't a
 // same-origin path, or without an id or a label, is left out; so is a second one with an id
-// already seen.
-function readItems(raw, max) {
+// already seen. more: what Relay Max's have besides: covers, the other addresses an item is marked
+// on (currentOf), and group, the heading a section of Settings is listed under.
+function readItems(raw, max, { more = false } = {}) {
   const items = [];
   const seen = new Set();
   for (const item of Array.isArray(raw) ? raw.slice(0, max) : []) {
@@ -74,7 +75,9 @@ function readItems(raw, max) {
     const href = safePath(item.href);
     if (!id || !label || !href || seen.has(id)) continue;
     seen.add(id);
-    items.push({ id, label, href });
+    const covers = more && Array.isArray(item.covers) ? item.covers.slice(0, MAX_ITEMS).map(safePath).filter(Boolean) : [];
+    const group = more ? text(item.group, 40) : undefined;
+    items.push({ id, label, href, ...(covers.length ? { covers } : {}), ...(group ? { group } : {}) });
   }
   return items;
 }
@@ -126,18 +129,29 @@ function readVideoOverlays(body) {
   return path ? { videoOverlays: { path } } : {};
 }
 
+// Relay Max only: the Library's tabs and the sections of Settings, for this person (sections.js), and
+// where the Switcher is while video is on and this person may open it. Relay Pro's answer has neither.
+function readPlaces(body) {
+  if (body.edition !== 'max') return {};
+  const [library, settings] = ['library', 'settings'].map((kind) => readItems(body.sections?.[kind], MAX_ITEMS, { more: true }));
+  const video = safePath(body.video?.href);
+  return { ...(library.length || settings.length ? { sections: { library, settings } } : {}), ...(video ? { video: { href: video } } : {}) };
+}
+
 // readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
 // href }], account: [the same], logout, live, version }, or undefined when there is no header to
-// draw from it (no user, no usable item). Relay Max adds { edition, words, videoOverlays? }.
+// draw from it (no user, no usable item). Relay Max adds { edition, words, sections, video?,
+// videoOverlays? }, and an item's other addresses (covers).
 export function readShell(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const username = text(body.user?.username, 64);
   if (!username || !Array.isArray(body.nav)) return undefined;
-  const nav = readItems(body.nav, MAX_ITEMS);
+  const nav = readItems(body.nav, MAX_ITEMS, { more: body.edition === 'max' });
   if (!nav.length) return undefined;
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
     ...readEdition(body),
+    ...readPlaces(body),
     ...readVideoOverlays(body),
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
@@ -355,10 +369,27 @@ export function routeOf(href, pathname) {
   return /^\/[^/]/.test(route) ? route : undefined;
 }
 
+// A link to a page of this app is a link inside it ("#/live"), so the router's "Leave without
+// saving?" and the browser's Back work as for every other link here; one to a page of Relay's stays.
+export function hrefIn(href, pathname) {
+  const route = routeOf(href, pathname);
+  return route ? `#${route}` : href;
+}
+
+// Relay Max: the item (of the menu, the Library's tabs or Settings' sections) of the page at
+// `address` ("/studio/#/overlays/takeover"): its own, or the one whose `covers` name it. As
+// relay/shared/shell.ts shellCurrent, which Relay's own pages use.
+export function currentOf(items, address) {
+  const within = (place) => address === place || address.startsWith(`${place}/`);
+  return items.find((item) => within(item.href)) ?? items.find((item) => item.covers?.some(within));
+}
+
 // Which item the page at `route` ("/overlays/takeover") belongs to: the item of that page or of the
 // section it is in; the Studio's own Settings and Connections pages, which are no items, are under
-// Relay's Settings (`settings`: Relay's Settings page links to them).
+// Relay's Settings (`settings`: Relay's Settings page links to them). Relay Max's items say
+// themselves what is under them.
 export function currentItem(nav, route, pathname) {
+  if (nav.some((item) => item.covers)) return currentOf(nav, `${pathname}#${route}`)?.id;
   const own = nav.find((item) => {
     const target = routeOf(item.href, pathname);
     return target && (route === target || route.startsWith(`${target}/`));
@@ -401,7 +432,7 @@ export function signInAddress(logout, pathname, hash) {
 const SVG = 'http://www.w3.org/2000/svg';
 // Relay's icons (relay/web/src/components/icons.tsx): strokes in the text colour, decorative.
 // d: a path, or several; size: its width and height (20 as Relay's own default).
-function icon(d, size = 20, className) {
+export function icon(d, size = 20, className) {
   const svg = document.createElementNS(SVG, 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, String(v));
   if (className) svg.setAttribute('class', className);
@@ -453,11 +484,16 @@ const roleLabel = (role) => (role === 'admin' ? 'Administrator' : 'Operator');
 // watch: false draws the live parts without asking Relay (a test hands them in with setStatus).
 // from: the live() of the header this one replaces.
 export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true, from } = {}) {
-  const { brand, user, nav, account = [], logout, live, version } = shell;
-  // A link to a page of this app is a link inside it ("#/live"), so the router's "Leave without
-  // saving?" and the browser's Back work as for every other link here.
-  const hrefOf = (href) => { const route = routeOf(href, pathname); return route ? `#${route}` : href; };
-  const links = nav.map((item) => ({ id: item.id, el: h('a.pro-nav-link', { href: hrefOf(item.href), dataset: { proItem: item.id } }, item.label) }));
+  const { brand, user, nav, account = [], logout, live, version, sections } = shell;
+  const hrefOf = (href) => hrefIn(href, pathname);
+  // Relay Max: the Library is its first tab, and Settings, for someone who is not an admin, their
+  // first section. Where that is a page of this app the link goes straight to it: Relay's page at
+  // the item's own address would only send the browser back here.
+  const landing = (item) => {
+    const first = item.id === 'library' ? sections?.library[0] : item.id === 'settings' && user.role !== 'admin' ? sections?.settings[0] : undefined;
+    return first && routeOf(first.href, pathname) ? first.href : item.href;
+  };
+  const links = nav.map((item) => ({ id: item.id, el: h('a.pro-nav-link', { href: hrefOf(landing(item)), dataset: { proItem: item.id } }, item.label) }));
 
   // ---- the menu: a row under the top bar, a drop-down behind the menu button on a small screen
   const toggle = h('button.pro-icon-btn.pro-nav-toggle', { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', 'aria-controls': 'pro-nav' }, icon(MENU_ICON));
@@ -488,7 +524,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       h('div.pro-muted.pro-small', roleLabel(user.role))),
     profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Account & security') : null,
     // More of Relay's for this person (the Studio's own Settings and Connections, for someone
-    // with no Settings page): a page of this app closes the menu as it goes.
+    // with no Settings page; in Relay Max "Account & security", which its menu has no item for): a page of this app closes the menu as it goes.
     account.map((item) => h('a.pro-menu-item', { href: hrefOf(item.href), role: 'menuitem', dataset: { proAccount: item.id }, onclick: () => setMenu(false) }, item.label)),
     logoutItem);
   const userMenu = h('div.pro-user-menu', button, menu);

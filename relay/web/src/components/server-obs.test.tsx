@@ -1,5 +1,4 @@
-// Relay Max: CTD OBS on this server — dashboard card, Settings → OBS card, "CTD OBS" nav item,
-// helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts). In a browser, against
+// Relay Max: CTD OBS on this server — dashboard card, Settings → OBS card, helpers. The status is GET /api/system/obs (R1, server/src/studio/obs.ts). In a browser, against
 // Relay's real app: server/src/http/routes/server-obs.ui.test.ts.
 
 import { describe, expect, it } from 'vitest';
@@ -44,7 +43,7 @@ import {
   serverObsWarning,
   type ServerObsSnapshot,
 } from '../state/server-obs';
-import { SHELL_NAV, SHELL_OBS_ROLES, shellHasObs, shellNav, shellResponse } from '@shared/shell';
+import { SHELL_NAV, SHELL_NAV_MAX, SHELL_OBS_ROLES, shellHasObs, shellResponse } from '@shared/shell';
 import type { Role } from '@shared/types';
 import { createStudioStateStore, OBS_STORAGE_KEY, STUDIO_STORAGE_KEY } from '../state/shell';
 import { MainNav } from './AppShell';
@@ -342,18 +341,7 @@ describe('live safety: restarting while sending', () => {
   });
 });
 
-describe('"CTD OBS" nav item and helpers', () => {
-  it('the menu has a "CTD OBS" item (a full-page link to /obs/) only while CTD OBS on this server is on', () => {
-    const on = renderToStaticMarkup(<MainNav items={shellNav('operator', true, true)} currentPath="/" open={false} />);
-    expect(on).toContain('<a href="/obs/" class="nav-link">Switcher</a>');
-    // After the Studio's items, before Chat.
-    expect(on.indexOf('>Media<')).toBeLessThan(on.indexOf('>Switcher<'));
-    expect(on.indexOf('>Switcher<')).toBeLessThan(on.indexOf('>Chat<'));
-    expect(renderToStaticMarkup(<MainNav items={shellNav('admin', true, false)} currentPath="/" open={false} />)).not.toContain('Switcher');
-    expect(shellNav('admin', false).map((i) => i.id)).not.toContain('obs'); // the default: off
-    expect(shellNav('operator', false, true).map((i) => i.id)).toContain('obs'); // independent of the Studio
-  });
-
+describe('helpers', () => {
   it('serverObsOn follows the effective on/off', () => {
     expect(serverObsOn(running)).toBe(true);
     expect(serverObsOn(off)).toBe(false);
@@ -717,7 +705,7 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
   };
   const answer = (role: Role, studio: boolean, obs: boolean) => shellResponse({ username: 'alex', role }, studio, undefined, obs, 'max');
 
-  it('the answer with CTD OBS off is what it was before: no CTD OBS item, no new field', () => {
+  it('the answer says where the Switcher is while video is on, and says nothing of it otherwise', () => {
     for (const role of ['admin', 'operator'] as const) {
       for (const studio of [true, false]) {
         expect(answer(role, studio, false)).toEqual(shellResponse({ username: 'alex', role }, studio, undefined, false, 'max'));
@@ -731,12 +719,15 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
         expect(shellHasObs(answer(role, studio, true))).toBe(true);
       }
     }
-    expect(Object.keys(answer('admin', true, true)).sort()).toEqual(Object.keys(answer('admin', true, false)).sort());
+    // Only that is different: the menu is the same five items with video on or off.
+    const { video, ...on } = answer('admin', true, true);
+    expect(video).toEqual({ href: '/obs/' });
+    expect(on).toEqual(answer('admin', true, false));
     expect(shellHasObs(null)).toBe(false);
     expect(shellHasObs({})).toBe(false);
   });
 
-  it('one answer sets the Studio and CTD OBS together: the menu is drawn once, complete', async () => {
+  it('one answer sets the Studio and CTD OBS together: the page is drawn once, complete', async () => {
     let answerNow: (r: ReturnType<typeof answer>) => void = noop;
     const storage = memory();
     const store = createStudioStateStore(() => new Promise((resolve) => (answerNow = resolve)), storage);
@@ -751,7 +742,7 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
     expect([storage.data.get(STUDIO_STORAGE_KEY), storage.data.get(OBS_STORAGE_KEY)]).toEqual(['1', '1']);
   });
 
-  it('remembered in this browser: the item is there as soon as a page loads, and gone when the answer says off', async () => {
+  it('remembered in this browser: what depends on it is there as soon as a page loads, and gone when the answer says off', async () => {
     const storage = memory({ [STUDIO_STORAGE_KEY]: '1', [OBS_STORAGE_KEY]: '1' });
     const store = createStudioStateStore(async () => answer('admin', true, false), storage);
     expect([store.state(), store.obs()]).toEqual([{ enabled: true, known: true }, true]);
@@ -782,38 +773,15 @@ describe('whether CTD OBS is on comes with the shell’s answer (no request of i
   });
 });
 
-describe('one menu: the CTD OBS item', () => {
-  it('is defined once, in the shared menu: after Media, before Chat, labelled "CTD OBS", a page load to /obs/', () => {
-    const ids = SHELL_NAV.map((i) => i.id);
-    expect(ids.indexOf('obs')).toBe(ids.indexOf('media') + 1);
-    expect(ids.indexOf('chat')).toBe(ids.indexOf('obs') + 1);
-    expect(SHELL_NAV.filter((i) => i.obs)).toEqual([{ id: 'obs', label: 'Switcher', href: '/obs/', adminOnly: false, studio: false, obs: true }]);
-    // Both halves get the same item: Relay's web UI from shellNav, the Studio from GET /api/pro/shell.
-    for (const role of ['admin', 'operator'] as const) {
-      const item = { id: 'obs', label: 'Switcher', href: '/obs/' };
-      expect(shellNav(role, true, true)).toContainEqual(item);
-      expect(shellResponse({ username: 'alex', role }, true, undefined, true, 'max').nav).toEqual(shellNav(role, true, true));
-      expect(shellNav(role, true, false).map((i) => i.id)).not.toContain('obs');
-      expect(shellNav(role, false, true).map((i) => i.id)).toContain('obs'); // with the Studio off too
-    }
-  });
-
-  it('only for those its proxy lets in: admins and operators', () => {
+describe('where the Switcher is, for those its proxy lets in', () => {
+  it('admins and operators', () => {
     expect(SHELL_OBS_ROLES).toEqual(['admin', 'operator']);
-    // A role Relay may get later (the proxy answers it 403): no item for a page it can't open.
-    expect(shellNav('viewer' as Role, true, true).map((i) => i.id)).not.toContain('obs');
+    // A role Relay may get later (the proxy answers it 403): not told of a page it can't open.
     expect(shellHasObs(shellResponse({ username: 'v', role: 'viewer' as Role }, true, undefined, true, 'max'))).toBe(false);
   });
 
-  it('with CTD OBS off the menu is the one it was: the same items, in the same order, for both roles', () => {
-    for (const role of ['admin', 'operator'] as const) {
-      for (const studio of [true, false]) {
-        const menu = renderToStaticMarkup(<MainNav items={shellNav(role, studio, false)} currentPath="/" open={false} />);
-        expect(menu).toBe(renderToStaticMarkup(<MainNav items={shellNav(role, studio)} currentPath="/" open={false} />));
-        expect(menu).not.toContain('Switcher');
-        expect(menu).not.toContain('/obs');
-      }
-    }
+  it('is no item of the menu, in either edition', () => {
+    for (const items of [SHELL_NAV, SHELL_NAV_MAX]) expect(items.map((i) => i.href)).not.toContain('/obs/');
   });
 });
 

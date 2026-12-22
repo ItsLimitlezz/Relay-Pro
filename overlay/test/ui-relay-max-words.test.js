@@ -83,6 +83,7 @@ async function studio(t, edition) {
 // Every page of the Studio, as [where, its words]. A template's description is its maker's own
 // words, as a connection's name is a person's: they are data, and are taken out before reading.
 async function walk(relay, page, show, built, whole = false) {
+  const max = built.name.includes('Relay Max');
   const templates = (await (await fetch(`${relay.url}${PREFIX}/api/v1/templates?limit=200`)).json()).items;
   const described = templates.map((t) => t.description).filter((d) => typeof d === 'string' && d);
   assert.ok(described.length >= 3, 'the templates that come with the app are listed');
@@ -103,10 +104,13 @@ async function walk(relay, page, show, built, whole = false) {
   await go('Media', '#/media');
   await go('Connections', '#/connections', 'document.querySelector("[data-view] article.card dl.kv")');
   await go('the built-in connection', `#/connections/${built.id}`, hasH2('What it feeds now'));
-  await go('Overlay settings', '#/settings', 'document.querySelector("[data-view] [role=tab]")');
-  for (const tab of ['appearance', 'account', 'tokens', 'templates', 'integrations', 'about']) {
-    await go(`Overlay settings, ${tab}`, `#/settings/${tab}`, 'document.querySelector("[data-view] [role=tab]")');
+  // Relay Max: sections of its one Settings, with no tabs here (an account is Relay's page).
+  const tab = max ? 'document.querySelector("[data-view] .sections-page h1")' : 'document.querySelector("[data-view] [role=tab]")';
+  if (!max) await go('Overlay settings', '#/settings', tab);
+  for (const id of ['appearance', ...(max ? [] : ['account']), 'tokens', 'templates', 'integrations', 'about']) {
+    await go(`Overlay settings, ${id}`, `#/settings/${id}`, tab);
   }
+  if (max) return new Map(pages.map(([where, words]) => [where, own(words)]));
   // Users, Security and the audit log are Relay's here: each says where it went.
   for (const tab of ['users', 'security', 'audit']) {
     await page.eval(`location.hash = ${JSON.stringify(`#/settings/${tab}`)}`);

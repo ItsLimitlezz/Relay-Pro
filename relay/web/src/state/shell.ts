@@ -4,8 +4,8 @@
 // as a page loads: coming back from a Studio page is a full page load. With nothing remembered the
 // menu waits for the answer (createStudioStateStore).
 //
-// Relay Max: the same answer says whether CTD OBS on this server is on (its menu has the CTD
-// OBS item: shellHasObs), remembered the same way. So with CTD OBS off the web UI asks nothing more
+// Relay Max: the same answer says whether CTD OBS on this server is on (it says where the
+// Switcher is: shellHasObs), remembered the same way. So with CTD OBS off the web UI asks nothing more
 // than it did before: no request of its own, on any page.
 
 import { useEffect, useSyncExternalStore } from 'react';
@@ -84,9 +84,8 @@ export interface StudioStateStore {
   /** Ask the server, once per signed-in person (again after a failed request). */
   load(userId: string): Promise<void>;
   /**
-   * Relay Max: whether CTD OBS on this server is on, for the menu's CTD OBS item and the
-   * dashboard card. The remembered answer at once, the server's with the same answer as the
-   * Studio's (one change for both).
+   * Relay Max: whether CTD OBS on this server is on, for the Video chip and the dashboard. The
+   * remembered answer at once, the server's with the same answer as the Studio's (one change for both).
    */
   obs(): boolean;
   /** This page learned it another way (the Settings switch it just changed, the status it reads while on). */

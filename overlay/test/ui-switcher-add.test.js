@@ -14,20 +14,17 @@ import { until } from './connector-helpers.js';
 import { startFakeMultistream } from './fixtures/fake-multistream.mjs';
 import { defer } from './helpers.js';
 import { ADMIN, PREFIX, relayPro } from './relay-stand-in.js';
+import { maxShell as relayMaxShell } from './relay-max-shell.js';
 
 const opts = { skip: browserSkip, timeout: 180000 };
 const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.0' };
 const ADD = '/api/system/video/overlays';
 const CSRF = 'csrf-of-this-session-0001';
 
-// Relay Max's answer for the header: its name, its word for the Switcher, the Switcher's page in
-// the menu, and (while video and the Studio run) where overlays are added to it.
+// Relay Max's answer for the header, which says where the Switcher is, and (while video and the
+// Studio run) where overlays are added to it.
 const maxShell = (offer) => (shell) => ({
-  ...shell,
-  brand: 'Relay Max',
-  edition: 'max',
-  words: { switcher: 'Switcher', video: 'video' },
-  nav: [...shell.nav.slice(0, 6), { id: 'obs', label: 'Switcher', href: '/obs/' }, ...shell.nav.slice(6)],
+  ...relayMaxShell(shell),
   ...(offer ? { videoOverlays: { path: ADD } } : {}),
 });
 

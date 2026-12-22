@@ -12,6 +12,11 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **Inside Relay Max, these pages are part of the Library and of the one Settings.** Overlays,
+  Templates and Media have the Library's tabs above them; Connections, Appearance, Templates,
+  Integrations and About overlays are sections of Settings, in a list beside the page, and have no
+  tabs of their own. Users, Security, Audit log and Account go to Relay Max's own section. An
+  address with no page says so. Inside Relay Pro and on its own nothing changes.
 - **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
   or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
   and when the focus leaves it.

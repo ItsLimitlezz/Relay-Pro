@@ -63,5 +63,6 @@ export const inRelayPro = () => relayPro;
 export const thisPlatform = () => (relayPro ? product : 'this platform');
 export const thePlatform = () => (relayPro ? product : 'the platform');
 // This UI's own Settings page. Under Relay Pro's header "Settings" is Relay Pro's page, and this
-// one is what the link to it there calls it (relay/shared/shell.ts STUDIO_SETTINGS_LINKS).
-export const settingsName = () => (relayPro ? 'Overlay settings' : 'Settings');
+// one is what the link to it there calls it (relay/shared/shell.ts STUDIO_SETTINGS_LINKS). In Relay
+// Max there is one Settings, and this page's parts are sections of it (sections.js).
+export const settingsName = () => (relayPro && !switcher ? 'Overlay settings' : 'Settings');

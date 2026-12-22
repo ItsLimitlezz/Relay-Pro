@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { blockMessage, guestFeedProblem } from './feed-codec.js';
-import { shellNav, shellResponse } from './shell.js';
+import { shellResponse } from './shell.js';
 import { SWITCHER, VIDEO, VIDEO_CAP, wordsAreMax, wordsFor } from './words.js';
 
 afterEach(() => wordsFor('pro'));
@@ -10,8 +10,7 @@ describe('the two words of Relay Max', () => {
     expect([SWITCHER, VIDEO, VIDEO_CAP]).toEqual(['Switcher', 'video', 'Video']);
   });
 
-  it('the menu item is the Switcher, and Relay Max hands both words to the pages not built from this code', () => {
-    expect(shellNav('admin', true, true).find((item) => item.id === 'obs')).toEqual({ id: 'obs', label: SWITCHER, href: '/obs/' });
+  it('Relay Max hands both words to the pages not built from this code', () => {
     const max = shellResponse({ username: 'alex', role: 'admin' }, true, undefined, true, 'max');
     expect(max.words).toEqual({ switcher: SWITCHER, video: VIDEO });
     // Relay Pro's answer has no such field at all.

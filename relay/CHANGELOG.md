@@ -7,6 +7,20 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: five menu items and one Settings.** No API revision, no database schema change. Relay
+Pro is unchanged.
+
+### Changed
+- **The menu is Studio, Shows, Library, Reports and Settings,** the same on every page, for everyone.
+- **The dashboard is at `/status`,** opened from the status chip in the header. The first page is the
+  Studio.
+- **The Library** has Overlays, Templates, Media, Assets and Recordings as tabs of one page.
+- **There is one Settings.** Its sections, in a list beside the page, include Destinations, Accounts,
+  Streaming profiles, Connections, the overlay settings and My account. Someone who is not an admin
+  has a Settings too, with the sections that are theirs.
+- **Every old address still opens its page.** An address with no page now says so and leads to the
+  Studio.
+
 **The header stays between pages.** No API revision, no database schema change.
 
 ### Changed

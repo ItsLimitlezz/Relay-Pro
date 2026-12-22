@@ -3,6 +3,7 @@
 // the live side of the header (profiles, pairing requests) for a page without Relay's live socket.
 
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -10,7 +11,7 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
 import type { ServerObsStatus } from '../../../../shared/server-obs.js';
-import { SHELL_NAV, shellAccountLinks, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
+import { LIBRARY_SECTIONS, SETTINGS_SECTIONS, SHELL_NAV, SHELL_NAV_MAX, shellAccountLinks, shellCurrent, shellNav, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
 import type { PairingRequest, ProfileSummary, Role } from '../../../../shared/types.js';
 import { API_REVISION } from '../../api/openapi.js';
 import type { AppConfig } from '../../config.js';
@@ -141,8 +142,9 @@ describe('GET /api/pro/shell', () => {
     });
   });
 
-  // Relay Max: the CTD OBS item, which the Studio's header draws from this answer.
-  describe('the CTD OBS item (Relay Max)', () => {
+  // Relay Max: five items, the Library's tabs and the sections of Settings, and where the Switcher is.
+  describe('Relay Max', () => {
+    const FIVE = ['Studio', 'Shows', 'Library', 'Reports', 'Settings'];
     /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
     const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
     beforeEach(() => {
@@ -169,32 +171,96 @@ describe('GET /api/pro/shell', () => {
       expect(JSON.parse(before)).toMatchObject({ brand: 'Relay Pro', edition: 'pro' });
     });
 
-    it('with CTD OBS off the answer is byte for byte what it is with none on this server', async () => {
+    it('with video off the answer is byte for byte what it is with none on this server: nothing of the Switcher in it', async () => {
       studio(true);
       const admin = login('admin', 'alex');
       const op = login('operator');
       const before = [(await shell(admin)).body, (await shell(op)).body];
       obs(); // bound, switched off
       expect([(await shell(admin)).body, (await shell(op)).body]).toEqual(before);
-      expect(before.join()).not.toMatch(/obs/i);
+      for (const body of before) expect(JSON.parse(body)).not.toHaveProperty('video');
     });
 
-    it('while it is on (RELAY_PRO_OBS=1 or the Settings switch), admins and operators get it: after Media, before Chat, a page at /obs/', async () => {
+    it('the menu is five items for everyone, video on or off, each with the addresses it is marked on', async () => {
       studio(true);
       obs({ RELAY_PRO_OBS: '1' });
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
-      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
-      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
-      // With video on, the account menu has what Record has recorded, for both roles. It is not an
-      // item of the main menu, which fills its row at 1280 px as it is.
-      expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
       const operator = (await shell(login('operator'))).json<ShellResponse>();
-      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'My account']);
-      expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      // Nothing else in the answer changes with it, but where the Studio's overlays are for the Switcher (below).
-      const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'videoOverlays', 'words']);
+      expect(labels(admin)).toEqual(FIVE);
+      expect(operator.nav).toEqual(admin.nav);
+      expect(admin.nav.map((i) => i.href)).toEqual(['/', '/studio/#/shows', '/library', '/reports', '/settings']);
+      // The Switcher's own page (another repository) marks the item called "obs" as the one it is on.
+      expect(admin.nav[0]).toEqual({ id: 'obs', label: 'Studio', href: '/', covers: ['/status', '/chat', '/obs', '/studio/#/live'] });
+      expect(admin.video).toEqual({ href: '/obs/' });
+      expect(operator.video).toEqual({ href: '/obs/' });
+      // The account menu, the same on every page: the person's own page, which the menu has no item for.
+      for (const who of [admin, operator]) expect(who.account).toEqual([{ id: 'profile', label: 'Account & security', href: '/profile' }]);
+      // The status pill goes to the page with the feeds and the destinations.
+      expect(admin.live.home).toBe('/status');
+      expect(Object.keys(admin).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'nav', 'sections', 'studio', 'user', 'version', 'video', 'videoOverlays', 'words']);
+    });
+
+    it('the Library\'s tabs and the sections of the one Settings, for this person', async () => {
+      studio(true);
+      const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>().sections!;
+      const operator = (await shell(login('operator'))).json<ShellResponse>().sections!;
+      const list = (items: { label: string; href: string }[]) => items.map((i) => `${i.label} ${i.href}`);
+      expect(list(admin.library)).toEqual(['Overlays /studio/#/overlays', 'Templates /studio/#/templates', 'Media /studio/#/media', 'Assets /assets', 'Recordings /recordings']);
+      expect(operator.library).toEqual(admin.library);
+      expect(list(admin.settings)).toEqual([
+        'Destinations /destinations',
+        'Accounts /accounts',
+        'Streaming profiles /profiles',
+        'Connections /studio/#/connections',
+        'Spotify /settings?tab=spotify',
+        'Basic chat overlay /settings?tab=overlay',
+        'Video /settings?tab=video',
+        'Transcoding /settings?tab=transcoding',
+        'Health and logs /settings?tab=health',
+        'Templates /studio/#/settings/templates',
+        'Integrations /studio/#/settings/integrations',
+        'About overlays /studio/#/settings/about',
+        'General /settings?tab=general',
+        'Users /settings?tab=users',
+        'Remote access /settings?tab=remote',
+        'HTTPS /settings?tab=https',
+        'API /settings?tab=api',
+        'Developer apps /settings?tab=apps',
+        'Advanced /settings?tab=advanced',
+        'Audit log /settings?tab=audit',
+        'About /settings?tab=about',
+        'My account /profile',
+        'Appearance /studio/#/settings/appearance',
+      ]);
+      expect([...new Set(admin.settings.map((i) => i.group))]).toEqual(['Streaming', 'Picture', 'Overlays', 'Server', 'You']);
+      // Someone who is not an admin: what they may open, and nothing that would refuse them.
+      expect(list(operator.settings)).toEqual(['Connections /studio/#/connections', 'About overlays /studio/#/settings/about', 'My account /profile', 'Appearance /studio/#/settings/appearance']);
+      // What both halves once had a page for is one section, and the other's old address is marked on it.
+      const settingFor = (address: string) => shellCurrent(admin.settings, address)?.label;
+      expect(['users', 'security', 'tokens', 'audit', 'account'].map((tab) => settingFor(`/studio/#/settings/${tab}`))).toEqual(['Users', 'Remote access', 'API', 'Audit log', 'My account']);
+    });
+
+    it('with the Studio off: what is left without it', async () => {
+      studio(false);
+      const { nav, sections } = (await shell(login('operator'))).json<ShellResponse>();
+      expect(nav.map((i) => i.label)).toEqual(['Studio', 'Library', 'Reports', 'Settings']);
+      expect(sections!.library.map((i) => i.label)).toEqual(['Assets', 'Recordings']);
+      expect(sections!.settings.map((i) => i.label)).toEqual(['My account']);
+    });
+
+    // Overlay's tests draw their pages with a copy of this answer (it has no TypeScript to import it with).
+    const copy = new URL('../../../../../overlay/test/relay-max-shell.js', import.meta.url);
+    it.skipIf(!existsSync(copy))('is what Overlay\'s tests stand in for it with (overlay/test/relay-max-shell.js)', async () => {
+      const { maxShell } = (await import(/* @vite-ignore */ copy.href)) as { maxShell: (pro: ShellResponse) => ShellResponse };
+      studio(true);
+      obs({ RELAY_PRO_OBS: '1' });
+      for (const who of [login('admin', 'alex'), login('operator')]) {
+        (services.config as { edition?: string }).edition = 'pro';
+        const pro = (await shell(who)).json<ShellResponse>();
+        (services.config as { edition?: string }).edition = 'max';
+        const { videoOverlays: _, ...max } = (await shell(who)).json<ShellResponse & { videoOverlays?: unknown }>();
+        expect(maxShell(pro)).toEqual(max);
+      }
     });
 
     it('says where the Studio\'s overlays are for the Switcher ("Add to the Switcher"): only while the Studio and video are both on', async () => {
@@ -221,12 +287,11 @@ describe('GET /api/pro/shell', () => {
     it('follows the Settings switch at once, with the Studio on or off', async () => {
       obs();
       const admin = login('admin');
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
-      expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
+      expect((await shell(admin)).json<ShellResponse>().video).toBeUndefined();
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
-      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
+      expect((await shell(admin)).json<ShellResponse>().video).toEqual({ href: '/obs/' });
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
+      expect((await shell(admin)).json<ShellResponse>().video).toBeUndefined();
     });
   });
 
@@ -399,5 +464,50 @@ describe('the menu (shared/shell.ts)', () => {
       // Overlay enforces its own permissions: a Studio item is never hidden by Relay's role.
       if (item.studio) expect(item.adminOnly).toBe(false);
     }
+  });
+
+  it('Relay Max: every address a person may have kept is marked on one of the five, and on one tab or section', () => {
+    const nav = (address: string) => shellCurrent(SHELL_NAV_MAX, address)?.label;
+    const marked: Record<string, string> = {
+      '/': 'Studio',
+      '/status': 'Studio',
+      '/chat': 'Studio',
+      '/obs': 'Studio',
+      '/obs/scenes': 'Studio',
+      '/studio/#/live': 'Studio',
+      '/studio/#/shows/12': 'Shows',
+      '/library': 'Library',
+      '/studio/#/overlays': 'Library',
+      '/studio/#/overlays/takeover': 'Library',
+      '/studio/#/templates': 'Library',
+      '/studio/#/media': 'Library',
+      '/assets': 'Library',
+      '/recordings': 'Library',
+      '/reports': 'Reports',
+      '/settings': 'Settings',
+      '/destinations': 'Settings',
+      '/accounts': 'Settings',
+      '/profile': 'Settings',
+      '/profiles': 'Settings',
+      '/studio/#/connections': 'Settings',
+      '/studio/#/connections/twitch': 'Settings',
+      '/studio/#/settings': 'Settings',
+      '/studio/#/settings/templates': 'Settings',
+    };
+    for (const [address, label] of Object.entries(marked)) expect([address, nav(address)]).toEqual([address, label]);
+    expect(nav('/nope')).toBeUndefined();
+    expect(nav('/studio/#/nope')).toBeUndefined();
+    for (const list of [LIBRARY_SECTIONS, SETTINGS_SECTIONS]) {
+      expect(new Set(list.map((i) => i.id)).size).toBe(list.length);
+      for (const item of list) expect(shellCurrent(list, item.href)).toBe(item);
+    }
+  });
+
+  it('Relay Pro\'s menu knows nothing of Relay Max\'s: no item says where else it is marked', () => {
+    for (const role of ['admin', 'operator'] as const) {
+      for (const item of shellNav(role, true)) expect(Object.keys(item)).toEqual(['id', 'label', 'href']);
+      expect(shellNav(role, true, 'pro')).toEqual(shellNav(role, true));
+    }
+    expect(SHELL_NAV.map((i) => i.id)).toEqual(['dashboard', 'live', 'shows', 'overlays', 'templates', 'media', 'chat', 'reports', 'destinations', 'accounts', 'assets', 'settings', 'profile']);
   });
 });

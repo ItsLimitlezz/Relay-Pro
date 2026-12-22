@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { REPO_URL, shellAccountLinks, shellNav, type ShellNavItem } from '@shared/shell';
-import { IS_MAX, PRODUCT_NAME } from '../edition';
+import { REPO_URL, shellAccountLinks, shellCurrent, shellNav, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
+import { EDITION, IS_MAX, PRODUCT_NAME } from '../edition';
 import type { Role, SessionStatus } from '@shared/types';
 import { api } from '../api';
-import { isServerPage, Link, normalizePath, useRoute } from '../router';
+import { isServerPage, Link, useRoute } from '../router';
 import { useAuth } from '../state/auth';
 import { readBuild, storeBuild } from '../state/frame';
 import { useNow } from '../state/hooks';
 import { useLiveConnections, useLiveStatus, useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { profileColor } from '../state/profiles';
-import { useServerObsOn, useStudioState } from '../state/shell';
+import { useStudioState } from '../state/shell';
 import { Button } from './Button';
 import { focusIsLost } from './focus';
 import { elapsedSeconds, formatDuration } from './format';
@@ -90,13 +90,9 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
 
   // Until it is known whether the Studio is on (a first visit: state/shell.ts), the menu row is
   // there with nothing in it, so the menu is drawn once, complete.
-  // Relay Max: a "CTD OBS" item (/obs/, CTD OBS Web behind Relay's sign-in) while CTD OBS on
-  // this server is on. It comes with the same answer as the Studio's (and is remembered with it),
-  // so the menu is still drawn once, and a server with CTD OBS off is asked nothing more.
-  const obsOn = useServerObsOn();
   // Nor before it is known who for: an admin's menu has items an operator's has not.
   const known = studio.known && who !== null;
-  const items = known ? shellNav(who.role, studio.enabled, obsOn) : [];
+  const items = known ? shellNav(who.role, studio.enabled, EDITION) : [];
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -133,7 +129,7 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
           <TestModeIndicator />
           {IS_MAX && <VideoChip />}
           <LiveIndicator />
-          {who && <UserMenu username={who.username} role={who.role} links={shellAccountLinks(who.role, studio.enabled, obsOn)} onLogout={() => void logout()} />}
+          {who && <UserMenu username={who.username} role={who.role} links={shellAccountLinks(who.role, studio.enabled, EDITION)} onLogout={() => void logout()} />}
         </div>
         <MainNav items={items} currentPath={route.path} open={navOpen} busy={!known}>
           {who && (
@@ -164,18 +160,18 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
  * `children` come after the items (the small-screen footer: who is signed in, Log out).
  */
 export function MainNav({ items, currentPath, open, busy = false, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; busy?: boolean; children?: ReactNode }) {
+  // The page's own item, or in Relay Max the one it lives in (Chat is the Studio's).
+  const current = shellCurrent(items, currentPath)?.id;
   return (
     <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main" aria-busy={busy || undefined}>
       <div className="nav-inner">
         {items.map((item) =>
           isServerPage(item.href) ? (
-            // A server page is the page shown only when Relay's own page stands in at its address
-            // (the Switcher's, while video is off or not running: pages/SwitcherPage.tsx).
-            <a key={item.id} href={item.href} className="nav-link" aria-current={normalizePath(item.href) === currentPath ? 'page' : undefined}>
+            <a key={item.id} href={item.href} className="nav-link" aria-current={item.id === current ? 'page' : undefined}>
               {item.label}
             </a>
           ) : (
-            <Link key={item.id} to={item.href} className="nav-link" aria-current={item.href === currentPath ? 'page' : undefined}>
+            <Link key={item.id} to={item.href} className="nav-link" aria-current={item.id === current ? 'page' : undefined}>
               {item.label}
             </Link>
           ),
@@ -248,12 +244,15 @@ const STATUS_UI: Record<SessionStatus, { label: string; tone: Tone; pulse: boole
 
 export const TEST_MODE_TITLE = 'Test mode is on: streams are private where the platform allows it; platforms without a test mode are skipped.';
 
+/** Where the header's status and test-mode pills go: the dashboard, which is at /status in Relay Max. */
+export const STATUS_PILL_TO = IS_MAX ? STATUS_PAGE_PATH : '/';
+
 /** Orange "TEST MODE" pill in the top bar while session test mode is on (links to the dashboard). */
 export function TestModeIndicator() {
   const session = useSession();
   if (session?.testMode !== true) return null;
   return (
-    <Link to="/" className="live-pill is-test" title={TEST_MODE_TITLE} aria-label="Test mode is on">
+    <Link to={STATUS_PILL_TO} className="live-pill is-test" title={TEST_MODE_TITLE} aria-label="Test mode is on">
       <FlaskIcon width={14} height={14} />
       <span>
         TEST<span className="test-pill-long"> MODE</span>
@@ -286,7 +285,7 @@ export function LiveIndicator() {
   const ui = STATUS_UI[session?.status ?? 'offline'];
   const whose = current ? ` (${current.name})` : '';
   return (
-    <Link to="/" className={cx('live-pill', live && 'is-live')} title={`Stream status${whose}`} aria-label={`Stream status${whose}: ${ui.label}`}>
+    <Link to={STATUS_PILL_TO} className={cx('live-pill', live && 'is-live')} title={`Stream status${whose}`} aria-label={`Stream status${whose}: ${ui.label}`}>
       <StatusDot tone={ui.tone} pulse={ui.pulse} />
       {ui.label}
       {live && <span className="live-elapsed">{formatDuration(elapsedSeconds(session?.startedAt, now))}</span>}
@@ -296,8 +295,8 @@ export function LiveIndicator() {
 
 /**
  * The account menu under the person's name. `links` come between "Account & security" and Log
- * out (shared/shell.ts: the Studio's own Settings and Connections pages for someone who has no
- * Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
+ * out (shared/shell.ts shellAccountLinks: in Relay Pro the Studio's own Settings and Connections
+ * pages for someone who has no Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
  */
 export function UserMenu({ username, role, links = [], onLogout, defaultOpen = false }: { username: string; role: string; links?: readonly ShellNavItem[]; onLogout: () => void; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -346,9 +345,12 @@ export function UserMenu({ username, role, links = [], onLogout, defaultOpen = f
             </div>
             <div className="muted small">{role === 'admin' ? 'Administrator' : 'Operator'}</div>
           </div>
-          <Link to="/profile" className="menu-item" role="menuitem">
-            Account &amp; security
-          </Link>
+          {/* In Relay Max it is one of the links, as on every page that draws this menu from the shell's answer. */}
+          {!links.some((item) => item.id === 'profile') && (
+            <Link to="/profile" className="menu-item" role="menuitem">
+              Account &amp; security
+            </Link>
+          )}
           {links.map((item) =>
             isServerPage(item.href) ? (
               <a key={item.id} href={item.href} className="menu-item" role="menuitem">
