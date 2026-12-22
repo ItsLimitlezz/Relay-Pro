@@ -323,6 +323,7 @@ export function createConnectorHost({
           ...(profile ? { profile } : {}),
           ...(profiles.length ? { profiles } : {}),
           ...(every ? { everyProfile: true } : {}),
+          ...(lockedOf(doc) ? { builtIn: true } : {}),
         };
       });
     },

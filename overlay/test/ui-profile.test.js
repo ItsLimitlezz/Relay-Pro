@@ -16,7 +16,7 @@ import { defer, tempDir, TESTBED } from './helpers.js';
 import { ADMIN, PREFIX, relayPro } from './relay-stand-in.js';
 
 const opts = { skip: browserSkip, timeout: 120000 };
-const fedBy = (...ids) => ({ profiles: ids.map((profile) => ({ profile })) });
+const fedBy = (...ids) => ({ profiles: ids.map((profile) => ({ profile, builtIn: true })) });
 
 test('whose a stream is: the profile\'s that feeds it, every profile\'s when nothing says; with no profile on screen, everything', () => {
   const main = { id: 'default', name: 'Main', color: null, known: ['default', 'club'] };
@@ -24,7 +24,7 @@ test('whose a stream is: the profile\'s that feeds it, every profile\'s when not
   assert.equal(ofProfile(fedBy('club'), main), false);
   assert.equal(ofProfile(fedBy('club', 'default'), main), true, 'fed by both');
   // Nothing hides what no profile here is known to feed.
-  for (const stream of [undefined, {}, { profiles: [] }, { profiles: 'x' }, { profiles: [null] }, fedBy('of-another-server')]) assert.equal(ofProfile(stream, main), true, JSON.stringify(stream));
+  for (const stream of [undefined, {}, { profiles: [] }, { profiles: 'x' }, { profiles: [null] }, fedBy('of-another-server'), { profiles: [{ connection: 'con_2', profile: 'club' }] }]) assert.equal(ofProfile(stream, main), true, JSON.stringify(stream));
   assert.equal(profileOnScreen(), undefined);
   assert.equal(ofProfile(fedBy('club')), true, 'on its own there is no profile');
 

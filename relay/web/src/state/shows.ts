@@ -5,6 +5,7 @@
 export const STUDIO_SHOWS_PATH = '/studio/api/v1/shows';
 export const SHOWS_POLL_MS = 10_000;
 const TIMEOUT_MS = 8000;
+const MAX_PAGES = 20;
 const DAY_MS = 86_400_000;
 
 export interface ShowSummary {
@@ -17,7 +18,7 @@ export interface ShowSummary {
   overlays: number;
   /** What feeds it is live now, as the Live page says it. */
   onAir: boolean;
-  /** The profiles that feed it; empty when nothing says which. */
+  /** This server's profiles that feed it (not another server's: their ids can be the same); empty when none is known to. */
   profiles: string[];
 }
 
@@ -32,7 +33,7 @@ export function parseShows(body: unknown): ShowSummary[] {
     const id = str(s.id);
     if (!id) return [];
     const stream = (s.stream ?? {}) as { onAir?: unknown; profiles?: unknown };
-    const profiles = Array.isArray(stream.profiles) ? stream.profiles.flatMap((p) => str((p as { profile?: unknown } | null)?.profile) ?? []) : [];
+    const profiles = Array.isArray(stream.profiles) ? stream.profiles.flatMap((p: { profile?: unknown; builtIn?: unknown } | null) => (p?.builtIn === true && str(p.profile)) || []) : [];
     const date = str(s.date);
     return [
       {
@@ -77,11 +78,21 @@ export function showLine(s: ShowSummary): string {
   return parts.join(' · ');
 }
 
-/** Null when the Studio can't say (off, down, a refusal). */
+/** Every page of the list (tonight's can be on any of them); null when the Studio can't say (off, down, a refusal). */
 export async function fetchShows(fetcher: typeof fetch = fetch): Promise<ShowSummary[] | null> {
+  const shows: ShowSummary[] = [];
+  let cursor: string | null = null;
   try {
-    const res = await fetcher(STUDIO_SHOWS_PATH, { headers: { accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    return res.ok ? parseShows(await res.json()) : null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const url: string = `${STUDIO_SHOWS_PATH}?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const res = await fetcher(url, { headers: { accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { next?: unknown } | null;
+      shows.push(...parseShows(body));
+      cursor = str(body?.next);
+      if (!cursor) break;
+    }
+    return shows;
   } catch {
     return null;
   }

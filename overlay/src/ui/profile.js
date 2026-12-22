@@ -20,11 +20,12 @@ export function onProfileChange(fn) {
   return () => listeners.delete(fn);
 }
 
-// Whether a stream (a show's or an overlay's `stream`) is this profile's: the profile feeds it, or
+// Whether a stream (a show's or an overlay's `stream`) is this profile's: the profile feeds it, by
+// the connection built in (another server's profiles can have the same ids: "default"), or
 // no profile of Relay's does (nothing says whose it is, so no profile hides it).
 export function ofProfile(stream, profile = current) {
   if (!profile) return true;
-  const feeding = (Array.isArray(stream?.profiles) ? stream.profiles : []).map((p) => p?.profile).filter((id) => profile.known.includes(id));
+  const feeding = (Array.isArray(stream?.profiles) ? stream.profiles : []).filter((p) => p?.builtIn === true).map((p) => p.profile).filter((id) => profile.known.includes(id));
   return !feeding.length || feeding.includes(profile.id);
 }
 
