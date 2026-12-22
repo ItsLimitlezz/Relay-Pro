@@ -36,7 +36,7 @@ describe('router helpers', () => {
       expect(shellAccountLinks(role, false, true)).toEqual([{ id: 'recordings', label: 'Recordings', href: '/recordings' }]);
       expect(shellAccountLinks(role, false, false)).toEqual([]);
     }
-    expect(shellAccountLinks('operator', true, true).map((i) => i.id)).toEqual(['recordings', 'studio-settings', 'studio-connections']);
+    expect(shellAccountLinks('operator', true, true).map((i) => i.id)).toEqual(['recordings', 'studio-settings']);
     expect(isServerPage(RECORDINGS_ROUTE.path)).toBe(false);
   });
 

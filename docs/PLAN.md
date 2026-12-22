@@ -219,24 +219,31 @@ one app, so it looks and behaves like one.
   tab title, the sign-in and setup pages, the footer). API names, token names ("Relay Pro Studio
   (built in)"), app ids, log lines, environment variables and file names keep theirs.
 - **One menu**, the same items in the same order in the same header on every page of both halves:
-  Dashboard, Live, Shows, Overlays, Templates, Media, Chat, Reports, Destinations, Accounts,
-  Assets, Settings, and My account (the signed-in person's own page; it was called Profile until
+  Dashboard, Live, Chat, Shows, Overlays, Templates, Media, Destinations, Accounts, Reports,
+  Settings, and My account (the signed-in person's own page; it was called Profile until
   2026-12-22, which read as a streaming profile beside the profile switcher; its id `profile` and
-  its address `/profile` stay) last, as Relay always had it.
+  its address `/profile` stay) last, as Relay always had it. The order is what a person does (the stream, the picture, where it goes),
+  not which half a page comes from (2026-12-22: the owner found it still read as two apps).
 
   | Item | Page | Who |
   | --- | --- | --- |
-  | Dashboard, Chat, Reports, Assets, My account | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
+  | Dashboard, Chat, Reports, My account | Relay: `/`, `/chat`, `/reports`, `/profile` | everyone signed in |
+  | Assets | Relay: `/assets` | everyone signed in, only while the Studio is off: with it on, the page is a tab of Media |
   | Destinations, Accounts, Settings | Relay: `/destinations`, `/accounts`, `/settings` | Relay admins |
   | Live, Shows, Overlays, Templates, Media | the Studio: `/studio/#/live`, `/studio/#/shows`, `/studio/#/overlays`, `/studio/#/templates`, `/studio/#/media` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
 
-  The Studio's own Settings and Connections pages are not items: Relay's Settings page has a
-  section **Overlays and shows** with links to `/studio/#/settings` and `/studio/#/connections`,
-  and on those two pages the menu marks Settings. Relay's Settings is for admins, so someone who
-  is not an admin gets the two links in the account menu under their name instead (**Overlay
-  settings**, **Connections**), in both halves, while the Studio is on (review, 2026-12-16: they
-  had the two pages in the Studio's own menu before, and no way to them after).
-- **The header is two rows.** Thirteen items take about 1110 px (measured in Chrome with Relay's
+  **One Settings page and one Media page.** The Studio's own Settings and Connections pages are not
+  items: they are two tabs of the Settings page (**Overlays**, **Connections**), in the same row as
+  Relay's tabs and under the same title, and on them the menu marks Settings. Relay's tabs are for
+  admins; someone who is not an admin has the two, and gets to them by **Settings** in the account
+  menu under their name. Relay's Assets page is a tab of Media in the same way (**For overlays**,
+  **For OBS**; "For the Switcher" in Relay Max). With the Studio off, Settings has Relay's tabs
+  alone and Assets is an item of its own.
+- **One profile on screen.** The profile switcher is for the whole product: Live, Shows and Overlays
+  show what the profile in the header feeds, say which one it is, and have what other profiles feed
+  one click away. A show or an overlay that no profile is known to feed is never hidden. The
+  Dashboard lists the profile's shows.
+- **The header is two rows.** Twelve items (thirteen in Relay Max) take over 1000 px (measured in Chrome with Relay's
   fonts), which does not fit beside the brand, the profile switcher, the live indicators and the
   user menu in a 1280 px window. So the top bar holds those, and the menu has its own full-width
   row under it, identically in both halves. Below 1100 px (the breakpoint Relay already had) the
@@ -255,15 +262,14 @@ one app, so it looks and behaves like one.
     "nav": [
       { "id": "dashboard", "label": "Dashboard", "href": "/" },
       { "id": "live", "label": "Live", "href": "/studio/#/live" },
+      { "id": "chat", "label": "Chat", "href": "/chat" },
       { "id": "shows", "label": "Shows", "href": "/studio/#/shows" },
       { "id": "overlays", "label": "Overlays", "href": "/studio/#/overlays" },
       { "id": "templates", "label": "Templates", "href": "/studio/#/templates" },
       { "id": "media", "label": "Media", "href": "/studio/#/media" },
-      { "id": "chat", "label": "Chat", "href": "/chat" },
-      { "id": "reports", "label": "Reports", "href": "/reports" },
       { "id": "destinations", "label": "Destinations", "href": "/destinations" },
       { "id": "accounts", "label": "Accounts", "href": "/accounts" },
-      { "id": "assets", "label": "Assets", "href": "/assets" },
+      { "id": "reports", "label": "Reports", "href": "/reports" },
       { "id": "settings", "label": "Settings", "href": "/settings" },
       { "id": "profile", "label": "My account", "href": "/profile" }
     ],
@@ -275,6 +281,15 @@ one app, so it looks and behaves like one.
     },
     "studio": { "enabled": true },
     "account": [],
+    "settings": [
+      { "id": "general", "label": "General", "href": "/settings?tab=general" },
+      { "id": "studio-settings", "label": "Overlays", "href": "/studio/#/settings" },
+      { "id": "studio-connections", "label": "Connections", "href": "/studio/#/connections" }
+    ],
+    "files": [
+      { "id": "media", "label": "For overlays", "href": "/studio/#/media" },
+      { "id": "assets", "label": "For OBS", "href": "/assets" }
+    ],
     "live": {
       "path": "/api/pro/status", "everyMs": 5000, "profileKey": "ctd.profile",
       "home": "/", "profiles": "/profiles", "pairings": "/settings?tab=api"
@@ -285,8 +300,10 @@ one app, so it looks and behaves like one.
 
   `account`, `live` and `version` were added after the review (2026-12-16), so the whole page
   frame is the same in both halves, not only the brand and the menu. `account`: more links of the
-  account menu (for someone who is not an admin, while the Studio is on: Overlay settings and
-  Connections). `version`: the build, for the footer. `live`: where the live side of the header
+  account menu (for someone who is not an admin, while the Studio is on: Settings).
+  `settings` and `files` (2026-12-22; `settings` is shortened above): the tabs of the one Settings
+  page and of the one Media page, for this person; each half draws its own pages under the same
+  row. `version`: the build, for the footer. `live`: where the live side of the header
   comes from, for a page that has no live socket of Relay's:
 
   `GET /api/pro/status` (the same session; `401` signed out; `no-store`; read-only) →
@@ -338,7 +355,8 @@ one app, so it looks and behaves like one.
     block "The header, the same in both halves"), `relay/web/src/state/shell.ts` (whether the
     Studio is on, remembered per browser so the menu doesn't change shape while a page loads; on
     a first visit the menu waits for the answer and is drawn once),
-    Settings → Overlays and shows (`relay/web/src/pages/settings/StudioSection.tsx`),
+    the tabs of Settings (`relay/web/src/pages/SettingsPage.tsx`) and of Media
+    (`relay/web/src/components/FileTabs.tsx`),
     `relay/server/src/studio/unavailable-page.ts`.
   - Overlay: `overlay/src/ui/pro-shell.js`, `overlay/src/ui/names.js` and the admin stylesheet.
   - Tests: Relay `server/src/http/routes/shell.test.ts` (401 signed out, an admin's and an

@@ -6,7 +6,7 @@
 //
 //   { connections: [{ id, name, connector, status, detail? }],
 //     onAir?: boolean, platforms: [{ platform, live?, title?, startedAt?, viewers?, stale? }],
-//     profiles?: [{ connection, profile, name, color?, status, startedAt? }], viewers?: number,
+//     profiles?: [{ connection, profile, name, color?, status, startedAt?, builtIn? }], viewers?: number,
 //     obs?: [{ source, name, landscape?, vertical?, streaming?, recording?, stale?, seen?, scenes? }] }
 //
 // - connections: the turned-on connections that feed it (every one for "all"), by name and status
@@ -15,7 +15,8 @@
 //   connected now, each on its own: a connection that follows every profile gives all of them when
 //   bound whole, else the ones named. Its status says live before any platform does (offline,
 //   starting, live, stopping; "missing" for a profile named that the connection doesn't follow
-//   any more). A binding to one profile reports that profile's platforms and viewers only.
+//   any more). builtIn: true for those of the connection built in to the product (Relay Pro's own
+//   profiles): another server's can have the same ids. A binding to one profile reports that profile's platforms and viewers only.
 // - platforms: each platform those connections report on (stream.<platform>.live | title |
 //   startedAt, viewers.<platform>), each value chosen as an overlay bound the same way sees it
 //   (bus/index.js: fresh over held, direct over relay, the older connection), the core's own
@@ -96,6 +97,7 @@ export function createStreams({ bus, connections, store, obs }) {
       if (!['connected', 'degraded'].includes(c.status)) continue;
       const known = Array.isArray(c.profiles) ? c.profiles : [];
       const s = scopes.get(c.id);
+      const own = c.builtIn ? { builtIn: true } : {};
       const take = c.everyProfile ? (s === null ? known : known.filter((p) => s.includes(p.id))) : known.slice(0, 1);
       for (const p of take) {
         profiles.push({
@@ -105,9 +107,10 @@ export function createStreams({ bus, connections, store, obs }) {
           ...(typeof p.color === 'string' ? { color: p.color } : {}),
           status: p.status,
           ...(typeof p.startedAt === 'string' ? { startedAt: p.startedAt } : {}),
+          ...own,
         });
       }
-      if (c.everyProfile && s) for (const id of s.filter((x) => !known.some((p) => p.id === x))) profiles.push({ connection: c.id, profile: id, name: id, status: 'missing' });
+      if (c.everyProfile && s) for (const id of s.filter((x) => !known.some((p) => p.id === x))) profiles.push({ connection: c.id, profile: id, name: id, status: 'missing', ...own });
     }
     // OBS, as each feed of it says (CTD Relay's OBS events, 06 §6.11): its canvases' program
     // scenes, streaming and recording; and the scenes it has shown (for Follow OBS's settings).

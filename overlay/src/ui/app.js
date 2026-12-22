@@ -443,6 +443,8 @@ function context(route, params, seq) {
     setTitle: (t) => { if (alive()) document.title = `${t} · ${productName()}`; },
     // Relay Pro's header is the one shown: the installation's own name and logo are not.
     proShell: Boolean(state.shell),
+    // Its rows of tabs, for the pages that are one with a page of Relay's: Settings, Media.
+    tabsOf: (what) => state.shell?.[what] || [],
     // Edits not saved yet: fn() says what leaving the page now would lose, in words ('' for
     // nothing), and leaving asks first. Returns a function that takes it back; it goes with the page.
     guardLeave: (fn) => {

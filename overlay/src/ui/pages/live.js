@@ -44,6 +44,7 @@ import { needsShow, showNotice, showWords, suggestedShow } from '../show-from-ov
 import { isRunning, streamStatus } from '../streams.js';
 import { firedText, MEDIA_ACTIONS, overlayPanel, quietLine, readDrawn, withoutMedia } from './live-overlay.js';
 import { obsName } from '../names.js';
+import { ofProfile, onProfileChange, profileBar } from '../profile.js';
 
 const PREVIEWS_KEY = 'skp.live.previews';
 const CUES_KEY = 'skp.live.cues';
@@ -282,6 +283,7 @@ async function streams(view, ctx) {
   const cards = new Map(); // key → its card, kept while the stream exists
   let order = '';
   let lastOk = Date.now();
+  let everything = []; // every stream as last read, whichever profile feeds it
   let loaded = false;
   let known = { shows: [], overlays: [] }; // as last read: the show to suggest for an overlay in none
   let matches = []; // streams as near to two shows (GET /stream-matches)
@@ -389,7 +391,12 @@ async function streams(view, ctx) {
     c.needs.hidden = !on;
     mount(c.needs, on ? showNotice(ctx, { overlay: s.overlay, manifest: s.manifest, shows: known.shows, overlays: known.overlays, compact: true, onAdded: () => refresh() }) : null);
   }
-  function draw(all) {
+  const bar = profileBar({ onToggle: () => draw(everything) });
+  function draw(read) {
+    everything = read;
+    // The profile on screen's (profile.js), or every one's when asked for.
+    const all = bar.all() ? read : read.filter((s) => ofProfile(s.stream));
+    bar.update(read.length - all.length);
     const keys = new Set(all.map((s) => s.key));
     for (const [key, c] of cards) if (!keys.has(key)) { c.el.remove(); cards.delete(key); }
     const els = all.map((s) => {
@@ -412,7 +419,7 @@ async function streams(view, ctx) {
     }
     drawMatches();
     grid.hidden = !all.length;
-    emptyBox.hidden = all.length > 0;
+    emptyBox.hidden = read.length > 0;
     intro.hidden = !all.length;
   }
 
@@ -455,10 +462,12 @@ async function streams(view, ctx) {
   const goLive = ctx.proShell ? dashboardLink() : undefined;
   mount(view,
     pageHead('Live', { intro: 'Run what is on screen while you stream. Each show, and each overlay outside a show, is a stream of its own.', actions: goLive ? [goLive.el] : [] }),
+    bar.el,
     h('div.stack', problemBox, matchBox, ctx.proShell ? null : intro, grid, emptyBox));
 
   let soon;
   const stops = [every(STREAMS_POLL_MS, (() => { let first = true; return () => { if (first) { first = false; return undefined; } return refresh(); }; })())];
+  stops.push(onProfileChange(() => { if (loaded) draw(everything); }));
   if (ctx.can('events:read')) {
     stops.push(api.events(['system.connection'], () => {
       clearTimeout(soon);

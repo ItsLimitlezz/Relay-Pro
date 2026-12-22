@@ -1,7 +1,7 @@
 // The Studio's pages under Relay Pro's header read as pages of the one product (docs/PLAN.md §9):
 // a page's one-line intro under its title, an empty list's icon and card, a dialog's ✕ with
-// Relay's quiet Cancel and its mark on a box that must be filled in, "Overlay settings" as the
-// Settings page's name, a way to the Dashboard to go live, Relay Pro's name and its roles' names
+// Relay's quiet Cancel and its mark on a box that must be filled in, one Settings
+// page, a way to the Dashboard to go live, Relay Pro's name and its roles' names
 // in the pages' own words, and where Relay Pro has the platforms, Spotify and OBS. On the Studio's
 // own port every one of them is as it was. In a real browser, behind a stand-in for Relay at
 // /studio/ (relay-stand-in.js).
@@ -158,6 +158,8 @@ test('under Relay Pro\'s header an admin\'s pages have Relay\'s page head, empty
   assert.deepEqual(media.empty, { title: 'No media yet', upper: 'uppercase', icon: true, card: true, nested: false });
   await shots(page, 'media');
   const connections = await open(page, '#/connections', 'document.querySelector("[data-view] details.more, [data-view] article.card")');
+  assert.equal(connections.h1, 'Settings', 'a tab of the one Settings page');
+  assert.equal(connections.title, 'Settings · Connections · Relay Pro');
   assert.equal(connections.intro, 'What feeds the overlays their chat, alerts and counts, and how each one is doing.');
   await shots(page, 'connections');
 
@@ -169,16 +171,14 @@ test('under Relay Pro\'s header an admin\'s pages have Relay\'s page head, empty
     [['Accounts', '/accounts'], ['Settings', '/settings?tab=spotify']]);
   await shots(page, 'template');
 
-  // Settings is "Overlay settings", as the link to it in Relay Pro's settings says, in the tab too.
-  const settings = await open(page, '#/settings', 'document.querySelector("[data-view] [role=tab]")');
-  assert.equal(settings.h1, 'Overlay settings');
-  assert.equal(settings.title, 'Overlay settings · Appearance · Relay Pro');
-  assert.match(settings.text, /How these pages look/);
-  assert.doesNotMatch(settings.text, /How the admin looks/);
+  // Settings is the product's one Settings page, at its Overlays tab.
+  const settings = await open(page, '#/settings', 'document.querySelector("[data-part=details] details") && document.querySelector("[data-part=appearance] button") && document.querySelector("[data-part=integrations] section")');
+  assert.equal(settings.h1, 'Settings');
+  assert.equal(settings.title, 'Settings · Overlays · Relay Pro');
+  assert.match(settings.text, /How the overlay pages look/);
+  assert.doesNotMatch(settings.text, /How the admin looks|This platform|Overlay settings/);
+  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] nav.tabs a[aria-current=page]")].map((a) => a.textContent)'), ['Overlays']);
   await shots(page, 'settings');
-  const about = await open(page, '#/settings/about', '[...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "Health")');
-  assert.equal(about.title, 'Overlay settings · About · Relay Pro');
-  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] section.card h2")].map((h) => h.textContent)'), ['Health', 'Overlays and shows', 'Overlay addresses'], 'not "This platform": the half by the name Relay Pro\'s settings give it');
 
   // A toast: the page's own size, its words at Relay's size for them.
   assert.deepEqual(await toastSeen(page, 'Saved for the test'), { toast: '13.5px', words: '14.72px' });

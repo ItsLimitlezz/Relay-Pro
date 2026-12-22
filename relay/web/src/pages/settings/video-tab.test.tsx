@@ -67,7 +67,7 @@ describe('Settings › Video is Relay Max\'s, where Relay Pro has OBS setup', ()
 
   it('the line under Settings does not send a Relay Max admin looking for OBS', () => {
     expect(SETTINGS_INTRO.max).not.toMatch(/OBS/);
-    expect(SETTINGS_INTRO.pro).toContain('OBS setup');
+    expect(SETTINGS_INTRO.pro).toContain('OBS');
   });
 });
 

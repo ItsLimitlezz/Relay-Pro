@@ -7,6 +7,21 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One app, not two side by side.** No API revision, no database schema change.
+
+### Changed
+- **One Settings page.** What the overlays need is two of its tabs, Overlays and Connections, in the
+  same row as the rest, instead of links to other pages with their own title and tabs. An operator
+  has those two, under Settings in the menu under their name.
+- **One place for files.** Assets is a tab of Media ("For overlays", "For OBS") while overlays are
+  on; its address is what it was.
+- **The menu is in the order of a show**: Dashboard, Live, Chat, Shows, Overlays, Templates, Media,
+  Destinations, Accounts, Reports, Settings, My account.
+- **The Dashboard lists the shows** of the profile on screen, with a way to each.
+
+### Added
+- `GET /api/pro/shell` also says the tabs of those two pages (`settings`, `files`).
+
 **The header stays between pages.** No API revision, no database schema change.
 
 ### Changed

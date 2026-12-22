@@ -159,7 +159,8 @@ describe('RELAY PRO HAS NOTHING OF THE VIDEO ENGINE, whatever its environment sa
         const shell = res.json<ShellResponse>();
         expect([shell.brand, shell.edition]).toEqual(['Relay Pro', 'pro']);
         expect(shell.nav.map((i) => i.id)).not.toContain('obs');
-        expect(res.body).not.toMatch(/obs|switcher|relay max/i);
+        // (Settings has "OBS setup": the OBS on a person's own computer, which is Relay Pro's.)
+        expect(res.body).not.toMatch(/\/obs|switcher|relay max|tab=video|tab=health/i);
       }
       expect((await r.app.inject({ method: 'GET', url: '/healthz' })).json()).toEqual({ ok: true, version: r.services.config.version, studio: 'disabled' });
 

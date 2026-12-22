@@ -18,6 +18,7 @@ import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/a
 import { reloadingImport } from './state/chunk-reload';
 import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
+import { useStudioEnabled } from './state/shell';
 import { ProfileProvider, useProfileContext } from './state/profile';
 
 // Admin pages are loaded on demand (they're built by another module and may grow large).
@@ -71,6 +72,7 @@ function Root() {
   const route = useRoute();
   const profile = useProfileContext();
   const { status, user } = auth;
+  const studioOn = useStudioEnabled();
   // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
   const [remembered] = useState(() => readPerson());
 
@@ -143,7 +145,7 @@ function Root() {
   const Page = PAGES[route.name];
   return (
     <AppShell pending={early}>
-      <DocumentTitle label={route.label} />
+      <DocumentTitle label={route.name === 'assets' && studioOn ? 'Media' : route.label} />
       {/* Keyed by profile too: switching profile starts the page fresh (no data from the other one). */}
       <ErrorBoundary key={`${route.name}:${profile.profileId}`}>
         {early ? (
