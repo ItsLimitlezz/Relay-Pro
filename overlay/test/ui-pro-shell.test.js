@@ -1304,6 +1304,13 @@ const LOOK = ['display', 'position', 'zIndex', 'boxSizing', 'marginTop', 'margin
   'flexDirection', 'flexGrow', 'flexShrink', 'flexBasis', 'alignItems', 'justifyContent', 'columnGap', 'rowGap', 'overflowX', 'overflowY', 'maxWidth', 'maxHeight', 'minWidth', 'minHeight', 'cursor', 'stroke', 'fill'];
 const lookOf = (page, parts) => page.eval(`(async () => {
   await document.fonts.ready;
+  // Colours on their way to the theme are there: a busy machine draws no frame for a while. A
+  // link's follows its text's, so again until nothing moves.
+  for (let i = 0; i < 10; i += 1) {
+    const moving = document.getAnimations().filter((a) => a instanceof CSSTransition && a.playState !== 'finished');
+    if (i && !moving.length) break;
+    for (const a of moving) a.finish();
+  }
   const out = {};
   for (const [name, selector] of Object.entries(${JSON.stringify(parts)})) {
     const el = document.querySelector(selector);
@@ -1741,7 +1748,7 @@ test('back in the Studio from a page of Relay\'s, the header is there from the f
   relay.shell = { ...SHELL, nav: NAV.filter((item) => item.id !== 'reports') };
   await page.goto(`${relay.url}/studio/?changed#/shows`);
   await drawn(page, '/shows');
-  await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 12', 10000);
+  await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 11', 10000);
   const changed = afterHeld(await frames(page));
   assert.deepEqual(changed[0].links, LABELS, 'what was remembered, first');
   assert.deepEqual(changed.at(-1).links, LABELS.filter((l) => l !== 'Reports'));
