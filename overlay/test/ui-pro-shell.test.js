@@ -1859,10 +1859,13 @@ test('what is remembered is only a head start: without Relay\'s answer the admin
   // Relay has no shell to give on this page load (an older Relay, an error): the header drawn
   // from memory goes, the admin UI's own is the one, as with nothing remembered; and nothing is
   // remembered any more, so the next page load starts as its own.
-  relay.slow = undefined;
+  // (Its "no" takes a moment, so the browser has drawn a frame from memory by then.)
+  relay.slow = (at) => (at === '/api/pro/shell' ? 400 : 0);
   relay.shell = undefined;
   await page.goto(`${relay.url}/studio/?gone`);
+  await page.waitFor('!document.querySelector("[data-pro-shell]") && !document.querySelector("[data-shell]").hidden', 20000);
   await drawn(page);
+  relay.slow = undefined;
   const gone = afterHeld(await frames(page));
   assert.equal(gone[0].header, 'pro', 'a head start that turned out wrong');
   assert.deepEqual([gone.at(-1).header, gone.at(-1).own, gone.at(-1).title], [null, true, 'Live · CTD Overlay']);
@@ -1873,7 +1876,7 @@ test('what is remembered is only a head start: without Relay\'s answer the admin
   await drawn(page);
   const own = await frames(page);
   assert.deepEqual(own.filter((r) => r.header !== null), [], 'no frame of Relay Pro\'s in any frame');
-  assert.equal(own[0].title, 'Loading…');
+  assert.ok(['Loading…', 'Live · CTD Overlay'].includes(own[0].title), own[0].title); // a fast answer: named by the first frame
   assert.equal(relay.asked('/api/pro/shell').length, asked + 1, 'asked as on any first visit');
 
   // The Studio's own port is another origin and another page: what is written there under the
@@ -1890,7 +1893,7 @@ test('what is remembered is only a head start: without Relay\'s answer the admin
   await direct.waitFor('location.hash.startsWith("#/login") && document.querySelector("input[name=username]")', 15000);
   const port = await frames(direct);
   assert.deepEqual(port.filter((r) => r.header !== null || r.ring || /Relay/.test(r.title)), [], 'nothing of Relay Pro\'s in any frame');
-  assert.equal(port[0].title, 'Loading…');
+  assert.ok(['Loading…', 'Sign in · CTD Overlay'].includes(port[0].title), port[0].title);
   assert.equal(await direct.eval('document.title'), 'Sign in · CTD Overlay');
   assert.deepEqual(await direct.eval(`(() => {
     const p = document.createElement('p');

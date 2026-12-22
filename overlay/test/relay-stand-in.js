@@ -88,7 +88,7 @@ export async function relayPro(t, who, { header = false, env = {}, edition = 'pr
       req.resume();
       if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shell(shellFor(who, edition)));
       else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, status);
-      else if (header && at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
+      else if ((at === '/favicon.ico' || (header && at === '/favicon.svg'))) res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
       else if (header && /^\/fonts\/[\w-]+\.woff2$/.test(at)) {
         const font = path.join(FONTS, path.basename(at));
         res.writeHead(200, { 'content-type': 'font/woff2' }).end(existsSync(font) ? readFileSync(font) : '');

@@ -302,7 +302,18 @@ export interface AddedToScene {
  * else the scene that is on air. If the scene has it already nothing is added. A source Relay made
  * for this overlay in another scene is used again here, not made a second time.
  */
-export async function addOverlayToScene(obs: Obs, studioPort: number, overlay: StudioOverlay, scene?: string): Promise<AddedToScene> {
+export function addOverlayToScene(obs: Obs, studioPort: number, overlay: StudioOverlay, scene?: string): Promise<AddedToScene> {
+  // One at a time: two people (or two tabs) adding the same overlay at once would each see it isn't
+  // there yet, and it would be there twice.
+  const before = adding.get(obs) ?? Promise.resolve();
+  const mine = before.then(() => addNow(obs, studioPort, overlay, scene));
+  adding.set(obs, mine.then(() => undefined, () => undefined));
+  return mine;
+}
+/** The add that is running or waiting last, for each engine; it never rejects. */
+const adding = new WeakMap<Obs, Promise<void>>();
+
+async function addNow(obs: Obs, studioPort: number, overlay: StudioOverlay, scene?: string): Promise<AddedToScene> {
   const canvas = landscapeOf(overlay.canvases);
   if (!canvas) throw new OverlayHasNoPage();
   const url = loopbackUrl(studioPort, canvas.target);

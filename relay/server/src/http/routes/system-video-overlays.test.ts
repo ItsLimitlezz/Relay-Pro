@@ -397,6 +397,22 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     expect(engine.named('Guests').items.map((i) => i.sourceName)).toEqual(['My overlay', 'Overlay: scores 2']);
   });
 
+  it('added by several people at the same moment: it is there once, and the others are told it is there already', async () => {
+    const made = await studioApi('POST', '/overlays', { slug: 'together', template: (await studioApi('GET', `/overlays/${SLUG}`)).json.template });
+    expect(made.status, made.text).toBe(201);
+    const id = String(made.json.id);
+    const sources = new Set(engine.inputs.keys());
+    const items = engine.named('Guests').items.length;
+    const people = [login('admin').headers, login('operator').headers, login('operator').headers];
+    const res = await Promise.all(people.map((headers) => add(headers, id, { scene: 'Guests' })));
+    expect(res.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    expect(res.map((r) => r.json().result).sort()).toEqual(['added', 'already', 'already']);
+    expect([...engine.inputs.keys()].filter((n) => !sources.has(n))).toEqual(['Overlay: together']);
+    expect(engine.named('Guests').items).toHaveLength(items + 1);
+    engine.inputs.delete('Overlay: together');
+    engine.named('Guests').items.pop();
+  });
+
   it('after a new key: Relay\'s own sources get the new address and nothing else changes; a person\'s source and a deleted overlay\'s are left alone', async () => {
     // A person changed Relay's source since (its size, a style of their own).
     Object.assign(engine.inputs.get(SOURCE)!.settings, { width: 1600, css: 'body { opacity: .9 }' });
