@@ -211,3 +211,84 @@ export interface ServerObsStatus {
   /** Present only while Relay has noticed something about the recording: it stands still, or a stop has not ended it. */
   recordTrouble?: RecordTrouble;
 }
+
+/**
+ * What the badge shows. The supervisor's state, and while its process runs what CTD OBS itself
+ * reports: "crashed" when OBS inside it crashed, "problem" when its health check says it is not
+ * OK, "silent" when it gives no report (it stopped answering). "held" is an admin's stop, as
+ * opposed to "stopped": on, but it can't run.
+ */
+export type ServerObsUiState = 'running' | 'problem' | 'silent' | 'starting' | 'restarting' | 'held' | 'stopped' | 'crashed' | 'off';
+
+/** How long a CTD OBS that just came up may take over its first health report before "not answering" is said. */
+export const SERVER_OBS_FIRST_REPORT_MS = 15_000;
+
+export function serverObsUiState(status: ServerObsStatus, now: number = Date.now()): ServerObsUiState {
+  switch (status.state) {
+    case 'disabled':
+      return 'off';
+    case 'running': {
+      const health = status.health;
+      if (!health) {
+        // No report: it has only just come up (its first one is on the way), or it stopped answering.
+        const since = Date.parse(status.since);
+        return Number.isFinite(since) && now - since < SERVER_OBS_FIRST_REPORT_MS ? 'running' : 'silent';
+      }
+      if (health.obs === 'crashed') return 'crashed';
+      return health.ok ? 'running' : 'problem';
+    }
+    case 'stopped':
+      return status.problem?.startsWith(SERVER_OBS_HELD_PREFIX) ? 'held' : 'stopped';
+    default:
+      return status.state;
+  }
+}
+
+/**
+ * The Video chip in the header (docs/relay-pro/ONE-APP.md): one of five words, for everyone, on
+ * every page. Relay's web UI works it out from the status it reads; the Studio's pages get it
+ * with GET /api/pro/status (shared/shell.ts), worked out here too, so both say one word.
+ * Null while video is switched off: there is nothing to say then.
+ */
+export interface VideoChipUi {
+  label: 'Running' | 'Starting' | 'Restarting' | 'Stopped' | 'Problem';
+  tone: 'success' | 'warn' | 'neutral' | 'danger';
+  pulse: boolean;
+  /** True when nothing needs a person's eye: the chip may step back on a narrow screen. */
+  quiet: boolean;
+}
+/** How long OBS inside the engine may say "starting" before the word is Problem (the engine's own start grace is 2 min). */
+export const SERVER_OBS_LOADING_MAX_MS = 3 * 60_000;
+
+/**
+ * The engine answers, and OBS inside it is still loading (its health says `obs: "starting"`): a
+ * normal start, not a problem, for the first few minutes. The chip and the badges say Starting;
+ * the health line says what is going on ("Its outputs are not sending yet.").
+ */
+export function serverObsLoading(status: ServerObsStatus | null | undefined, now: number = Date.now()): boolean {
+  if (!status || status.state !== 'running' || status.health?.obs !== 'starting') return false;
+  const since = Date.parse(status.since);
+  return Number.isFinite(since) && now - since < SERVER_OBS_LOADING_MAX_MS;
+}
+
+export function videoChip(status: ServerObsStatus | null, now: number = Date.now()): VideoChipUi | null {
+  if (!status || !status.enabled) return null;
+  if (serverObsLoading(status, now)) return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
+  switch (serverObsUiState(status, now)) {
+    case 'running':
+      return { label: 'Running', tone: 'success', pulse: false, quiet: true };
+    case 'starting':
+      return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
+    case 'restarting':
+      return { label: 'Restarting', tone: 'warn', pulse: true, quiet: false };
+    case 'held':
+      return { label: 'Stopped', tone: 'neutral', pulse: false, quiet: false };
+    case 'off':
+      return null;
+    case 'stopped':
+    case 'crashed':
+      return { label: 'Problem', tone: 'danger', pulse: false, quiet: false };
+    default:
+      return { label: 'Problem', tone: 'warn', pulse: false, quiet: false }; // not answering, or it reports a problem of its own
+  }
+}

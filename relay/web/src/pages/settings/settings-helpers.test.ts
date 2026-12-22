@@ -276,7 +276,7 @@ describe('new token: permissions that are for the whole server', () => {
       'Set to “Every profile” because “Read overlays and shows” works for the whole server, not for one profile. To limit this token to one profile, untick it first.',
     );
     expect(tokenProfileLockNote(['studio:read', 'studio:admin', 'system:admin'])).toBe(
-      'Set to “Every profile” because “Operator tools”, “Read overlays and shows” and “Set up the Studio” work for the whole server, not for one profile. To limit this token to one profile, untick them first.',
+      'Set to “Every profile” because “Operator tools”, “Read overlays and shows” and “Set up overlays and shows” work for the whole server, not for one profile. To limit this token to one profile, untick them first.',
     );
   });
 });

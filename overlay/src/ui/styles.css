@@ -834,6 +834,7 @@ dialog.has-close .dialog-body > h2:first-child {
   --pro-magenta: #ff00b8;
   --pro-warn: #f2aa3c;
   --pro-danger: #ff5a6e;
+  --pro-success: #23d161;
   --pro-live: #ff00b8;
   --pro-test: #ff8a1f;
   --pro-test-soft: rgb(255 138 31 / 0.14);
@@ -866,6 +867,7 @@ dialog.has-close .dialog-body > h2:first-child {
     --pro-accent-text: #00708a;
     --pro-warn: #875000;
     --pro-danger: #b50e29;
+    --pro-success: #0b6b30;
     --pro-live: #b8007f;
     --pro-test: #b35000;
     --pro-test-soft: rgb(235 120 20 / 0.12);
@@ -1130,6 +1132,8 @@ dialog.has-close .dialog-body > h2:first-child {
 .pro-tone-neutral { --pro-tone: var(--pro-neutral); }
 .pro-tone-warn { --pro-tone: var(--pro-warn); }
 .pro-tone-live { --pro-tone: var(--pro-live); }
+.pro-tone-success { --pro-tone: var(--pro-success); }
+.pro-tone-danger { --pro-tone: var(--pro-danger); }
 .pro-dot {
   display: inline-block;
   flex: none;
@@ -1288,6 +1292,16 @@ dialog.has-close .dialog-body > h2:first-child {
 .pro-live-pill.is-live .pro-dot { background: var(--pro-accent-fg); }
 .pro-live-pill.is-live .pro-live-elapsed { color: var(--pro-accent-fg); }
 .pro-live-pill.is-warn { color: var(--pro-warn); }
+.pro-live-pill.is-danger { color: var(--pro-danger); }
+/* Relay Max: how video is. While all is well it steps back on a narrow screen. */
+.pro-live-pill.pro-video-chip { gap: 6px; }
+.pro-video-chip .pro-video-name { color: var(--pro-text-muted); }
+.pro-video-chip.is-warn .pro-video-name,
+.pro-video-chip.is-danger .pro-video-name { color: inherit; }
+@media (max-width: 900px) {
+  .pro-live-pill.pro-video-chip.is-quiet,
+  .pro-video-chip .pro-video-state { display: none; }
+}
 .pro-live-pill.is-test {
   gap: 6px;
   padding: 0 10px;

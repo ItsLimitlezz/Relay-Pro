@@ -5,6 +5,7 @@
 
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
+import type { VideoChipUi } from './server-obs.js';
 import { SWITCHER, VIDEO } from './words.js';
 
 /**
@@ -271,7 +272,15 @@ export interface ShellStatusResponse {
   profiles: ShellProfile[];
   /** Pairing requests waiting for an admin, newest first; always empty for anyone else. */
   pairings: ShellPairing[];
+  /**
+   * Relay Max only, while video is on: the header's Video chip (the same word Relay's own pages
+   * show, shared/server-obs.ts videoChip). `href`: where an admin reads more; absent for others.
+   */
+  video?: VideoChipUi & { href?: string };
 }
+
+/** Where the Video chip goes for an admin: Settings › Health and logs. */
+export const VIDEO_CHIP_HREF = '/settings?tab=health';
 
 export function shellStatus(role: Role, profiles: readonly ProfileSummary[], pairings: readonly PairingRequest[], now: number): ShellStatusResponse {
   const one = ({ id, name, color, status, startedAt, testMode }: ProfileSummary): ShellProfile => ({ id, name, color: color ?? null, status, startedAt, testMode });

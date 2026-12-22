@@ -229,3 +229,24 @@ test('with no address on the local network: Relay Max shares the overlays with i
   assert.match(pro.connection, /The OBS plugin sees no overlay URLs: SKP_HOSTS names no address on the local network/);
   assert.match(pro.about, /Overlay address for apps\s+SKP_HOSTS names no address on the local network/);
 });
+
+test('Relay Max\'s header says how video is on these pages too: the word Relay gave, a link for an admin; nothing without it', opts, async (t) => {
+  const browser = await launchBrowser(t);
+  const relay = await relayPro(t, ADMIN, { header: true, edition: 'max' });
+  const base = { profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }], pairings: [] };
+  const page = await browser.open(`${relay.url}${PREFIX}/#/live`, { width: 1440, height: 900 });
+  await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden]) a[data-pro-status]")', 20000);
+  assert.equal(await page.eval('document.querySelector("[data-pro-video]") === null'), true);
+  // The header asks again every 5 s, and when the tab shows again.
+  const say = async (video, ready) => {
+    relay.setStatus({ ...base, ...(video ? { video } : {}) });
+    await page.eval('document.dispatchEvent(new Event("visibilitychange"))');
+    await page.waitFor(ready, 20000);
+  };
+  const chip = () => page.eval('(() => { const c = document.querySelector("[data-pro-video]"); return { tag: c.tagName, href: c.getAttribute("href"), text: c.textContent, said: c.getAttribute("aria-label"), shown: c.checkVisibility(), next: Boolean(c.nextElementSibling.matches("[data-pro-status]")) }; })()');
+  await say({ label: 'Running', tone: 'success', pulse: false, quiet: true, href: '/settings?tab=health' }, 'document.querySelector("[data-pro-video]")');
+  assert.deepEqual(await chip(), { tag: 'A', href: '/settings?tab=health', text: 'VideoRunning', said: 'Video: Running', shown: true, next: true });
+  await say({ label: 'Problem', tone: 'danger', pulse: false, quiet: false }, 'document.querySelector("span[data-pro-video]")');
+  assert.deepEqual(await chip(), { tag: 'SPAN', href: null, text: 'VideoProblem', said: 'Video: Problem', shown: true, next: true });
+  await say(undefined, '!document.querySelector("[data-pro-video]")');
+});

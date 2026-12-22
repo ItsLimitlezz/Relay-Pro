@@ -25,6 +25,8 @@ change. Relay Pro is unchanged.
   Studio's port changes. Sources people made themselves are never touched.
 - **`GET /api/pro/shell`** says where the overlays are (`videoOverlays.path`) in Relay Max while
   the Studio and video are on, for admins and operators.
+- **The Video chip is on every page.** `GET /api/pro/status` says how video is in Relay Max
+  (`video`), and the header of the overlay pages shows the same word as Relay's own.
 
 ### Fixed
 - **Relay Max: "0 overlays" and a warning about `SKP_HOSTS` on Connections.** The Studio is now

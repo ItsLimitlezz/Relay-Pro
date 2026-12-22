@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
+import type { ServerObsStatus } from '../../../../shared/server-obs.js';
 import { SHELL_NAV, shellAccountLinks, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
 import type { PairingRequest, ProfileSummary, Role } from '../../../../shared/types.js';
 import { API_REVISION } from '../../api/openapi.js';
@@ -359,6 +360,34 @@ describe('GET /api/pro/status', () => {
     expect(operator.body).not.toContain('KQ7-2MX');
     // The role decides, whatever list is handed in.
     expect(shellStatus('operator', summaries, pairings, Date.now()).pairings).toEqual([]);
+  });
+
+  it('Relay Max: says how video is in one word while it is on, with where to read more for an admin only; never in Relay Pro', async () => {
+    const config = services.config as { edition?: string };
+    const bound = (env: NodeJS.ProcessEnv) => {
+      const engine = createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings });
+      bindObs(services, engine);
+      return engine;
+    };
+    const video = async (who: string) => (await status(who)).json<ShellStatusResponse>().video;
+    const admin = login('admin', 'alex');
+    const op = login('operator');
+    config.edition = 'max';
+    expect(await video(admin)).toBeUndefined(); // no engine here
+    bound({ RELAY_PRO_OBS: '0' });
+    expect(await video(admin)).toBeUndefined(); // switched off
+    const engine = bound({ RELAY_PRO_OBS: '1' });
+    const real = engine.status();
+    const says = (more: Partial<ServerObsStatus>) => {
+      engine.status = () => ({ ...real, enabled: true, since: '2026-12-10T21:30:00.000Z', problem: null, ...more }) as ReturnType<typeof engine.status>;
+    };
+    says({ state: 'restarting', health: null });
+    expect(await video(admin)).toEqual({ label: 'Restarting', tone: 'warn', pulse: true, quiet: false, href: '/settings?tab=health' });
+    expect(await video(op)).toEqual({ label: 'Restarting', tone: 'warn', pulse: true, quiet: false });
+    says({ state: 'stopped', problem: 'the picture could not start: /secret/path' });
+    expect(await video(op)).toEqual({ label: 'Problem', tone: 'danger', pulse: false, quiet: false }); // the word, never the reason
+    config.edition = 'pro';
+    expect(await video(admin)).toBeUndefined();
   });
 });
 

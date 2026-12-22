@@ -5,7 +5,8 @@
 // defined once, in shared/shell.ts. Read-only, and nothing in it is secret.
 
 import type { FastifyPluginAsync } from 'fastify';
-import { SHELL_OBS_ROLES, shellResponse, shellStatus, SHELL_STATUS_PATH } from '../../../../shared/shell.js';
+import { SHELL_OBS_ROLES, shellResponse, shellStatus, SHELL_STATUS_PATH, VIDEO_CHIP_HREF } from '../../../../shared/shell.js';
+import { videoChip } from '../../../../shared/server-obs.js';
 import { VIDEO_OVERLAYS_PATH } from '../../../../shared/video-overlays.js';
 import { API_REVISION } from '../../api/openapi.js';
 import { studioOf } from '../../studio/index.js';
@@ -33,7 +34,11 @@ const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     if (!req.user) return sendError(reply, 401, 'Not logged in', 'unauthenticated');
     // Pairing requests are an admin's to see (as GET /api/pairings): shellStatus leaves them out for others.
     const pairings = req.user.role === 'admin' ? services.pairings.list() : [];
-    return reply.header('cache-control', 'no-store').send(shellStatus(req.user.role, services.orchestrators.summaries(), pairings, Date.now()));
+    // Relay Max: the Video chip, worked out from the same status as on Relay's own pages.
+    const obs = editionOf(services.config) === 'max' ? obsOf(services) : null;
+    const chip = obs ? videoChip(obs.status()) : null;
+    const video = chip ? { video: { ...chip, ...(req.user.role === 'admin' ? { href: VIDEO_CHIP_HREF } : {}) } } : {};
+    return reply.header('cache-control', 'no-store').send({ ...shellStatus(req.user.role, services.orchestrators.summaries(), pairings, Date.now()), ...video });
   });
 };
 

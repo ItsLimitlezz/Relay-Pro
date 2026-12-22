@@ -154,8 +154,17 @@ const STATUS = {
   stopping: { label: 'Stopping', tone: 'warn', pulse: true },
 };
 
+const VIDEO_TONES = ['success', 'warn', 'neutral', 'danger'];
+function readVideo(raw) {
+  const label = raw && typeof raw === 'object' ? text(raw.label, 20) : undefined;
+  if (!label) return undefined;
+  const href = safePath(raw.href);
+  return { label, tone: VIDEO_TONES.includes(raw.tone) ? raw.tone : 'neutral', pulse: raw.pulse === true, quiet: raw.quiet === true, ...(href ? { href } : {}) };
+}
+
 // readStatus(body): GET /api/pro/status, checked: { profiles: [{ id, name, color, status,
-// startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }, or undefined when it is
+// startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }], video? } (video: Relay
+// Max's Video chip, { label, tone, pulse, quiet, href? }), or undefined when it is
 // no answer at all. A profile without a usable id or name is left out; a status that isn't one of
 // Relay's reads as offline.
 export function readStatus(body) {
@@ -185,7 +194,8 @@ export function readStatus(body) {
     if (!id || !code) continue;
     pairings.push({ id, appName: text(p.appName, 60) || '', code, expiresAt: typeof p.expiresAt === 'string' ? p.expiresAt : '' });
   }
-  return { profiles, pairings };
+  const video = readVideo(body.video);
+  return { profiles, pairings, ...(video ? { video } : {}) };
 }
 
 // The status, from Relay: { status } with an answer, { signedOut: true } when Relay says nobody is
@@ -505,6 +515,17 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     if (current?.testMode) {
       parts.push(h('a.pro-live-pill.is-test', { href: live.home, title: 'Test mode is on: streams are private where the platform allows it; platforms without a test mode are skipped.', 'aria-label': 'Test mode is on' },
         icon(FLASK_ICON, 14), h('span', 'TEST', h('span.pro-test-pill-long', ' MODE'))));
+    }
+    // Relay Max: how video is, as on Relay's own pages (relay/web/src/components/VideoChip.tsx). Not
+    // while Relay doesn't answer: the pill beside it says so, and an old word is not the present.
+    const video = state.reachable ? state.status?.video : undefined;
+    if (video) {
+      const said = `Video: ${video.label}`;
+      const cls = [video.quiet && 'is-quiet', video.tone === 'danger' && 'is-danger', video.tone === 'warn' && 'is-warn'].filter(Boolean).join(' ');
+      const inside = [statusDot(video.tone, video.pulse), h('span.pro-video-name', 'Video'), h('span.pro-video-state', video.label)];
+      parts.push(video.href
+        ? h('a.pro-live-pill.pro-video-chip', { href: video.href, class: cls, title: `${said}. Open Health and logs`, 'aria-label': said, dataset: { proVideo: '' } }, inside)
+        : h('span.pro-live-pill.pro-video-chip', { class: cls, title: said, role: 'status', 'aria-label': said, dataset: { proVideo: '' } }, inside));
     }
     const on = state.reachable && current?.status === 'live';
     if (!state.reachable) {

@@ -6,6 +6,7 @@
 // It reads the same shared status as every other part (state/server-obs.ts): one request every
 // 5 s for the whole page, none while the tab is hidden, none while video is off.
 
+import { VIDEO_CHIP_HREF } from '@shared/shell';
 import { VIDEO_CAP } from '@shared/words';
 import { Link } from '../router';
 import { useAuth } from '../state/auth';
@@ -14,7 +15,7 @@ import { useServerObsOn } from '../state/shell';
 import { StatusDot } from './StatusDot';
 import { cx } from './utils';
 
-export const VIDEO_CHIP_TO = '/settings?tab=health';
+export const VIDEO_CHIP_TO = VIDEO_CHIP_HREF;
 
 export function VideoChipView({ ui, isAdmin }: { ui: VideoChipUi | null; isAdmin: boolean }) {
   if (!ui) return null;

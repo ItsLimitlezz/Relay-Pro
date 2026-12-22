@@ -216,7 +216,10 @@ admin is in the plan, section 9.
 color, status, startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }`: every
 streaming profile with its live situation, the default one first, and for an admin the pairing
 requests still waiting (nobody else gets any). Relay's web UI has these from its live socket; a
-Studio page asks this route every `live.everyMs` (5 s) while its tab shows.
+Studio page asks this route every `live.everyMs` (5 s) while its tab shows. In Relay Max, while video is on,
+the answer also has `video: { label, tone, pulse, quiet, href? }`: the header's Video chip, the same
+word as on Relay's own pages (`relay/shared/server-obs.ts` `videoChip`), and for an admin where to
+read more. Never the reason of a problem.
 
 **The Studio's side.** In managed mode ([SIGN-IN.md](SIGN-IN.md)) the admin UI fetches
 `/api/pro/shell` at the origin's root with the session cookie and draws Relay's header from it

@@ -17,6 +17,8 @@ is set.
   The page sends the overlay's id only; Relay's server does the rest. The URLs to copy stay,
   closed, under "For OBS on another computer". Inside Relay Pro and on its own the page is as it
   was ("Add to OBS").
+- **Inside Relay Max, the Video chip is in the header here too**: Running, Starting, Restarting,
+  Stopped or Problem, as on Relay's own pages, and for an admin a link to Health and logs.
 - **Inside Relay Max, overlays are shared with nothing set.** Relay now says which product this is
   (`SKP_RELAY_EDITION`: `pro` or `max`). With `max`, the overlays are also shared at this
   platform's own port on loopback (`meta.addresses.builtin`), where Relay Max's video engine

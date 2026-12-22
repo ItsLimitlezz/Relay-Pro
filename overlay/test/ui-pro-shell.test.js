@@ -339,6 +339,11 @@ test('readStatus: the live side checked; a profile or a pairing request that can
     pairings: [{ id: 'p-3', appName: '', code: 'ZZ9', expiresAt: '' }],
   });
   assert.deepEqual(readStatus({ profiles: [] }), { profiles: [], pairings: [] });
+  // Relay Max's Video chip: a word, a tone of ours, an address of this origin; no word, no chip.
+  const video = { label: 'Running', tone: 'success', pulse: false, quiet: true, href: '/settings?tab=health' };
+  assert.deepEqual(readStatus({ profiles: [], video }).video, video);
+  assert.deepEqual(readStatus({ profiles: [], video: { label: ' Problem ', tone: 'x" onload', pulse: 1, href: '//evil.example' } }).video, { label: 'Problem', tone: 'neutral', pulse: false, quiet: false });
+  for (const bad of [null, 'Running', {}, { label: 7 }, { label: '' }]) assert.equal(Object.hasOwn(readStatus({ profiles: [], video: bad }), 'video'), false);
   for (const bad of [undefined, null, 'x', 5, [], {}, { profiles: 'x' }, { pairings: [] }]) assert.equal(readStatus(bad), undefined, JSON.stringify(bad));
 });
 
