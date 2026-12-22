@@ -1958,7 +1958,7 @@ img {
     top: calc(var(--topbar-h) + 20px);
   }
   .dash-aside .chat-panel .chat-log-wrap {
-    height: calc(100dvh - var(--topbar-h) - 120px);
+    height: calc(100dvh - var(--topbar-h) - 175px);
   }
 }
 
@@ -2856,6 +2856,11 @@ img {
 
 .chat-panel .card-header {
   padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-panel .chat-panel-filter {
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border);
 }
 

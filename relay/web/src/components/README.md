@@ -123,6 +123,9 @@ Pure helpers in `dynamic-form.ts`, all exported from the barrel:
 - **Emotes:** when `fragments` add up exactly to `text`, emotes render as `<img>` (https URLs only, `referrerpolicy="no-referrer"`, the emote name as `alt`) and mentions in bold; otherwise the plain text is shown.
 - `/me` lines (`action`) are italic in the author's color; `highlighted` messages get an accent stripe.
 
+### ChatKindFilter
+`<ChatKindFilter kinds onChange counts? />` is a row of chips (Everything, Chat, Events, Joins) that picks which kinds of chat lines show. State and filtering are in `state/chat-kinds.ts`; `useChatKinds()` keeps the choice in this browser.
+
 ### Chat formatting (`chat-format.ts`)
 Pure helpers, all exported from the barrel: `messageAlert(m)` (the alert of an event line, or null), `alertParts(alert)` / `alertSummary(alert)`, `formatAlertAmount(alert)` ("12 months", "5 gifts", "1,500 bits", "100 Kicks", "42 viewers"), `formatMoney(value, currency, locale?)` (ISO 4217 code + decimal string, formatted with `Intl.NumberFormat` from the string itself, so no float rounding; invalid input comes back as "value CUR"), `formatTier(tier)` ("1000" → "Tier 1", "Prime"), `chatSegments(m)`, `safeImageUrl(url)` and `ALERT_KINDS` / `ALERT_LABEL`.
 
