@@ -24,6 +24,7 @@ import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
 import { registerVideoOverlayRoutes } from './system-video-overlays.js';
+import { registerFirstStartRoutes } from './system-first-start.js';
 
 /** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
 const NO_ENGINE = 'This server has no video engine';
@@ -115,6 +116,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   registerRecordingsRoutes(app, services);
   // Relay Max, "Add to the Switcher": the Studio's overlays as browser sources in the engine's scenes.
   registerVideoOverlayRoutes(app, services);
+  // Relay Max, the first-start guide: whether to show it, and the first scene it ends with.
+  registerFirstStartRoutes(app, services);
 
   // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
   app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {

@@ -1,0 +1,132 @@
+/* The first-start guide (pages/FirstStartPage.tsx). Relay Max only. */
+
+.first-start {
+  max-width: 860px;
+  margin-inline: auto;
+  width: 100%;
+}
+.start-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start-steps li {
+  padding-top: 8px;
+  border-top: 3px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.start-steps li.is-past {
+  border-color: var(--text-muted);
+}
+.start-steps li[aria-current] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 700;
+}
+.start-title:focus {
+  outline: none;
+}
+.start-subtitle {
+  font-size: 1rem;
+}
+.start-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.start-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.start-template {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev-2);
+  cursor: pointer;
+}
+.start-template:hover {
+  background: var(--bg-hover);
+}
+.start-template.is-chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.start-template:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.start-template-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--bg-sunken);
+}
+.start-template-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.start-template-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.start-cameras {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start-cameras li {
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.start-camera-name {
+  overflow-wrap: anywhere;
+}
+.start-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 20px;
+  margin: 0;
+}
+.start-summary dt {
+  color: var(--text-muted);
+}
+.start-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .start-templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .start-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .start-summary dd {
+    margin-bottom: 12px;
+  }
+}

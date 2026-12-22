@@ -7,12 +7,15 @@ import { build } from 'esbuild';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..');
 
-/** Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. */
-export async function bundleWebUi(dir: string): Promise<void> {
+/**
+ * Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. `main`:
+ * the source of another start file than main.tsx, as if it were in web/src (a page on its own).
+ */
+export async function bundleWebUi(dir: string, main?: string): Promise<void> {
   await build({
-    entryPoints: { app: path.join(ROOT, 'web/src/main.tsx') },
+    ...(main === undefined ? { entryPoints: [path.join(ROOT, 'web/src/main.tsx')] } : { stdin: { contents: main, resolveDir: path.join(ROOT, 'web/src'), loader: 'tsx' as const } }),
     bundle: true,
-    outdir: dir,
+    outfile: path.join(dir, 'app.js'),
     format: 'iife',
     jsx: 'automatic',
     platform: 'browser',
