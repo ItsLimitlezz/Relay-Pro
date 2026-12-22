@@ -6,7 +6,7 @@
 //   one resource per canvas: its URL for OBS (absolute, key included), size, and meta { canvas:
 //   landscape | vertical, slot, transparent, addresses?, scenes? }. addresses: { local?, public?,
 //   default }, the origins the platform is reached at (app.js shareBase): local, its LAN address
-//   (http://192.168.1.50:4850); public, SKP_PUBLIC_URL (always https://); default, the one url and
+//   (http://192.0.2.50:4850); public, SKP_PUBLIC_URL (always https://); default, the one url and
 //   the scene URLs use (public when there is one, as before both were shared, so an older OBS
 //   plugin adds what it always did). Every URL is <origin><path>: the OBS plugin swaps the origin
 //   for the other address, so each URL is sent once (two origins, about 100 bytes, per resource;

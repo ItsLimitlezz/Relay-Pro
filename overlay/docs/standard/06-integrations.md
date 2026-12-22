@@ -446,8 +446,8 @@ profile followed now when it is bound to the whole connection or to `"all"` (the
 a profile's overlays with `GET /profiles/{id}/overlays`, which leaves unassigned ones out). A
 profile made or deleted there registers them again.
 `url` is the overlay's URL for OBS, its key included, at `baseUrl`: `SKP_PUBLIC_URL`, else the
-first `SKP_HOSTS` name on the local network with its port (lan and public modes; `192.168.1.50:4850` →
-`http://192.168.1.50:4850`); without one the connection warns and shares no URLs.
+first `SKP_HOSTS` name on the local network with its port (lan and public modes; `192.0.2.50:4850` →
+`http://192.0.2.50:4850`); without one the connection warns and shares no URLs.
 `meta.addresses` (additive; an older plugin ignores it and adds `url`) is `{ local?, public?,
 default }`, every origin the overlays are reached at: `local` the LAN one just described (in lan
 and public modes; never a public IP address or the public URL's host: no public `http://` URL is

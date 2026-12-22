@@ -50,14 +50,14 @@ Updating to a new release (snapshot first, image line only, how to roll back):
    contains the key.
 2. **Install the app.** In **Apps → Discover Apps → ⋮ → Install via YAML**, paste
    [`deploy/truenas.yml`](../deploy/truenas.yml). Change the two dataset paths and `SKP_HOSTS`
-   (the NAS's LAN address, `192.168.1.50`). If the outside port isn't `4848`, write it in
-   `SKP_HOSTS` too, as `192.168.1.50:30848`. The platform only answers requests addressed to its
+   (the NAS's LAN address, `192.0.2.50`). If the outside port isn't `4848`, write it in
+   `SKP_HOSTS` too, as `192.0.2.50:30848`. The platform only answers requests addressed to its
    own names.
 
 Plain Docker on any host:
 
 ```bash
-docker run -d --name ctd-overlay -p 4848:4848 -e SKP_HOSTS=192.168.1.50 -v ctd-data:/data -v ctd-config:/config ghcr.io/itslimitlezz/ctd-overlay:latest
+docker run -d --name ctd-overlay -p 4848:4848 -e SKP_HOSTS=192.0.2.50 -v ctd-data:/data -v ctd-config:/config ghcr.io/itslimitlezz/ctd-overlay:latest
 ```
 
 ## First start: create the owner
@@ -71,7 +71,7 @@ No owner account yet. Create it within an hour with this setup code: ABCD-EFGH-J
 - On the PC, it appears in the terminal.
 - On TrueNAS, open **Apps → ctd-overlay → Logs**.
 
-Open the platform (`http://127.0.0.1:4848` on the PC, `http://192.168.1.50:4848` on the NAS),
+Open the platform (`http://127.0.0.1:4848` on the PC, `http://192.0.2.50:4848` on the NAS),
 enter the code, and choose the owner's user name and password. If the hour passes, restart the
 platform to get a new code.
 
@@ -85,7 +85,7 @@ themselves, and each overlay's **Fed by** picks which profile it shows. (Approve
 the connection follows only that one.)
 
 1. In **CTD Relay → Settings → API**, copy the **LAN URL**, which ends in `/api/v1` (for
-   example `http://192.168.1.50:30080/api/v1`).
+   example `http://192.0.2.50:30080/api/v1`).
 2. In CTD Overlay, open **Connections**. Under **Add a connection**, find **CTD Relay** and
    press **Set up**. Paste the address into **API address** and press **Connect**. A code appears,
    like `KQ7-2MX`, with a countdown (10 minutes).
@@ -142,7 +142,7 @@ the right size and canvas (main or vertical), and can ask for a new one ("Let ot
 overlays", on by default in the connection's settings). The connection's card says **Shared with
 the OBS plugin: 4 overlays**. For this, CTD Overlay must know the address OBS reaches it at:
 `SKP_HOSTS` on the NAS (the YAML sets it), or start it on the PC with
-`npm start -- --exposure lan --hosts 192.168.1.20:4848` (that PC's address). Give equivalent
+`npm start -- --exposure lan --hosts 192.0.2.20:4848` (that PC's address). Give equivalent
 overlays of different profiles the same **Role in OBS** (overlay page → Settings) when one profile
 has two overlays from the same template; the plugin uses it to switch its sources between
 profiles.
@@ -161,21 +161,21 @@ variables (keep `SKP_HOSTS` as it is):
 | --- | --- |
 | `SKP_PUBLIC_URL` | `https://overlay.example.com` (your proxy's address for CTD Overlay: `https://`, no path) |
 | `SKP_EXPOSURE` | `public` |
-| `SKP_TRUST_PROXY` | the IP address the reverse proxy's requests come from, like `192.168.1.60` (a proxy running as another app on the same NAS reaches the container from the Docker network, like `172.16.0.1`) |
+| `SKP_TRUST_PROXY` | the IP address the reverse proxy's requests come from, like `192.0.2.60` (a proxy running as another app on the same NAS reaches the container from the Docker network, like `172.16.0.1`) |
 
 Save; the app restarts. An app installed via YAML opens its YAML in Edit: the same lines go under
 `environment:`:
 
 ```yaml
       SKP_EXPOSURE: public
-      SKP_HOSTS: "192.168.1.50:4850"
+      SKP_HOSTS: "192.0.2.50:4850"
       SKP_PUBLIC_URL: "https://overlay.example.com"
-      SKP_TRUST_PROXY: "192.168.1.60"
+      SKP_TRUST_PROXY: "192.0.2.60"
 ```
 
 Then check:
 
-- **Settings → Security** lists **Overlays on your network** (`http://192.168.1.50:4850`) and
+- **Settings → Security** lists **Overlays on your network** (`http://192.0.2.50:4850`) and
   **Overlays on the internet** (`https://overlay.example.com`), with **default for apps** on the
   public one. The CTD Relay connection's card says the same under **Shared with the OBS plugin**.
 - From the LAN, OBS keeps working over plain HTTP at the LAN address; from outside, only HTTPS

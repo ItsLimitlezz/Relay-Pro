@@ -10,7 +10,7 @@ services:
     environment:
       TZ: America/Toronto
       SKP_EXPOSURE: lan
-      SKP_HOSTS: "192.168.1.50"      # the NAS's LAN address (and its DNS name, comma-separated)
+      SKP_HOSTS: "192.0.2.50"      # the NAS's LAN address (and its DNS name, comma-separated)
       SKP_LOG_LEVEL: info
     volumes:
       - /mnt/tank/apps/ctd-overlay/data:/data

@@ -67,7 +67,7 @@
 **On a NAS or any Docker host** (the image is public, no login needed):
 
 ```bash
-docker run -d --name ctd-overlay -p 4848:4848 -e SKP_HOSTS=192.168.1.50 -v ctd-data:/data -v ctd-config:/config ghcr.io/itslimitlezz/ctd-overlay:latest
+docker run -d --name ctd-overlay -p 4848:4848 -e SKP_HOSTS=192.0.2.50 -v ctd-data:/data -v ctd-config:/config ghcr.io/itslimitlezz/ctd-overlay:latest
 ```
 
 TrueNAS: **Apps → Discover Apps → ⋮ → Install via YAML** with [`deploy/truenas.yml`](deploy/truenas.yml).

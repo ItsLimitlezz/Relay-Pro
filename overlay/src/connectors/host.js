@@ -220,7 +220,7 @@ export function createConnectorHost({
     for (const [k, s] of Object.entries(fieldsOf(def).config)) {
       if (s['x-skp-egress'] !== 'lan' || config[k] === undefined || config[k] === '') continue;
       let u;
-      try { u = new URL(String(config[k])); } catch { throw new ConnectorError(`${s.title || k} must be an address like http://192.168.1.50:30080.`, 'invalid'); }
+      try { u = new URL(String(config[k])); } catch { throw new ConnectorError(`${s.title || k} must be an address like http://192.0.2.50:30080.`, 'invalid'); }
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new ConnectorError(`${s.title || k} must start with http:// or https://.`, 'invalid');
       if (u.username || u.password) throw new ConnectorError(`${s.title || k} can't carry a user name or password: put them in their own fields, where they are kept encrypted.`, 'invalid');
       const host = u.hostname.replace(/^\[(.*)\]$/, '$1');

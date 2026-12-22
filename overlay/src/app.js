@@ -394,8 +394,8 @@ export function ownHosts(server, configuredHost, { exposure = 'local', extra = [
 // { url, addresses: { local?, public?, default }, localProblem? } or { problem }.
 // - public: SKP_PUBLIC_URL (always https://: config.js refuses anything else, and so does this).
 // - local: in lan and public modes, the first SKP_HOSTS name that is on the local network, with the
-//   port it names or the one the platform listens on (the NAS sets SKP_HOSTS=192.168.1.50:4850 →
-//   http://192.168.1.50:4850). A name that is a public IP address, or the public URL's host, is
+//   port it names or the one the platform listens on (the NAS sets SKP_HOSTS=192.0.2.50:4850 →
+//   http://192.0.2.50:4850). A name that is a public IP address, or the public URL's host, is
 //   never shared as the local address: that would be a public http:// URL, keys in the clear.
 // - url (what apps that know one address use, like older CTD OBS plugins) is the public address
 //   when there is one, else the local one: what it was before both were shared, so no existing
@@ -416,7 +416,7 @@ export function shareBase(config, { scheme, port }) {
 // The local network address of shareBase: { url } or { problem }.
 function localBase(config, { scheme, port, publicHost }) {
   if (config.exposure === 'local') {
-    return { problem: 'This platform answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can\'t open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine\'s address (like 192.168.1.50:4850).' };
+    return { problem: 'This platform answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can\'t open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine\'s address (like 192.0.2.50:4850).' };
   }
   const hosts = config.hosts || [];
   const first = hosts.find((h) => {
@@ -425,15 +425,15 @@ function localBase(config, { scheme, port, publicHost }) {
   });
   if (!first) {
     return { problem: hosts.length
-      ? 'SKP_HOSTS names no address on the local network (a public one is never shared over plain http://): add this machine\'s LAN address (like 192.168.1.50:4850).'
-      : 'This platform doesn\'t know the address the network reaches it at: set SKP_HOSTS to it (like 192.168.1.50:4850), or SKP_PUBLIC_URL.' };
+      ? 'SKP_HOSTS names no address on the local network (a public one is never shared over plain http://): add this machine\'s LAN address (like 192.0.2.50:4850).'
+      : 'This platform doesn\'t know the address the network reaches it at: set SKP_HOSTS to it (like 192.0.2.50:4850), or SKP_PUBLIC_URL.' };
   }
   const withPort = /:\d+$/.test(first) && !first.endsWith(']') ? first : `${first}:${port}`;
   const bare = (scheme === 'https' && withPort.endsWith(':443')) || (scheme === 'http' && withPort.endsWith(':80')) ? withPort.replace(/:\d+$/, '') : withPort;
   return { url: `${scheme}://${bare}` };
 }
 
-// "192.168.1.50:4850" → "192.168.1.50", "[fd00::1]:80" → "fd00::1", "nas.home.arpa" → itself.
+// "192.0.2.50:4850" → "192.0.2.50", "[fd00::1]:80" → "fd00::1", "nas.home.arpa" → itself.
 function hostOf(entry) {
   try { return normalizeIp(new URL(`http://${entry}`).hostname); } catch { return undefined; }
 }

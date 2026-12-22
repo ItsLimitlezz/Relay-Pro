@@ -186,7 +186,7 @@ export const ctdMultistream = {
     type: 'object',
     required: ['baseUrl'],
     properties: {
-      baseUrl: { type: 'string', title: 'API address', maxLength: 300, examples: ['http://192.168.1.50:30080/api/v1'], description: 'The LAN URL from CTD Relay → Settings → API, ending in /api/v1.', 'x-skp-egress': 'lan' },
+      baseUrl: { type: 'string', title: 'API address', maxLength: 300, examples: ['http://192.0.2.50:30080/api/v1'], description: 'The LAN URL from CTD Relay → Settings → API, ending in /api/v1.', 'x-skp-egress': 'lan' },
       token: { type: 'string', title: 'API token', writeOnly: true, pattern: '^ctd_pat_[A-Za-z0-9_-]{16,200}$', description: 'Only to paste a token instead of Connect: ctd_pat_… from CTD Relay → Settings → API, with chat:read and status:read (and apps:read, apps:write to share overlays with the OBS plugin).' },
       tlsFingerprint256: { type: 'string', title: 'Certificate fingerprint (SHA-256)', pattern: '^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$', description: 'Only for an https:// address with a self-signed certificate: the fingerprint shown in Settings → API.' },
       profile: { type: 'string', title: 'Profile', maxLength: 100, pattern: '^[^\\s/?#]+$', 'x-skp-choices': true, description: 'Only for a token that reads every profile: "Every profile" (the default; each profile is its own stream here, new ones too), or the one profile this connection follows.' },
@@ -200,7 +200,7 @@ export const ctdMultistream = {
   guide: {
     before: 'CTD Relay streams to every platform at once and merges their chat. This connection follows its profiles (every one, or one): each profile\'s merged chat, alerts, viewer counts, live status and what its Spotify plays, over your local network, each profile a stream of its own here. It also shares the overlays it feeds with the CTD OBS plugin through CTD Relay.',
     steps: [
-      'In CTD Relay, open Settings → API and copy the LAN URL (it ends in /api/v1, like http://192.168.1.50:30080/api/v1) into "API address".',
+      'In CTD Relay, open Settings → API and copy the LAN URL (it ends in /api/v1, like http://192.0.2.50:30080/api/v1) into "API address".',
       'Press Connect: a code appears here.',
       'In CTD Relay → Settings → API, a banner says CTD Overlay wants to connect: check the code is the same, pick the profile (every profile, or one), and approve.',
       'It connects by itself within seconds. Following every profile, each one shows up here on its own (new ones too): pick which profile feeds each overlay in its "Fed by".',
