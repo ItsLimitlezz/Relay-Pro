@@ -320,6 +320,11 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     expect(await users()).toBe(before);
     expect(logLines.join('\n')).not.toMatch(/ctd_pat_[A-Za-z0-9]{8}/);
 
+    // One document for all of it, open to anyone as it always was.
+    const doc = (await (await fetch(`${url}/api/v1/openapi.json`)).json()) as { paths: Record<string, unknown> };
+    expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(['/status', '/studio/overlays', '/studio/shows/{ref}']));
+    expect(Object.keys(doc.paths).filter((p) => /^\/studio\/(users|tokens|auth|setup)/.test(p))).toEqual([]);
+
     // Revoked: refused at once.
     repos.apiTokens.delete(repos.apiTokens.list().find((t) => t.name === 'Tool studio:read')!.id);
     expect((await call(read, '/overlays')).status).toBe(401);
