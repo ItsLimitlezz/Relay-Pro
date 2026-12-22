@@ -269,8 +269,9 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const mediamtx = process.env.MEDIAMTX_BIN ?? path.resolve('tools', 'mediamtx');
-  const ffmpeg = process.env.FFMPEG_BIN ?? path.resolve('tools', 'ffmpeg');
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const mediamtx = process.env.MEDIAMTX_BIN ?? path.resolve('tools', `mediamtx${exe}`);
+  const ffmpeg = process.env.FFMPEG_BIN ?? path.resolve('tools', `ffmpeg${exe}`);
   for (const bin of [mediamtx, ffmpeg]) if (!existsSync(bin)) throw new Error(`${bin} not found; run \`npm run setup-tools\` first`);
   const [webPort, rtmpPort, apiPort, hlsPort, overlayPort] = await Promise.all([freePort(), freePort(), freePort(), freePort(), freePort()]);
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ctd-readme-shots-'));
