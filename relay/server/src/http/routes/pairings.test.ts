@@ -11,6 +11,7 @@ import { EventBus } from '../../events.js';
 import type { AppConfig } from '../../config.js';
 import type { AppServices } from '../../services.js';
 import { sendError } from '../guards.js';
+import { INTERNAL_TOKEN_SETTING } from '../../studio/internal-link.js';
 import pairingRoutes, { type ApprovePairingResponse } from './pairings.js';
 import tokenRoutes, { MAX_API_TOKENS } from './tokens.js';
 
@@ -119,6 +120,7 @@ function setup() {
   };
 
   const auditEntries: { action: string; detail: string | null; username: string | null }[] = [];
+  const settings = new Map<string, unknown>();
   const services = {
     config: { tlsMode: 'self-signed', webPort: 8443, httpPort: 8080, version: '9.9.9' } as AppConfig,
     log: pino({ level: 'silent' }),
@@ -126,7 +128,7 @@ function setup() {
     repos: {
       profiles: { list: () => [...profiles.values()], get: (id: string) => profiles.get(id) ?? null },
       apiTokens,
-      settings: { get: <T>(_key: string, fallback: T) => fallback, set: () => {}, delete: () => {} },
+      settings: { get: <T>(key: string, fallback: T) => (settings.has(key) ? (settings.get(key) as T) : fallback), set: (key: string, value: unknown) => void settings.set(key, value), delete: (key: string) => void settings.delete(key) },
       audit: { log: (e: { action: string; detail?: string | null; username: string | null }) => void auditEntries.push({ action: e.action, detail: e.detail ?? null, username: e.username }), list: () => [] },
     },
     tls: { status: () => ({ fingerprint256: 'AA:BB' }) },
@@ -134,7 +136,7 @@ function setup() {
     pairings,
     apps,
   } as unknown as AppServices;
-  return { services, tokens, secrets, pending, collected, pairings, apps, appList, auditEntries, profiles };
+  return { services, tokens, secrets, pending, collected, pairings, apps, appList, auditEntries, profiles, settings };
 }
 
 let fx: ReturnType<typeof setup>;
@@ -315,6 +317,51 @@ describe('connected apps', () => {
     expect(fx.apps.remove).toHaveBeenCalledWith('ctd-overlay');
     expect(fx.appList.size).toBe(0);
     expect(fx.auditEntries.at(-1)).toMatchObject({ action: 'app.remove', detail: '"CTD Overlay" id=ctd-overlay kind=ctd-overlay' });
+  });
+
+  // Relay Pro: the Studio is the product's own, linked with the built-in token. What that token
+  // registered is not an app connected from outside, whatever it or anyone else calls itself.
+  describe('the built-in Studio', () => {
+    beforeEach(() => {
+      fx.settings.set(INTERNAL_TOKEN_SETTING, { tokenId: 'tok-builtin' });
+      fx.appList.set('ctd-overlay', connectedApp('ctd-overlay', 'tok-builtin'));
+      // A CTD Overlay on another server, paired the usual way: the same name and kind.
+      fx.appList.set('ctd-overlay-2', connectedApp('ctd-overlay-2', 'tok-paired'));
+    });
+
+    it('is not listed; an Overlay that paired with its own token still is', async () => {
+      const list = (await call('GET', '/api/apps')).json<ConnectedApp[]>();
+      expect(list.map((a) => [a.id, a.tokenId])).toEqual([['ctd-overlay-2', 'tok-paired']]);
+    });
+
+    it('goes by the token that registered it, never by the app id, name or kind', async () => {
+      // The same id, name and kind as the Studio's, registered by an ordinary token: listed.
+      fx.appList.set('ctd-overlay', connectedApp('ctd-overlay', 'tok-paired'));
+      // Any id and name, registered by the built-in token: not listed.
+      fx.appList.set('something-else', { ...connectedApp('something-else', 'tok-builtin'), name: 'Something else', kind: 'custom' });
+      const list = (await call('GET', '/api/apps')).json<ConnectedApp[]>();
+      expect(list.map((a) => a.id).sort()).toEqual(['ctd-overlay', 'ctd-overlay-2']);
+    });
+
+    it('can\'t be removed: 409 builtin_app with a plain message, nothing removed or audited; other apps can', async () => {
+      const audited = fx.auditEntries.length;
+      const res = await call('DELETE', '/api/apps/ctd-overlay');
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'builtin_app' });
+      expect(res.json<{ error: string }>().error).toMatch(/part of Relay Pro/);
+      expect(fx.apps.remove).not.toHaveBeenCalled();
+      expect(fx.appList.has('ctd-overlay')).toBe(true);
+      expect(fx.auditEntries).toHaveLength(audited);
+
+      expect((await call('DELETE', '/api/apps/ctd-overlay-2')).statusCode).toBe(200);
+      expect(fx.apps.remove).toHaveBeenCalledWith('ctd-overlay-2');
+    });
+
+    it('without a built-in token (the Studio never started) every app is listed and removable', async () => {
+      fx.settings.delete(INTERNAL_TOKEN_SETTING);
+      expect((await call('GET', '/api/apps')).json<ConnectedApp[]>().map((a) => a.id)).toEqual(['ctd-overlay', 'ctd-overlay-2']);
+      expect((await call('DELETE', '/api/apps/ctd-overlay')).statusCode).toBe(200);
+    });
   });
 });
 

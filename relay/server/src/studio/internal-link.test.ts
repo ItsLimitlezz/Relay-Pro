@@ -23,6 +23,7 @@ import {
   internalTokenFile,
   isInternalPath,
   startInternalLink,
+  withoutBuiltinApp,
 } from './internal-link.js';
 
 let t: TestApi;
@@ -175,13 +176,13 @@ describe('the hub never supersedes the built-in token', () => {
   const put = (bearer: string) =>
     t.app.inject({ method: 'PUT', url: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, payload: { name: 'CTD Overlay', kind: 'ctd-overlay' } });
   /** The same request as the Studio makes it: over the loopback internal link, the only place its token works. */
-  async function putInternal(bearer: string): Promise<number> {
+  async function putInternal(bearer: string, appId = 'ctd-overlay'): Promise<number> {
     const listener = createInternalListener({ app: t.app, port: 0 });
     const port = await listener.listen();
     try {
       const body = JSON.stringify({ name: 'CTD Overlay', kind: 'ctd-overlay' });
       return await new Promise<number>((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, method: 'PUT', path: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+        const req = http.request({ host: '127.0.0.1', port, method: 'PUT', path: `/api/v1/apps/${appId}`, headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
           res.resume();
           res.on('end', () => resolve(res.statusCode ?? 0));
         });
@@ -210,6 +211,29 @@ describe('the hub never supersedes the built-in token', () => {
     const id = await scenario();
     expect(t.repos.apiTokens.list().some((x) => x.id === id)).toBe(true);
     expect(t.repos.audit.list({ limit: 20 }).map((e) => e.action)).not.toContain('api_token.superseded');
+  });
+
+  it('what it registered is not among the connected apps a person is shown; the external API keeps it', async () => {
+    const { token } = ensure();
+    expect(await putInternal(fileSecret())).toBe(200);
+    // A CTD Overlay on another server, paired the usual way: the same name and kind, its own token.
+    const paired = t.repos.apiTokens.create({ name: 'CTD Overlay', scopes: ['apps:read', 'apps:write'], createdBy: 'admin' });
+    const other = await t.app.inject({ method: 'PUT', url: '/api/v1/apps/ctd-overlay-studio-pc', headers: { authorization: `Bearer ${paired.secret}`, 'content-type': 'application/json' }, payload: { name: 'CTD Overlay', kind: 'ctd-overlay' } });
+    expect(other.statusCode).toBe(200);
+
+    const all = t.apps.list();
+    expect(all.map((a) => a.id).sort()).toEqual(['ctd-overlay', 'ctd-overlay-studio-pc']);
+    expect(all.find((a) => a.id === 'ctd-overlay')?.tokenId).toBe(token.id);
+    expect(withoutBuiltinApp(t.repos.settings, all).map((a) => a.id)).toEqual(['ctd-overlay-studio-pc']);
+    // No settings (a test double), or no built-in token yet: nothing is left out.
+    expect(withoutBuiltinApp(undefined, all)).toHaveLength(2);
+    t.repos.settings.delete(INTERNAL_TOKEN_SETTING);
+    expect(withoutBuiltinApp(t.repos.settings, all)).toHaveLength(2);
+    t.repos.settings.set(INTERNAL_TOKEN_SETTING, { tokenId: token.id });
+
+    // Outside apps (the CTD OBS plugin) still find the Studio's entry: /api/v1/apps is unchanged.
+    const v1 = await t.app.inject({ method: 'GET', url: '/api/v1/apps', headers: { authorization: `Bearer ${paired.secret}` } });
+    expect(v1.json<{ items: { id: string }[] }>().items.map((a) => a.id).sort()).toEqual(['ctd-overlay', 'ctd-overlay-studio-pc']);
   });
 
   it('(control) an ordinary token in its place would have been revoked', async () => {

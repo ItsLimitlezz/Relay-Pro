@@ -112,7 +112,9 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
     `internalLinkEnv()` → `{ SKP_RELAY_INTERNAL_URL, SKP_RELAY_INTERNAL_TOKEN_FILE }`.
   - The token can't be revoked in Settings → API (shown as *built in*, `409 builtin_token`), is
     never superseded by the hub, and is recreated at the next start when its file or row is gone
-    (rotate: delete the file, restart).
+    (rotate: delete the file, restart). What the Studio registers with it is not listed among
+    Settings → API's connected apps and can't be removed there (`409 builtin_app`): decided by
+    the token, never by the app's name or id.
   - Overlay: `overlay/src/connectors/builtin-relay.js`. With both variables set it makes (or brings
     up to date) one "Relay Pro (built in)" connection following every profile; it can't be deleted
     or paired, its address/token/pin/profile are Relay Pro's, the rest is the operator's. The token

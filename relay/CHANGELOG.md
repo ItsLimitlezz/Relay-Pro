@@ -15,6 +15,15 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   `/api/v1/studio/…` beside everything else, in the same API document (docs/API.md §22). The Studio's
   own API address and older tokens keep working.
 
+**The Studio is not a connected app.** No API revision, no database schema change.
+
+### Fixed
+- **Settings → API no longer lists Relay Pro's own Studio among the connected apps** ("CTD Overlay"
+  with Open app and Remove, as if it were an outside app). The server leaves out what the built-in
+  token registered, and refuses to remove it (`409 builtin_app`). It goes by the token, never by
+  the app's name or id, so a CTD Overlay on another server that paired normally is listed as
+  before. `GET /api/v1/apps` is unchanged: the CTD OBS plugin still finds the overlays there.
+
 **Relay Pro's own logo.** No API revision, no database schema change.
 
 ### Changed

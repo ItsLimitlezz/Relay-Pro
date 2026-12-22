@@ -19,6 +19,7 @@ import type { Envelope } from '../../api/types.js';
 import { EventBus } from '../../events.js';
 import { unknownProfileError } from '../../orchestrator/registry.js';
 import type { AppServices } from '../../services.js';
+import { INTERNAL_TOKEN_SETTING } from '../../studio/internal-link.js';
 import wsRoutes, { WS_MAX_BUFFERED_BYTES, WsHub, type HubSocket } from './ws.js';
 
 const SESSION: SessionState = {
@@ -489,7 +490,7 @@ describe('GET /api/ws', () => {
     await instance.register(wsRoutes, { services });
     await instance.ready();
     app = instance;
-    return { app: instance, bus };
+    return { app: instance, bus, services };
   }
 
   async function connect(app: FastifyInstance, url: string, user = '1') {
@@ -555,6 +556,19 @@ describe('GET /api/ws', () => {
     await waitFor(2);
     expect(received[1]).toEqual({ type: 'chat', message: { ...CHAT, id: 'mine', profileId: 'club' } });
     ws.terminate();
+  });
+
+  it('the apps it sends leave out what the built-in Studio token registered (Relay Pro), as GET /api/apps', async () => {
+    const { app, bus, services } = await build();
+    const studio = { ...APP, id: 'studio-own', tokenId: 'tok-builtin' };
+    (services as unknown as { apps: { list: () => unknown[] } }).apps = { list: () => [studio, APP] };
+    (services.repos as unknown as { settings: unknown }).settings = { get: <T>(key: string, fallback: T) => (key === INTERNAL_TOKEN_SETTING ? ({ tokenId: 'tok-builtin' } as T) : fallback) };
+    const operator = await connect(app, '/api/ws');
+    await operator.waitFor(1);
+    bus.emit('apps-changed');
+    await operator.waitFor(2);
+    expect(operator.received[1]).toEqual({ type: 'apps', apps: [APP] });
+    operator.ws.terminate();
   });
 
   it('admins get the pending pairings right after hello, operators never', async () => {

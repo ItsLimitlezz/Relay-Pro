@@ -2925,6 +2925,12 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
   profile, scopes `status:read`, `chat:read`, `apps:read`, `apps:write` (what pairing gives CTD
   Overlay; OBS state is `status:read`). It is in Settings → API marked *built in*, without Revoke
   (`DELETE /api/tokens/{id}` answers `409 builtin_token`), and the hub never supersedes it (§9.3).
+  What the Studio registers with it (§9.2) is the product's own, so Settings → API does not list
+  it among the connected apps and can't remove it (`DELETE /api/apps/{id}` answers
+  `409 builtin_app`). That goes by the token that registered the entry, never by its name, kind or
+  id: a CTD Overlay on another server that paired with its own token is listed as before.
+  `GET /api/v1/apps` is unchanged and still has the entry (the CTD OBS plugin finds the overlays
+  through it).
   Its secret is written to `$DATA_DIR/overlay-config/relay-internal.token` (mode 0600). A token
   whose file is gone, or whose row was deleted, is replaced at the next start; to rotate it, delete
   the file and restart.

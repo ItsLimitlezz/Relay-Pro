@@ -14,7 +14,9 @@
 //   file, a token deleted from the database, a restored backup) gets a new token, the old row is
 //   deleted and the file rewritten. Overlay re-reads the file when Relay answers 401.
 // - Not revocable by mistake: Settings → API shows it as built in, without Revoke, and
-//   DELETE /api/tokens/<id> answers 409 `builtin_token`. The hub never supersedes it (a re-paired
+//   DELETE /api/tokens/<id> answers 409 `builtin_token`. What the Studio registers with it in the
+//   hub is not listed among the connected apps there (withoutBuiltinApp), and
+//   DELETE /api/apps/<id> answers 409 `builtin_app` for it. The hub never supersedes it (a re-paired
 //   app can't revoke it). To rotate it: delete the token file and restart Relay Pro.
 //
 // The loopback listener
@@ -65,6 +67,19 @@ export function builtinTokenId(settings: Pick<SettingsRepo, 'get'>): string | nu
 
 export function isBuiltinToken(settings: Pick<SettingsRepo, 'get'> | undefined, tokenId: string): boolean {
   return settings !== undefined && builtinTokenId(settings) === tokenId;
+}
+
+/**
+ * The connected apps a person is shown (Settings → API, GET /api/apps and the web UI's 'apps'
+ * messages): every app but the one the built-in token registered, which is Relay Pro's own Studio
+ * and no outside app. Decided by the token that registered the entry, never by its name, kind or
+ * id: any app can call itself "CTD Overlay", and a CTD Overlay on another server that paired
+ * normally stays listed. The external API (/api/v1/apps) and the hub itself keep the entry: the
+ * CTD OBS plugin finds the overlays through it.
+ */
+export function withoutBuiltinApp<T extends { tokenId: string }>(settings: Pick<SettingsRepo, 'get'> | undefined, apps: readonly T[]): T[] {
+  const id = settings ? builtinTokenId(settings) : null;
+  return id === null ? [...apps] : apps.filter((a) => a.tokenId !== id);
 }
 
 /** Writes `content` to `file` with mode 0600 (temp file + rename, so a reader never sees half of it). */
