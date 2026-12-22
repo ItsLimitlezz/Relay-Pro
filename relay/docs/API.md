@@ -71,6 +71,9 @@ Authorization: Bearer ctd_pat_3fK9wQ1v…
 | `system:admin` | Operator tools (§15): read, replace and revert the Instagram chat reader's selector pack, and take its sanitised debug capture; manage guest feed routes (§18.8, v1.17). Only for a token an admin creates for **every profile**; pairing never grants it (v1.11) |
 | `reports:read` | Stream reports (§16): `GET /reports/…` past streams, viewers over time, chat counts, events, leaderboards and exports. Holds viewers' names: give it only to apps you trust with your audience (v1.13) |
 | `feeds:watch` | Live preview (§10): `GET /profiles/{id}/feeds/{feed}/live.m3u8` and `…/live/{file}`, the feeds as live video **with sound**. Each player pulls the feed's full bitrate. The JPEG previews stay under `status:read` (v1.14). Also guest feeds live (§18, v1.17): `…/guest-feeds/{slot}/live.m3u8` and `…/live/{file}` |
+| `studio:read` | The Studio (§22, v1.24): `GET /studio/…`: overlays (with their keys), templates, shows, state and events. The three `studio:` scopes are only for a token an admin creates for **every profile**; pairing never grants them |
+| `studio:write` | and running it: overlays, shows, cues, events and state |
+| `studio:admin` | and its set-up: templates, media and connections. Never accounts or tokens |
 
 A token may also be **limited to one profile** (§9.1). `/`, `/events` and `/events/poll` return
 whatever the token's scopes allow. Browser-only fallback: `GET /events` also accepts
@@ -79,13 +82,13 @@ hashed; revoking one in Settings → API takes effect immediately (open streams 
 30 s) and removes the apps it registered.
 
 Limits: 600 requests/minute per token (`429` + `Retry-After`), 5 concurrent event streams per token
-(a 6th gets `429` with `Retry-After: 30`), 120 `POST /messages` per minute per token. Without a
+(`/events` and `/studio/events` together; a 6th gets `429` with `Retry-After: 30`), 120 `POST /messages` per minute per token. Without a
 token: `POST /pairing` 10 per minute and `POST /pairing/{id}/token` 120 per minute per address
 (an IPv6 address counts by its /64).
 
 Responses carry `Access-Control-Allow-Origin: *` and the API never uses or sets cookies, so a
 browser app on another origin can call it with the `Authorization` header (preflight allows `GET`,
-`POST`, `PUT`, `DELETE`). Request bodies are JSON (`Content-Type: application/json`; an empty body
+`POST`, `PUT`, `PATCH`, `DELETE`). Request bodies are JSON (`Content-Type: application/json`; an empty body
 counts as none).
 
 ### Errors
@@ -3029,11 +3032,40 @@ client gets exactly what it got before**, also on the internal link.
 `rtspReadUrl` is absent, not `null`, while the loopback RTSP listener is off. Read it over TCP. No
 event carries one, and there is no `srtReadUrl`.
 
+## 22. The Studio: overlays, templates and shows (v1.24)
+
+Relay Pro is one product, so its overlays and shows are part of this API: the same address, the
+same token, the same document.
+
+```http
+GET /api/v1/studio/overlays
+Authorization: Bearer ctd_pat_…
+```
+
+`/api/v1/studio/<path>` is the Studio's `/api/v1/<path>`: `overlays`, `templates`, `shows`, `media`,
+`connections`, `connectors`, `state`, `events` (an event stream), `system/health` and the rest. Every
+route is in `GET /api/v1/openapi.json`, tagged `studio`, with the scope it needs, read from the Studio
+that is running.
+
+- **Scopes:** `studio:read` for `GET`; `studio:write` to change anything; `studio:admin` for
+  templates, media and connections. A higher one includes the lower.
+- **Not here:** accounts, sign-in, set-up and tokens (`404`), and the audit log (`403`). People and tokens are managed in Relay.
+- **Answers** are the Studio's own: lists are `{ items, next? }`, changes to a resource may take
+  `If-Match`, and errors are problem documents with a `type` instead of a `code`. Errors made by
+  Relay (no token, no scope, the Studio down or off: `503 unavailable`) have a `code`, as everywhere.
+- The limits of §2 apply. An open `studio/events` stream ends within 30 s of its token being revoked.
+- The Studio's own address and tokens (`/studio/api/v1`, `skp_pat_…`) keep working.
+
 ## Changelog
 
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.24
+
+- **The Studio in this API (§22, additive):** `/api/v1/studio/…` with the new scopes `studio:read`,
+  `studio:write` and `studio:admin`, and its routes in the OpenAPI document.
 
 ### v1.23
 

@@ -35,6 +35,9 @@ import { registerOverlaySummaryRoutes } from './overlay-summary.js';
 import { registerPlatformRoutes } from './v1-platforms.js';
 import { registerReportApiRoutes } from './v1-reports.js';
 import { registerShowRoutes } from './v1-show.js';
+import { registerStudioApiRoutes } from './v1-studio.js';
+import { fetchStudioApi, mergeStudioApi } from './openapi-studio.js';
+import { studioOf } from '../studio/index.js';
 import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
 import { registerObsLocalApiRoutes } from './obs-local-media.js'; // Relay Max: CTD OBS on the server, its media (§21)
 import { apiObsStatusOf } from '../studio/obs.js'; // Relay Max: CTD OBS run by Relay
@@ -194,8 +197,8 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   const preflight = async (req: FastifyRequest, reply: FastifyReply) => {
     reply
       .headers(CORS_HEADERS)
-      .header('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS')
-      .header('access-control-allow-headers', 'Authorization, Last-Event-ID, Cache-Control, Content-Type')
+      .header('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+      .header('access-control-allow-headers', 'Authorization, Last-Event-ID, Cache-Control, Content-Type, If-Match, Idempotency-Key, X-SKP-Filename')
       .header('access-control-max-age', '600');
     if (req.headers['access-control-request-private-network'] === 'true') reply.header('access-control-allow-private-network', 'true');
     return reply.code(204).send();
@@ -277,7 +280,10 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   // ---- routes ----
 
   app.get('/openapi.json', async (_req, reply) => {
-    return reply.header('cache-control', 'no-cache').send(openApiDocument(services.config.version));
+    // One document: the Studio's routes too, as they are in the Overlay running now.
+    const own = openApiDocument(services.config.version);
+    const studio = studioOf(services);
+    return reply.header('cache-control', 'no-cache').send(studio?.config.enabled ? mergeStudioApi(own, await fetchStudioApi(studio.config.port)) : own);
   });
 
   app.get('/', { preHandler: requireToken(null) }, async (req, reply) => {
@@ -559,6 +565,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   registerPullLinkApiRoutes(app, ctx);
   registerPlatformRoutes(app, ctx);
   registerReportApiRoutes(app, ctx);
+  registerStudioApiRoutes(app, ctx, CORS_HEADERS, streamSlots);
   registerObsWebhookRoute(app, ctx); // Relay Pro §3: POST /hooks/obs/:secret (no token)
   registerObsLocalApiRoutes(app, ctx); // Relay Max §21: GET /obs/local/media, GET|PUT /profiles/:id/obs/local
 };

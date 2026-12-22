@@ -426,10 +426,10 @@ describe('Settings → API (static render)', () => {
 
   it('new token form: name, profile and a checkbox per scope (read-only basics checked)', () => {
     const out = html(<NewTokenForm onCreated={noop} onCancel={noop} />);
-    expect(out.match(/type="checkbox"/g)).toHaveLength(13);
+    expect(out.match(/type="checkbox"/g)).toHaveLength(16);
     // Only chat:read and status:read start checked; stream keys, the hub, OBS access, live video and the operator tools are opt-in.
     expect(out.match(/type="checkbox" checked=""/g)).toHaveLength(2);
-    for (const s of ['chat:read', 'status:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'obs:control', 'show:read', 'show:write', 'show:secrets', 'system:admin', 'feeds:watch']) {
+    for (const s of ['chat:read', 'status:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'obs:control', 'show:read', 'show:write', 'show:secrets', 'system:admin', 'feeds:watch', 'studio:read', 'studio:write', 'studio:admin']) {
       expect(out).toContain(s);
     }
     expect(out).toContain('Operator tools');

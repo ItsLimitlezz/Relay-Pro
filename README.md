@@ -131,6 +131,7 @@ other: [`docs/relay-pro/REMOTE-ACCESS.md`](docs/relay-pro/REMOTE-ACCESS.md).
 | --- | --- |
 | [`docs/PLAN.md`](docs/PLAN.md) | The plan, its sections, their state, and what is left |
 | [`docs/relay-pro/STUDIO.md`](docs/relay-pro/STUDIO.md) | The Studio: how Relay runs Overlay, its addresses and settings |
+| [`docs/relay-pro/API.md`](docs/relay-pro/API.md) | The API, for a Stream Deck, a bot or a script: the address, a token, working examples |
 | [`docs/relay-pro/SIGN-IN.md`](docs/relay-pro/SIGN-IN.md) | One sign-in: the identity header, roles, break-glass |
 | [`docs/relay-pro/REMOTE-ACCESS.md`](docs/relay-pro/REMOTE-ACCESS.md) | Reaching it from outside: 443/80, remote OBS video over SRT, the optional tunnel |
 | [`docs/relay-pro/MOVING-OVER.md`](docs/relay-pro/MOVING-OVER.md) | `relay-pro import`, the TrueNAS move, rollback |

@@ -126,7 +126,7 @@ export default function ProfilesPage() {
           </li>
           <li>
             <Link to="/settings?tab=api">API tokens and connected apps</Link>: each token is limited to one profile or works for
-            every profile; apps such as CTD Overlay assign what they offer to a profile.
+            every profile; connected apps assign what they offer to a profile.
           </li>
         </ul>
       </Card>

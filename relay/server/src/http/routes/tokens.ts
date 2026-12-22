@@ -133,7 +133,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     if (profileId !== null && !repos.profiles.get(profileId)) return sendError(reply, 404, 'Profile not found', 'unknown_profile');
     const adminOnly = scopes.filter((s) => ADMIN_ONLY_SCOPES.includes(s));
     if (profileId !== null && adminOnly.length > 0) {
-      return sendError(reply, 400, `scopes: ${adminOnly.join(', ')} changes the whole server, so the token cannot be limited to one profile`, 'invalid');
+      return sendError(reply, 400, `scopes: ${adminOnly.join(', ')} ${adminOnly.length > 1 ? 'are' : 'is'} for the whole server, so the token cannot be limited to one profile`, 'invalid');
     }
     if (repos.apiTokens.list().length >= MAX_API_TOKENS) {
       return sendError(reply, 409, `At most ${MAX_API_TOKENS} tokens; revoke unused ones first`, 'limit');

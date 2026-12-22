@@ -108,7 +108,7 @@ describe('the built-in token', () => {
     expect([...OBS_LINK_SCOPES].sort()).toEqual([...token.scopes].sort());
     for (const required of ['status:read', 'feeds:watch', 'ingest:read', 'apps:read', 'apps:write', 'obs:write'] as const) expect(token.scopes).toContain(required);
     for (const never of ['obs:control', 'system:admin', 'reports:read'] as const) expect(token.scopes).not.toContain(never);
-    expect(API_SCOPES.filter((s) => !token.scopes.includes(s)).sort()).toEqual(['obs:control', 'reports:read', 'system:admin']);
+    expect(API_SCOPES.filter((s) => !token.scopes.includes(s)).sort()).toEqual(['obs:control', 'reports:read', 'studio:admin', 'studio:read', 'studio:write', 'system:admin']);
 
     const file = tokenFile(r);
     expect(env.CTD_OBS_RELAY_TOKEN_FILE).toBe(file);

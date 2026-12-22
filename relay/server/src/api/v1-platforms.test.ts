@@ -33,9 +33,9 @@ const audited = () => t.repos.audit.list({ limit: 20 }).map((e) => ({ action: e.
 describe('system:admin scope', () => {
   it('is a known scope that pairing can neither ask for nor be given', async () => {
     expect(API_SCOPES).toContain('system:admin');
-    expect(ADMIN_ONLY_SCOPES).toEqual(['system:admin']);
-    expect(PAIRING_SCOPES).not.toContain('system:admin');
-    expect(PAIRING_SCOPES).toHaveLength(API_SCOPES.length - 1);
+    expect(ADMIN_ONLY_SCOPES).toEqual(['system:admin', 'studio:read', 'studio:write', 'studio:admin']);
+    for (const scope of ADMIN_ONLY_SCOPES) expect(PAIRING_SCOPES).not.toContain(scope);
+    expect(PAIRING_SCOPES).toHaveLength(API_SCOPES.length - 4);
 
     // Asked for together with other scopes: dropped. Asked for alone: nothing left to ask for.
     const mixed = await t.app.inject({ method: 'POST', url: '/api/v1/pairing', payload: { appName: 'Some app', kind: 'tool', scopes: ['system:admin', 'status:read'] } });

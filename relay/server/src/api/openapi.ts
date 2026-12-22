@@ -33,7 +33,7 @@ import { obsLocalPaths, obsLocalSchemas } from './openapi-obs-local.js';
 import { showPaths, showSchemas } from './openapi-show.js';
 
 /** Minor revision of the v1 contract (additive changes only; see the changelog in docs/API.md). */
-export const API_REVISION = '1.23';
+export const API_REVISION = '1.24';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const nullable = (schema: object) => ({ oneOf: [schema, { type: 'null' }] });
@@ -91,7 +91,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'CTD Relay external API',
+      title: 'Relay API',
       version: `${API_REVISION} (server ${version})`,
       description:
         'API for other apps (CTD Overlay, the CTD OBS plugin, bots): status, chat and events per profile, OBS ingest settings, and the hub where apps register what they offer and message each other. Create a token in Settings → API (or pair with POST /pairing) and send it as `Authorization: Bearer ctd_pat_…`. Full guide: docs/API.md.',

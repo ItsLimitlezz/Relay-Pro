@@ -817,6 +817,9 @@ async function tokensTab(panel, ctx, life) {
   // Whoever manages users (the owner) also sees everyone else's tokens, to revoke one that leaked
   // or belongs to someone who left: GET /api/v1/tokens?all=true.
   const admin = ctx.can('users:admin');
+  // Under Relay Pro's header a token is made in Relay Pro's settings, one for the whole product:
+  // here only the ones made before are listed, to revoke.
+  const inRelay = ctx.session?.managed === true && ctx.session?.via === 'relay';
   const read = async () => {
     const [own, all] = await Promise.all([api.all('/api/v1/tokens'), admin ? api.all('/api/v1/tokens', { query: { all: 'true' } }) : []]);
     const ownIds = new Set(own.map((t) => t.id));
@@ -827,9 +830,11 @@ async function tokensTab(panel, ctx, life) {
   const mine = ctx.session?.scopes || [];
   const box = h('div');
   const othersBox = h('div');
-  const formCard = h('section.card', { hidden: true });
+  const formCard = inRelay ? null : h('section.card', { hidden: true });
+  let oldCard; // inRelay: the tokens made here before, gone from the page once the last is revoked
 
   const show = () => {
+    if (oldCard) oldCard.hidden = !tokens.length;
     mount(box, tokens.length
       ? h('ul.list', tokens.map((t) => row(t)))
       : empty('No API tokens', 'A token lets an app, like a Stream Deck or a chat bot, use this platform without your password.'));
@@ -873,6 +878,20 @@ async function tokensTab(panel, ctx, life) {
           Array.isArray(t.ips) && t.ips.length ? `only from ${t.ips.join(', ')}` : null,
         ].filter(Boolean).join(' · '))),
       menu('More', [{ label: 'Revoke…', danger: true, onSelect: () => revoke(t, whose) }], { ariaLabel: `More for token ${name}${whose && t.user ? ` of ${t.user}` : ''}` }));
+  }
+
+  if (inRelay) {
+    // Relay Pro's Settings page is its admins'; anyone else asks one of them.
+    const mayOpen = ['admin', 'owner'].includes(ctx.session?.user?.role);
+    if (tokens.length) oldCard = card('Older tokens', h('p.muted', 'Made here before. They keep working; revoke the ones you no longer use.'), box);
+    show();
+    mount(panel, h('div.stack',
+      card('API tokens',
+        h('p', `API tokens are made in ${productName()}'s settings, for the whole product: streams, chat, overlays and shows.`),
+        mayOpen ? h('a.btn.primary', { href: '/settings?tab=api' }, 'Open API settings') : h('p.muted', 'Ask an administrator for one.')),
+      oldCard,
+      admin && others.length ? card('Everyone else\'s tokens', h('p.muted', 'The tokens of the other people who sign in here. Revoke one that leaked, or that belongs to someone who no longer helps run the show.'), othersBox) : null));
+    return;
   }
 
   const newButton = h('button.btn.primary', { type: 'button' }, 'New token');

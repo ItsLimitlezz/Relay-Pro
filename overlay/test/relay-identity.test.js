@@ -253,6 +253,32 @@ test('CSRF: a change through Relay still sends X-SKP-CSRF, derived from the Rela
   assert.equal((await change({ 'x-skp-csrf': csrf, origin: 'https://evil.example' })).status, 403);
 });
 
+test('a Relay API token: its level\'s permissions, no CSRF, no account, never accounts or tokens', async (t) => {
+  const { platform, relay } = await managed(t);
+  const token = (tok, over = {}) => ({ uid: 'tok-0000-4000-8000-000000000009', name: 'Stream Deck', role: tok === 'admin' ? 'admin' : 'operator', owner: false, tok, ...over });
+  const before = (await usersOf(platform)).length;
+  const status = async (...args) => (await relay(...args)).status;
+  const show = { body: { name: 'Friday', date: '2026-12-25', timezone: 'America/Toronto', overlays: [] } };
+
+  for (const level of ['read', 'write', 'admin']) assert.equal(await status(token(level), 'GET', '/api/v1/overlays'), 200, level);
+  assert.equal(await status(token('read'), 'POST', '/api/v1/shows', show), 403);
+  assert.equal(await status(token('write'), 'POST', '/api/v1/shows', show), 201, 'no X-SKP-CSRF: no browser sends this header by itself');
+  assert.equal(await status(token('write'), 'GET', '/api/v1/connections'), 403);
+  assert.equal(await status(token('admin'), 'GET', '/api/v1/connections'), 200);
+
+  // Relay never asks for these with a token; refused here as well.
+  assert.equal(await status(token('admin'), 'GET', '/api/v1/users'), 403);
+  assert.equal(await status(token('admin'), 'GET', '/api/v1/tokens'), 403);
+  assert.equal(await status(token('admin'), 'POST', '/api/v1/tokens', { body: { name: 'x' } }), 403);
+  assert.equal(await status(token('admin'), 'PUT', '/api/v1/auth/preferences', { body: { theme: 'dark' } }), 403);
+  assert.equal((await usersOf(platform)).length, before, 'no account for a token');
+
+  // A level that isn't one, an owner's, or a role that doesn't go with it.
+  for (const bad of [token('owner'), token(''), token(null), token('admin', { owner: true }), token('read', { role: 'admin' }), token('admin', { role: 'operator' })]) {
+    assert.equal(await status(bad, 'GET', '/api/v1/overlays'), 401, JSON.stringify(bad));
+  }
+});
+
 test('break-glass: the owner signs in on this port from the local network; nobody else, from nowhere else', async (t) => {
   const { platform, relay } = await managed(t);
   // The owner and an admin, seen through Relay; the owner's break-glass password set on the machine.

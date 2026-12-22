@@ -598,7 +598,7 @@ describe('studio proxy: Overlay down, Studio off, none bound', () => {
     try {
       const res = await fetch(`${url}/studio/`);
       expect(res.status).toBe(503);
-      expect(await res.json()).toEqual({ error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      expect(await res.json()).toEqual({ error: 'The Studio is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
       expect(seen).toHaveLength(0);
     } finally {
       await app.close();

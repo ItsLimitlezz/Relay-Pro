@@ -160,7 +160,8 @@ const authPlugin: FastifyPluginAsync<RouteOptions> = async (app, { services }) =
       }
     }
 
-    if (api && req.authSession && !SAFE_METHODS.has(req.method) && !CSRF_EXEMPT.has(`${req.method} ${path}`)) {
+    // /api/v1 never reads the cookie (bearer tokens only), so one that rides along decides nothing there.
+    if (api && !path.startsWith('/api/v1/') && req.authSession && !SAFE_METHODS.has(req.method) && !CSRF_EXEMPT.has(`${req.method} ${path}`)) {
       const header = req.headers[CSRF_HEADER];
       if (typeof header !== 'string' || !safeEqual(header, req.authSession.csrfToken)) {
         return sendError(reply, 403, 'Invalid or missing CSRF token', 'csrf');

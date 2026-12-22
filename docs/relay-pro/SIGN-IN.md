@@ -103,7 +103,13 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
   document, which Overlay serves to anyone. Those need a Relay sign-in (signed out: Relay's `401`);
   the path is matched as Overlay's router reads it (dot segments resolved, segments
   percent-decoded: `tokenMayReach` in `routes.ts`). A Relay user can make Overlay tokens in the
-  Studio (they are that user's). Relay's own tokens work on Relay's `/api/v1` as before.
+  Studio (they are that user's). Relay's own tokens work on
+  Relay's `/api/v1`, and with a `studio:` scope on the Studio's API too, at `/api/v1/studio/…`
+  (`relay/server/src/api/v1-studio.ts`, API.md §22): Relay checks the token and sends Overlay a
+  signed identity with one more claim, `tok: 'read' | 'write' | 'admin'`, `uid` and `name` being the
+  token's. Overlay gives it that level's permissions, asks for no `X-SKP-CSRF` (no browser sends a
+  token by itself), makes no account for it, and never lets it at accounts or tokens. The token's
+  secret stays in Relay.
 - **The LAN-only rule** (`SKP_EXPOSURE=lan`, Overlay's 403): a request with a valid identity is
   served wherever its client is, since Relay has signed the person in (through the Cloudflare
   tunnel too, section 5). Everything else keeps the rule, requests straight to port 4848 included.

@@ -342,6 +342,18 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
     label: 'Watch the feeds live',
     help: 'The landscape and vertical feeds as live video with sound, about 1–3 s behind (CTD Live Studio, CTD Live mobile, the CTD OBS Producer). Each player uses the feed’s full bitrate, from your upload when watched from outside.',
   },
+  'studio:read': {
+    label: 'Read overlays and shows',
+    help: 'The Studio’s side of the API (/api/v1/studio): overlays, templates, shows and their timeline, state and events. Includes the overlays’ addresses with their keys.',
+  },
+  'studio:write': {
+    label: 'Run shows and overlays',
+    help: 'Everything “Read overlays and shows” gives, and changes: overlays, shows, cues, events and state. What an operator can do in the Studio.',
+  },
+  'studio:admin': {
+    label: 'Set up the Studio',
+    help: 'Everything “Run shows and overlays” gives, and the set-up: templates, media and connections. Never accounts or tokens. Only for tools you trust.',
+  },
   'reports:read': {
     label: 'Read stream reports',
     help: 'Past streams: viewers over time, chat counts, events, exports, and who chatted, joined or watched the most (names and counts, never message text). Only for apps you trust with your audience.',

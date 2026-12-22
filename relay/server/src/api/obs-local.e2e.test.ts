@@ -200,7 +200,7 @@ describe.skipIf(process.platform === 'win32')('the OBS socket end to end: a phon
       // Nothing set up: 4100 with the text it always had.
       const none = await phone().closed;
       expect(none.code).toBe(OBS_RELAY_CLOSE.notConfigured);
-      expect(none.reason).toBe("CTD Relay doesn't know OBS's address yet: stream to Relay once, or set it in Settings → API.");
+      expect(none.reason).toBe("Relay doesn't know OBS's address yet: stream to Relay once, or set it in Settings → API.");
       // The admin's status and test have no `local` and no 'local'.
       const status = await relay().status();
       expect(Object.keys(status).sort()).toEqual(['detectedHost', 'hasPassword', 'host', 'port', 'reportedBy', 'serverEnabled', 'sessions', 'uplinks', 'via']);

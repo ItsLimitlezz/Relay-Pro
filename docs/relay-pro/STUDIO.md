@@ -38,6 +38,7 @@ lastExit: { code, signal, at, uptimeMs }, problem, since }`, with `state` one of
 | `/studio/…` (admin UI and its API: `/studio/api/v1/…`) | `/…`, with `X-Forwarded-Prefix: /studio` |
 | `/studio` | a redirect to `/studio/` |
 | `/o/…`, `/sdk/…`, `/media/…` (overlay pages, the SDK, media) | the same path |
+| `/api/v1/studio/…` (the Studio's API with a Relay token: [API.md](API.md)) | `/api/v1/…` |
 
 Overlay's own port, **4848**, stays published: OBS on the LAN keeps opening overlays at
 `http://<server>:4848/o/…` (overlay URLs are permanent). Overlay's admin UI also still works

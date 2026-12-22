@@ -19,9 +19,10 @@ import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttp
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { SESSION_COOKIE } from '../../../shared/api.js';
-import { studioRequestHeaders, type StudioIdentity } from './identity.js';
+import { studioRequestHeaders, type StudioIdentity, type StudioTokenCaller } from './identity.js';
 import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
+import { PROBLEM_TYPE } from '../api/http.js';
 import { studioUnavailablePage, type StudioUnavailable } from './unavailable-page.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
@@ -215,6 +216,14 @@ export interface StudioProxyOptions {
 export interface ForwardOptions {
   /** For an event stream: false once the person who opened it is no longer signed in (logout, expiry, removed); the stream then ends. */
   stillAllowed?: () => boolean;
+  /**
+   * A Relay API token's request (api/v1-studio.ts), already checked: Overlay is told of the token by
+   * the signed header, never given its secret. What a browser adds by itself (cookies, Origin) stays
+   * behind: the token alone says who is asking.
+   */
+  token?: StudioTokenCaller;
+  /** Headers for the answer, in place of Overlay's own of those names. */
+  answerHeaders?: Record<string, string>;
 }
 
 export interface StudioProxy {
@@ -230,11 +239,17 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
 
   // `page`: a person's browser loading a page of the Studio (isStudioPageLoad) gets the answer as
   // a page; everything else (scripts, the API's clients, overlays in OBS) the JSON it always got.
-  const unavailable = (res: http.ServerResponse, page: boolean): void => {
+  // `api`: a request on Relay's own API (a Relay token), whose errors are problem documents.
+  const unavailable = (res: http.ServerResponse, page: boolean, api = false): void => {
     const status = opts.status();
+    if (api) {
+      const detail = status ? "The Studio can't be reached right now. Streaming is not affected; it restarts by itself, so try again shortly." : 'The Studio is turned off on this server (STUDIO=off).';
+      sendRaw(res, 503, { type: PROBLEM_TYPE, title: 'Temporarily unavailable', status: 503, code: 'unavailable', detail }, { 'content-type': 'application/problem+json', ...(status ? { 'retry-after': '5' } : {}), 'access-control-allow-origin': '*' });
+      return;
+    }
     if (!status) {
       if (page) sendUnavailablePage(res, 503, 'off', opts.brand);
-      else sendRaw(res, 503, { error: 'The Studio (CTD Overlay) is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      else sendRaw(res, 503, { error: 'The Studio is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
       return;
     }
     if (page) {
@@ -243,7 +258,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     }
     const state = status.state === 'running' ? 'not answering' : status.state;
     sendRaw(res, 502, {
-      error: `The Studio (CTD Overlay) can't be reached right now (${state}). Streaming is not affected; it restarts by itself, so try again shortly.`,
+      error: `The Studio can't be reached right now (${state}). Streaming is not affected; it restarts by itself, so try again shortly.`,
       code: 'studio_unavailable',
       studio: { state: status.state, restarts: status.restarts },
     });
@@ -264,15 +279,18 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     forward(req, reply, path, prefix, fwd = {}) {
       reply.hijack();
       const res = reply.raw;
-      const page = isStudioPageLoad(req.raw, prefix);
+      const page = !fwd.token && isStudioPageLoad(req.raw, prefix);
       if (!opts.status()) {
         req.raw.resume();
-        unavailable(res, page);
+        unavailable(res, page, fwd.token !== undefined);
         return;
       }
       let headers: OutgoingHttpHeaders;
       try {
-        headers = upstreamHeaders(req, opts.target, prefix, studioRequestHeaders(opts.identity ?? null, req, path, prefix));
+        const { token } = fwd;
+        const identity = token ? (opts.identity?.headersForToken?.(token, req.method, path) ?? {}) : studioRequestHeaders(opts.identity ?? null, req, path, prefix);
+        headers = upstreamHeaders(req, opts.target, prefix, identity);
+        if (token) for (const name of ['authorization', 'cookie', 'origin', 'referer', 'x-skp-csrf']) delete headers[name];
       } catch (err) {
         opts.log.warn({ error: err instanceof Error ? err.message : String(err) }, 'studio proxy: could not build the request');
         req.raw.resume();
@@ -294,6 +312,10 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         const cookies = (up.headers['set-cookie'] ?? []).filter((line) => !isRelaySetCookie(line));
         if (cookies.length) out['set-cookie'] = cookies;
         else delete out['set-cookie'];
+        if (fwd.answerHeaders) Object.assign(out, fwd.answerHeaders);
+        // Overlay's own count of a token's requests; the limit that holds is Relay's, over all of the API.
+        // And no cookies on this API, from either half.
+        if (fwd.token) for (const name of Object.keys(out)) if (name.startsWith('ratelimit') || name === 'set-cookie' || name === 'access-control-allow-credentials') delete out[name];
         res.writeHead(up.statusCode ?? 502, up.statusMessage, { ...out, ...closeIfUnread(res) });
         // Server-Sent Events: headers now, each event as it comes.
         if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
@@ -326,7 +348,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         // Read and drop the rest of the body, so the answer arrives and the connection stays usable.
         req.raw.unpipe(upstream);
         req.raw.resume();
-        unavailable(res, page);
+        unavailable(res, page, fwd.token !== undefined);
       });
       // The client went away (a closed tab ends its event stream): end the upstream request too.
       res.on('close', () => {

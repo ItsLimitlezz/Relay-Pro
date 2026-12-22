@@ -121,7 +121,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const { token } = ctx.authOf(req);
     const appRecord = services.apps.get(String(params(req).appId));
     if (!appRecord || appRecord.tokenId !== token.id) {
-      socket.close(4301, 'This app was removed from CTD Relay.');
+      socket.close(4301, 'This app was removed from Relay.');
       return;
     }
     relay.uplinks.accept(socket, { appId: appRecord.id, tokenId: token.id, name: appRecord.name, profileId: appRecord.profileId ?? null });

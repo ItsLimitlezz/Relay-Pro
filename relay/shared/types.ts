@@ -490,6 +490,11 @@ export interface AuditEntry {
  *                exports (v1.13, docs/REPORTS.md). Holds viewer names: grant it with care.
  * feeds:watch  = watch a feed live, video and sound (LL-HLS, v1.14, docs/PREVIEW.md). Each player
  *                pulls the feed's full bitrate. The JPEG thumbnails stay under status:read.
+ * studio:read  = the Studio's API at /api/v1/studio (v1.24): overlays, templates, shows, state and
+ *                events, to read. The Studio isn't divided by profile, so the three studio scopes
+ *                are only for tokens an admin creates for every profile (ADMIN_ONLY_SCOPES).
+ * studio:write = and run the show there: overlays, shows and their timeline, cues, events, state.
+ * studio:admin = and its set-up: templates, media and connections. Never its accounts or tokens.
  */
 export type ApiScope =
   | 'chat:read'
@@ -504,7 +509,10 @@ export type ApiScope =
   | 'show:secrets'
   | 'system:admin'
   | 'reports:read'
-  | 'feeds:watch';
+  | 'feeds:watch'
+  | 'studio:read'
+  | 'studio:write'
+  | 'studio:admin';
 export const API_SCOPES: readonly ApiScope[] = [
   'chat:read',
   'status:read',
@@ -519,9 +527,12 @@ export const API_SCOPES: readonly ApiScope[] = [
   'system:admin',
   'reports:read',
   'feeds:watch',
+  'studio:read',
+  'studio:write',
+  'studio:admin',
 ];
 /** Scopes an app cannot ask for by pairing, and that a token limited to one profile cannot hold. */
-export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['system:admin'];
+export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['system:admin', 'studio:read', 'studio:write', 'studio:admin'];
 /**
  * Scopes an operator should think twice about, with the one-line reason shown next to them when an
  * app asks for them (pairing or a scope upgrade, docs/API.md §9.3.1). Other scopes have no entry.
