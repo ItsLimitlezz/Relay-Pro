@@ -25,6 +25,7 @@ import { createOrchestratorRegistry } from '../orchestrator/registry.js';
 import { createPlatformRegistry } from '../platforms/registry.js';
 import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
+import type { ApiScope } from '../../../shared/types.js';
 import { SESSION_COOKIE } from '../../../shared/api.js';
 import { createLanHandler } from '../api/lan.js';
 import { createTunnelListener } from '../tunnel/listener.js';
@@ -258,6 +259,70 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
       expect(res.body, p).toContain('<title>Loading…</title>');
       expect(res.headers['content-security-policy'], p).toContain("frame-ancestors 'none'");
     }
+  });
+
+  it('the Studio\'s API is part of Relay\'s: /api/v1/studio with a Relay token, each scope to its own', async () => {
+    const make = (scopes: ApiScope[], profileId: string | null = null) => repos.apiTokens.create({ name: `Tool ${scopes.join(' ')}`.slice(0, 60), scopes, createdBy: 'Juan', profileId }).secret;
+    const call = (secret: string | null, path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
+      fetch(`${url}/api/v1/studio${path}`, {
+        method: init.method ?? 'GET',
+        headers: { ...(secret ? { authorization: `Bearer ${secret}` } : {}), ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      });
+    const read = make(['studio:read']);
+    const write = make(['studio:write']);
+    const admin = make(['studio:admin']);
+    const counter = signIn('counter', 'admin');
+    const users = async () => ((await (await fetch(`${url}/studio/api/v1/users`, { headers: { cookie: counter } })).json()) as { items?: unknown[] }).items?.length;
+
+    // Reads: any of the three, with Relay's CORS for apps in a browser, nothing of a session.
+    for (const secret of [read, write, admin]) {
+      const res = await call(secret, '/overlays', { headers: { origin: 'https://tool.example.com', cookie: 'x=1' } });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ items: [] });
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+    // Changes: not with read; with write a show, and no CSRF token to fetch first; templates and media are admin's.
+    const refused = await call(read, '/shows', { method: 'POST', body: { name: 'Friday', date: '2026-12-25', timezone: 'America/Toronto', overlays: [] } });
+    expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([403, 'missing_scope']);
+    const made = await call(write, '/shows', { method: 'POST', body: { name: 'Friday', date: '2026-12-25', timezone: 'America/Toronto', overlays: [] } });
+    expect([made.status, await made.clone().text()]).toEqual([201, expect.stringContaining('Friday')]);
+    const show = (await made.json()) as { id: string };
+    expect((await call(write, `/shows/${show.id}`, { method: 'PATCH', body: { name: 'Saturday' } })).status).toBe(200);
+    expect((await call(read, '/connections')).status).toBe(403);
+    expect((await call(write, '/connections')).status).toBe(403);
+    expect((await call(admin, '/connections')).status).toBe(200);
+
+    // Never the accounts, the sign-in, the set-up or the tokens, however the path is written.
+    for (const path of ['/users', '/tokens', '/auth/session', '/setup', '/openapi.json', '/%75sers', '/x/../users', '/x/%2e%2e/users', '/']) {
+      expect([path, (await call(admin, path)).status]).toEqual([path, 404]);
+    }
+    for (const path of ['/users', '/tokens', '/auth/preferences']) expect((await call(admin, path, { method: 'POST', body: {} })).status).toBe(404);
+    // Not out of the Studio's API by a dot path either: those are Relay's own routes, with their own scopes.
+    expect((await call(admin, '/../status')).status).toBe(403);
+
+    // No token, a made-up one, one of the Studio's, one without the scope, one for a single profile, and a session alone.
+    expect((await call(null, '/overlays')).status).toBe(401);
+    expect((await call(`ctd_pat_${'x'.repeat(43)}`, '/overlays')).status).toBe(401);
+    expect((await call(`skp_pat_${'x'.repeat(43)}`, '/overlays')).status).toBe(401);
+    expect((await call(make(['status:read']), '/overlays')).status).toBe(403);
+    expect((await call(make(['studio:admin'], 'default'), '/overlays')).status).toBe(403);
+    expect((await fetch(`${url}/api/v1/studio/overlays`, { headers: { cookie: signIn('browser', 'admin') } })).status).toBe(401);
+    // A header made up by the client says nothing, with a token or without.
+    expect((await call(read, '/connections', { headers: { 'x-relaypro-identity': 'v1.e30.x' } })).status).toBe(403);
+    // A Relay token is still not one of Overlay's at Overlay's own address.
+    expect((await fetch(`${url}/studio/api/v1/overlays`, { headers: { authorization: `Bearer ${admin}` } })).status).toBe(401);
+
+    // No account was made for a token, and the log and Overlay's audit never have its secret.
+    const before = await users();
+    await call(make(['studio:admin']), '/overlays');
+    expect(await users()).toBe(before);
+    expect(logLines.join('\n')).not.toMatch(/ctd_pat_[A-Za-z0-9]{8}/);
+
+    // Revoked: refused at once.
+    repos.apiTokens.delete(repos.apiTokens.list().find((t) => t.name === 'Tool studio:read')!.id);
+    expect((await call(read, '/overlays')).status).toBe(401);
   });
 
   it('serves /o/ at the root, and Relay\'s /healthz says the Studio runs', async () => {

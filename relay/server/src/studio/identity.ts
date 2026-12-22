@@ -15,6 +15,11 @@
 //   when the Studio first starts and kept; Overlay gets its path in SKP_RELAY_IDENTITY_FILE. Rotate:
 //   delete the file and restart Relay Pro.
 //
+// A Relay API token on the Studio's API (/api/v1/studio/…, api/v1-studio.ts) gets a header too, with
+// one more claim, tok: 'read' | 'write' | 'admin' (how far the token goes there). uid and name are
+// then the token's, not a person's, owner is false, and Overlay makes no account for it and gives
+// it that level's permissions, never accounts, tokens or the system.
+//
 // The proxy strips every incoming x-relaypro-* header (and Relay's session cookie) before it adds
 // this one, so a client can never send it itself; Overlay takes it only from a trusted proxy on
 // loopback, with a good MAC, in time, once, for the request it names.
@@ -52,6 +57,16 @@ export type IdentityAudience = 'ctd-overlay' | 'ctd-obs';
 export const OVERLAY_AUDIENCE: IdentityAudience = 'ctd-overlay';
 export const OBS_AUDIENCE: IdentityAudience = 'ctd-obs';
 
+/** What a Relay API token may do in the Studio's API: its highest studio: scope. */
+export type StudioTokenLevel = 'read' | 'write' | 'admin';
+
+/** A Relay API token asking for something in the Studio's API. */
+export interface StudioTokenCaller {
+  id: string;
+  name: string;
+  level: StudioTokenLevel;
+}
+
 export interface IdentityClaims {
   v: 1;
   /** Only on audiences other than Overlay's: who the header is for. */
@@ -60,6 +75,8 @@ export interface IdentityClaims {
   name: string;
   role: 'admin' | 'operator';
   owner: boolean;
+  /** Only for a Relay API token: how far it goes in the Studio's API. */
+  tok?: StudioTokenLevel;
   sid: string;
   iat: number;
   exp: number;
@@ -154,6 +171,8 @@ export interface StudioIdentity {
   ensure(): void;
   /** The identity header for a signed-in user's request at `upstreamPath`, or {} when there is none to give. */
   headersFor(req: Pick<FastifyRequest, 'user' | 'authSession' | 'method'>, upstreamPath: string): Record<string, string>;
+  /** The identity header for a Relay API token's request at `upstreamPath` (Overlay's audience only), or {}. */
+  headersForToken?(token: StudioTokenCaller, method: string, upstreamPath: string): Record<string, string>;
 }
 
 /** Overlay: an admin is its admin, anyone else signed in to Relay its operator. */
@@ -210,6 +229,25 @@ export function createIdentitySigner(opts: IdentitySignerOptions): StudioIdentit
         exp: iat + IDENTITY_TTL_MS,
         jti: crypto.randomBytes(16).toString('base64url'),
         m: req.method,
+        p: upstreamPath,
+      };
+      return { [IDENTITY_HEADER]: signIdentity(secret, claims, audience) };
+    },
+    headersForToken(token, method, upstreamPath): Record<string, string> {
+      if (!secret || audience !== OVERLAY_AUDIENCE) return {};
+      const iat = now();
+      const claims: IdentityClaims = {
+        v: 1,
+        uid: token.id,
+        name: token.name.slice(0, 64),
+        role: token.level === 'admin' ? 'admin' : 'operator',
+        owner: false,
+        tok: token.level,
+        sid: crypto.createHash('sha256').update(`${sidDomain}:token:${token.id}`).digest('base64url').slice(0, 32),
+        iat,
+        exp: iat + IDENTITY_TTL_MS,
+        jti: crypto.randomBytes(16).toString('base64url'),
+        m: method,
         p: upstreamPath,
       };
       return { [IDENTITY_HEADER]: signIdentity(secret, claims, audience) };

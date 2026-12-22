@@ -60,7 +60,7 @@ export function createGuard({ auth, hosts }) {
       }
     }
     if (scope && !who.scopes.has(scope)) {
-      sendProblem(res, 403, TITLES[403], `This needs the "${scope}" permission, which ${who.label} (${who.kind === 'token' ? 'this token' : who.role}) doesn't have.`, { type: problemType('forbidden') });
+      sendProblem(res, 403, TITLES[403], `This needs the "${scope}" permission, which ${who.label} (${who.kind === 'token' || who.kind === 'relay-token' ? 'this token' : who.role}) doesn't have.`, { type: problemType('forbidden') });
       return undefined;
     }
     return who;

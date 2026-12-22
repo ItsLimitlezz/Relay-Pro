@@ -22,6 +22,10 @@ export const ROLES = Object.freeze({
   viewer: Object.freeze(VIEWER),
 });
 
+// A Relay API token (Relay's /api/v1/studio) by its level, as Relay's scopes studio:read, :write and
+// :admin say it: what the matching role may do, and never accounts, tokens or the system.
+export const RELAY_TOKEN_ROLES = Object.freeze({ read: 'viewer', write: 'operator', admin: 'admin' });
+
 // The roles an owner gives to others: one owner, made at setup.
 export const ASSIGNABLE = Object.freeze(['admin', 'operator', 'viewer']);
 

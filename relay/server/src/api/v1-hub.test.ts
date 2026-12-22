@@ -470,6 +470,7 @@ describe('the route table', () => {
     const served = new Set(
       t.routes
         .filter((r) => !r.startsWith('OPTIONS ') && !r.startsWith('HEAD '))
+        .filter((r) => !r.endsWith('/studio/*')) // the Studio's routes, documented from the Overlay that runs (openapi-studio.ts)
         .map((r) => r.replace('/api/v1', '').replace(/:(\w+)/g, '{$1}'))
         .map((r) => (r.endsWith(' ') ? `${r}/` : r)),
     );

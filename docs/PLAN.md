@@ -73,7 +73,8 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   is stripped from every request before Relay adds its own; Overlay refuses it from anywhere else.
 - Roles: Relay admin → Overlay admin (the one who set Relay Pro up is the owner), operator →
   operator. Overlay's own sign-in is off in managed mode, except a break-glass owner sign-in
-  from the LAN. API tokens of each half keep working.
+  from the LAN. API tokens of each half keep working
+  (and since API 1.24 a Relay token opens the Studio's API too: one token, one address, §22).
 - **Status: merged (#43).** Relay: `relay/server/src/studio/identity.ts`
   (the `x-relaypro-identity` header, HMAC-SHA256 over user id, name, role, owner, a session hash,
   issue/expiry 30 s apart, a one-time id, the method and path; its secret in

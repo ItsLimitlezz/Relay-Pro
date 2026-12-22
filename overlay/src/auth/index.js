@@ -32,7 +32,7 @@ import { isEncrypted } from '../secrets.js';
 import { cliActor } from './audit.js';
 import { BusyError, createHasher, passwordProblem } from './passwords.js';
 import { IDENTITY_HEADER } from './relay-identity.js';
-import { ASSIGNABLE, SCOPES, scopesOf } from './roles.js';
+import { ASSIGNABLE, RELAY_TOKEN_ROLES, SCOPES, scopesOf } from './roles.js';
 import { createThrottle } from './throttle.js';
 import { base32Encode, newSecret, otpauthUri, verifyTotp } from './totp.js';
 
@@ -293,6 +293,11 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     const result = relay.of(req);
     if (result.error) return { error: result.error };
     if (!result.identity) return {};
+    // A Relay API token, not a person: no account is made, and nothing here is its own.
+    if (result.identity.token) {
+      const role = RELAY_TOKEN_ROLES[result.identity.token];
+      return { principal: { kind: 'relay-token', role, scopes: new Set(scopesOf(role)), label: `Relay token ${result.identity.name}`, tokenId: result.identity.uid } };
+    }
     const doc = relayUser(result.identity, { ip: req.client?.ip });
     return { principal: { kind: 'relay', user: userView(doc), role: doc.data.role, scopes: new Set(scopesOf(doc.data.role)), label: doc.data.username, csrf: relay.csrfFor(result.identity.sid), relayId: result.identity.uid } };
   }
@@ -664,7 +669,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   }
   // Whose tokens a principal works with: the signed-in user's; from the command line, the owner's.
   function holder(who) {
-    if (who.kind === 'token') throw new AuthError('A token can\'t manage tokens: sign in, or use the command line.', 'session-only', 403);
+    if (who.kind === 'token' || who.kind === 'relay-token') throw new AuthError('A token can\'t manage tokens: sign in, or use the command line.', 'session-only', 403);
     if (who.kind === 'session' || who.kind === 'relay') return userDoc(who.user.id);
     const owner = ownerDoc();
     if (!owner) throw new AuthError('There is no owner yet: run skp setup first.', 'setup-needed', 409);
@@ -712,7 +717,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
 
   function revokeToken(who, id, { ip } = {}) {
     const doc = typeof id === 'string' && /^tok_[0-9A-Z]{26}$/.test(id) ? store.get('tokens', id) : undefined;
-    const mine = doc && who.kind !== 'token' && (who.scopes.has('users:admin') || doc.data.userId === holder(who).id);
+    const mine = doc && who.kind !== 'token' && who.kind !== 'relay-token' && (who.scopes.has('users:admin') || doc.data.userId === holder(who).id);
     if (!doc || !mine) throw new AuthError(`There is no token "${id}".`, 'not-found', 404);
     dropToken(doc.id);
     audit.record({ action: 'token.revoke', actor: who.label, ip, target: doc.id, name: doc.data.name });

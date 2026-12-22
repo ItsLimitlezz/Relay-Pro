@@ -7,6 +7,14 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**One API.** API 1.24 (additive). No database schema change.
+
+### Added
+- **One token and one address for the whole product.** A token from Settings → API can be given the
+  Studio too (read, run shows, or set up), and overlays, templates and shows are at
+  `/api/v1/studio/…` beside everything else, in the same API document (docs/API.md §22). The Studio's
+  own API address and older tokens keep working.
+
 **Relay Pro's own logo.** No API revision, no database schema change.
 
 ### Changed

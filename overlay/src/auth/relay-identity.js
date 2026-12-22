@@ -9,6 +9,9 @@
 // The secret is 32 random bytes (hex) in a file Relay writes (0600) under its data directory and
 // names in SKP_RELAY_IDENTITY_FILE; that variable is what turns managed mode on (config.js).
 //
+// With one more claim, tok ('read' | 'write' | 'admin'), the one asking is a Relay API token on
+// Relay's /api/v1/studio, not a person: uid and name are the token's, and there is no account.
+//
 // A header is taken only when all of these hold, else the request is refused (401), never taken as
 // signed out: a request that carries one claims to be from Relay.
 // - it came from a trusted proxy (SKP_TRUST_PROXY, net.js clientOf: req.client.proxied) that is
@@ -26,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { isLoopback } from '../net.js';
 
 export const IDENTITY_HEADER = 'x-relaypro-identity';
+const TOKEN_LEVELS = new Set(['read', 'write', 'admin']);
 const SKEW_MS = 5_000;
 const MAX_TTL_MS = 60_000;
 const REREAD_MS = 5_000;
@@ -106,6 +110,8 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
       || !Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || typeof c.jti !== 'string' || !JTI.test(c.jti) || typeof c.m !== 'string' || typeof c.p !== 'string') {
       return fail('malformed');
     }
+    // A token's level: one of the three, never the owner's, and the role that goes with it.
+    if (c.tok !== undefined && (!TOKEN_LEVELS.has(c.tok) || c.owner || (c.role === 'admin') !== (c.tok === 'admin'))) return fail('malformed');
     // Overlay's headers carry no audience; one that names any (CTD OBS's 'ctd-obs') isn't for Overlay.
     if (c.aud !== undefined) return fail('audience');
     const t = now();
@@ -115,7 +121,7 @@ export function createRelayIdentity({ file, now = Date.now, log, read = readIden
     if (seen.size > 1000) prune();
     if (seen.has(c.jti)) return fail('replayed');
     seen.set(c.jti, c.exp + SKEW_MS);
-    return { identity: { uid: c.uid, name: c.name, role: c.role, owner: c.owner, sid: c.sid } };
+    return { identity: { uid: c.uid, name: c.name, role: c.role, owner: c.owner, sid: c.sid, ...(c.tok ? { token: c.tok } : {}) } };
   }
 
   return {

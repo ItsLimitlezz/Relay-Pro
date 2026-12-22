@@ -40,7 +40,7 @@ export class OAuthError extends Error {
 export function principalOf(who) {
   if (!who) return { kind: 'nobody', id: '' };
   if (who.kind === 'session') return { kind: 'user', id: who.user?.id || '' };
-  if (who.kind === 'token') return { kind: 'token', id: who.tokenId || '' };
+  if (who.kind === 'token' || who.kind === 'relay-token') return { kind: who.kind, id: who.tokenId || '' };
   return { kind: who.kind, id: '' };
 }
 export const samePrincipal = (a, b) => Boolean(a && b && a.kind === b.kind && a.id === b.id && a.kind !== 'nobody');
