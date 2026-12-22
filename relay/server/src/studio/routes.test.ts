@@ -377,6 +377,26 @@ describe('studio proxy', () => {
     expect(((await chunked.json()) as { bytes: number }).bytes).toBe(1500);
   });
 
+  it.each(['GET', 'HEAD', 'DELETE', 'OPTIONS', 'POST'])('a chunked body on %s stays that request\'s body: it never reaches the child as a second request', async (method) => {
+    const hidden = 'POST /hidden HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 192.0.2.9\r\nContent-Length: 0\r\n\r\n';
+    for (const path of ['/o/some-overlay', '/studio/api/v1/overlays']) {
+      seen.length = 0;
+      await new Promise<void>((resolve, reject) => {
+        const req = http.request(`${url}${path}`, { method, agent: false, headers: { 'transfer-encoding': 'chunked' } }, (res) => {
+          res.resume();
+          res.on('end', resolve);
+        });
+        req.on('error', reject);
+        req.write(hidden);
+        req.end();
+      });
+      // Another request over the same pooled connection: nothing was left on it.
+      await raw(url, path, {});
+      expect(seen.map((s) => s.url), path).not.toContain('/hidden');
+      expect(seen.map((s) => [s.method, s.bytes]), path).toEqual([[method, hidden.length], ['GET', 0]]);
+    }
+  });
+
   it('passes Server-Sent Events as they come, and a closed client closes the upstream request', async () => {
     sseClosed = false;
     releaseSse = null;

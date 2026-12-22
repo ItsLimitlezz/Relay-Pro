@@ -7,6 +7,14 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**A request can't hide in another's body.** No API revision, no database schema change.
+
+### Security
+- **A chunked body on a GET, HEAD, DELETE or OPTIONS request was passed to the Studio (and to Relay
+  Max's Switcher) without its framing,** so what was in it could be read there as a second request
+  that Relay had not checked, with a client address of the sender's choosing. It needed no sign-in.
+  Such a body now stays part of its request.
+
 **Chat filter by type.** No API revision, no database schema change.
 
 ### Added
