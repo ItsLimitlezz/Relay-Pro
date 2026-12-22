@@ -165,7 +165,7 @@ async function relayPro(t, { managed = true } = {}) {
       res.writeHead(302, { location: url.searchParams.get('next') }).end();
     } else if (['/', '/login', '/chat', '/profile', '/profiles', '/settings'].includes(at)) {
       page(res, at === '/login' ? 'Relay sign-in' : `Relay ${at}`);
-    } else if (at === '/favicon.svg') {
+    } else if (at === '/favicon.svg' || at === '/favicon.ico') { // .ico: what a browser asks for until the page names an icon
       res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
     } else if (/^\/fonts\/[\w-]+\.woff2$/.test(at)) {
       const font = path.join(FONTS, path.basename(at));
