@@ -291,4 +291,59 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect([...out.errors, ...t.errors]).toEqual([]);
     }, 60_000);
   }
+
+  it('on a phone, by keyboard: the menu takes and gives back the focus, a page opened from it has it, and a question\'s answer returns it', async () => {
+    const { page, errors } = await open(pro, { width: 390, height: 844 }, 'admin');
+    await page.goto(`${pro.base}/`);
+    const toggle = page.locator('.nav-toggle');
+    await toggle.waitFor();
+    const focused = () => page.evaluate('document.activeElement === document.body ? "nothing" : document.activeElement.id || document.activeElement.getAttribute("aria-label") || document.activeElement.textContent') as Promise<string>;
+    const drawer = page.locator('#main-nav');
+
+    // The first Tab offers the way past the menu.
+    await page.keyboard.press('Tab');
+    expect(await focused()).toBe('Skip to content');
+    await page.keyboard.press('Enter');
+    expect(await focused()).toBe('main');
+
+    // Escape: closed, the focus on the menu's button.
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await drawer.waitFor({ state: 'visible' });
+    await drawer.getByRole('link', { name: 'Chat' }).focus();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    expect(await focused()).toBe('Open menu');
+
+    // A press on the page behind it closes it.
+    await toggle.click();
+    await drawer.waitFor({ state: 'visible' });
+    await page.mouse.click(195, 835);
+    await drawer.waitFor({ state: 'hidden' });
+
+    // A page opened from it has the focus.
+    await toggle.click();
+    await drawer.getByRole('link', { name: 'Reports' }).press('Enter');
+    await page.waitForURL('**/reports*');
+    await drawer.waitFor({ state: 'hidden' });
+    await vi.waitFor(async () => expect(await focused()).toBe('main'), 5000);
+
+    // A dialog, and a question inside a card: Escape answers no, and the focus is where it was.
+    await page.goto(`${pro.base}/settings?tab=api`);
+    const newToken = page.getByRole('button', { name: 'New token' });
+    await newToken.press('Enter');
+    await page.locator('dialog[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    expect(await focused()).toBe('New token');
+    await page.goto(`${pro.base}/settings?tab=obs`);
+    const regenerate = page.getByRole('button', { name: 'Regenerate passphrase' });
+    await regenerate.press('Enter');
+    await page.locator('[role=alertdialog]').waitFor();
+    expect(await focused()).toBe('Cancel');
+    await page.keyboard.press('Escape');
+    await page.locator('[role=alertdialog]').waitFor({ state: 'detached' });
+    expect(await focused()).toBe('Regenerate passphrase');
+    expect(errors).toEqual([]);
+  }, 60_000);
 });

@@ -20,6 +20,7 @@
 // a note; nothing in a schema makes it throw (H17).
 import { dialog, field, h, mount, notice } from './dom.js';
 import { formatTime, timeError, timeInput, twelveHour } from './time-field.js';
+import { obsWord } from './names.js';
 
 // What a settings schema may use (04 §4.3; settings.js KEYWORDS); x-skp-* extensions besides.
 // writeOnly marks a secret (a connection's password or token, 06 §6.1): a password field that
@@ -113,13 +114,14 @@ const words = (key) => humanize(key).toLowerCase();
 
 // "Follows the show's headliner unless you set it."
 const SHOW_WORDS = new Map([['currentSlot', 'current act'], ['goLiveAt', 'go-live time'], ['recStartedAt', 'recording start']]);
-const LIVE_WORDS = new Map([['viewers.total', 'the viewer count'], ['music.nowPlaying', 'the track playing now'], ['obs.scene', 'the OBS scene']]);
+// The scene's words are read when a note is written: whose scene it is comes with the header (names.js).
+const LIVE_WORDS = new Map([['viewers.total', () => 'the viewer count'], ['music.nowPlaying', () => 'the track playing now'], ['obs.scene', () => `the ${obsWord()} scene`]]);
 function bindNote(key) {
   if (key.startsWith('show.')) {
     const rest = key.slice(5);
     return `Follows the show's ${SHOW_WORDS.get(rest) || words(rest)} unless you set it.`;
   }
-  return `Follows ${LIVE_WORDS.get(key) || `the live ${words(key)}`} unless you set it.`;
+  return `Follows ${LIVE_WORDS.get(key)?.() || `the live ${words(key)}`} unless you set it.`;
 }
 
 const labelOf = (s, key) => {

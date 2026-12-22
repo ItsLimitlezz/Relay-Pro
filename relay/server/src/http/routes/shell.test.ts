@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
+import type { ServerObsStatus } from '../../../../shared/server-obs.js';
 import { SHELL_NAV, shellAccountLinks, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
 import type { PairingRequest, ProfileSummary, Role } from '../../../../shared/types.js';
 import { API_REVISION } from '../../api/openapi.js';
@@ -130,7 +131,7 @@ describe('GET /api/pro/shell', () => {
         { id: 'accounts', label: 'Accounts', href: '/accounts' },
         { id: 'assets', label: 'Assets', href: '/assets' },
         { id: 'settings', label: 'Settings', href: '/settings' },
-        { id: 'profile', label: 'Profile', href: '/profile' },
+        { id: 'profile', label: 'My account', href: '/profile' },
       ],
       account: [],
       logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
@@ -182,18 +183,39 @@ describe('GET /api/pro/shell', () => {
       studio(true);
       obs({ RELAY_PRO_OBS: '1' });
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
-      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
       expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
       // With video on, the account menu has what Record has recorded, for both roles. It is not an
       // item of the main menu, which fills its row at 1280 px as it is.
       expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
       expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
       const operator = (await shell(login('operator'))).json<ShellResponse>();
-      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'Profile']);
+      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'My account']);
       expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      // Nothing else in the answer changes with it.
+      // Nothing else in the answer changes with it, but where the Studio's overlays are for the Switcher (below).
       const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'words']);
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'videoOverlays', 'words']);
+    });
+
+    it('says where the Studio\'s overlays are for the Switcher ("Add to the Switcher"): only while the Studio and video are both on', async () => {
+      const admin = login('admin', 'alex');
+      const op = login('operator');
+      const said = async (who: string) => (await shell(who)).json<ShellResponse & { videoOverlays?: unknown }>().videoOverlays;
+      // Neither on, the Studio alone, video alone: not said.
+      expect(await said(admin)).toBeUndefined();
+      studio(true);
+      expect(await said(admin)).toBeUndefined();
+      studio(false);
+      obs({ RELAY_PRO_OBS: '1' });
+      expect(await said(admin)).toBeUndefined();
+      // Both: said to the roles the Switcher is for, as a path of this origin and nothing else.
+      studio(true);
+      expect(await said(admin)).toEqual({ path: '/api/system/video/overlays' });
+      expect(await said(op)).toEqual({ path: '/api/system/video/overlays' });
+      // Never in Relay Pro, whatever is bound.
+      (services.config as { edition?: string }).edition = 'pro';
+      expect(await said(admin)).toBeUndefined();
+      expect((await shell(admin)).body).not.toContain('videoOverlays');
     });
 
     it('follows the Settings switch at once, with the Studio on or off', async () => {
@@ -202,7 +224,7 @@ describe('GET /api/pro/shell', () => {
       expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
       expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
-      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile']);
+      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
       expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
     });
@@ -218,7 +240,7 @@ describe('GET /api/pro/shell', () => {
     studio(true);
     const res = (await shell(login('operator'))).json<ShellResponse>();
     expect(res.user).toEqual({ username: 'operator', role: 'operator' });
-    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'Profile']);
+    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
     // No Settings item and no Settings page for them: the Studio's own Settings and Connections
     // pages are in their account menu instead. The pages for admins are not offered.
     expect(res.account).toEqual([
@@ -229,7 +251,7 @@ describe('GET /api/pro/shell', () => {
   });
 
   it('drops the Studio items when the Studio is off, or none runs here', async () => {
-    const withoutStudio = ['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'Profile'];
+    const withoutStudio = ['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account'];
     const admin = login('admin');
     const none = (await shell(admin)).json<ShellResponse>();
     expect(none.studio).toEqual({ enabled: false });
@@ -240,7 +262,7 @@ describe('GET /api/pro/shell', () => {
     expect(off.studio).toEqual({ enabled: false });
     expect(labels(off)).toEqual(withoutStudio);
     const operator = (await shell(login('operator'))).json<ShellResponse>();
-    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Reports', 'Assets', 'Profile']);
+    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Reports', 'Assets', 'My account']);
     expect(operator.account).toEqual([]);
     expect(shellAccountLinks('admin', true)).toEqual([]);
   });
@@ -338,6 +360,34 @@ describe('GET /api/pro/status', () => {
     expect(operator.body).not.toContain('KQ7-2MX');
     // The role decides, whatever list is handed in.
     expect(shellStatus('operator', summaries, pairings, Date.now()).pairings).toEqual([]);
+  });
+
+  it('Relay Max: says how video is in one word while it is on, with where to read more for an admin only; never in Relay Pro', async () => {
+    const config = services.config as { edition?: string };
+    const bound = (env: NodeJS.ProcessEnv) => {
+      const engine = createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings });
+      bindObs(services, engine);
+      return engine;
+    };
+    const video = async (who: string) => (await status(who)).json<ShellStatusResponse>().video;
+    const admin = login('admin', 'alex');
+    const op = login('operator');
+    config.edition = 'max';
+    expect(await video(admin)).toBeUndefined(); // no engine here
+    bound({ RELAY_PRO_OBS: '0' });
+    expect(await video(admin)).toBeUndefined(); // switched off
+    const engine = bound({ RELAY_PRO_OBS: '1' });
+    const real = engine.status();
+    const says = (more: Partial<ServerObsStatus>) => {
+      engine.status = () => ({ ...real, enabled: true, since: '2026-12-10T21:30:00.000Z', problem: null, ...more }) as ReturnType<typeof engine.status>;
+    };
+    says({ state: 'restarting', health: null });
+    expect(await video(admin)).toEqual({ label: 'Restarting', tone: 'warn', pulse: true, quiet: false, href: '/settings?tab=health' });
+    expect(await video(op)).toEqual({ label: 'Restarting', tone: 'warn', pulse: true, quiet: false });
+    says({ state: 'stopped', problem: 'the picture could not start: /secret/path' });
+    expect(await video(op)).toEqual({ label: 'Problem', tone: 'danger', pulse: false, quiet: false }); // the word, never the reason
+    config.edition = 'pro';
+    expect(await video(admin)).toBeUndefined();
   });
 });
 

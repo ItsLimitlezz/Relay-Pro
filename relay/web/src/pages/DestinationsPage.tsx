@@ -5,7 +5,7 @@ import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { BroadcastIcon, LandscapeIcon, VerticalIcon } from '../components/icons';
 import { Modal } from '../components/Modal';
@@ -258,6 +258,9 @@ interface DestinationRowProps {
   onDeleted: (id: string) => void;
 }
 
+/** What deleting a destination does, for the dialog that asks first. */
+export const DELETE_DESTINATION_CONSEQUENCE = 'Your stream is no longer sent there (it stops at once if you are live), and its settings and saved stream key are deleted.';
+
 function DestinationRow({ dest, info, account, onEdit, onChanged, onDeleted }: DestinationRowProps) {
   const [toggling, setToggling] = useState(false);
   const problems = destinationProblems(info, dest, account);
@@ -276,14 +279,11 @@ function DestinationRow({ dest, info, account, onEdit, onChanged, onDeleted }: D
     }
   };
 
+  // A failure is shown in the dialog that asked (ConfirmDialogButton).
   const remove = async () => {
-    try {
-      await api.deleteDestination(dest.id);
-      onDeleted(dest.id);
-      toast.success(`${dest.name} deleted.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.deleteDestination(dest.id);
+    onDeleted(dest.id);
+    toast.success(`${dest.name} deleted.`);
   };
 
   return (
@@ -321,9 +321,17 @@ function DestinationRow({ dest, info, account, onEdit, onChanged, onDeleted }: D
         <Button size="sm" onClick={onEdit}>
           Edit
         </Button>
-        <ConfirmButton size="sm" variant="ghost" confirmLabel="Delete?" onConfirm={remove} aria-label={`Delete ${dest.name}`}>
+        <ConfirmDialogButton
+          size="sm"
+          variant="ghost"
+          aria-label={`Delete ${dest.name}`}
+          question={`Delete "${dest.name}"?`}
+          consequence={DELETE_DESTINATION_CONSEQUENCE}
+          confirmLabel="Delete destination"
+          onConfirm={remove}
+        >
           Delete
-        </ConfirmButton>
+        </ConfirmDialogButton>
       </div>
     </li>
   );

@@ -85,6 +85,27 @@ describe('createStudioIdentity', () => {
     expect(Object.keys(studioRequestHeaders(identity, req, '/x', '/studio'))).toEqual([IDENTITY_HEADER]);
   });
 
+  it('asNow (the Studio with Relay\'s users): signs the user as they are now, not as the session check found them: another role since, or removed (no header)', () => {
+    const now = [...users];
+    const identity = createStudioIdentity({ file: path.join(tmp(), 'k'), users: () => now, asNow: true });
+    identity.ensure();
+    const asked = { user: users[1]!, authSession: session, method: 'GET' }; // b, an admin when the request came in
+    expect(decode(identity.headersFor(asked, '/')[IDENTITY_HEADER]!)).toMatchObject({ uid: 'b', role: 'admin', owner: false });
+    now[1] = user('b', 'operator', '2026-02-01');
+    expect(decode(identity.headersFor(asked, '/')[IDENTITY_HEADER]!)).toMatchObject({ uid: 'b', role: 'operator', owner: false });
+    // The first admin made an operator meanwhile: no longer the owner, though the request's user says admin.
+    now[0] = user('a', 'operator', '2026-01-01');
+    now[1] = user('b', 'admin', '2026-02-01');
+    expect(decode(identity.headersFor({ user: users[0]!, authSession: session, method: 'GET' }, '/')[IDENTITY_HEADER]!)).toMatchObject({ uid: 'a', role: 'operator', owner: false });
+    expect(decode(identity.headersFor(asked, '/')[IDENTITY_HEADER]!)).toMatchObject({ uid: 'b', role: 'admin', owner: true });
+    now.splice(1, 1);
+    expect(identity.headersFor(asked, '/')).toEqual({});
+    // Without it (no list of users to go by): the request's user as it came.
+    const asCame = createStudioIdentity({ file: path.join(tmp(), 'k'), users: () => now });
+    asCame.ensure();
+    expect(decode(asCame.headersFor(asked, '/')[IDENTITY_HEADER]!)).toMatchObject({ uid: 'b', role: 'admin' });
+  });
+
   it('a header made with another secret is not the same', () => {
     const claims = decode(createStudioIdentity({ file: path.join(tmp(), 'k'), users: () => users }).headersFor({ user: users[0]!, authSession: session, method: 'GET' }, '/') [IDENTITY_HEADER] ?? 'v1.e30.x');
     expect(signIdentity(crypto.randomBytes(32), claims)).not.toBe(signIdentity(crypto.randomBytes(32), claims));

@@ -5,7 +5,7 @@ import { errorMessage } from '../state/errors';
 import { useApi } from '../state/hooks';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { ConfirmButton } from './ConfirmButton';
+import { ConfirmDialogButton } from './ConfirmDialog';
 import { usePoll } from './GuestRoutes';
 import { toast } from './Toast';
 import { SrtLatencyNote, SrtUnavailable } from './SrtInfo';
@@ -100,6 +100,12 @@ export function CheckYourDelay() {
  * Media Source or VLC, with its own read key. Admins switch it on/off, copy it and rotate the key;
  * everyone sees whether it's on and how many players are reading.
  */
+/** What a new pull link does, for the dialog that asks first (`readers`: who is watching through it now). */
+export function rotatePullLinkConsequence(readers: number): string {
+  const watching = readers > 0 ? `${readers === 1 ? 'Whoever is watching through it now is' : `The ${readers} watching through it now are`} disconnected, and the` : 'The';
+  return `${watching} old link stops working for good: everyone who had it needs the new one.`;
+}
+
 export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId: string; target: PullLinkTarget; label: string; isAdmin: boolean }) {
   const key = 'slot' in target ? `slot:${target.slot}` : `feed:${target.feed}`;
   const admin = useApi(() => (isAdmin ? api.pullLink(profileId, target) : Promise.resolve(null)), [profileId, key, isAdmin]);
@@ -124,6 +130,15 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
       await fn();
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** The same for what a dialog asked first: a failure is the dialog's to show (ConfirmDialogButton). */
+  const confirmed = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await fn();
     } finally {
       setBusy(null);
     }
@@ -176,13 +191,14 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
             <Button size="sm" onClick={() => void copy(pullStepsText(label, info.url!), 'Link and steps')} loading={busy === 'copy-Link and steps'}>
               Copy with steps
             </Button>
-            <ConfirmButton
+            <ConfirmDialogButton
               size="sm"
               variant="ghost"
-              confirmLabel={state.readers > 0 ? 'Disconnects who is watching. Sure?' : 'New link?'}
-              loading={busy === 'rotate'}
+              question={`New pull link for ${label}?`}
+              consequence={rotatePullLinkConsequence(state.readers)}
+              confirmLabel="Make a new link"
               onConfirm={() =>
-                run('rotate', async () => {
+                confirmed('rotate', async () => {
                   await api.rotatePullLink(profileId, target);
                   toast.warn('New pull link. The old one stopped working; copy the new one.');
                   admin.reload();
@@ -190,7 +206,7 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
               }
             >
               Rotate key
-            </ConfirmButton>
+            </ConfirmDialogButton>
           </div>
           <ol className="small pull-link-steps">
             <li>In OBS: Sources → + (Add) → Media Source.</li>

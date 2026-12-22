@@ -12,6 +12,60 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
+  or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
+  and when the focus leaves it.
+- **The header stays when a page opens.** In Relay Pro, opening Live, Shows, Overlays, Templates or
+  Media from another page no longer shows an empty page with "Loading…" in a corner that then jumps
+  down when the header arrives. The header and menu are there from the first moment (the browser
+  remembers them from the last visit; Relay still decides what is shown, and signing out forgets
+  them), and a page that is loading shows the same spinner in the same place as the rest of Relay
+  Pro. The page also asks for everything it needs at once, so it is ready sooner. On CTD Overlay's
+  own address nothing changes.
+- **Inside Relay Max, "Add to the Switcher".** An overlay's page has one button that puts the
+  overlay into the scene on air in the Switcher, at its own size, on top, and says what happened.
+  The page sends the overlay's id only; Relay's server does the rest. The URLs to copy stay,
+  closed, under "For OBS on another computer". Inside Relay Pro and on its own the page is as it
+  was ("Add to OBS").
+- **Inside Relay Max, the Video chip is in the header here too**: Running, Starting, Restarting,
+  Stopped or Problem, as on Relay's own pages, and for an admin a link to Health and logs.
+- **Inside Relay Max, overlays are shared with nothing set.** Relay now says which product this is
+  (`SKP_RELAY_EDITION`: `pro` or `max`). With `max`, the overlays are also shared at this
+  platform's own port on loopback (`meta.addresses.builtin`), where Relay Max's video engine
+  reaches them. Connections no longer says "0 overlays" or asks for `SKP_HOSTS` there, and says
+  "Shared with the Switcher". With `SKP_HOSTS` or `SKP_PUBLIC_URL` set, apps on other machines get
+  those addresses as before, never loopback.
+- **Relay Max reads as one app here too.** Relay Max puts the picture together itself, in the
+  Switcher, so under its header these pages no longer send anyone to OBS, "CTD Relay" or "CTD
+  Overlay": "paste it into a browser source in the Switcher", "Role in the Switcher", "Follow the
+  Switcher", "Switcher scenes", "converted for the Switcher", and a template that comes with the
+  app is "Made by Relay Max" with no "Works with OBS 30 or newer" line. Under Relay Pro's header,
+  at this app's own address and in CTD Overlay on its own every one of these is as it was. Only
+  the URLs under "For OBS on another computer" still name OBS.
+- **Under Relay, what feeds the overlays is the product, never "CTD Relay".** Relay now tells this
+  server which product it is a part of when it starts it (`SKP_PRODUCT_NAME`: `Relay Pro` or `Relay
+  Max`; `docs/RUNNING.md`). The built-in connection is "Relay Max (built in)" in Relay Max (one
+  named by this app before is renamed at the next start; a name you gave it stays), its connector
+  reads "Relay Pro" or "Relay Max" on Connections and in an overlay's Fed by, and this server's own
+  messages ("sign in to Relay Max", "is built into Relay Max and can't be deleted") and log lines
+  say the same. Words only: no id, scope, stored value or API field changes, and without the
+  variable nothing does. A value that isn't short plain text is left out with a warning.
+- **Under Relay Pro, accounts follow Relay's users.** Someone removed in Relay Pro has their
+  account here turned off at once: its API tokens are refused and its sessions end, while the
+  account, what they made and the audit log stay. A role changed in Relay Pro is changed here at
+  once, and a token never does more than its user's role. Relay Pro sends the list of its users
+  itself, signed (`PUT /api/v1/relay/people`, managed mode only; nobody else can call it), at each
+  start, on each change and every 30 s. `GET /api/v1/users` marks an account that is off with
+  `disabled: true`. Accounts from before Relay Pro are left alone, and the owner's account is never
+  turned off.
+- **Under Relay Pro, the Users page's API adds nobody.** `POST /api/v1/users` answers
+  `409 managed`: an account made here could never sign in. People are added in Relay Pro.
+- **Phones.** Settings lists (About, Security) put each name over its value on a phone, and a long
+  badge wraps instead of pushing the page sideways. A checkbox or radio stays beside its words when
+  they take more than one line. The Settings tabs fade at the edge they scroll past. Under Relay
+  Pro, the header's menu items and Log out are 44 px tall on a touch screen and its top-bar controls
+  take a press 44 px tall, as in Relay. Light theme: green, amber and red are a step darker, so
+  badges are 4.5:1 on their tint.
 - **Relay Pro's logo from the first moment.** Under Relay Pro the browser tab no longer shows CTD
   Overlay's icon while the page loads, and the built-in connection has Relay Pro's logo.
 - **Saved DJs.** Shows → **Saved DJs** keeps DJ names, each with its logo. Pick one in a lineup or in
@@ -31,8 +85,40 @@ is set.
   keeps its own header; outside managed mode nothing changes.
   Four details of the look are Relay's too: a page's title stays at the top of its row beside
   taller buttons (the same place on every page), an empty list's title is in the heading face (as
-  written, not uppercase: it can carry a name), a tab is as tall as Relay's (41 px), and on a phone
-  the title keeps its size.
+  written on Overlay's own port, where it can carry a name; uppercase under Relay Pro's header, see
+  below), a tab is as tall as Relay's (41 px), and on a phone the title keeps its size.
+- **Pages that read as Relay Pro's own.** Under Relay Pro's header (on Overlay's own port every
+  page is as it was):
+  - Live, Shows, Overlays, Templates, Media and Connections say what they are for in one line under
+    the title, as Relay's pages do.
+  - An empty list is drawn as Relay's: an icon of what it is a list of, an uppercase title, in a
+    card.
+  - A dialog has a ✕ (named "Close") in its title bar, Cancel is the quiet button, and a box that
+    must be filled in has a red asterisk after its label.
+  - The Settings page is headed **Overlay settings**, as the link to it says, and so is the
+    browser tab; sentences that point to it say "Overlay settings" too.
+  - **Live** has **Go live on the Dashboard** while the profile on screen is offline.
+  - A template's "Connections it can use" says where they are connected now: the platforms under
+    Accounts, Spotify and OBS in Settings (links for an admin; "Ask an administrator" otherwise),
+    not "on the Connections page".
+  - The pages' own sentences say Relay Pro where they said "this platform" or "the platform", the
+    About tab's card is "Overlays and shows", and where a role is named it is Relay Pro's ("An
+    administrator sets connections up", not "Owners and admins").
+  A toast's words are the same size as before; the toast itself is the page's text size, as Relay's.
+- **Settings and Connections, through Relay Pro, without what Relay Pro's own pages do.** For
+  someone who came through Relay Pro (not on Overlay's own port, where every page is as it was):
+  - **Users** is no tab: people, their roles, passwords and two-factor are managed in Relay Pro's
+    settings. Its address (`#/settings/users`) says so, with a button to Relay Pro's Users tab.
+  - **Security** is no tab: who can reach it, and HTTPS, are Relay Pro's Remote access and HTTPS
+    tabs. Its address (`#/settings/security`) says so, with buttons to both. The addresses OBS
+    opens the overlays at, which only that tab had, are in **About** ("Overlay addresses").
+  - **Appearance** has what works under Relay Pro's header, the density. The theme and the accent
+    are not listed, and the installation's name and logo (the Studio's own header only) are away.
+  - **Connections** says that Twitch, Kick, YouTube and the other platforms are connected in Relay
+    Pro, under Accounts, in place of "Coming in later versions". The connections it has stay; a
+    connection to another server is set up from "Connect another server", closed until asked for.
+  Relay Pro's Settings and Accounts pages are its admins': anyone else reads "Ask an
+  administrator" where an admin gets the link, as on the API tokens tab.
 - **Fixed: a template's live preview through Relay Pro.** The preview was asked for at the root
   `/o/~p.…`, which Relay forwards without saying who is signed in, so it stayed empty (401). It is
   asked for under the base path now, like the preview images.

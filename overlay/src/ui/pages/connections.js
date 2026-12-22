@@ -18,12 +18,17 @@
 // Seeing connections takes connections:read and changing them connections:write (owners and
 // admins); operators see each one's status, from GET /api/v1/system/health. Secrets are password
 // fields that are never filled in (the API never sends them); leaving one empty keeps it.
+//
+// Through Relay Pro (through-relay.js) the platforms are connected in Relay Pro, on its Accounts
+// page: the list says so in place of what later versions add, and setting up a connection to
+// another server is folded away under "Connect another server".
 import * as api from '../api.js';
-import { ago, badge, clock, confirm, copyField, dialog, empty, every, field, h, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { productName, relayName, switcherName } from '../names.js';
+import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
+import { obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
+import { opensRelaySettings, RELAY_ACCOUNTS, throughRelay } from '../through-relay.js';
 
 const STATUS = {
   connected: ['ok', 'Connected'],
@@ -33,8 +38,9 @@ const STATUS = {
   error: ['danger', 'Not working'],
   disabled: [undefined, 'Turned off'],
 };
-const FEEDS = { 'chat.read': 'Chat', alerts: 'Alerts', viewers: 'Viewer count', 'stream.status': 'Live status', music: 'Now playing', obs: 'OBS scenes' };
-const PLATFORM = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', obs: 'OBS', custom: 'Other' };
+// Read when a card is drawn: in Relay Max the scenes are the Switcher's, and no OBS is named (names.js).
+const FEEDS = { 'chat.read': 'Chat', alerts: 'Alerts', viewers: 'Viewer count', 'stream.status': 'Live status', music: 'Now playing', get obs() { return switcherName() ? 'Scenes' : 'OBS scenes'; } };
+const PLATFORM = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', get obs() { return obsWord(); }, custom: 'Other' };
 // What later versions add, shown until a connector for it exists.
 const COMING = [
   { id: 'twitch', name: 'Twitch', what: 'Viewer count, live status, chat and alerts' },
@@ -60,7 +66,10 @@ const pairs = (def) => def?.auth === 'pairing';
 // Relay Pro §3: a connection built into Relay Pro (the built-in CTD Relay link): no delete, no
 // pairing, and its connection settings (address, token, certificate, profile) aren't shown.
 const BUILTIN_LOCKED = ['baseUrl', 'token', 'tlsFingerprint256', 'profile'];
-const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k))) } : schema);
+// A setting's help, a guide and a warning come from the server, which writes them for every
+// edition: where one names the CTD OBS plugin, Relay Max has the Switcher in its place.
+const inMaxWords = (text) => (switcherName() && typeof text === 'string' ? text.replace(/\b([Tt]he) (?:CTD )?OBS plugin\b/g, (_, the) => `${the} ${switcherName()}`) : text);
+const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k)).map(([k, v]) => [k, v?.description ? { ...v, description: inMaxWords(v.description) } : v])) } : schema);
 // Connect, or Connect again once it has a token (a refused one, or another profile).
 const connectLabel = (c) => (c.secretFields?.length ? 'Connect again' : 'Connect');
 const needsConnect = (c) => !c.secretFields?.length || c.health?.status === 'needs-reauth';
@@ -95,18 +104,20 @@ function feedValues(c) {
     return rows.length ? h('div', h('h3.small', names.get(f.profile) || f.profile), kv(rows)) : null;
   });
 }
-// What it shares with the OBS plugin (CTD Relay's hub); a failure's reason is a warning.
+// What it shares with the OBS plugin (CTD Relay's hub); a failure's reason is a warning. In Relay
+// Max the app that reads them is its Switcher, and the line says so.
 function hubLine(c) {
   const hub = c.info?.hub;
   if (!hub || typeof hub !== 'object') return null;
+  const app = switcherName() ? `the ${switcherName()}` : 'the OBS plugin';
   if (hub.status === 'shared') {
     return h('div',
-      h('p.small', `Shared with the OBS plugin: ${hub.overlays} overlay${hub.overlays === 1 ? '' : 's'}${hub.resources !== hub.overlays ? ` (${hub.resources} canvases)` : ''}.`),
+      h('p.small', `Shared with ${app}: ${hub.overlays} overlay${hub.overlays === 1 ? '' : 's'}${hub.resources !== hub.overlays ? ` (${hub.resources} canvases)` : ''}.`),
       addressLine(hub.addresses));
   }
-  if (hub.status === 'starting') return h('p.small.muted', 'Sharing its overlays with the OBS plugin…');
-  if (hub.status === 'failed') return h('p.small.muted', 'Not shared with the OBS plugin: see the warning.');
-  return h('p.small.muted', `Not shared with the OBS plugin: ${hub.detail || 'off'}`);
+  if (hub.status === 'starting') return h('p.small.muted', `Sharing its overlays with ${app}…`);
+  if (hub.status === 'failed') return h('p.small.muted', `Not shared with ${app}: see the warning.`);
+  return h('p.small.muted', `Not shared with ${app}: ${inMaxWords(hub.detail) || 'off'}`);
 }
 
 // The addresses the OBS plugin can add the overlays at (CTD Overlay's SKP_HOSTS and
@@ -152,10 +163,10 @@ function valueRows(state = {}, stale = []) {
       ].filter(Boolean).join(' · ');
     } else if (key === 'music.nowPlaying') { label = 'Now playing'; text = [value?.title, Array.isArray(value?.artists) ? value.artists.join(', ') : ''].filter(Boolean).join(' · '); }
     else if (key === 'obs.scene') continue; // the landscape scene's name, said by the row below
-    else if ((m = /^obs\.scene\.(landscape|vertical)$/.exec(key))) { label = `OBS scene (${m[1]})`; text = typeof value?.scene === 'string' ? value.scene : JSON.stringify(value); }
-    else if ((m = /^obs\.scenes\.(landscape|vertical)$/.exec(key))) { label = `OBS scenes (${m[1]})`; text = Array.isArray(value) ? `${value.length} in OBS${value.length ? `: ${value.slice(0, 6).map((s) => s?.scene).join(', ')}${value.length > 6 ? ', …' : ''}` : ''}` : JSON.stringify(value); }
-    else if ((m = /^obs\.(streaming|recording)$/.exec(key))) { label = `OBS ${m[1]}`; text = value ? 'Yes' : 'No'; }
-    else if ((m = /^obs\.(.+)$/.exec(key))) { label = `OBS ${m[1]}`; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
+    else if ((m = /^obs\.scene\.(landscape|vertical)$/.exec(key))) { label = `${obsWord()} scene (${m[1]})`; text = typeof value?.scene === 'string' ? value.scene : JSON.stringify(value); }
+    else if ((m = /^obs\.scenes\.(landscape|vertical)$/.exec(key))) { label = `${obsWord()} scenes (${m[1]})`; text = Array.isArray(value) ? `${value.length} in ${obsName()}${value.length ? `: ${value.slice(0, 6).map((s) => s?.scene).join(', ')}${value.length > 6 ? ', …' : ''}` : ''}` : JSON.stringify(value); }
+    else if ((m = /^obs\.(streaming|recording)$/.exec(key))) { label = switcherName() ? (m[1] === 'streaming' ? 'Sending video' : 'Recording') : `OBS ${m[1]}`; text = value ? 'Yes' : 'No'; }
+    else if ((m = /^obs\.(.+)$/.exec(key))) { label = `${obsWord()} ${m[1]}`; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
     else { label = key; text = typeof value === 'object' ? JSON.stringify(value) : String(value); }
     rows.push([label, stale.includes(key) ? `${text} (held: the service isn't answering)` : text]);
   }
@@ -172,7 +183,7 @@ function quotaBar(q) {
     h('p.small.muted', `Quota: ${q.used.toLocaleString()}${q.limit ? ` of ${q.limit.toLocaleString()}` : ''} used${q.resetsAt ? `, resets ${ago(q.resetsAt)}` : ''}`),
     pct !== undefined ? h('div.meter', { role: 'img', 'aria-label': `${pct}% of the quota used` }, bar) : null);
 }
-const warningsOf = (list) => (Array.isArray(list) && list.length ? list.map((w) => notice(w, 'warn')) : null);
+const warningsOf = (list) => (Array.isArray(list) && list.length ? list.map((w) => notice(inMaxWords(w), 'warn')) : null);
 
 // Splits a settings form's values into the definition's plain settings and its secrets.
 function split(def, values) {
@@ -185,7 +196,7 @@ function split(def, values) {
 
 function statusLine(c) {
   const [kind, label] = statusOf(c.health);
-  return h('p', { class: 'row' }, statusDot(kind, label), h('strong', label), c.health?.detail ? h('span', c.health.detail) : null);
+  return h('p', { class: 'row' }, statusDot(kind, label), h('strong', label), c.health?.detail ? h('span', inMaxWords(c.health.detail)) : null);
 }
 
 // A live check's outcome, as a dialog.
@@ -204,24 +215,50 @@ async function remove(c, done) {
   if (out) done();
 }
 
+// Draws a box again with the focus where it was: on the same button of the same connection (its
+// place among the card's controls), not lost with the button the redraw replaced.
+const CONTROLS = 'a[href], button, summary';
+function redraw(box, draw) {
+  const at = document.activeElement;
+  const cardOf = (el) => el?.closest('[data-id]') || box;
+  const held = box.contains(at) ? { id: cardOf(at).dataset.id, n: [...cardOf(at).querySelectorAll(CONTROLS)].indexOf(at) } : null;
+  draw();
+  if (!held || held.n < 0 || box.contains(document.activeElement)) return;
+  const card = held.id ? box.querySelector(`[data-id="${CSS.escape(held.id)}"]`) : box;
+  card?.querySelectorAll(CONTROLS)[held.n]?.focus({ preventScroll: true });
+}
+
 async function setEnabled(button, c, on, after) {
   const out = await run(button, () => api.patch(`/api/v1/connections/${api.seg(c.id)}`, { enabled: on }, { ifMatch: c }), {
     done: on ? `${c.name} is on` : `${c.name} is off`,
     onError: (err) => toast(err.status === 412 ? 'It changed since you opened it: here it is again. Try once more.' : err),
   });
-  after(out);
+  await after(out);
+  // The button waited, disabled, and was drawn again: the focus goes to the one in its place.
+  if (document.activeElement === document.body || !document.activeElement) document.querySelector(`[data-switch="${CSS.escape(c.id)}"]`)?.focus({ preventScroll: true });
 }
+
+// Under Relay Pro's header, the line under the page's title (dom.js pageHead).
+const INTRO = 'What feeds the overlays their chat, alerts and counts, and how each one is doing.';
+// Who sets connections up, in the role's name where the person signed in: Relay Pro has
+// administrators and operators (relay/shared/shell.ts), Overlay on its own an owner and admins.
+const adminsSetUp = (ctx) => (throughRelay(ctx.session) ? 'An administrator sets connections up.' : 'Owners and admins set connections up.');
 
 // ---- the list ------------------------------------------------------------------------------------
 export async function list(view, ctx) {
   ctx.setTitle('Connections');
-  if (!ctx.can('connections:read')) return operatorList(view);
+  if (!ctx.can('connections:read')) return operatorList(view, ctx);
   const canWrite = ctx.can('connections:write');
   let connectors = [];
   let items = [];
   const listBox = h('div.section');
   const addBox = h('div.section');
-  mount(view, pageHead('Connections'), listBox, addBox);
+  // Through Relay Pro: few connect another server, so that is closed until asked for. Made once, so
+  // a redraw (every 10 s, and on a status change) leaves it open or closed as the person has it.
+  const inRelay = throughRelay(ctx.session);
+  const anotherBody = h('div');
+  const another = h('details.more', h('summary', 'Connect another server'), anotherBody);
+  mount(view, pageHead('Connections', { intro: INTRO }), listBox, addBox);
 
   const defOf = (id) => connectors.find((d) => d.id === id);
   async function load() {
@@ -237,7 +274,7 @@ export async function list(view, ctx) {
     if (canWrite && pairs(def) && needsConnect(c) && !c.builtIn) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, connectLabel(c)));
     if (canWrite) {
       const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
-      const toggle = h('button.btn', { type: 'button', onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
+      const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
       buttons.push(test, toggle);
     }
     buttons.push(menu('More', [
@@ -261,18 +298,30 @@ export async function list(view, ctx) {
   function draw() {
     // A menu left open, or a button being pressed, waits for the next refresh.
     if (listBox.querySelector('details.menu[open]')) return;
-    mount(listBox, items.length
+    redraw(listBox, () => mount(listBox, items.length
       ? h('div.grid.wide', items.map(card))
-      : empty('Nothing connected yet', connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : 'This version of the platform has no connectors yet.'));
+      : emptyState({ icon: EMPTY_ICONS.connections, title: 'Nothing connected yet', text: connectors.length ? 'Connect a service below: overlays show its chat, alerts and counts as soon as it is on.' : `This version of ${thePlatform()} has no connectors yet.` })));
+    const setUp = () => h('div.grid', connectors.map((d) => h('div.card',
+      h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
+      h('p.muted', feedsOf(d.capabilities).join(', ')),
+      d.platforms?.length > 1 ? h('p.small.muted', `For ${d.platforms.map(platformName).join(', ')}`) : null,
+      canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', adminsSetUp(ctx)))));
+    if (inRelay) {
+      // Twitch, Kick, YouTube, Spotify and OBS are not coming later here: Relay Pro has them, and
+      // they reach the overlays through the built-in connection. Its Accounts page is its admins'.
+      mount(anotherBody, h('p.muted', `For overlays that also show another server's chat and counts. ${productName()} itself is connected already.`), setUp());
+      mount(addBox,
+        h('p.muted', opensRelaySettings(ctx.session)
+          ? [`Twitch, Kick, YouTube and the other platforms are connected in ${productName()}, under `, h('a', { href: RELAY_ACCOUNTS }, 'Accounts'), '.']
+          : `Twitch, Kick, YouTube and the other platforms are connected in ${productName()}. Ask an administrator.`),
+        connectors.length ? another : null);
+      return;
+    }
     const coming = COMING.filter((s) => !connectors.some((d) => d.id === s.id || (s.id === 'twitch' && d.platform === 'twitch')));
     mount(addBox,
       connectors.length ? h('section.section',
         h('h2', 'Add a connection'),
-        h('div.grid', connectors.map((d) => h('div.card',
-          h('div.card-head', h('h3.with-icon', appIcon(d.id), d.name), d.relay && d.id !== 'ctd-multistream' ? badge('Relay') : null),
-          h('p.muted', feedsOf(d.capabilities).join(', ')),
-          d.platforms?.length > 1 ? h('p.small.muted', `For ${d.platforms.map(platformName).join(', ')}`) : null,
-          canWrite ? h('a.btn.primary', { href: `#/connections/new/${api.seg(d.id)}` }, 'Set up') : h('p.small.muted', 'Owners and admins set connections up.'))))) : null,
+        setUp()) : null,
       coming.length ? h('section.section',
         h('h2', 'Coming in later versions'),
         h('div.grid', coming.map((s) => h('div.card',
@@ -298,12 +347,13 @@ export async function list(view, ctx) {
 }
 
 // What an operator sees: every connection's status, as the Live strip has it.
-async function operatorList(view) {
+async function operatorList(view, ctx) {
+  const inRelay = throughRelay(ctx.session);
   let health;
   try { health = await api.get('/api/v1/system/health'); } catch { health = {}; }
   const list = Array.isArray(health.connections) ? health.connections : [];
-  mount(view, pageHead('Connections'),
-    notice('Owners and admins set up connections and their sign-ins. Here is how each one is doing.'),
+  mount(view, pageHead('Connections', { intro: INTRO }),
+    notice(`${inRelay ? 'An administrator sets up' : 'Owners and admins set up'} connections and their sign-ins. Here is how each one is doing.`),
     list.length
       ? h('ul.list', list.map((c) => {
         const [kind, label] = statusOf(c);
@@ -312,7 +362,7 @@ async function operatorList(view) {
           profiles.length ? h('div.chips', { role: 'list', 'aria-label': `${relayName()} profiles` }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
         Number.isFinite(c.viewers) ? h('span', `${c.viewers.toLocaleString()} viewers`) : null);
       }))
-      : empty('Nothing connected yet', 'Ask an owner or admin to connect your services.'));
+      : empty('Nothing connected yet', inRelay ? 'Ask an administrator to connect your services.' : 'Ask an owner or admin to connect your services.'));
   return undefined;
 }
 
@@ -327,8 +377,8 @@ function guide(def) {
     h('h2', 'Before you start'),
     warningsOf(def.guide?.warnings),
     def.requiresPublicUrl && !def.publicUrlAvailable ? notice(`${def.name} delivers events to an address on the internet: set SKP_PUBLIC_URL (public mode) for its chat and alerts.`, 'warn') : null,
-    def.guide?.before ? h('p', def.guide.before) : null,
-    h('ol.steps', (def.guide?.steps || []).map((s) => h('li', s))),
+    def.guide?.before ? h('p', inMaxWords(def.guide.before)) : null,
+    h('ol.steps', (def.guide?.steps || []).map((s) => h('li', inMaxWords(s)))),
     r?.uri ? [
       h('h3', 'Redirect URI'),
       h('p.small.muted', 'Register exactly this address with the service (it compares it letter for letter):'),
@@ -346,7 +396,7 @@ export async function create(view, ctx) {
   ctx.setTitle('New connection');
   const crumbs = [{ label: 'Connections', href: '#/connections' }];
   if (!ctx.can('connections:write')) {
-    mount(view, pageHead('New connection', { crumbs }), notice('Owners and admins set connections up.'));
+    mount(view, pageHead('New connection', { crumbs }), notice(adminsSetUp(ctx)));
     return undefined;
   }
   let def;
@@ -354,7 +404,7 @@ export async function create(view, ctx) {
     def = await api.get(`/api/v1/connectors/${api.seg(ctx.params.connector)}`);
   } catch (err) {
     if (err.status !== 404) throw err;
-    mount(view, pageHead('New connection', { crumbs }), empty(`There is no connector "${ctx.params.connector}"`, 'This version of the platform doesn\'t offer it.', h('a.btn', { href: '#/connections' }, 'Back to Connections')));
+    mount(view, pageHead('New connection', { crumbs }), empty(`There is no connector "${ctx.params.connector}"`, `This version of ${thePlatform()} doesn't offer it.`, h('a.btn', { href: '#/connections' }, 'Back to Connections')));
     return undefined;
   }
   ctx.setTitle(`Connect ${def.name}`);
@@ -420,7 +470,7 @@ export async function detail(view, ctx) {
   ctx.setTitle('Connection');
   const crumbs = [{ label: 'Connections', href: '#/connections' }];
   if (!ctx.can('connections:read')) {
-    mount(view, pageHead('Connection', { crumbs }), notice('Owners and admins see and change connections.'));
+    mount(view, pageHead('Connection', { crumbs }), notice(throughRelay(ctx.session) ? 'An administrator sees and changes connections.' : 'Owners and admins see and change connections.'));
     return undefined;
   }
   const id = ctx.params.id;
@@ -468,7 +518,7 @@ export async function detail(view, ctx) {
 
   function drawStatus() {
     const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
-    const toggle = h('button.btn', { type: 'button', onclick: () => setEnabled(toggle, c, !c.enabled, () => refresh()) }, c.enabled ? 'Turn off' : 'Turn on');
+    const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => refresh()) }, c.enabled ? 'Turn off' : 'Turn on');
     mount(statusBox,
       h('h2', 'Status'),
       statusLine(c),
@@ -639,7 +689,7 @@ export async function detail(view, ctx) {
         if (out) { c = out; drawAll(); }
       } },
       field('Name', nameInput),
-      form ? form.el : notice(`The connector "${c.connector}" isn't in this version of the platform: its settings can't be changed.`, 'warn'),
+      form ? form.el : notice(`The connector "${c.connector}" isn't in this version of ${thePlatform()}: its settings can't be changed.`, 'warn'),
       c.secretFields?.length ? h('p.small.muted', 'Saved secrets aren\'t shown. Leave a secret empty to keep it.') : null,
       h('div.form-actions', save)));
   }
@@ -655,8 +705,8 @@ export async function detail(view, ctx) {
 
   async function refresh() {
     try { await load(); } catch (err) { if (err.status === 404) { ctx.navigate('/connections'); return; } throw err; }
-    drawHead();
-    drawStatus();
+    redraw(head, drawHead);
+    redraw(statusBox, drawStatus);
     // A box keeps what is being typed in it; the settings are drawn again when the connection
     // changed (renamed after its profile, a profile list arrived) and nobody is editing them.
     const typing = (box) => box.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);

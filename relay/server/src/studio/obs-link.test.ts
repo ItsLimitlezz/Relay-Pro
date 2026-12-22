@@ -21,6 +21,7 @@ import { OBS_LOCAL_INPUTS_SETTING } from '../media/obs-local.js';
 import { closeLinkRelays, linkRelay, type LinkRelay } from './obs-link-test-helpers.js';
 import { createObsLink, OBS_LINK_SCOPES, OBS_MARKED_SETTING, OBS_PROFILE_SETTING, OBS_TOKEN_FILE, ObsLinkNotLoopbackError, obsRelayUrl } from './obs-link.js';
 import { obsChildEnv } from './obs-config.js';
+import { builtinTokenId } from './internal-link.js';
 import { bindObs } from './obs.js';
 
 afterEach(closeLinkRelays);
@@ -179,6 +180,10 @@ describe('the built-in token', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'builtin_token' });
     expect(res.json<{ error: string }>().error).toMatch(/links the Switcher to Relay/);
+    // The Studio's built-in token, in Relay Max: the message names this product.
+    const kept = await r.app.inject({ method: 'DELETE', url: `/api/tokens/${builtinTokenId(r.services.repos.settings)}`, headers: admin });
+    expect(kept.statusCode).toBe(409);
+    expect(kept.json<{ error: string }>().error).toBe("This token links Relay Max's Studio (the built-in overlays) to Relay, so it can't be revoked. To replace it, delete the token file and restart Relay Max.");
     expect(r.services.repos.apiTokens.verify(r.secret())?.id).toBe(shown.id);
     // An ordinary token is revoked as ever, and is not shown as built in.
     const other = r.services.repos.apiTokens.create({ name: 'other', scopes: ['status:read'], createdBy: 'admin' });
@@ -195,6 +200,7 @@ describe('the built-in token', () => {
       const res = await r.outside('GET', route, secret);
       expect(res.status, route).toBe(403);
       expect(res.json()).toMatchObject({ code: 'internal_only' });
+      expect((res.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own/);
     }
     const tunneled = await r.app.inject({ method: 'GET', url: '/api/v1/status', remoteAddress: '127.0.0.1', headers: { host: 'overlay.example.com', authorization: `Bearer ${secret}`, 'cf-connecting-ip': '203.0.113.9' } });
     expect(tunneled.statusCode).toBe(403);
@@ -230,6 +236,7 @@ describe('the reserved app id `ctd-obs-server`', () => {
     const elsewhere = await r.internal('PUT', '/apps/ctd-obs-plugin-studio', r.secret(), registration);
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.json()).toMatchObject({ code: 'app_owned' });
+    expect((elsewhere.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own, for the CTD OBS it runs/);
   });
 
   it('after a rotation the new built-in token takes the id over; a paired CTD OBS can never supersede it', async () => {
@@ -307,6 +314,7 @@ describe('what the built-in token is held to', () => {
     const asked = await r.internal('POST', '/pairing/upgrade', r.secret(), { scopes: ['obs:control'], appName: 'CTD OBS' });
     expect(asked.status, asked.text).toBe(403);
     expect(asked.json()).toMatchObject({ code: 'denied' });
+    expect((asked.json() as { detail: string }).detail).toBe("This token is Relay Max's own; its scopes are fixed.");
     expect(r.services.scopeUpgrades.list()).toEqual([]); // nothing for an admin to click on
 
     // A token that got more some other way (an older build let an admin approve it) loses it again.

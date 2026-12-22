@@ -317,3 +317,31 @@ test('unhealthy modes shape /healthz', async () => {
   await assert.rejects(fetch(`http://127.0.0.1:${stub.webPort}/healthz`, { signal: AbortSignal.timeout(300) }));
   await set({ unhealthy: [] });
 });
+
+test('POST /__stub/record: a recording that never grows and a stop that does nothing, as Relay must notice them', async () => {
+  const set = (body) => getJson(stub.webPort, '/__stub/record', { method: 'POST', body: JSON.stringify(body) });
+  const record = (action) => getJson(stub.webPort, '/api/record', { method: 'POST', headers: { ...signed({ m: 'POST', p: '/api/record' }), 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+  try {
+    assert.deepEqual((await set({ noWrite: true, noStop: true, bytes: true })).body, { noWrite: true, noStop: true, bytes: true, record: { active: false, paused: false, timecode: '00:00:00.000', bytes: 0 } });
+    assert.equal((await record('start')).status, 200);
+    await sleep(120);
+    // It says it records, and nothing moves.
+    const frozen = (await getJson(stub.webPort, '/healthz')).body.record;
+    assert.deepEqual(frozen, { active: true, paused: false, timecode: '00:00:00.000', bytes: 0 });
+    // A stop is taken (200) and it goes on recording.
+    const stopped = await record('stop');
+    assert.equal(stopped.status, 200);
+    assert.equal(stopped.body.record.active, true);
+    // It writes again: the running time and the bytes go on. Then a stop stops it.
+    await set({ noWrite: false, noStop: false });
+    await sleep(120);
+    const moving = (await getJson(stub.webPort, '/healthz')).body.record;
+    assert.notEqual(moving.timecode, '00:00:00.000');
+    assert.ok(moving.bytes > 0);
+    assert.equal((await record('stop')).body.record.active, false);
+  } finally {
+    await set({ noWrite: false, noStop: false, bytes: false });
+  }
+  // Without `bytes` the report is the real engine's of today.
+  assert.deepEqual(Object.keys((await getJson(stub.webPort, '/healthz')).body.record).sort(), ['active', 'lastFile', 'paused', 'timecode']);
+});

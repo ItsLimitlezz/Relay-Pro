@@ -5,7 +5,7 @@
 // "Relay Pro (built in)" connection from it (overlay/src/connectors/builtin-relay.js).
 //
 // The token
-// - Named "Relay Pro Studio (built in)", every profile, the scopes pairing gives CTD Overlay
+// - Named "Relay Pro Studio (built in)" (in Relay Max "Relay Max overlays (built in)"), every profile, the scopes pairing gives CTD Overlay
 //   (INTERNAL_LINK_SCOPES). Stored like any token (only its SHA-256 in app.db); its id is kept in
 //   the `studio.internalToken` setting so Relay knows which one it is.
 // - The secret lives in `$DATA_DIR/overlay-config/relay-internal.token` (mode 0600, directory 0700
@@ -14,7 +14,9 @@
 //   file, a token deleted from the database, a restored backup) gets a new token, the old row is
 //   deleted and the file rewritten. Overlay re-reads the file when Relay answers 401.
 // - Not revocable by mistake: Settings → API shows it as built in, without Revoke, and
-//   DELETE /api/tokens/<id> answers 409 `builtin_token`. The hub never supersedes it (a re-paired
+//   DELETE /api/tokens/<id> answers 409 `builtin_token`. What the Studio registers with it in the
+//   hub is not listed among the connected apps there (withoutBuiltinApp), and
+//   DELETE /api/apps/<id> answers 409 `builtin_app` for it. The hub never supersedes it (a re-paired
 //   app can't revoke it). To rotate it: delete the token file and restart Relay Pro.
 //
 // The loopback listener
@@ -31,11 +33,32 @@ import type { Duplex } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import type { ApiScope, ApiTokenInfo } from '../../../shared/types.js';
+import { wordsAreMax } from '../../../shared/words.js';
 import { createLanHandler } from '../api/lan.js';
 import type { ApiTokensRepo, AuditRepo, SettingsRepo } from '../services.js';
 
-/** The token's name in Settings → API. */
+/** The token's name in Settings → API, in Relay Pro: as it always was. */
 export const INTERNAL_TOKEN_NAME = 'Relay Pro Studio (built in)';
+/** The same in Relay Max, beside "Relay Max video (built in)" (api/obs-local.ts). */
+export const INTERNAL_TOKEN_NAME_MAX = 'Relay Max overlays (built in)';
+/** The name a token issued now gets, and the one the built-in token is shown with. */
+export function internalTokenName(): string {
+  return wordsAreMax() ? INTERNAL_TOKEN_NAME_MAX : INTERNAL_TOKEN_NAME;
+}
+/**
+ * The name a person reads for the built-in token. Its stored name is the one it was issued with
+ * (a token can't be renamed: services.ts), which on a server that was Relay Pro before, or was
+ * set up before Relay Max had a name of its own for it, is the other product's. Nothing finds the
+ * token by its name (INTERNAL_TOKEN_SETTING holds its id), so only what is shown changes. A name
+ * that is neither of the two is left as it is.
+ */
+export function shownInternalTokenName(stored: string): string {
+  return stored === INTERNAL_TOKEN_NAME || stored === INTERNAL_TOKEN_NAME_MAX ? internalTokenName() : stored;
+}
+/** The overlay half in a log line or a message: "Relay Pro Studio", as it always was, or "Relay Max overlays". */
+export function internalLinkOwner(): string {
+  return wordsAreMax() ? 'Relay Max overlays' : 'Relay Pro Studio';
+}
 /** What pairing gives CTD Overlay (overlay/src/connectors/defs/ctd-multistream.js SCOPES); OBS state is status:read. */
 export const INTERNAL_LINK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read', 'apps:read', 'apps:write'];
 /** Settings key: `{ tokenId }` of the built-in token. */
@@ -65,6 +88,19 @@ export function builtinTokenId(settings: Pick<SettingsRepo, 'get'>): string | nu
 
 export function isBuiltinToken(settings: Pick<SettingsRepo, 'get'> | undefined, tokenId: string): boolean {
   return settings !== undefined && builtinTokenId(settings) === tokenId;
+}
+
+/**
+ * The connected apps a person is shown (Settings → API, GET /api/apps and the web UI's 'apps'
+ * messages): every app but the one the built-in token registered, which is Relay Pro's own Studio
+ * and no outside app. Decided by the token that registered the entry, never by its name, kind or
+ * id: any app can call itself "CTD Overlay", and a CTD Overlay on another server that paired
+ * normally stays listed. The external API (/api/v1/apps) and the hub itself keep the entry: the
+ * CTD OBS plugin finds the overlays through it.
+ */
+export function withoutBuiltinApp<T extends { tokenId: string }>(settings: Pick<SettingsRepo, 'get'> | undefined, apps: readonly T[]): T[] {
+  const id = settings ? builtinTokenId(settings) : null;
+  return id === null ? [...apps] : apps.filter((a) => a.tokenId !== id);
 }
 
 /** Writes `content` to `file` with mode 0600 (temp file + rename, so a reader never sees half of it). */
@@ -119,7 +155,7 @@ export function ensureInternalToken({ repos, dataDir, log }: EnsureTokenDeps): {
     return { token, file, created: false };
   }
 
-  const created = repos.apiTokens.create({ name: INTERNAL_TOKEN_NAME, scopes: [...INTERNAL_LINK_SCOPES], createdBy: null, profileId: null });
+  const created = repos.apiTokens.create({ name: internalTokenName(), scopes: [...INTERNAL_LINK_SCOPES], createdBy: null, profileId: null });
   try {
     writeSecretFile(file, `${created.secret}\n`);
   } catch (err) {
@@ -130,7 +166,7 @@ export function ensureInternalToken({ repos, dataDir, log }: EnsureTokenDeps): {
   repos.settings.set(INTERNAL_TOKEN_SETTING, { tokenId: created.token.id });
   const why = !storedId ? 'first start' : !secret ? 'token file missing' : 'token file no longer matches';
   try {
-    repos.audit?.log({ userId: null, username: null, action: 'api_token.create', detail: `${INTERNAL_TOKEN_NAME} (${created.token.scopes.join(', ')}) every profile ${created.token.prefix}… (${why})` });
+    repos.audit?.log({ userId: null, username: null, action: 'api_token.create', detail: `${created.token.name} (${created.token.scopes.join(', ')}) every profile ${created.token.prefix}… (${why})` });
   } catch {
     /* auditing never stops startup */
   }
@@ -255,7 +291,7 @@ export async function startInternalLink(
     },
   };
   current = link;
-  log.info({ url: link.SKP_RELAY_INTERNAL_URL }, 'internal link for Relay Pro Studio listening on loopback');
+  log.info({ url: link.SKP_RELAY_INTERNAL_URL }, `internal link for ${internalLinkOwner()} listening on loopback`);
   return link;
 }
 

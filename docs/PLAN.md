@@ -112,7 +112,9 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
     `internalLinkEnv()` → `{ SKP_RELAY_INTERNAL_URL, SKP_RELAY_INTERNAL_TOKEN_FILE }`.
   - The token can't be revoked in Settings → API (shown as *built in*, `409 builtin_token`), is
     never superseded by the hub, and is recreated at the next start when its file or row is gone
-    (rotate: delete the file, restart).
+    (rotate: delete the file, restart). What the Studio registers with it is not listed among
+    Settings → API's connected apps and can't be removed there (`409 builtin_app`): decided by
+    the token, never by the app's name or id.
   - Overlay: `overlay/src/connectors/builtin-relay.js`. With both variables set it makes (or brings
     up to date) one "Relay Pro (built in)" connection following every profile; it can't be deleted
     or paired, its address/token/pin/profile are Relay Pro's, the rest is the operator's. The token
@@ -218,11 +220,13 @@ one app, so it looks and behaves like one.
   (built in)"), app ids, log lines, environment variables and file names keep theirs.
 - **One menu**, the same items in the same order in the same header on every page of both halves:
   Dashboard, Live, Shows, Overlays, Templates, Media, Chat, Reports, Destinations, Accounts,
-  Assets, Settings, and Profile (the signed-in person's own page) last, as Relay always had it.
+  Assets, Settings, and My account (the signed-in person's own page; it was called Profile until
+  2026-12-22, which read as a streaming profile beside the profile switcher; its id `profile` and
+  its address `/profile` stay) last, as Relay always had it.
 
   | Item | Page | Who |
   | --- | --- | --- |
-  | Dashboard, Chat, Reports, Assets, Profile | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
+  | Dashboard, Chat, Reports, Assets, My account | Relay: `/`, `/chat`, `/reports`, `/assets`, `/profile` | everyone signed in |
   | Destinations, Accounts, Settings | Relay: `/destinations`, `/accounts`, `/settings` | Relay admins |
   | Live, Shows, Overlays, Templates, Media | the Studio: `/studio/#/live`, `/studio/#/shows`, `/studio/#/overlays`, `/studio/#/templates`, `/studio/#/media` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
 
@@ -261,7 +265,7 @@ one app, so it looks and behaves like one.
       { "id": "accounts", "label": "Accounts", "href": "/accounts" },
       { "id": "assets", "label": "Assets", "href": "/assets" },
       { "id": "settings", "label": "Settings", "href": "/settings" },
-      { "id": "profile", "label": "Profile", "href": "/profile" }
+      { "id": "profile", "label": "My account", "href": "/profile" }
     ],
     "logout": {
       "method": "POST",
@@ -309,6 +313,13 @@ one app, so it looks and behaves like one.
   shows; the profile on screen is the one Relay's web UI remembers in the browser), and Relay's
   footer from the shell's `version`. The tab's icon is Relay's, the pages' own words say Relay
   Pro, and a theme or an accent chosen in the Studio is not applied under this header.
+- **The frame from the first paint.** Going between the two halves stays a full page load, and the
+  frame is there through it: each half draws it before anything is asked, from what this browser
+  remembers (Relay: who it was last drawn for and the build; the Studio: Relay's last shell answer,
+  checked again as untrusted input), and the live answers take their place. A remembered menu is
+  on screen for someone else no longer than the session's answer takes; a sign-out forgets it. The
+  page that is loading shows the same spinner in the same place in both halves. Details:
+  `docs/relay-pro/STUDIO.md` → The frame from the first paint.
 - **One look.** Overlay's admin stylesheet takes Relay's design tokens from
   `relay/web/src/styles.css` (colours, fonts, radii, spacing, buttons, inputs, cards, tables, focus
   rings; Night by default, Paper with `prefers-color-scheme: light`). Relay's fonts are at
@@ -320,7 +331,7 @@ one app, so it looks and behaves like one.
   Overlay can't be reached or the Studio is off, a browser loading a page under `/studio/` gets
   the same 502 or 503 as a small static page in Relay Pro's name with a link back, instead of
   JSON with no way back. What is forwarded, to whom, and every other answer are as they were.
-- **Status: built on the branch `one-interface`, not merged.**
+- **Status: done, merged (pull request #13).**
   - Relay: `relay/shared/shell.ts` (the menu, the name, the sign-out description),
     `relay/server/src/http/routes/shell.ts` (`GET /api/pro/shell`), the header in
     `relay/web/src/components/AppShell.tsx` with its rules in `relay/web/src/styles.css` (the

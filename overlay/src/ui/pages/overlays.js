@@ -12,10 +12,11 @@
 import * as api from '../api.js';
 import { compareVersions } from '../versions.js';
 import { needsWords } from '../action-needs.js';
-import { ago, badge, confirm, copy, copyField, dialog, empty, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
+import { ago, badge, confirm, copy, copyField, dialog, EMPTY_ICONS, emptyState, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
 import { actsCard } from '../acts-tonight.js';
-import { relayName, switcherName } from '../names.js';
+import { anObsWord, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, relayName, settingsName, thisPlatform } from '../names.js';
+import { addCard } from '../switcher.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
@@ -166,11 +167,11 @@ async function copyFirstUrl(button, o) {
   if (!answer) return;
   if (!first?.url) { toast('This overlay has no URL to copy.', { kind: 'error' }); return; }
   const what = shapeOf(first.width, first.height);
-  const ok = await copy(first.url, `${what ? `${what} URL` : 'URL'} of "${o.slug}" copied: paste it into an OBS browser source.`);
+  const ok = await copy(first.url, `${what ? `${what} URL` : 'URL'} of "${o.slug}" copied: paste it into ${obsBrowserSource()}.`);
   if (!ok) {
     const fieldEl = copyField(first.url, { label: 'Copy' });
     fieldEl.querySelector('input')?.setAttribute('aria-label', `URL of ${o.slug}`);
-    await dialog({ title: `URL of "${o.slug}"`, body: h('div', h('p', 'Select it and copy it, then paste it into an OBS browser source.'), fieldEl), actions: [{ label: 'Done', value: true, kind: 'primary' }] });
+    await dialog({ title: `URL of "${o.slug}"`, body: h('div', h('p', `Select it and copy it, then paste it into ${obsBrowserSource()}.`), fieldEl), actions: [{ label: 'Done', value: true, kind: 'primary' }] });
   }
 }
 
@@ -180,7 +181,7 @@ async function newOverlay(ctx, all, preset = {}) {
   const templates = all.filter((t) => !t.hidden);
   if (!templates.length) {
     if (all.length) {
-      toast('Every template is hidden from this list: Settings → Templates shows them here again.');
+      toast(`Every template is hidden from this list: ${settingsName()} → Templates shows them here again.`);
       ctx.navigate('/settings/templates');
       return;
     }
@@ -190,10 +191,10 @@ async function newOverlay(ctx, all, preset = {}) {
   }
   const answer = await prompt({
     title: 'New overlay',
-    intro: 'An overlay is a template with your settings, and its own URL for OBS.',
+    intro: `An overlay is a template with your settings, and its own URL for ${obsName()}.`,
     fields: [
       { name: 'template', label: 'Template', type: 'select', value: preset.template || templates[0].id, options: templates.map((t) => ({ value: t.id, label: `${t.name || t.id} (version ${t.latest})` })) },
-      { name: 'slug', label: 'Name', value: preset.slug || '', required: true, placeholder: 'takeover-v', hint: 'Lower-case letters, digits and dashes. It is part of the overlay\'s URL in OBS.' },
+      { name: 'slug', label: 'Name', value: preset.slug || '', required: true, placeholder: 'takeover-v', hint: `Lower-case letters, digits and dashes. It is part of the overlay's URL in ${obsName()}.` },
     ],
     submitLabel: 'Create overlay',
   });
@@ -206,7 +207,7 @@ async function newOverlay(ctx, all, preset = {}) {
   }
   try {
     const created = await api.post('/api/v1/overlays', { slug, template: { id: t.id, version: t.latest } });
-    toast(`Overlay "${created.slug}" created: copy its URL into OBS.`);
+    toast(`Overlay "${created.slug}" created: copy its URL into ${obsName()}.`);
     ctx.navigate(`/overlays/${encodeURIComponent(created.slug)}`);
   } catch (err) {
     toast(err);
@@ -216,6 +217,10 @@ async function newOverlay(ctx, all, preset = {}) {
 }
 
 // ---- the list ------------------------------------------------------------------------------
+// Under Relay Pro's header, the line under the page's title (dom.js pageHead).
+// Read when the page is drawn: what shows the overlays comes with the header (names.js).
+const intro = () => `An overlay is a page ${obsName()} shows over your stream: a template with your settings, at its own URL.`;
+
 export async function list(view, ctx) {
   ctx.setTitle('Overlays');
   const canWrite = ctx.can('overlays:write');
@@ -230,11 +235,14 @@ export async function list(view, ctx) {
 
   if (!overlays.length) {
     mount(view,
-      pageHead('Overlays'),
-      h('div.card', empty('No overlays yet',
-        'An overlay is a template with your settings, and its own URL to paste into OBS. Start from a template.',
-        h('a.btn.primary', { href: '#/templates' }, 'Browse templates'),
-        canWrite && templates.length ? h('button.btn', { type: 'button', onclick: create }, 'New overlay') : null)));
+      pageHead('Overlays', { intro: intro() }),
+      h('div.card', emptyState({
+        icon: EMPTY_ICONS.overlays,
+        title: 'No overlays yet',
+        text: `An overlay is a template with your settings, and its own URL to paste into ${obsName()}. Start from a template.`,
+        actions: [h('a.btn.primary', { href: '#/templates' }, 'Browse templates'),
+          canWrite && templates.length ? h('button.btn', { type: 'button', onclick: create }, 'New overlay') : null],
+      })));
     return;
   }
 
@@ -252,7 +260,7 @@ export async function list(view, ctx) {
   };
 
   mount(view,
-    pageHead('Overlays', { actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: create }, 'New overlay') : null].filter(Boolean) }),
+    pageHead('Overlays', { intro: intro(), actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: create }, 'New overlay') : null].filter(Boolean) }),
     h('div.grid', overlays.map(card)));
 }
 
@@ -379,7 +387,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
   async function rename(preset) {
     const answer = await prompt({
       title: `Rename "${overlay.slug}"`,
-      intro: 'The name is part of the overlay\'s URL. After renaming, OBS sources using the old URL stop working until you paste the new URL into them.',
+      intro: `The name is part of the overlay's URL. After renaming, ${obsWord()} sources using the old URL stop working until you paste the new URL into them.`,
       fields: [{ name: 'slug', label: 'New name', value: preset ?? overlay.slug, required: true, hint: 'Lower-case letters, digits and dashes.' }],
       submitLabel: 'Rename',
     });
@@ -399,15 +407,15 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       await rename(next);
       return;
     }
-    toast(`Renamed to "${overlay.slug}": paste the new URL into OBS.`);
+    toast(`Renamed to "${overlay.slug}": paste the new URL into ${obsName()}.`);
     ctx.navigate(`/overlays/${encodeURIComponent(overlay.slug)}`, { replace: true });
   }
 
   async function toggleKey() {
     const on = !overlay.keyRequired;
     const yes = await confirm(on
-      ? { title: 'Require the key in the URL?', consequence: 'OBS sources using the URL without its key will stop working: copy the new URL into them.', confirmLabel: 'Require the key' }
-      : { title: 'Let the URL work without its key?', consequence: 'Anyone who can reach this platform and knows the overlay\'s name can open it. The URL in OBS keeps working.', confirmLabel: 'Stop requiring the key' });
+      ? { title: 'Require the key in the URL?', consequence: `${obsWord()} sources using the URL without its key will stop working: copy the new URL into them.`, confirmLabel: 'Require the key' }
+      : { title: 'Let the URL work without its key?', consequence: `Anyone who can reach ${thisPlatform()} and knows the overlay's name can open it. The URL in ${obsName()} keeps working.`, confirmLabel: 'Stop requiring the key' });
     if (!yes) return;
     try {
       overlay = await api.patch(ref(), { keyRequired: on }, { ifMatch: overlay });
@@ -415,7 +423,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       await failed(err);
       return;
     }
-    toast(on ? 'The URL now needs its key: copy it into OBS again.' : 'The URL now works without its key.');
+    toast(on ? `The URL now needs its key: copy it into ${obsName()} again.` : 'The URL now works without its key.');
     await reload();
   }
 
@@ -423,21 +431,21 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     const yes = await confirm({
       title: 'Make a new key?',
       consequence: overlay.keyRequired
-        ? 'OBS sources using the current URL will stop working until you paste the new URL into them.'
-        : 'The URL works without its key now, so OBS sources keep working; the new key counts once the key is required again.',
+        ? `${obsWord()} sources using the current URL will stop working until you paste the new URL into them.`
+        : `The URL works without its key now, so ${obsWord()} sources keep working; the new key counts once the key is required again.`,
       confirmLabel: 'Make a new key',
     });
     if (!yes) return;
     const out = await run(null, () => api.post(`${ref()}/key/rotate`, {}), { onError: failed });
     if (!out) return;
-    toast(overlay.keyRequired ? 'New key made: paste the new URL into OBS.' : 'New key made.');
+    toast(overlay.keyRequired ? `New key made: paste the new URL into ${obsName()}.` : 'New key made.');
     await reload();
   }
 
   async function remove() {
     const yes = await confirm({
       title: `Delete "${overlay.slug}"?`,
-      consequence: `OBS sources using this overlay's URL will stop working, and its settings are gone for good.${overlay.show ? ` The show "${overlay.show}" carries on without it.` : ''}`,
+      consequence: `${obsWord()} sources using this overlay's URL will stop working, and its settings are gone for good.${overlay.show ? ` The show "${overlay.show}" carries on without it.` : ''}`,
       confirmLabel: 'Delete overlay',
     });
     if (!yes) return;
@@ -472,9 +480,9 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
   const notices = [];
   if (flash) notices.push(notice(flash, 'warn'));
   if (overlay.status === 'template-missing') {
-    notices.push(notice([`The template this overlay uses (${tplName} ${pinned.version || ''}) isn't installed, so OBS shows nothing. Install that version again from `, h('a', { href: '#/templates' }, 'Templates'), newer.length ? ', or upgrade the overlay to an installed version (Version, below).' : '.'], 'danger'));
+    notices.push(notice([`The template this overlay uses (${tplName} ${pinned.version || ''}) isn't installed, so ${obsName()} shows nothing. Install that version again from `, h('a', { href: '#/templates' }, 'Templates'), newer.length ? ', or upgrade the overlay to an installed version (Version, below).' : '.'], 'danger'));
   } else if (overlay.status === 'template-unusable') {
-    notices.push(notice([`The template this overlay uses (${tplName} ${pinned.version || ''}) is installed but can't run, so OBS shows nothing. Upgrade to another version (Version, below), or install it again from `, h('a', { href: '#/templates' }, 'Templates'), '.'], 'danger'));
+    notices.push(notice([`The template this overlay uses (${tplName} ${pinned.version || ''}) is installed but can't run, so ${obsName()} shows nothing. Upgrade to another version (Version, below), or install it again from `, h('a', { href: '#/templates' }, 'Templates'), '.'], 'danger'));
   }
   // What its template reads from a show (set times, the countdown, title cards): outside a show
   // it gets none of it, so that comes first, with the way into one; in a show, where to edit it.
@@ -556,7 +564,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
           h('div.inline-form', scenes.length ? field('Scene in the preview', sceneSelect) : null, field('Sample data', mockBox)),
           mockNote,
           previewRow(boxes),
-          h('p.small.muted', 'The scene and sample data change this preview only, never OBS.'),
+          h('p.small.muted', `The scene and sample data change this preview only, never ${obsName()}.`),
         ]);
 
   // ---- the URL for OBS -------------------------------------------------------------------
@@ -598,8 +606,9 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
         rows.map((r) => r.el),
         h('p.small.muted', 'A button shows only on the scenes its template draws it on. Scenes that end by themselves aren\'t listed: they would never end.')));
   }
-  const urlCard = h('section.card.stack',
-    h('h2', 'Add to OBS'),
+  // What a person copies into an OBS of their own. In Relay Max that is only for an OBS on another
+  // computer: there the card is "Add to the Switcher" (switcher.js), and this is kept below it.
+  const manualUrls = [
     data.urls.error
       ? notice(`The URL could not be read: ${data.urls.error.message}`, 'danger')
       : canvases.length ? canvases.map((c, i) => {
@@ -616,7 +625,9 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     h('p.small', 'This URL never changes when you change the settings, the theme or the template version. It changes only if you rename the overlay or make a new key.'),
     h('p.small.muted', overlay.keyRequired
       ? 'The URL carries the overlay\'s key: anyone who has it can show this overlay. Paste it only into OBS.'
-      : 'This URL works without its key: anyone who can reach this platform and knows the overlay\'s name can open it.'));
+      : `This URL works without its key: anyone who can reach ${thisPlatform()} and knows the overlay's name can open it.`),
+  ];
+  const urlCard = addCard(overlay, manualUrls);
 
   // ---- settings (04 §4.3) ----------------------------------------------------------------
   const schema = settingsSchemaOf(manifest);
@@ -673,7 +684,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       previewSettingsParam = undefined;
       markDirty(false);
       refreshPreviews();
-      toast('Settings saved: the overlay shows them now, in OBS too.');
+      toast(`Settings saved: the overlay shows them now, in ${obsName()} too.`);
     });
   }
   function undo() {
@@ -891,7 +902,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
   // How the CTD OBS plugin knows this overlay's place in a scene across streams: the same role
   // for the equivalent overlay of every CTD Relay profile, so switching profile re-points
   // its browser sources. Empty: the template's short name.
-  const rolePanel = h('section.card.stack#role', h('h2', 'Role in OBS'));
+  const rolePanel = h('section.card.stack#role', h('h2', `Role in ${obsName()}`));
   let roleChanged = () => false;
   {
     const fallback = String(pinned.id || '').split('.').pop() || 'overlay';
@@ -909,10 +920,10 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
           if (await outdated(err)) return;
           throw err;
         }
-        toast(next ? `"${overlay.slug}" plays the role "${next}" in OBS now.` : `"${overlay.slug}" plays its template's role in OBS now.`);
+        toast(next ? `"${overlay.slug}" plays the role "${next}" in ${obsName()} now.` : `"${overlay.slug}" plays its template's role in ${obsName()} now.`);
       });
     } },
-    field('Role', input, { hint: `The same role for this overlay in every stream (like "chat-main"), so ${switcherName() ? `the ${switcherName()}` : 'the CTD OBS plugin'} can switch its sources between ${relayName()} profiles. Lowercase letters, digits and dashes. Empty: "${fallback}".` }),
+    field('Role', input, { hint: `The same role for this overlay in every stream (like "chat-main"), so ${obsPlugin()} can switch its sources between ${relayName()} profiles. Lowercase letters, digits and dashes. Empty: "${fallback}".` }),
     h('div.form-actions', saveRole)));
     if (!canWrite) rolePanel.append(h('p.muted', 'Your role can see this but not change it.'));
   }
@@ -935,7 +946,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       } }, s.label || s.id);
       return b;
     });
-    scenesPanel.append(h('p.muted', 'Not in a show: take a scene on this overlay alone. OBS follows at once.'), h('div.pad', buttons));
+    scenesPanel.append(h('p.muted', `Not in a show: take a scene on this overlay alone. ${obsNameCap()} follows at once.`), h('div.pad', buttons));
   }
   // Follow OBS outside a show (09 §9.7): its scene follows the OBS scene, saved with If-Match.
   const followPanel = !overlay.show && scenes.length
@@ -1014,18 +1025,18 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     const gone = plan.removed || {};
     const list = (ids) => (ids || []).join(', ');
     return h('div',
-      h('p', `From version ${plan.from} to ${plan.to}. The overlay's URL stays the same; OBS sources reload with the new version by themselves.`),
+      h('p', `From version ${plan.from} to ${plan.to}. The overlay's URL stays the same; ${obsWord()} sources reload with the new version by themselves.`),
       plan.major ? notice('This is a major update: the overlay may look or behave differently. Check the preview after upgrading.', 'warn') : null,
-      gone.scenes?.length ? notice(`Scenes this version doesn't have: ${list(gone.scenes)}. A show, button or cue that takes them won't work, nor an OBS source with a URL for one of them.`, 'warn') : null,
+      gone.scenes?.length ? notice(`Scenes this version doesn't have: ${list(gone.scenes)}. A show, button or cue that takes them won't work, nor ${anObsWord()} source with a URL for one of them.`, 'warn') : null,
       gone.actions?.length ? notice(`Actions this version doesn't have: ${list(gone.actions)}. Buttons and cues that fire them won't work.`, 'warn') : null,
-      gone.canvases?.length ? notice(`Canvases this version doesn't have: ${list(gone.canvases)}. OBS sources using them show the default canvas.`, 'warn') : null,
+      gone.canvases?.length ? notice(`Canvases this version doesn't have: ${list(gone.canvases)}. ${obsWord()} sources using them show the default canvas.`, 'warn') : null,
       newInVersion(target, ms),
       h('h3', 'Settings'),
       changes.length ? h('ul', changes.map((c) => h('li', describe(c, ms)))) : h('p.muted', 'No setting changes.'),
       plan.migrated === true ? h('p.muted', 'The version\'s update script carried your settings over.') : null,
       migrateBox ? [
         h('h3', 'Update script'),
-        h('p.small.muted', 'This version comes with a script that carries your settings over. It is code from the template and runs on this platform\'s server: allow it only for a template you trust. Without it, renamed settings show above as dropped.'),
+        h('p.small.muted', `This version comes with a script that carries your settings over. It is code from the template and runs on ${thisPlatform()}'s server: allow it only for a template you trust. Without it, renamed settings show above as dropped.`),
         field('Run the update script, then show me the changes again', migrateBox),
       ] : null);
   }
@@ -1052,7 +1063,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       if (box?.checked) { runMigrate = true; continue; } // show what the script does first
       const out = await run(button, () => api.post(`${ref()}/upgrade`, { version, confirm: true, ...(runMigrate ? { runMigrate: true } : {}) }), { onError: failed });
       if (!out) return;
-      toast(`Upgraded to version ${out.to || version}: OBS sources reload with it by themselves.`);
+      toast(`Upgraded to version ${out.to || version}: ${obsWord()} sources reload with it by themselves.`);
       await reload();
       return;
     }
@@ -1106,7 +1117,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
   // Leaving the page (a link, Back, a reload) with a change on the Settings tab not saved yet asks
   // first (app.js), whichever tab is open: its settings, what feeds it, its role in OBS.
   cleanups.push(ctx.guardLeave(() => {
-    const parts = [canWrite && settingsDirty ? 'its settings' : '', fedChanged() ? 'what feeds it' : '', roleChanged() ? 'its role in OBS' : ''].filter(Boolean);
+    const parts = [canWrite && settingsDirty ? 'its settings' : '', fedChanged() ? 'what feeds it' : '', roleChanged() ? `its role in ${obsName()}` : ''].filter(Boolean);
     if (!parts.length) return acts?.unsaved() || '';
     return `Your changes to ${andList(parts)} are lost; the overlay stays as it was saved.${acts?.unsaved() ? ` ${acts.unsaved()}` : ''}`;
   }));

@@ -9,7 +9,11 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Shows a spinner and disables the button. */
+  /**
+   * Shows a spinner, and a press does nothing. It is `aria-disabled`, not `disabled`: a browser
+   * takes the focus away from a button that is disabled under it, and someone at a keyboard or a
+   * screen reader would be back at the top of the page after every press.
+   */
   loading?: boolean;
   /** Icon rendered before the label. */
   icon?: ReactNode;
@@ -33,13 +37,18 @@ export function Button({
   disabled,
   className,
   children,
+  onClick,
   ...rest
 }: ButtonProps) {
+  const waiting = loading && !disabled;
   return (
     <button
       {...rest}
       type={type}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={waiting || rest['aria-disabled'] || undefined}
+      // preventDefault: a submit button's press (Enter in a field too) doesn't send the form again.
+      onClick={waiting ? (e) => e.preventDefault() : onClick}
       aria-busy={loading || undefined}
       className={cx(buttonClass(variant, size, block), className)}
     >

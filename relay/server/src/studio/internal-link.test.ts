@@ -13,6 +13,7 @@ import { createTestApi, silentLog, type TestApi } from '../api/test-helpers.js';
 import {
   INTERNAL_LINK_SCOPES,
   INTERNAL_TOKEN_NAME,
+  INTERNAL_TOKEN_NAME_MAX,
   INTERNAL_TOKEN_SETTING,
   builtinTokenId,
   createInternalListener,
@@ -23,7 +24,10 @@ import {
   internalTokenFile,
   isInternalPath,
   startInternalLink,
+  shownInternalTokenName,
+  withoutBuiltinApp,
 } from './internal-link.js';
+import { wordsFor } from '../../../shared/words.js';
 
 let t: TestApi;
 let dataDir: string;
@@ -132,10 +136,63 @@ describe('the built-in Studio token', () => {
     const refused = await t.app.inject({ method: 'DELETE', url: `/api/tokens/${token.id}`, headers });
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'builtin_token' });
+    expect(refused.json<{ error: string }>().error).toContain("links Relay Pro's Studio");
+    expect(refused.json<{ error: string }>().error).toContain('restart Relay Pro.');
     expect(t.repos.apiTokens.verify(fileSecret())?.id).toBe(token.id);
     expect((await t.app.inject({ method: 'DELETE', url: `/api/tokens/${other.token.id}`, headers })).statusCode).toBe(200);
   });
 
+});
+
+describe('the built-in token\'s name in the two products', () => {
+  afterEach(() => wordsFor('pro'));
+  const admin = () => {
+    const user = t.repos.users.create({ username: 'admin', passwordHash: 'x', role: 'admin' });
+    const { record, token: session } = t.repos.authSessions.create(user.id, { ip: null, userAgent: null });
+    return { cookie: `${SESSION_COOKIE}=${session}`, [CSRF_HEADER]: record.csrfToken, host: '192.0.2.20:30443' };
+  };
+  const listed = async (headers: Record<string, string>) => (await t.app.inject({ method: 'GET', url: '/api/tokens', headers })).json<ApiTokensResponse>().tokens;
+
+  it('Relay Pro: "Relay Pro Studio (built in)", as it always was', async () => {
+    const { token } = ensure();
+    expect(token.name).toBe('Relay Pro Studio (built in)');
+    expect(token.name).toBe(INTERNAL_TOKEN_NAME);
+    expect((await listed(admin())).find((x) => x.id === token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+  });
+
+  it('Relay Max: a token issued now is "Relay Max overlays (built in)"', () => {
+    wordsFor('max');
+    const { token } = ensure();
+    expect(token.name).toBe('Relay Max overlays (built in)');
+    expect(token.name).toBe(INTERNAL_TOKEN_NAME_MAX);
+    expect(builtinTokenId(t.repos.settings)).toBe(token.id);
+  });
+
+  it('Relay Max on a server set up before: the same token (found by its id, never its name), shown with Relay Max\'s name', async () => {
+    const first = ensure();
+    expect(first.token.name).toBe(INTERNAL_TOKEN_NAME);
+    wordsFor('max');
+    const again = ensure();
+    expect(again.created).toBe(false);
+    expect(again.token.id).toBe(first.token.id);
+    // Stored as it was issued; a person reads this product's name for it.
+    expect(t.repos.apiTokens.list().find((x) => x.id === first.token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+    const tokens = await listed(admin());
+    expect(tokens.find((x) => x.id === first.token.id)).toMatchObject({ name: INTERNAL_TOKEN_NAME_MAX, builtIn: true });
+    expect(JSON.stringify(tokens)).not.toContain('Relay Pro');
+  });
+
+  it('only the built-in token\'s own name is reworded: a token a person named the same keeps its name', async () => {
+    wordsFor('max');
+    const { token } = ensure();
+    const mine = t.repos.apiTokens.create({ name: INTERNAL_TOKEN_NAME, scopes: ['status:read'], createdBy: 'admin' });
+    const tokens = await listed(admin());
+    expect(tokens.find((x) => x.id === mine.token.id)?.name).toBe(INTERNAL_TOKEN_NAME);
+    expect(tokens.find((x) => x.id === token.id)?.name).toBe(INTERNAL_TOKEN_NAME_MAX);
+    expect(shownInternalTokenName('My own name')).toBe('My own name');
+    wordsFor('pro');
+    expect(shownInternalTokenName(INTERNAL_TOKEN_NAME_MAX)).toBe(INTERNAL_TOKEN_NAME);
+  });
 });
 
 describe('the built-in Studio token outside the internal link', () => {
@@ -175,13 +232,13 @@ describe('the hub never supersedes the built-in token', () => {
   const put = (bearer: string) =>
     t.app.inject({ method: 'PUT', url: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, payload: { name: 'CTD Overlay', kind: 'ctd-overlay' } });
   /** The same request as the Studio makes it: over the loopback internal link, the only place its token works. */
-  async function putInternal(bearer: string): Promise<number> {
+  async function putInternal(bearer: string, appId = 'ctd-overlay'): Promise<number> {
     const listener = createInternalListener({ app: t.app, port: 0 });
     const port = await listener.listen();
     try {
       const body = JSON.stringify({ name: 'CTD Overlay', kind: 'ctd-overlay' });
       return await new Promise<number>((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, method: 'PUT', path: '/api/v1/apps/ctd-overlay', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+        const req = http.request({ host: '127.0.0.1', port, method: 'PUT', path: `/api/v1/apps/${appId}`, headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
           res.resume();
           res.on('end', () => resolve(res.statusCode ?? 0));
         });
@@ -210,6 +267,29 @@ describe('the hub never supersedes the built-in token', () => {
     const id = await scenario();
     expect(t.repos.apiTokens.list().some((x) => x.id === id)).toBe(true);
     expect(t.repos.audit.list({ limit: 20 }).map((e) => e.action)).not.toContain('api_token.superseded');
+  });
+
+  it('what it registered is not among the connected apps a person is shown; the external API keeps it', async () => {
+    const { token } = ensure();
+    expect(await putInternal(fileSecret())).toBe(200);
+    // A CTD Overlay on another server, paired the usual way: the same name and kind, its own token.
+    const paired = t.repos.apiTokens.create({ name: 'CTD Overlay', scopes: ['apps:read', 'apps:write'], createdBy: 'admin' });
+    const other = await t.app.inject({ method: 'PUT', url: '/api/v1/apps/ctd-overlay-studio-pc', headers: { authorization: `Bearer ${paired.secret}`, 'content-type': 'application/json' }, payload: { name: 'CTD Overlay', kind: 'ctd-overlay' } });
+    expect(other.statusCode).toBe(200);
+
+    const all = t.apps.list();
+    expect(all.map((a) => a.id).sort()).toEqual(['ctd-overlay', 'ctd-overlay-studio-pc']);
+    expect(all.find((a) => a.id === 'ctd-overlay')?.tokenId).toBe(token.id);
+    expect(withoutBuiltinApp(t.repos.settings, all).map((a) => a.id)).toEqual(['ctd-overlay-studio-pc']);
+    // No settings (a test double), or no built-in token yet: nothing is left out.
+    expect(withoutBuiltinApp(undefined, all)).toHaveLength(2);
+    t.repos.settings.delete(INTERNAL_TOKEN_SETTING);
+    expect(withoutBuiltinApp(t.repos.settings, all)).toHaveLength(2);
+    t.repos.settings.set(INTERNAL_TOKEN_SETTING, { tokenId: token.id });
+
+    // Outside apps (the CTD OBS plugin) still find the Studio's entry: /api/v1/apps is unchanged.
+    const v1 = await t.app.inject({ method: 'GET', url: '/api/v1/apps', headers: { authorization: `Bearer ${paired.secret}` } });
+    expect(v1.json<{ items: { id: string }[] }>().items.map((a) => a.id).sort()).toEqual(['ctd-overlay', 'ctd-overlay-studio-pc']);
   });
 
   it('(control) an ordinary token in its place would have been revoked', async () => {

@@ -13,6 +13,10 @@
 // every label, name and role is set as text (h() never reads HTML), a colour is six hex digits
 // and set through the CSSOM, and the one link that leaves the origin (the footer's build) is this
 // file's own address with the answer's commit, hex digits only, after it.
+//
+// Coming here from a page of Relay's is a page load, so the last shell is remembered in this
+// browser (recall, remember, forget below) and the frame is drawn from it before the first request:
+// the header is there from the first paint and nothing moves when Relay answers.
 import { h, mount } from './dom.js';
 import { productName } from './names.js';
 
@@ -114,9 +118,17 @@ function readEdition(body) {
   return { edition: 'max', ...(switcher ? { words: { switcher } } : {}) };
 }
 
+// Relay Max only: where Relay puts an overlay into its Switcher for the person who asks ("Add to
+// the Switcher": switcher.js). Relay says it only while video and the Studio run there and to the
+// people who may use it; Relay Pro's answer never has it.
+function readVideoOverlays(body) {
+  const path = body.edition === 'max' ? safePath(body.videoOverlays?.path) : undefined;
+  return path ? { videoOverlays: { path } } : {};
+}
+
 // readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
 // href }], account: [the same], logout, live, version }, or undefined when there is no header to
-// draw from it (no user, no usable item).
+// draw from it (no user, no usable item). Relay Max adds { edition, words, videoOverlays? }.
 export function readShell(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const username = text(body.user?.username, 64);
@@ -126,6 +138,7 @@ export function readShell(body) {
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
     ...readEdition(body),
+    ...readVideoOverlays(body),
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
     account: readItems(body.account, 8),
@@ -145,8 +158,17 @@ const STATUS = {
   stopping: { label: 'Stopping', tone: 'warn', pulse: true },
 };
 
+const VIDEO_TONES = ['success', 'warn', 'neutral', 'danger'];
+function readVideo(raw) {
+  const label = raw && typeof raw === 'object' ? text(raw.label, 20) : undefined;
+  if (!label) return undefined;
+  const href = safePath(raw.href);
+  return { label, tone: VIDEO_TONES.includes(raw.tone) ? raw.tone : 'neutral', pulse: raw.pulse === true, quiet: raw.quiet === true, ...(href ? { href } : {}) };
+}
+
 // readStatus(body): GET /api/pro/status, checked: { profiles: [{ id, name, color, status,
-// startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }, or undefined when it is
+// startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }], video? } (video: Relay
+// Max's Video chip, { label, tone, pulse, quiet, href? }), or undefined when it is
 // no answer at all. A profile without a usable id or name is left out; a status that isn't one of
 // Relay's reads as offline.
 export function readStatus(body) {
@@ -176,7 +198,8 @@ export function readStatus(body) {
     if (!id || !code) continue;
     pairings.push({ id, appName: text(p.appName, 60) || '', code, expiresAt: typeof p.expiresAt === 'string' ? p.expiresAt : '' });
   }
-  return { profiles, pairings };
+  const video = readVideo(body.video);
+  return { profiles, pairings, ...(video ? { video } : {}) };
 }
 
 // The status, from Relay: { status } with an answer, { signedOut: true } when Relay says nobody is
@@ -247,6 +270,81 @@ export async function fetchShell({ timeoutMs = 5000 } = {}) {
     return undefined;
   }
 }
+
+// ---- the frame this browser remembers ---------------------------------------------------------
+// Going between Relay's pages and these is a full page load. So that the frame doesn't vanish on
+// each one, the last shell Relay answered with is kept in this browser (localStorage, this origin
+// only) and drawn before the first request; the live answer then takes its place where it differs.
+//   BRAND_KEY  the product whose frame is drawn here, "Relay Pro" or "Relay Max": nobody's own, so
+//              it stays after a sign-out. Relay's web UI writes it too (relay/web/src/state/frame.ts),
+//              so the first page opened here already holds the frame's place. first-paint.js reads
+//              it before anything is drawn.
+//   FRAME_KEY  { v, id, role, shell }: the shell as readShell() checked it, and whose it is (the
+//              session's user and role here). Dropped on a sign-out, when the session turns out to
+//              be over or someone else's (app.js), and by Relay's web UI when it signs out.
+// What is read back is untrusted like Relay's answer: it goes through readShell() again, and
+// anything that doesn't fit is as if nothing were remembered. Nothing in it is secret (the shell
+// has no token: relay/shared/shell.ts). Only under a path (Relay Pro serves the Studio at
+// /studio/): at "/", the Studio's own port, nothing is read and nothing is written.
+export const BRAND_KEY = 'relaypro.brand';
+export const FRAME_KEY = 'skp.pro.frame';
+export const FRAME_VERSION = 1;
+export const BRANDS = ['Relay Pro', 'Relay Max'];
+const underPath = (pathname) => String(pathname || '/').replace(/\/[^/]*$/, '') !== '';
+
+// The remembered frame as stored (a string), checked: { id, role, shell } or undefined.
+export function readKept(raw) {
+  if (typeof raw !== 'string' || raw.length > 20000) return undefined;
+  let kept;
+  try { kept = JSON.parse(raw); } catch { return undefined; }
+  if (!kept || typeof kept !== 'object' || Array.isArray(kept) || kept.v !== FRAME_VERSION) return undefined;
+  const id = typeof kept.id === 'string' && /^[\w.-]{1,80}$/.test(kept.id) ? kept.id : undefined;
+  const role = typeof kept.role === 'string' && /^[a-z]{1,20}$/.test(kept.role) ? kept.role : undefined;
+  const shell = readShell(kept.shell);
+  return id && role && shell ? { id, role, shell } : undefined;
+}
+
+// recall(): what this browser remembers of Relay Pro's frame at this address: { brand } (the
+// product only: the frame's place and its name), { brand, who: { id, role }, shell } (the last
+// person's frame too), or undefined (nothing, the Studio's own port, storage that can't be read).
+export function recall({ storage = browserStorage(), pathname = location.pathname } = {}) {
+  if (!underPath(pathname)) return undefined;
+  let brand;
+  let raw;
+  try {
+    brand = storage?.getItem(BRAND_KEY);
+    raw = storage?.getItem(FRAME_KEY);
+  } catch {
+    return undefined;
+  }
+  if (!BRANDS.includes(brand)) return undefined;
+  const kept = readKept(raw);
+  // A frame of the other product (the server was changed over): the product is what Relay's own
+  // pages last said, and that person's frame is not drawn under another name.
+  return kept && kept.shell.brand === brand ? { brand, who: { id: kept.id, role: kept.role }, shell: kept.shell } : { brand };
+}
+
+// remember(shell, who): Relay's answer, as checked, for the next page load; who: { id, role }, the
+// session it was answered for.
+export function remember(shell, who, { storage = browserStorage(), pathname = location.pathname } = {}) {
+  if (!underPath(pathname) || !shell || typeof who?.id !== 'string' || typeof who.role !== 'string') return;
+  try {
+    storage?.setItem(FRAME_KEY, JSON.stringify({ v: FRAME_VERSION, id: who.id, role: who.role, shell }));
+    if (BRANDS.includes(shell.brand)) storage?.setItem(BRAND_KEY, shell.brand);
+  } catch { /* blocked or full storage: the frame is drawn when Relay answers, as on a first visit */ }
+}
+
+// forget(): the remembered person's frame, gone (a sign-out, a session that ended, someone else's
+// session); product: true, the product too (this address turned out not to be Relay Pro's).
+export function forget({ product = false, storage = browserStorage() } = {}) {
+  try {
+    storage?.removeItem(FRAME_KEY);
+    if (product) storage?.removeItem(BRAND_KEY);
+  } catch { /* blocked storage: nothing was remembered */ }
+}
+
+// Whether two shells, both checked, draw the same frame.
+export const sameShell = (a, b) => Boolean(a && b) && JSON.stringify(a) === JSON.stringify(b);
 
 // An item's page in this app: "/live" for "/studio/#/live" when this page is "/studio/"; undefined
 // for a page of Relay's (a full page load).
@@ -349,9 +447,12 @@ const roleLabel = (role) => (role === 'admin' ? 'Administrator' : 'Operator');
 //                 elements are dropped)
 //   setStatus(status)  draws the live parts from a status (readStatus), or as not reachable
 //                 (undefined): what the header does itself every live.everyMs
+//   live()        what it last drew the live parts from ({ status, reachable }), for the header
+//                 that takes its place (`from`): nothing says "Connecting…" a second time
 // onLogout(button) is the app's: it asks about edits not saved, signs out, leaves.
 // watch: false draws the live parts without asking Relay (a test hands them in with setStatus).
-export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true } = {}) {
+// from: the live() of the header this one replaces.
+export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true, from } = {}) {
   const { brand, user, nav, account = [], logout, live, version } = shell;
   // A link to a page of this app is a link inside it ("#/live"), so the router's "Leave without
   // saving?" and the browser's Back work as for every other link here.
@@ -385,7 +486,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     h('div.pro-menu-header',
       h('div.pro-truncate', h('strong', user.username)),
       h('div.pro-muted.pro-small', roleLabel(user.role))),
-    profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Profile & security') : null,
+    profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Account & security') : null,
     // More of Relay's for this person (the Studio's own Settings and Connections, for someone
     // with no Settings page): a page of this app closes the menu as it goes.
     account.map((item) => h('a.pro-menu-item', { href: hrefOf(item.href), role: 'menuitem', dataset: { proAccount: item.id }, onclick: () => setMenu(false) }, item.label)),
@@ -401,7 +502,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   // ---- the live side (GET /api/pro/status): the profile switcher, who is live, test mode, the
   // stream's status. Drawn only when the shell says where to ask.
   // state: what Relay last said (status), whether it answers now, the profile chosen here.
-  const state = { status: undefined, reachable: false, chosen: undefined };
+  const state = { status: live ? from?.status : undefined, reachable: Boolean(live && from?.status && from.reachable), chosen: undefined };
   const stored = () => {
     if (state.chosen) return state.chosen;
     try { return (live?.profileKey && storage?.getItem(live.profileKey)) || undefined; } catch { return undefined; }
@@ -497,6 +598,17 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       parts.push(h('a.pro-live-pill.is-test', { href: live.home, title: 'Test mode is on: streams are private where the platform allows it; platforms without a test mode are skipped.', 'aria-label': 'Test mode is on' },
         icon(FLASK_ICON, 14), h('span', 'TEST', h('span.pro-test-pill-long', ' MODE'))));
     }
+    // Relay Max: how video is, as on Relay's own pages (relay/web/src/components/VideoChip.tsx). Not
+    // while Relay doesn't answer: the pill beside it says so, and an old word is not the present.
+    const video = state.reachable ? state.status?.video : undefined;
+    if (video) {
+      const said = `Video: ${video.label}`;
+      const cls = [video.quiet && 'is-quiet', video.tone === 'danger' && 'is-danger', video.tone === 'warn' && 'is-warn'].filter(Boolean).join(' ');
+      const inside = [statusDot(video.tone, video.pulse), h('span.pro-video-name', 'Video'), h('span.pro-video-state', video.label)];
+      parts.push(video.href
+        ? h('a.pro-live-pill.pro-video-chip', { href: video.href, class: cls, title: `${said}. Open Health and logs`, 'aria-label': said, dataset: { proVideo: '' } }, inside)
+        : h('span.pro-live-pill.pro-video-chip', { class: cls, title: said, role: 'status', 'aria-label': said, dataset: { proVideo: '' } }, inside));
+    }
     const on = state.reachable && current?.status === 'live';
     if (!state.reachable) {
       parts.push(h('span.pro-live-pill.is-warn', { title: 'Live updates from the server are unavailable', role: 'status', dataset: { proStatus: '' } },
@@ -572,8 +684,10 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       const out = await fetchStatus(live.path);
       asking = false;
       if (stopped) return;
-      // Signed out of Relay: the page's own next request finds out and goes to its sign-in.
-      if (!out?.signedOut) setStatus(out?.status);
+      // Signed out of Relay: the page's own next request finds out and goes to its sign-in. This
+      // person's frame is not the next one's to see: no longer remembered.
+      if (out?.signedOut) forget({ storage });
+      else setStatus(out?.status);
     }
     timer = setTimeout(ask, live.everyMs);
   }
@@ -591,7 +705,11 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   const onDown = (e) => {
     if (!menu.hidden && !userMenu.contains(e.target)) setMenu(false);
     if (!pMenu.hidden && !switcher.contains(e.target)) setProfiles(false);
+    if (navEl.classList.contains('is-open') && !navEl.contains(e.target) && !toggle.contains(e.target)) setNav(false);
   };
+  // The small-screen menu lies over the page: the focus leaving the header closes it, so nothing
+  // behind it has the focus unseen.
+  const onFocus = (e) => { if (navEl.classList.contains('is-open') && !el.contains(e.target)) setNav(false); };
   const onKey = (e) => {
     if (e.key !== 'Escape') return;
     if (!menu.hidden) {
@@ -607,6 +725,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   };
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('focusin', onFocus);
 
   const close = () => {
     setNav(false);
@@ -619,6 +738,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     footer,
     close,
     setStatus,
+    live: () => ({ status: state.status, reachable: state.reachable }),
     mark(route) {
       const current = currentItem(nav, route, pathname);
       for (const l of links) {
@@ -632,8 +752,26 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       clearInterval(ticking);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', onStorage);
     },
   };
+}
+
+// bareHeader(brand): the frame before Relay has said whose it is (this browser remembers the
+// product, not a person: recall()): the top bar with the product's name and the menu's row with
+// nothing in it yet, marked busy, as Relay's own web UI draws its menu on a first visit. The same
+// height as the header that takes its place, so nothing moves when it does. It has header()'s
+// parts, and none of what a person can use.
+export function bareHeader(brand) {
+  const el = h('header.pro-topbar', { dataset: { proFrame: 'bare' } },
+    h('div.pro-topbar-inner',
+      h('button.pro-icon-btn.pro-nav-toggle', { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', disabled: true }, icon(MENU_ICON)),
+      h('a.pro-brand', { href: HOME, 'aria-label': `${brand} home` },
+        h('img', { src: ICON, alt: '', width: 26, height: 26 }),
+        h('span.pro-brand-text', brand)),
+      h('div.pro-spacer')),
+    h('nav.pro-nav', { 'aria-label': 'Main', 'aria-busy': 'true' }, h('div.pro-nav-inner')));
+  return { el, banners: h('div.pro-banners', { hidden: true }), footer: undefined, close() {}, setStatus() {}, live: () => undefined, mark() {}, stop() {} };
 }

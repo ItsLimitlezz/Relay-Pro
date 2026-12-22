@@ -45,14 +45,16 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
+import { createStudioHealth, studioHealthReporter } from './studio/health.js';
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
-import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { internalLinkEnv, internalLinkOwner, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 import { editionOf, isMax } from './edition.js';
 import { bindLogBuffer, createLogBuffer } from './log-view.js';
 import { wordsFor } from '../../shared/words.js';
 import { alwaysOnEnv, obsCommandProblem } from './studio/obs-config.js';
 import { bindObsLink, createObsLink, obsLinkOf } from './studio/obs-link.js'; // Relay Max: the child's built-in connection
+import { bindRecordWatch, createRecordWatch, recordWatchOf } from './studio/obs-record-watch.js'; // Relay Max: a recording that stands still or won't stop
 import { studioHostsEnv } from './studio/hosts.js';
 import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
@@ -543,6 +545,16 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   obsOf(services)?.setSendingCheck(() => obsLocal.anyPublishing());
   // Its status says when Relay makes the vertical input from landscape, and how that is going.
   obsOf(services)?.setVerticalSource((status) => verticalCrop.status(status));
+  // Its recording is watched at each of those reads (no timer of its own): the engine goes on
+  // saying "recording" while nothing is written, or after a stop it took (studio/obs-record-watch.ts).
+  const watchedObs = obsOf(services);
+  if (watchedObs) {
+    const recordWatch = createRecordWatch({ log: log.child({ mod: 'obs' }) });
+    bindRecordWatch(services, recordWatch);
+    watchedObs.setRecordSource((status) => recordWatch.trouble(status));
+    watchedObs.onHealth(() => recordWatch.look(watchedObs.status()));
+    watchedObs.onNotRunning(() => recordWatch.look(watchedObs.status()));
+  }
   // Relay's vertical picture follows what CTD OBS reports at once, not at its own next look…
   obsOf(services)?.onHealth(() => verticalCrop.check());
   // …and when the vertical input of the profile CTD OBS feeds goes offline while CTD OBS runs (its
@@ -630,7 +642,7 @@ export async function main(): Promise<void> {
   // Relay Pro §3: the built-in Overlay's link (token file + loopback-only /api/v1; studio/internal-link.ts).
   // Before the supervisor starts Overlay (it reads internalLinkEnv()). A failure never stops Relay.
   const internalLink = await startInternalLink(services, app).catch((err: unknown) => {
-    log.error({ error: errorMessage(err) }, 'internal link for Relay Pro Studio could not start');
+    log.error({ error: errorMessage(err) }, `internal link for ${internalLinkOwner()} could not start`);
     return null;
   });
   // The Studio child gets the link's address and token file at every start (none when it didn't start).
@@ -651,6 +663,19 @@ export async function main(): Promise<void> {
     log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
     studio.start();
   }
+  // Its health is one of Relay's issues (studio.down, docs/API.md §17.2): raised in every profile once
+  // it has been down longer than a start or a restart takes, cleared when it runs again.
+  const studioHealth = studio
+    ? createStudioHealth({
+        status: () => studio.status(),
+        report: studioHealthReporter({ issues: apiEvents, notice: (level, message) => services.bus.emit('notice', { level, message }) }),
+        log: log.child({ mod: 'studio' }),
+      })
+    : null;
+  studioHealth?.start();
+  // Relay Max: a recording that stands still or did not stop is one of Relay's issues too
+  // (record.stuck). No notice goes with it: the issue is said once, where the issues are.
+  recordWatchOf(services)?.onStuck((stuck) => apiEvents.recordHealth(stuck));
   // CTD OBS (when it is on) starts once Relay serves too, and restarts by itself if it exits.
   const obs = obsOf(services);
   if (obs) {
@@ -672,6 +697,7 @@ export async function main(): Promise<void> {
       process.exit(1);
     }, shutdownForceExitMs(obs));
     force.unref();
+    studioHealth?.close(); // before the Studio is stopped: stopped on purpose is not down
     await stopServices({
       services,
       studio,

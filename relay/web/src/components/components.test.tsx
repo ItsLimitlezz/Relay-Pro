@@ -8,6 +8,7 @@ import { Badge } from './Badge';
 import { Button } from './Button';
 import { ChatLog, countNewMessages } from './ChatLog';
 import { ConfirmButton } from './ConfirmButton';
+import { ConfirmDialog, ConfirmDialogActions, ConfirmDialogButton, ConfirmDialogText } from './ConfirmDialog';
 import { CopyField } from './CopyField';
 import { DynamicForm } from './DynamicForm';
 import { EmptyState } from './EmptyState';
@@ -19,7 +20,8 @@ import { Tabs } from './Tabs';
 import { TextInput } from './TextInput';
 import { Toggle } from './Toggle';
 import { safeHexColor, safeHttpUrl } from './utils';
-import { CheckYourDelay, MediaSourceSettings, pullStepsText, readersText, srtPullStepsText } from './PullLink';
+import { CheckYourDelay, MediaSourceSettings, pullStepsText, readersText, rotatePullLinkConsequence, srtPullStepsText } from './PullLink';
+import { guestKeyConsequence } from './GuestFeedsCard';
 import { SrtLatencyNote, SrtUnavailable } from './SrtInfo';
 import { SrtlaFields, SrtlaSteps, SrtlaUnavailable } from './SrtlaInfo';
 
@@ -33,9 +35,18 @@ describe('components (static render)', () => {
       </Button>,
     );
     expect(out).toContain('btn btn-danger btn-sm');
-    expect(out).toContain('disabled=""');
+    // Waiting: a press does nothing, but the button keeps the focus (a disabled one loses it).
+    expect(out).toContain('aria-disabled="true"');
+    expect(out).not.toContain(' disabled=""');
     expect(out).toContain('aria-busy="true"');
     expect(out).toContain('type="button"');
+    expect(html(<Button loading disabled>Save</Button>)).toContain(' disabled=""');
+    expect(html(<Button>Save</Button>)).not.toContain('disabled');
+    const pressed: string[] = [];
+    const press = (el: ReactElement<{ onClick?: (e: unknown) => void }>) => el.props.onClick?.({ preventDefault: () => pressed.push('stopped') });
+    press(Button({ loading: true, onClick: () => pressed.push('sent') }));
+    press(Button({ onClick: () => pressed.push('sent') }));
+    expect(pressed).toEqual(['stopped', 'sent']);
   });
 
   it('Field wires label, help and error to the control', () => {
@@ -98,6 +109,55 @@ describe('components (static render)', () => {
     const out = html(<ConfirmButton onConfirm={() => undefined}>End stream</ConfirmButton>);
     expect(out).toContain('End stream');
     expect(out).not.toContain('Click again');
+  });
+
+  it('ConfirmDialog names the thing and what happens, with the safe button first', () => {
+    const out = html(
+      <ConfirmDialog
+        open
+        onClose={() => undefined}
+        question={'Delete "Twitch main"?'}
+        consequence="Your stream is no longer sent there."
+        confirmLabel="Delete destination"
+        onConfirm={() => undefined}
+      />,
+    );
+    // An alert dialog named by the question and described by the consequence.
+    expect(out).toContain('role="alertdialog"');
+    const titleId = /aria-labelledby="([^"]+)"/.exec(out)?.[1];
+    const textId = /aria-describedby="([^"]+)"/.exec(out)?.[1];
+    expect(out).toContain(`<h2 id="${titleId}">Delete &quot;Twitch main&quot;?</h2>`);
+    expect(out).toContain(`<p id="${textId}" class="confirm-consequence">Your stream is no longer sent there.</p>`);
+    // Cancel comes first (it gets the focus), then the action, named and red.
+    expect(out.indexOf('>Cancel<')).toBeGreaterThan(-1);
+    expect(out.indexOf('>Cancel<')).toBeLessThan(out.indexOf('Delete destination</button>'));
+    expect(out).toMatch(/class="btn btn-danger"[^>]*>Delete destination<\/button>/);
+    expect(out).not.toContain('role="alert"');
+  });
+
+  it('ConfirmDialog: busy while it works, and the error stays in the dialog', () => {
+    const busy = html(<ConfirmDialogActions busy danger confirmLabel="Delete user" onCancel={() => undefined} onConfirm={() => undefined} />);
+    expect(busy).toMatch(/<button[^>]*disabled=""[^>]*>Cancel<\/button>/);
+    expect(busy).toMatch(/<button[^>]*aria-busy="true"[^>]*>.*Delete user<\/button>/);
+    const calm = html(<ConfirmDialogActions busy={false} danger={false} confirmLabel="Go on" onCancel={() => undefined} onConfirm={() => undefined} />);
+    expect(calm).not.toContain('disabled');
+    expect(calm).toContain('btn btn-primary');
+    const failed = html(<ConfirmDialogText consequence="They can no longer sign in." error="Cannot delete the last admin" />);
+    expect(failed).toContain('They can no longer sign in.');
+    expect(failed).toContain('<div class="alert alert-danger" role="alert">Cannot delete the last admin</div>');
+  });
+
+  it('ConfirmDialogButton is an ordinary button until it is pressed', () => {
+    const out = html(
+      <ConfirmDialogButton size="sm" variant="ghost" aria-label="Delete alex" question={'Delete "alex"?'} consequence="Gone." confirmLabel="Delete user" onConfirm={() => undefined}>
+        Delete
+      </ConfirmDialogButton>,
+    );
+    expect(out).toContain('aria-haspopup="dialog"');
+    expect(out).toContain('aria-label="Delete alex"');
+    expect(out).toContain('btn btn-ghost btn-sm');
+    expect(out).not.toContain('<dialog');
+    expect(out).not.toContain('Gone.');
   });
 
   it('CopyField masks secrets until revealed', () => {
@@ -311,6 +371,21 @@ describe('components (static render)', () => {
     expect(safeHexColor('#FF00aa')).toBe('#FF00aa');
     expect(safeHexColor('red')).toBeNull();
     expect(safeHexColor('#fff;background:url(x)')).toBeNull();
+  });
+});
+
+describe('what the dialogs say before a key or link is replaced', () => {
+  it('a pull link: who is watching is disconnected, the old link is gone for good', () => {
+    expect(rotatePullLinkConsequence(0)).toBe('The old link stops working for good: everyone who had it needs the new one.');
+    expect(rotatePullLinkConsequence(1)).toBe('Whoever is watching through it now is disconnected, and the old link stops working for good: everyone who had it needs the new one.');
+    expect(rotatePullLinkConsequence(2)).toContain('The 2 watching through it now are disconnected, and the old link');
+  });
+
+  it('an extra feed: a new key, no key, or no feed', () => {
+    expect(guestKeyConsequence('rotate', false)).toBe('The old key stops working for good: copy the new ingest details and send them to whoever sends this feed.');
+    expect(guestKeyConsequence('rotate', true)).toMatch(/^Whoever is sending now is disconnected, and the old key stops working for good/);
+    expect(guestKeyConsequence('revoke', false)).toBe('The key stops working for good: nobody can send this feed until you make a new key.');
+    expect(guestKeyConsequence('remove', true)).toBe('Whoever is sending now is disconnected, and the feed is deleted with its key, its pull link and its routes. Making it again gives it a new key.');
   });
 });
 

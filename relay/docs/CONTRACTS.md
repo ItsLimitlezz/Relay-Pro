@@ -52,7 +52,7 @@ who does what.
 
 | Link | Role | Does |
 |---|---|---|
-| **Relay F2** (`server/src/api/issues.ts`, fed by `event-hub.ts`) | Detector + router | Raises `feed.offline`, `destination.down`, `stream.down`, `obs.output.down` from its own state; turns the plugin's `obs.issue.*` into `obs.issue` issues; applies hold times; keeps the open set (`GET /status` → `issues`); clears with a `resolution`; forgets what an OBS app reported when it goes offline or unregisters (its next report starts fresh) |
+| **Relay F2** (`server/src/api/issues.ts`, fed by `event-hub.ts`) | Detector + router | Raises `feed.offline`, `destination.down`, `stream.down`, `obs.output.down` from its own state, and `studio.down` (server-wide, open in every profile) from the Studio's health (`server/src/studio/health.ts`), and in Relay Max `record.stuck` (server-wide too) from the recording watch (`server/src/studio/obs-record-watch.ts`); turns the plugin's `obs.issue.*` into `obs.issue` issues; applies hold times; keeps the open set (`GET /status` → `issues`); clears with a `resolution`; forgets what an OBS app reported when it goes offline or unregisters (its next report starts fresh) |
 | **CTD OBS F2** (`ctd-obs-plugin`) | Producer | Sends `obs.issue.raised` / `obs.issue.cleared` with `onProgram` / `scene`; makes failovers locally (never waits on Relay) and reports them as `obs.failover` |
 | **Live F2** (`CTDRemoteLive`: `CTDLiveCore`, Live Mobile, Live Studio) | Consumer | Reads `/status` → `issues` on connect, follows `issue.*`, keys by `id`, notifies on `update: false` (and a severity raise), at most once a minute per `id` |
 
@@ -111,12 +111,12 @@ Both halves of Relay Pro show one header and one menu. Design and the full answe
 |---|---|---|
 | **`shared/shell.ts`** | The definition | `PRODUCT_NAME`, `REPO_URL`, `SHELL_NAV` (items, order, addresses, admin-only, Studio pages), `shellNav(role, studioEnabled)`, `shellAccountLinks(role, studioEnabled)`, `SHELL_LOGOUT`, `PROFILE_STORAGE_KEY`, `shellResponse()`, `shellStatus()` |
 | **Relay web** (`web/src/components/AppShell.tsx`, `web/src/state/shell.ts`) | Renders it | The header and menu from `shellNav`; Studio items are full page loads; whether the Studio is on comes from the route below |
-| **Relay server** (`server/src/http/routes/shell.ts`) | Serves it | `GET /api/pro/shell` (`requireUser`, `no-store`, read-only): `{ brand, user, nav, account, logout, studio, live, version }` for the session's user; Studio items only while `studioOf(services).config.enabled`. `GET /api/pro/status` (the same): `{ profiles, pairings }`, the live side of the header (pairing requests for admins only) |
+| **Relay server** (`server/src/http/routes/shell.ts`) | Serves it | `GET /api/pro/shell` (`requireUser`, `no-store`, read-only): `{ brand, user, nav, account, logout, studio, live, version }` for the session's user; Studio items only while `studioOf(services).config.enabled`. `GET /api/pro/status` (the same): `{ profiles, pairings, video? }`, the live side of the header (pairing requests for admins only; `video`: Relay Max's Video chip while video is on, `{ label, tone, pulse, quiet, href? }`, `href` for admins only) |
 | **Overlay's admin UI** (`overlay/src/ui`, managed mode) | Consumer | Fetches both routes, draws the same header, banner and footer, treats the answers as untrusted input |
 
 Rules: a menu change is made in `shared/shell.ts` only. Item ids are stable (the Studio marks the
 current item by them; `settings` also stands for its own Settings and Connections pages, `profile`
-is the user menu's "Profile & security"). New fields in the answer are additive; nothing secret goes
+is the user menu's "Account & security"). New fields in the answer are additive; nothing secret goes
 in it (the CSRF token stays on `/api/auth/me`). The page frame's elements and rules in
 `AppShell.tsx` / `styles.css` (the header, the pairing banner, the footer) are mirrored by Overlay:
 the same structure, each class with `pro-` before it and each token with `--pro-` before it, in the

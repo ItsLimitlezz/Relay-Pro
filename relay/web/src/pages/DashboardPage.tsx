@@ -15,6 +15,7 @@ import { FEEDS } from '@shared/types';
 import { AUTO_GO_LIVE_CONFIRM_CODE, AUTO_GO_LIVE_CONFIRM_MEANING } from '@shared/server-obs'; // Relay Max
 import { api } from '../api';
 import { RecordControl } from '../components/RecordControl';
+import { InlineQuestion } from '../components/focus';
 import { AlertToggle } from '../components/AlertToggle';
 import { Badge } from '../components/Badge';
 import { Button, buttonClass } from '../components/Button';
@@ -297,14 +298,11 @@ export function applySessionResult(
 export function AutoGoLiveConfirm({ name, busy, onConfirm, onCancel }: { name: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
   const id = useId();
   return (
-    <div
-      className="alert alert-warn status-auto-confirm"
-      role="alertdialog"
+    <InlineQuestion
+      className="status-auto-confirm"
       aria-labelledby={`${id}-q`}
       aria-describedby={`${id}-what`}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onCancel();
-      }}
+      onCancel={onCancel}
     >
       <p id={`${id}-q`}>
         <strong>Turn on auto go-live for {name}?</strong>
@@ -318,7 +316,7 @@ export function AutoGoLiveConfirm({ name, busy, onConfirm, onCancel }: { name: s
           Cancel
         </Button>
       </div>
-    </div>
+    </InlineQuestion>
   );
 }
 

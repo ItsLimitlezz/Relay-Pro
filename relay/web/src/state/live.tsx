@@ -88,7 +88,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           const from = noticeProfileId(msg);
           if (from && from !== profileId) noticed.set(from, Date.now());
           toast(msg.message, { tone: msg.level });
-          // Opt-in sound + browser notification (Profile → Alerts / dashboard "Alert me").
+          // Opt-in sound + browser notification (Account → Alerts / dashboard "Alert me").
           alertForNotice(msg.level, msg.message);
         }
       },

@@ -42,6 +42,7 @@ import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
 import { registerObsLocalApiRoutes } from './obs-local-media.js'; // Relay Max: CTD OBS on the server, its media (§21)
 import { apiObsStatusOf } from '../studio/obs.js'; // Relay Max: CTD OBS run by Relay
 import { isBuiltinToken, isInternalLinkRequest } from '../studio/internal-link.js';
+import { brandOf } from '../edition.js';
 import { isObsBuiltinRequest, isObsBuiltinToken, obsBuiltinStatus } from './obs-builtin.js'; // Relay Max: the built-in token's answers
 
 export const API_PREFIX = '/api/v1';
@@ -229,7 +230,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
       // refused, whoever holds it: the child never calls Relay any other way.
       // The Studio's built-in token likewise (the Studio is only ever told the internal link's address).
       if ((isObsBuiltinToken(services, token) || isBuiltinToken(services.repos.settings, token.id)) && !isInternalLinkRequest(req.raw)) {
-        return sendProblem(reply, 403, 'internal_only', "This token is Relay Pro's own, for a program it runs itself: it works on Relay's internal link only.");
+        return sendProblem(reply, 403, 'internal_only', `This token is ${brandOf(services.config)}'s own, for a program it runs itself: it works on Relay's internal link only.`);
       }
       const rate = (budget === 'live' ? liveLimiter : limiter).hit(token.id);
       if (!rate.ok) {

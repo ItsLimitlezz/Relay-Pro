@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SettingsResponse } from '@shared/api';
 import { api } from '../../api';
+import { IS_MAX } from '../../edition';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Field } from '../../components/Field';
@@ -18,6 +19,13 @@ import {
 } from './settings-helpers';
 
 type Errors = Partial<Record<keyof GeneralDraft, string>>;
+
+// Relay Pro's words name the OBS on the person's own computer, which is what sends the video.
+// Relay Max makes the picture itself: what sends to it from outside is a camera or another program.
+export const INGEST_HOST_WHO = IS_MAX ? 'The host in the addresses a camera or another program sends video to.' : 'Host OBS uses in the RTMP server URL.';
+export const GRACE_WHAT = IS_MAX
+  ? 'How long to wait after the video stops arriving before ending the stream everywhere. Covers short breaks.'
+  : 'How long to wait after OBS disconnects before ending the stream everywhere. Covers short OBS reconnects.';
 
 const SERVER_LABELS: Record<keyof GeneralDraft, string> = {
   publicBaseUrl: 'Public base URL',
@@ -104,7 +112,7 @@ export function GeneralTab({ data, onSaved }: { data: SettingsResponse; onSaved:
         <Field
           label="Ingest host"
           error={errors.ingestHost}
-          help="Host OBS uses in the RTMP server URL. Set it to this server's LAN IP (e.g. 192.168.1.20) if you open this page through your public address. Leave empty to use the address in your browser's address bar."
+          help={`${INGEST_HOST_WHO} Set it to this server's LAN IP (e.g. 192.168.1.20) if you open this page through your public address. Leave empty to use the address in your browser's address bar.`}
         >
           <TextInput
             mono
@@ -120,7 +128,7 @@ export function GeneralTab({ data, onSaved }: { data: SettingsResponse; onSaved:
         <Field
           label="Disconnect grace (seconds)"
           error={errors.disconnectGraceSec}
-          help={`How long to wait after OBS disconnects before ending the stream everywhere. Covers short OBS reconnects. 0–${GRACE_MAX}; 15 is a good default.`}
+          help={`${GRACE_WHAT} 0–${GRACE_MAX}; 15 is a good default.`}
         >
           <TextInput
             className="number-input"

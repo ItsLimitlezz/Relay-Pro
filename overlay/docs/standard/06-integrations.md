@@ -446,8 +446,8 @@ profile followed now when it is bound to the whole connection or to `"all"` (the
 a profile's overlays with `GET /profiles/{id}/overlays`, which leaves unassigned ones out). A
 profile made or deleted there registers them again.
 `url` is the overlay's URL for OBS, its key included, at `baseUrl`: `SKP_PUBLIC_URL`, else the
-first `SKP_HOSTS` name on the local network with its port (lan and public modes; `192.168.1.50:4850` →
-`http://192.168.1.50:4850`); without one the connection warns and shares no URLs.
+first `SKP_HOSTS` name on the local network with its port (lan and public modes; `192.0.2.50:4850` →
+`http://192.0.2.50:4850`); without one the connection warns and shares no URLs.
 `meta.addresses` (additive; an older plugin ignores it and adds `url`) is `{ local?, public?,
 default }`, every origin the overlays are reached at: `local` the LAN one just described (in lan
 and public modes; never a public IP address or the public URL's host: no public `http://` URL is
@@ -456,6 +456,12 @@ ever shared), `public` `SKP_PUBLIC_URL` (always `https://`), and `default` the o
 `local`. A reader that wants the other address replaces the origin of `url` (or of a scene's
 `url`) with it, the path and query unchanged, so each URL is sent once and the two origins add
 about 100 bytes to each resource's 4096 (scenes are cut first). Left out when no address is known.
+Inside Relay Max only (`SKP_RELAY_EDITION=max`, which Relay sets) there is one more,
+`builtin`: the platform's own port on loopback (`http://127.0.0.1:4848`), for the video engine
+that runs on the same machine. It is always known there, so the overlays are shared with nothing
+set. It is the `default` (and the origin of `url`) only while neither `local` nor `public` is
+known; with either, `url` is as described above and `builtin` is only named beside them. A reader
+on another machine never uses `builtin`, and it is never sent as `local`.
 `meta.scenes` (additive; an older plugin ignores it) is `[{ id, name, core?, url }]`: the scenes
 of the overlay's template a browser source can stay on (`name` is the scene's label). A scene's
 `url` is the resource's `url` with `scene=<scene id>` added

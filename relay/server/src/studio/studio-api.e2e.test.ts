@@ -90,7 +90,7 @@ const LEVEL_SCOPES: Record<Level, readonly string[]> = { read: READ, write: WRIT
 /** Scopes no Relay token has: accounts, the system and who signed in from where are a person's. */
 const NO_LEVEL = ['users:admin', 'system:admin', 'audit:read'];
 /** The first path segment of what a Relay token never reaches: Overlay's accounts, sign-in, set-up, tokens, and its own document. */
-const HIDDEN = ['setup', 'auth', 'users', 'tokens', 'openapi.json'];
+const HIDDEN = ['setup', 'auth', 'users', 'tokens', 'relay', 'openapi.json'];
 
 /** `METHOD /api/v1/path` of the calls that leave for the internet, and why (the top of this file). */
 const LEAVES_THE_MACHINE: Record<string, string> = {
@@ -689,7 +689,7 @@ describe.skipIf(skip)('The Studio\'s API through Relay: every operation of the r
     const show = (t: string): string => (t.length > 90 ? `${t.slice(0, 60)}…(${t.length} characters)…${t.slice(-24)}` : t).replace(/\t/g, '\\t');
 
     // Hidden: with an admin token, which reaches everything a token can.
-    const hidden = ['users', 'tokens', 'auth/session', 'setup', 'openapi.json'];
+    const hidden = ['users', 'tokens', 'auth/session', 'setup', 'relay/people', 'openapi.json'];
     const admin = tokenFor('admin', 'Odd admin');
     for (const target of hidden) {
       let routedAsWritten = 0;
@@ -725,7 +725,9 @@ describe.skipIf(skip)('The Studio\'s API through Relay: every operation of the r
         // One address here is Relay's own and anyone's to read: its own document, /api/v1/openapi.json
         // (Fastify takes an absolute address as its path). Relay's, never Overlay's.
         const relaysOwnDocument = target === 'openapi.json' && asked.startsWith('http://') && relay.status === 200 && relay.text.includes('"title":"Relay API"') && !relay.text.includes('x-skp-scope');
-        if (!REFUSED.has(relay.status) && !relaysOwnDocument) wrong.push(`${target} as ${show(asked)}: Relay answered ${relay.status}: ${relay.text.slice(-300)}`);
+        // In a checkout where the web UI is built, an address outside the API is answered with its page.
+        const relaysOwnPage = relay.status === 200 && relay.text.includes('<div id="root"></div>') && relay.text.includes('needs JavaScript enabled.');
+        if (!REFUSED.has(relay.status) && !relaysOwnDocument && !relaysOwnPage) wrong.push(`${target} as ${show(asked)}: Relay answered ${relay.status}: ${relay.text.slice(-300)}`);
         if (forwarded && routes(forwarded.status)) wrong.push(`${target} as ${show(asked)}: Relay forwards ${decided} and Overlay routes that (${forwarded.status})`);
       });
     }

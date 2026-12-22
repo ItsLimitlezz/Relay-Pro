@@ -16,11 +16,15 @@
 //   POST   /api/v1/overlays { slug, template: { id, version } }   "Use template"
 //   /o/~p.<id>@<version>?mock=1&canvas=&scene=               the live preview with sample data
 import * as api from '../api.js';
-import { ago, badge, bytes, confirm, dialog, empty, field, focusBack, h, menu, mount, notice, pageHead, preview, run, tabs, toast } from '../dom.js';
+import { ago, badge, bytes, closeButton, confirm, dialog, empty, emptyState, field, focusBack, h, EMPTY_ICONS, menu, mount, notice, pageHead, preview, run, tabs, toast } from '../dom.js';
 import { CONNECT_ROUTE, problemNotice, repoOf, repoTest, tagPrefixOf } from '../github.js';
+import { obsName, obsNameCap, obsWord, ownName, productName, settingsName, switcherName, thePlatform, thisPlatform } from '../names.js';
+import { opensRelaySettings, RELAY_ACCOUNTS, relaySettings, throughRelay } from '../through-relay.js';
 import { compareVersions, versionOfTag } from '../versions.js';
 
 // ---- words -----------------------------------------------------------------------------------
+// Read when the page is drawn: what shows the overlays comes with the header (names.js).
+const about = () => `A template is a design for your stream. Pick one, preview it with sample data, then use it to make an overlay you add to ${obsName()}.`;
 const CATEGORIES = {
   show: 'Show package', chat: 'Chat', alerts: 'Alerts', 'now-playing': 'Now playing', 'lower-third': 'Lower third',
   background: 'Background', ticker: 'Ticker', goal: 'Goal', scoreboard: 'Scoreboard', widget: 'Widget',
@@ -46,8 +50,9 @@ const FEEDS = [
   { ns: ['chat'], label: 'Chat', from: 'Twitch, Kick or YouTube' },
   { ns: ['alert', 'alerts'], label: 'Alerts', from: 'Follows, subs, gifts and raids from Twitch, Kick or YouTube' },
   { ns: ['music'], label: 'Now playing', from: 'Spotify' },
-  { ns: ['obs'], label: 'OBS status', from: 'OBS' },
-  { ns: ['show'], label: 'Show and lineup', from: 'Your show on this platform: scenes, lineup, title cards' },
+  { ns: ['obs'], get label() { return `${obsWord()} status`; }, get from() { return obsNameCap(); } },
+  // Read when it is shown: the product's name comes with the header (names.js).
+  { ns: ['show'], label: 'Show and lineup', get from() { return `Your show on ${thisPlatform()}: scenes, lineup, title cards`; } },
   { ns: ['media'], label: 'Media clips', from: 'Clips and images you upload here' },
   { ns: ['custom'], label: 'Custom data', from: 'Other apps, through the API' },
 ];
@@ -62,7 +67,10 @@ const apiOf = (id) => `/api/v1/templates/${api.seg(id)}`;
 const overlayHref = (slug) => `#/overlays/${api.seg(slug)}`;
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const seconds = (ms) => `${Math.round(ms / 100) / 10} s`;
-const authorOf = (m) => (typeof m?.author === 'string' ? m.author : typeof m?.author?.name === 'string' ? m.author.name : '');
+// Who made it. The templates that come with the app say "CTD Overlay": in Relay Max that is the
+// product itself (names.js ownName).
+const authorName = (m) => (typeof m?.author === 'string' ? m.author : typeof m?.author?.name === 'string' ? m.author.name : '');
+const authorOf = (m) => (authorName(m) === 'CTD Overlay' ? ownName() : authorName(m));
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 // ---- canvases --------------------------------------------------------------------------------
@@ -153,6 +161,7 @@ function askForm({ title, intro, note, fields, submitLabel = 'Save', onSubmit })
     });
     d.addEventListener('cancel', (e) => { if (submit.disabled) e.preventDefault(); });
     d.addEventListener('close', () => { d.remove(); back(); resolve(result); });
+    closeButton(d, { blocked: () => submit.disabled });
     document.body.append(d);
     d.showModal();
     Object.values(inputs)[0]?.focus();
@@ -281,7 +290,7 @@ export async function list(view, ctx) {
     syncUrl();
     if (!state.templates.length) {
       mount(count);
-      mount(gallery, empty('No templates installed', 'A template is a design for your stream. Install one from a file or from GitHub.', canWrite ? installButton('primary') : null));
+      mount(gallery, emptyState({ icon: EMPTY_ICONS.templates, title: 'No templates installed', text: 'A template is a design for your stream. Install one from a file or from GitHub.', actions: [canWrite ? installButton('primary') : null] }));
       return;
     }
     mount(count, shown.length === state.templates.length ? plural(shown.length, 'template') : `${shown.length} of ${plural(state.templates.length, 'template')}`);
@@ -468,12 +477,13 @@ export async function list(view, ctx) {
     const d = h('dialog', { 'aria-labelledby': id },
       h('div.dialog-body',
         h('h2', { id }, 'Install a template'),
-        notice('Templates are code: what you install runs in OBS and in the previews here. Install only templates from people you trust.', 'warn'),
+        notice(`Templates are code: what you install runs in ${obsName()} and in the previews here. Install only templates from people you trust.`, 'warn'),
         panes),
       h('div.form-actions', cancel, install));
     d.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
     const back = focusBack();
     d.addEventListener('close', () => { token += 1; d.remove(); back(); });
+    closeButton(d, { blocked: () => busy });
     document.body.append(d);
     d.showModal();
     d.querySelector('[role="tab"]')?.focus();
@@ -528,7 +538,7 @@ export async function list(view, ctx) {
         h('div.small.muted', facts),
         s.warning?.message ? h('div.notice.warn.small', s.warning.message) : null,
         s.error?.message ? h('div.notice.danger.small', `The last check failed: ${s.error.message}`,
-          s.error.fix === 'connect-github' && canWrite ? [' ', h('a', { href: CONNECT_ROUTE }, 'Connect GitHub in Settings')] : null) : null),
+          s.error.fix === 'connect-github' && canWrite ? [' ', h('a', { href: CONNECT_ROUTE }, `Connect GitHub in ${settingsName()}`)] : null) : null),
       canWrite ? menu('Options', [
         { label: 'Check now', onSelect: () => check(null, s) },
         { label: 'Stop following', danger: true, onSelect: () => unfollow(s) },
@@ -575,7 +585,7 @@ export async function list(view, ctx) {
     const added = await askForm({
       title: 'Follow a repository',
       intro: 'New releases of the template install by themselves, checked every hour.',
-      note: notice('Templates are code that runs in OBS: follow only people you trust.', 'warn'),
+      note: notice(`Templates are code that runs in ${obsName()}: follow only people you trust.`, 'warn'),
       fields: [
         { name: 'source', label: 'GitHub repository or link', placeholder: 'owner/name', autocapitalize: 'none', spellcheck: 'false', inputmode: 'url', hint: 'owner/name from github.com/owner/name, owner/name@v1.2.0 for that release only, or an https link that always serves the newest package.' },
         {
@@ -624,9 +634,11 @@ export async function list(view, ctx) {
 
   // -- the page
   mount(view,
-    pageHead('Templates', { actions: canWrite ? [installButton('primary')] : [] }),
+    // What the page is for: under its title under Relay Pro's header (as Relay's pages have it),
+    // over the gallery otherwise.
+    pageHead('Templates', { intro: about(), actions: canWrite ? [installButton('primary')] : [] }),
     h('div.stack',
-      h('p.muted', 'A template is a design for your stream. Pick one, preview it with sample data, then use it to make an overlay you add to OBS.'),
+      ctx.proShell ? null : h('p.muted', about()),
       h('div.inline-form', field('Category', category), field('Search', search)),
       count,
       gallery,
@@ -642,6 +654,18 @@ export async function list(view, ctx) {
   if (sourcesOut.status === 'rejected') mount(sourcesBody, notice(`The followed repositories could not be read: ${sourcesOut.reason?.message || sourcesOut.reason}`, 'danger'));
 
   return () => { alive = false; };
+}
+
+// Where what a template shows is connected. On its own, all of it on the Connections page. Through
+// Relay Pro the platforms are Relay Pro's accounts and Spotify and OBS are in its settings (the
+// Connections page says the same: connections.js); both pages are its admins', so anyone else
+// asks one of them. Relay Max has no OBS on a person's own computer to set up (names.js).
+function connectionsHint(ctx) {
+  if (!throughRelay(ctx.session)) return h('p.small.muted', 'Set up Twitch, Kick, YouTube, Spotify and OBS on the ', h('a', { href: '#/connections' }, 'Connections'), ' page.');
+  const inSettings = switcherName() ? 'Spotify' : 'Spotify and OBS';
+  return h('p.small.muted', opensRelaySettings(ctx.session)
+    ? ['Twitch, Kick, YouTube and the other platforms are connected under ', h('a', { href: RELAY_ACCOUNTS }, 'Accounts'), `, ${inSettings} in `, h('a', { href: relaySettings('spotify') }, 'Settings'), '.']
+    : `Twitch, Kick, YouTube and the other platforms are connected in ${productName()}, ${inSettings} in its settings. Ask an administrator.`);
 }
 
 // ---- a template ------------------------------------------------------------------------------
@@ -679,14 +703,14 @@ export async function detail(view, ctx) {
     try { taken = new Set((await api.all('/api/v1/overlays')).map((o) => o.slug)); } catch { /* the server says when a name is taken */ }
     const fields = [{
       name: 'slug', label: 'Overlay name', value: suggestSlug(t.id, taken), autocapitalize: 'none', spellcheck: 'false',
-      hint: 'Lower-case letters, digits and dashes. It is part of the overlay\'s link in OBS.',
+      hint: `Lower-case letters, digits and dashes. It is part of the overlay's link in ${obsName()}.`,
     }];
     if (versions.length > 1) {
       fields.push({ name: 'version', label: 'Version', type: 'select', value: version, options: versions.map((v, i) => ({ value: v.version, label: i === 0 ? `${v.version} (newest)` : v.version })) });
     }
     const created = await askForm({
       title: `Use ${name}`,
-      intro: 'This makes an overlay: a link you add to OBS as a browser source. Its page shows the link, ready to copy.',
+      intro: `This makes an overlay: a link you add to ${obsName()} as a browser source. Its page shows the link, ready to copy.`,
       fields,
       submitLabel: 'Create overlay',
       onSubmit: (values) => {
@@ -739,7 +763,7 @@ export async function detail(view, ctx) {
     if (used.length) return inUse(`"${name}"`, used);
     const ok = await confirm({
       title: `Uninstall "${name}"?`,
-      consequence: `${versions.length === 1 ? 'Its version is' : `All ${versions.length} versions are`} deleted from this platform. No overlay uses it: nothing on air changes. To use it again, install it again.`,
+      consequence: `${versions.length === 1 ? 'Its version is' : `All ${versions.length} versions are`} deleted from ${thisPlatform()}. No overlay uses it: nothing on air changes. To use it again, install it again.`,
       confirmLabel: 'Uninstall',
     });
     if (!ok) return undefined;
@@ -824,12 +848,13 @@ export async function detail(view, ctx) {
     feeds.length
       ? h('ul.list', feeds.map((f) => h('li', h('div.grow', h('div', h('strong', f.label)), h('div.small.muted', f.from)))))
       : h('p.muted', 'It needs no connections: it shows what you type in its settings.'),
-    h('p.small.muted', 'Set up Twitch, Kick, YouTube, Spotify and OBS on the ', h('a', { href: '#/connections' }, 'Connections'), ' page.'));
+    connectionsHint(ctx));
 
   const author = authorOf(m);
   const authorUrl = typeof m.author?.url === 'string' && /^https?:\/\//i.test(m.author.url) ? m.author.url : undefined;
   const obs = typeof m.engines?.obs === 'string' ? m.engines.obs.trim() : '';
-  const obsText = /^>=\s*\d+(\.\d+)*$/.test(obs) ? `OBS ${obs.replace(/^>=\s*/, '')} or newer` : obs ? `OBS ${obs}` : '';
+  // Relay Max has no OBS of the person's own for a template to need a version of: nothing is said.
+  const obsText = switcherName() ? '' : /^>=\s*\d+(\.\d+)*$/.test(obs) ? `OBS ${obs.replace(/^>=\s*/, '')} or newer` : obs ? `OBS ${obs}` : '';
   const kv = (label, value) => (value === null || value === undefined || value === '' ? null : [h('dt', label), h('dd', value)]);
   const aboutCard = cell(
     h('h2', 'About'),
@@ -857,7 +882,7 @@ export async function detail(view, ctx) {
             h('div.row', h('strong', `Version ${v.version}`), i === 0 ? badge('Newest', 'ok') : null, badge(originLabel(v.source))),
             h('div.small.muted', used.length
               ? ['Used by ', used.map((s, j) => [j ? ', ' : '', h('a', { href: overlayHref(s) }, s)])]
-              : v.source === 'bundled' ? 'No overlay uses it. It comes with the platform.' : 'No overlay uses it.')),
+              : v.source === 'bundled' ? `No overlay uses it. It comes with ${thePlatform()}.` : 'No overlay uses it.')),
           items.length ? menu('Options', items, { buttonClass: 'btn small', ariaLabel: `Options for version ${v.version}` }) : null);
       }))
       : h('p.muted', 'No versions are installed.'));
@@ -881,8 +906,8 @@ export async function detail(view, ctx) {
     pageHead(name, { crumbs: [{ label: 'Templates', href: '#/templates' }], actions: headActions }),
     h('div.stack',
       t.description || m.description ? h('p', t.description || m.description) : null,
-      t.hidden ? notice(['Hidden: Overlays → New overlay doesn\'t offer it. It stays installed, the overlays on it keep working, and Use template still makes one. ', canWrite ? h('a', { href: '#/settings/templates' }, 'Settings → Templates') : null].filter(Boolean)) : null,
-      outside ? notice(`This template was installed${where}, from outside the platform. Templates are code: this one runs in OBS and in the previews on this page.`, 'warn') : null,
+      t.hidden ? notice(['Hidden: Overlays → New overlay doesn\'t offer it. It stays installed, the overlays on it keep working, and Use template still makes one. ', canWrite ? h('a', { href: '#/settings/templates' }, `${settingsName()} → Templates`) : null].filter(Boolean)) : null,
+      outside ? notice(`This template was installed${where}, from outside ${thePlatform()}. Templates are code: this one runs in ${obsName()} and in the previews on this page.`, 'warn') : null,
       previewCard,
       h('div.grid.wide', scenesCard, actionsCard, feedsCard, aboutCard, versionsCard)));
 

@@ -430,10 +430,14 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await rows(t.page).first().waitFor({ timeout: 20_000 });
     await shot(t.page, 'max-desktop-recordings');
     const count = await rows(t.page).count();
-    const del = row(t.page, 'Señal principal #1 (final).mkv').getByRole('button', { name: 'Delete' });
+    const del = row(t.page, 'Señal principal #1 (final).mkv').getByRole('button', { name: 'Delete Señal principal #1 (final).mkv' });
     await del.click();
-    expect(await rows(t.page).count()).toBe(count); // one tap deletes nothing
-    await row(t.page, 'Señal principal #1 (final).mkv').getByRole('button', { name: 'Delete for good?' }).click();
+    // A dialog names the file and what happens; the focus is on Cancel, and nothing is deleted yet.
+    const ask = t.page.getByRole('alertdialog', { name: 'Delete "Señal principal #1 (final).mkv"?' });
+    await ask.getByText('Download it first if you want to keep it.').waitFor({ timeout: 10_000 });
+    expect(await ask.locator(':focus').textContent()).toBe('Cancel');
+    expect(await rows(t.page).count()).toBe(count);
+    await ask.getByRole('button', { name: 'Delete recording' }).click();
     await expect.poll(() => rows(t.page).count(), { timeout: 20_000 }).toBe(count - 1);
     expect(await row(t.page, 'Señal principal #1 (final).mkv').count()).toBe(0);
     expect(services.repos.audit.list({ limit: 5 }).find((e) => e.action === 'obs.recording.delete')?.detail).toBe('Señal principal #1 (final).mkv');

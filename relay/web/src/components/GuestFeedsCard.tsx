@@ -8,7 +8,7 @@ import { useLiveEvent } from '../state/live';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { Card } from './Card';
-import { ConfirmButton } from './ConfirmButton';
+import { ConfirmDialogButton } from './ConfirmDialog';
 import { FeedThumbnail } from './FeedThumbnail';
 import { GuestRoutesPanel } from './GuestRoutes';
 import { LivePlayerModal } from './LivePlayer';
@@ -97,6 +97,14 @@ export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAd
   );
 }
 
+/** What the three questions of an extra feed's row do, for the dialogs that ask first (`online`: someone is sending now). */
+export function guestKeyConsequence(action: 'rotate' | 'revoke' | 'remove', online: boolean): string {
+  const sender = online ? 'Whoever is sending now is disconnected, and the' : 'The';
+  if (action === 'rotate') return `${sender} old key stops working for good: copy the new ingest details and send them to whoever sends this feed.`;
+  if (action === 'revoke') return `${sender} key stops working for good: nobody can send this feed until you make a new key.`;
+  return `${sender} feed is deleted with its key, its pull link and its routes. Making it again gives it a new key.`;
+}
+
 function GuestRow({
   profileId,
   list,
@@ -125,6 +133,15 @@ function GuestRow({
       await fn();
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** The same for what a dialog asked first: a failure is the dialog's to show (ConfirmDialogButton). */
+  const confirmed = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await fn();
     } finally {
       setBusy(null);
     }
@@ -195,13 +212,14 @@ function GuestRow({
             <Button size="sm" variant="ghost" onClick={() => setRenaming(true)}>
               Rename
             </Button>
-            <ConfirmButton
+            <ConfirmDialogButton
               size="sm"
               variant="ghost"
-              confirmLabel={g.online ? 'Disconnects the sender. Sure?' : 'New key?'}
-              loading={busy === 'rotate'}
+              question={`New key for "${g.name}"?`}
+              consequence={guestKeyConsequence('rotate', g.online)}
+              confirmLabel="Make a new key"
               onConfirm={() =>
-                run('rotate', async () => {
+                confirmed('rotate', async () => {
                   await api.rotateGuestKey(profileId, g.slot);
                   toast.warn(`New key for ${g.name}. Copy the ingest details again and send them to whoever sends this feed.`);
                   onChanged();
@@ -209,38 +227,40 @@ function GuestRow({
               }
             >
               {g.key === 'revoked' ? 'New key' : 'Rotate key'}
-            </ConfirmButton>
+            </ConfirmDialogButton>
             {g.key === 'active' && (
-              <ConfirmButton
+              <ConfirmDialogButton
                 size="sm"
                 variant="ghost"
-                confirmLabel="Revoke? Nobody can send until a new key."
-                loading={busy === 'revoke'}
+                question={`Revoke the key of "${g.name}"?`}
+                consequence={guestKeyConsequence('revoke', g.online)}
+                confirmLabel="Revoke key"
                 onConfirm={() =>
-                  run('revoke', async () => {
+                  confirmed('revoke', async () => {
                     await api.revokeGuestKey(profileId, g.slot);
                     onChanged();
                   })
                 }
               >
                 Revoke key
-              </ConfirmButton>
+              </ConfirmDialogButton>
             )}
-            <ConfirmButton
+            <ConfirmDialogButton
               size="sm"
               variant="ghost"
-              confirmLabel="Remove it?"
-              loading={busy === 'remove'}
               aria-label={`Remove ${g.name}`}
+              question={`Remove the extra feed "${g.name}"?`}
+              consequence={guestKeyConsequence('remove', g.online)}
+              confirmLabel="Remove feed"
               onConfirm={() =>
-                run('remove', async () => {
+                confirmed('remove', async () => {
                   await api.removeGuestFeed(profileId, g.slot);
                   onChanged();
                 })
               }
             >
               Remove
-            </ConfirmButton>
+            </ConfirmDialogButton>
           </div>
         )}
         <PullLinkPanel profileId={profileId} target={{ slot: g.slot }} label={`extra feed "${g.name}"`} isAdmin={isAdmin} />

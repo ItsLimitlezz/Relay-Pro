@@ -79,6 +79,12 @@
   color: var(--text-faint);
   font-size: 0.75rem;
 }
+/* Paper: the faint ink is 4.3:1 on a tile's fill. */
+@media (prefers-color-scheme: light) {
+  .report-tile-hint {
+    color: var(--text-muted);
+  }
+}
 
 .report-details {
   margin-top: 14px;

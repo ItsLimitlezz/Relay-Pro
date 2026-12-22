@@ -5,7 +5,9 @@
 // defined once, in shared/shell.ts. Read-only, and nothing in it is secret.
 
 import type { FastifyPluginAsync } from 'fastify';
-import { shellResponse, shellStatus, SHELL_STATUS_PATH } from '../../../../shared/shell.js';
+import { SHELL_OBS_ROLES, shellResponse, shellStatus, SHELL_STATUS_PATH, VIDEO_CHIP_HREF } from '../../../../shared/shell.js';
+import { videoChip } from '../../../../shared/server-obs.js';
+import { VIDEO_OVERLAYS_PATH } from '../../../../shared/video-overlays.js';
 import { API_REVISION } from '../../api/openapi.js';
 import { studioOf } from '../../studio/index.js';
 import { editionOf } from '../../edition.js';
@@ -21,14 +23,22 @@ const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     const running = { version, commit: build?.commit ?? null, buildDate: build?.date ?? null, apiRevision: API_REVISION };
     // Relay Max: the CTD OBS item (/obs/) while CTD OBS on this server is on.
     const obsEnabled = obsOf(services)?.status().enabled === true;
-    return reply.header('cache-control', 'no-store').send(shellResponse(req.user, studioEnabled, running, obsEnabled, editionOf(services.config)));
+    const edition = editionOf(services.config);
+    // Relay Max: where the Studio's overlays are for the Switcher (routes/system-video-overlays.ts),
+    // said only while both run on this server and only to those who may use it. Never in Relay Pro.
+    const videoOverlays = edition === 'max' && studioEnabled && obsEnabled && SHELL_OBS_ROLES.includes(req.user.role) ? { videoOverlays: { path: VIDEO_OVERLAYS_PATH } } : {};
+    return reply.header('cache-control', 'no-store').send({ ...shellResponse(req.user, studioEnabled, running, obsEnabled, edition), ...videoOverlays });
   });
 
   app.get(SHELL_STATUS_PATH, { preHandler: requireUser }, async (req, reply) => {
     if (!req.user) return sendError(reply, 401, 'Not logged in', 'unauthenticated');
     // Pairing requests are an admin's to see (as GET /api/pairings): shellStatus leaves them out for others.
     const pairings = req.user.role === 'admin' ? services.pairings.list() : [];
-    return reply.header('cache-control', 'no-store').send(shellStatus(req.user.role, services.orchestrators.summaries(), pairings, Date.now()));
+    // Relay Max: the Video chip, worked out from the same status as on Relay's own pages.
+    const obs = editionOf(services.config) === 'max' ? obsOf(services) : null;
+    const chip = obs ? videoChip(obs.status()) : null;
+    const video = chip ? { video: { ...chip, ...(req.user.role === 'admin' ? { href: VIDEO_CHIP_HREF } : {}) } } : {};
+    return reply.header('cache-control', 'no-store').send({ ...shellStatus(req.user.role, services.orchestrators.summaries(), pairings, Date.now()), ...video });
   });
 };
 

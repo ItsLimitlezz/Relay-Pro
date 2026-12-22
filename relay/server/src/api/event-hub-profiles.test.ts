@@ -226,6 +226,29 @@ describe('profile.status and profiles.changed', () => {
     bus.emit('session', c);
     expect(events.find((e) => e.type === 'stream.status')!.src.profile).toBe('prof-c');
   });
+
+  it('studio.down is server-wide: one issue.raised per profile (a profile made later too), on each /status, cleared in each', () => {
+    events = [];
+    hub.studioHealth('restarting');
+    const raised = events.filter((e) => e.type === 'issue.raised');
+    expect(raised.map((e) => e.src.profile).sort()).toEqual([A, B].sort());
+    expect(raised[0]).toMatchObject({ src: { connection: 'core', platform: 'core' }, data: { id: 'studio.down', kind: 'studio.down', subject: { type: 'studio' }, update: false } });
+    expect(hub.status(A).issues.map((i) => i.id)).toEqual(['studio.down']);
+    expect(hub.openIssues(B).map((i) => i.id)).toEqual(['studio.down']);
+
+    profiles = [A, B, 'prof-c'];
+    states.set('prof-c', session({ profileId: 'prof-c' }));
+    events = [];
+    bus.emit('profiles-changed');
+    expect(events.filter((e) => e.type === 'issue.raised').map((e) => e.src.profile)).toEqual(['prof-c']);
+
+    events = [];
+    hub.studioHealth(null);
+    const cleared = events.filter((e) => e.type === 'issue.cleared');
+    expect(cleared.map((e) => e.src.profile).sort()).toEqual([A, B, 'prof-c'].sort());
+    expect(cleared[0]).toMatchObject({ data: { id: 'studio.down', resolution: 'recovered' } });
+    expect(hub.status(A).issues).toEqual([]);
+  });
 });
 
 describe('snapshot', () => {

@@ -211,3 +211,44 @@ test('a paired connection the import marked built in becomes the built-in one, k
   assert.equal(ms.pairings.length, 0, 'no pairing');
   assert.deepEqual(platform.overlays.bindingOf(platform.store.list('overlays', { limit: 10 }).find((d) => d.data.slug === 'takeover')), [`${id}/default`]);
 });
+
+// Relay says which product this is when it starts Overlay (SKP_PRODUCT_NAME: "Relay Pro" or "Relay
+// Max"), and what this server writes itself names it: the connection, its connector, a refusal,
+// the log. Without the variable every word is what it was.
+test('SKP_PRODUCT_NAME: the built-in connection, its connector and the server\'s own words name the product; a name a person gave stays', { timeout: 60000 }, async (t) => {
+  const { root, env } = await setup(t);
+  const managed = env; // Relay's own variables: the name is taken only together with them
+  // Before Relay said so: Relay Pro's name, as it always was.
+  const first = await boot(t, configFor(root, managed));
+  const id = builtins(first.platform)[0].id;
+  assert.equal(first.platform.connectors.get(id).name, BUILTIN_NAME);
+  assert.equal(first.platform.connectors.definitions().find((d) => d.id === 'ctd-multistream').name, 'CTD Relay');
+  await first.stop();
+
+  // Relay Max: the same connection (its id, its source, its token), named for the product.
+  const max = await boot(t, configFor(root, { ...managed, SKP_PRODUCT_NAME: 'Relay Max' }));
+  const c = builtins(max.platform)[0];
+  assert.deepEqual([c.id, c.name, c.source, c.connector, c.builtIn], [id, 'Relay Max (built in)', BUILTIN_SOURCE, 'ctd-multistream', true]);
+  const def = max.platform.connectors.definitions().find((d) => d.id === 'ctd-multistream');
+  assert.equal(def.name, 'Relay Max');
+  assert.doesNotMatch(JSON.stringify(def), /CTD Relay|CTD Overlay|Relay Pro/, 'its settings and guide say the product too');
+  await until(() => running(max.platform.connectors.get(id).health.status), 8000, 'connected');
+  const gone = await max.api('DELETE', `/connections/${id}`);
+  assert.equal(gone.status, 409);
+  assert.match(gone.body.detail, /^Relay Max \(built in\) is built into Relay Max and can't be deleted/);
+  const logged = max.entries.map((e) => `${e.msg} ${JSON.stringify(e)}`).join('\n');
+  assert.match(logged, /the built-in Relay Max connection was brought up to date/);
+  assert.doesNotMatch(logged, /CTD Relay|Relay Pro/);
+  assert.equal((await max.api('PATCH', `/connections/${id}`, { name: 'Main rig' })).status, 200);
+  await max.stop();
+
+  // A name a person gave it stays; as Relay Pro, the connector is Relay Pro, never "CTD Relay".
+  const pro = await boot(t, configFor(root, { ...managed, SKP_PRODUCT_NAME: 'Relay Pro' }));
+  assert.equal(pro.platform.connectors.get(id).name, 'Main rig');
+  assert.equal(pro.platform.connectors.definitions().find((d) => d.id === 'ctd-multistream').name, 'Relay Pro');
+  assert.equal((await pro.api('PATCH', `/connections/${id}`, { name: 'Relay Max (built in)' })).status, 200);
+  await pro.stop();
+  const again = await boot(t, configFor(root, { ...managed, SKP_PRODUCT_NAME: 'Relay Pro' }));
+  assert.equal(again.platform.connectors.get(id).name, BUILTIN_NAME, 'the name it had as Relay Max follows the product back');
+  await again.stop();
+});

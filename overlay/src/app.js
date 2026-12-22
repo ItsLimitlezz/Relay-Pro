@@ -49,6 +49,7 @@ import { templateRoutes } from './templates/api.js';
 import { createTemplateListing } from './templates/listing.js';
 import { createGithub, githubRoutes } from './templates/github.js';
 import { createTemplateSources } from './templates/sources.js';
+import { relayName, setProductName } from './product.js';
 import { VERSION } from './version.js';
 
 // code: 'locked' when another process holds the data directory, else 'startup'.
@@ -75,6 +76,8 @@ export class StartupError extends Error {
 // github: test hooks for GitHub's device sign-in ({ secondMs }: how long a second of its polling
 // interval is).
 export function openData(config, { log, templateDirs = [], purpose = 'platform', ffmpeg, media: mediaOptions = {}, fetch, sourceLimits, lookup, clock = {}, readOnly = false, connectors: connectorOptions = {}, github: githubOptions = {} }) {
+  // The product's name in this server's own words, before anything that writes one (product.js).
+  setProductName(config.productName);
   ensureDir(config.dataDir, 'data directory', 'SKP_DATA_DIR');
   ensureDir(config.configDir, 'config directory', 'SKP_CONFIG_DIR', 0o700);
   let lock;
@@ -314,7 +317,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // Relay Pro §3: inside Relay Pro, the built-in CTD Relay connection (no pairing), made or brought
   // up to date before the connections start (connectors/builtin-relay.js).
   const builtinRelay = config.relayInternal ? createBuiltinRelay({ host: connectors, link: config.relayInternal, bus, log: log.child('connectors') }) : null;
-  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error('the built-in CTD Relay connection could not be made', { err: err.message }));
+  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error(`the built-in ${relayName()} connection could not be made`, { err: err.message }));
   connectors.start().catch((err) => log.error('connections could not start', { err }));
   builtinRelay?.watch();
 
@@ -391,24 +394,31 @@ export function ownHosts(server, configuredHost, { exposure = 'local', extra = [
 }
 
 // The addresses OBS on another machine opens this platform's overlays at (06 §6.11):
-// { url, addresses: { local?, public?, default }, localProblem? } or { problem }.
+// { url, addresses: { local?, public?, builtin?, default }, localProblem? } or { problem }.
 // - public: SKP_PUBLIC_URL (always https://: config.js refuses anything else, and so does this).
 // - local: in lan and public modes, the first SKP_HOSTS name that is on the local network, with the
-//   port it names or the one the platform listens on (the NAS sets SKP_HOSTS=192.168.1.50:4850 →
-//   http://192.168.1.50:4850). A name that is a public IP address, or the public URL's host, is
+//   port it names or the one the platform listens on (the NAS sets SKP_HOSTS=192.0.2.50:4850 →
+//   http://192.0.2.50:4850). A name that is a public IP address, or the public URL's host, is
 //   never shared as the local address: that would be a public http:// URL, keys in the clear.
 // - url (what apps that know one address use, like older CTD OBS plugins) is the public address
 //   when there is one, else the local one: what it was before both were shared, so no existing
 //   browser source changes. addresses.default says which it is.
 // The machine's own addresses are never guessed: inside a container they aren't the ones the
 // network sees.
+// - builtin: inside Relay Max only (SKP_RELAY_EDITION=max, set by Relay), this platform's own port
+//   on loopback (http://127.0.0.1:4848). Relay Max's video engine runs on this machine, so that
+//   address always works for it, with nothing to set. It is its own entry, named for what it is: an
+//   app on another machine can't open it, and never takes it for the local network's address. It
+//   is the one url and the URLs use (default: 'builtin') only while no other address is known;
+//   with a public or a local one, those are shared exactly as before, and builtin beside them.
 export function shareBase(config, { scheme, port }) {
   const pub = typeof config.publicUrl === 'string' && /^https:\/\//i.test(config.publicUrl) ? new URL(config.publicUrl).origin : undefined;
   const local = localBase(config, { scheme, port, publicHost: pub ? new URL(pub).hostname : undefined });
-  if (!pub && !local.url) return { problem: local.problem };
+  const builtin = config.relayEdition === 'max' ? `${scheme}://127.0.0.1:${port}` : undefined;
+  if (!pub && !local.url && !builtin) return { problem: local.problem };
   return {
-    url: pub || local.url,
-    addresses: { ...(local.url ? { local: local.url } : {}), ...(pub ? { public: pub } : {}), default: pub ? 'public' : 'local' },
+    url: pub || local.url || builtin,
+    addresses: { ...(local.url ? { local: local.url } : {}), ...(pub ? { public: pub } : {}), ...(builtin ? { builtin } : {}), default: pub ? 'public' : local.url ? 'local' : 'builtin' },
     ...(local.problem ? { localProblem: local.problem } : {}),
   };
 }
@@ -416,7 +426,7 @@ export function shareBase(config, { scheme, port }) {
 // The local network address of shareBase: { url } or { problem }.
 function localBase(config, { scheme, port, publicHost }) {
   if (config.exposure === 'local') {
-    return { problem: 'This platform answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can\'t open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine\'s address (like 192.168.1.50:4850).' };
+    return { problem: 'This platform answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can\'t open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine\'s address (like 192.0.2.50:4850).' };
   }
   const hosts = config.hosts || [];
   const first = hosts.find((h) => {
@@ -425,15 +435,15 @@ function localBase(config, { scheme, port, publicHost }) {
   });
   if (!first) {
     return { problem: hosts.length
-      ? 'SKP_HOSTS names no address on the local network (a public one is never shared over plain http://): add this machine\'s LAN address (like 192.168.1.50:4850).'
-      : 'This platform doesn\'t know the address the network reaches it at: set SKP_HOSTS to it (like 192.168.1.50:4850), or SKP_PUBLIC_URL.' };
+      ? 'SKP_HOSTS names no address on the local network (a public one is never shared over plain http://): add this machine\'s LAN address (like 192.0.2.50:4850).'
+      : 'This platform doesn\'t know the address the network reaches it at: set SKP_HOSTS to it (like 192.0.2.50:4850), or SKP_PUBLIC_URL.' };
   }
   const withPort = /:\d+$/.test(first) && !first.endsWith(']') ? first : `${first}:${port}`;
   const bare = (scheme === 'https' && withPort.endsWith(':443')) || (scheme === 'http' && withPort.endsWith(':80')) ? withPort.replace(/:\d+$/, '') : withPort;
   return { url: `${scheme}://${bare}` };
 }
 
-// "192.168.1.50:4850" → "192.168.1.50", "[fd00::1]:80" → "fd00::1", "nas.home.arpa" → itself.
+// "192.0.2.50:4850" → "192.0.2.50", "[fd00::1]:80" → "fd00::1", "nas.home.arpa" → itself.
 function hostOf(entry) {
   try { return normalizeIp(new URL(`http://${entry}`).hostname); } catch { return undefined; }
 }

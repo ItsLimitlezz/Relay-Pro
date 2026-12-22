@@ -133,7 +133,7 @@ describe('mergeStudioApi', () => {
 
   it('skips what is not under /api/v1/ and the hidden first segments', () => {
     const paths = Object.keys(merged().paths);
-    expect([...STUDIO_HIDDEN].sort()).toEqual(['auth', 'openapi.json', 'setup', 'tokens', 'users']);
+    expect([...STUDIO_HIDDEN].sort()).toEqual(['auth', 'openapi.json', 'relay', 'setup', 'tokens', 'users']);
     for (const hidden of ['/studio/setup', '/studio/auth/login', '/studio/users', '/studio/users/{id}', '/studio/tokens', '/studio/openapi.json']) expect(paths).not.toContain(hidden);
     expect(paths.filter((p) => p.includes('healthz') || p.includes('v2') || p === '/studio' || p === '/studio/')).toEqual([]);
   });

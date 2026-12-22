@@ -18,11 +18,12 @@ import { CONTROL_RE, jsonBytes } from './json.js';
 import { PAIRING_POLL_INTERVAL_SEC, PAIRING_SCOPES, TOKEN_NAME_MAX } from './pairing.js';
 import { SCOPE_UPGRADE_APP_NAME_MAX, SCOPE_UPGRADE_REASON_MAX } from './scope-upgrade.js';
 import { apiProfile, buildApiIngest } from './profiles.js';
-import { buildObsBuiltinIngest, isObsBuiltinRequest, isObsBuiltinToken } from './obs-builtin.js'; // Relay Max
+import { buildObsBuiltinIngest, isObsBuiltinRequest, isObsBuiltinToken, obsBuiltinOverlays } from './obs-builtin.js'; // Relay Max
 import { isBuiltinToken } from '../studio/internal-link.js';
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
 import type { V1Context } from './v1.js';
+import { brandOf } from '../edition.js';
 import { mediaHostname } from '../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 import { isTunnelRequest } from '../tunnel/trust.js'; // Relay Pro §5
 
@@ -219,7 +220,10 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
   app.get('/profiles/:id/overlays', { preHandler: requireToken('apps:read') }, async (req, reply) => {
     const id = pathProfile(req, reply);
     if (id === null) return reply;
-    return reply.header('cache-control', 'no-store').send({ items: overlaysFor(services.apps.list(), id) });
+    const items = overlaysFor(services.apps.list(), id);
+    // Relay Max: the video engine on this server gets each overlay at the loopback address the
+    // Studio shared for it; every other client gets them as they were registered.
+    return reply.header('cache-control', 'no-store').send({ items: isObsBuiltinRequest(services, req, authOf(req).token) ? obsBuiltinOverlays(items) : items });
   });
 
   // ---- connected apps ----
@@ -493,7 +497,7 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     // Relay Pro's own tokens (the Studio's, the CTD OBS on this server's) have a fixed list of
     // scopes: nothing a child asks for, and no click of an admin, adds to it.
     if (isBuiltinToken(services.repos.settings, token.id) || isObsBuiltinToken(services, token)) {
-      return sendProblem(reply, 403, 'denied', "This token is Relay Pro's own; its scopes are fixed.");
+      return sendProblem(reply, 403, 'denied', `This token is ${brandOf(services.config)}'s own; its scopes are fixed.`);
     }
     if (!tokenLimited(upgradeLimiter, token.id, reply, 'scope upgrade requests')) return reply;
     const parsed = UpgradeBody.safeParse(req.body ?? {});

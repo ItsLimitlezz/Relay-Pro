@@ -71,6 +71,14 @@ test('Connect to CTD Relay: the code until it is approved there, then connected,
   ms.setProfileStatus('p-dprtmnt', 'live');
   await page.waitFor('/DPRTMNT · Live/.test(document.querySelector("[data-view]").innerText)', 20000);
   assert.equal(await page.eval('document.documentElement.scrollWidth > innerWidth + 1'), false, 'no sideways scrolling on a phone');
+  // Turned off by keyboard: the button waited and was drawn again, and the one in its place has the focus.
+  const onSwitch = (text) => `document.activeElement.dataset.switch && document.activeElement.textContent === ${JSON.stringify(text)}`;
+  await page.eval('(() => { const b = document.querySelector("[data-switch]"); b.focus(); b.click(); })()');
+  await page.waitFor(onSwitch('Turn on'), 10000);
+  await page.goto(`${platform.url}/?list=1#/connections`);
+  await page.waitFor('document.querySelector("article.card [data-switch]")', 15000);
+  await page.eval('(() => { const b = document.querySelector("article.card [data-switch]"); b.focus(); b.click(); })()');
+  await page.waitFor(onSwitch('Turn off'), 10000);
   assert.deepEqual(page.problems.slice(before), []);
 });
 

@@ -79,6 +79,8 @@ export interface StudioSupervisorOptions {
   prepare?: () => void;
   /** True once the child serves (default: GET http://127.0.0.1:<port>/healthz answers 200). */
   ready?: () => Promise<boolean>;
+  /** Runs each time the child has become ready (every start and restart). Never throws into Relay. */
+  onReady?: () => void;
   readyIntervalMs?: number;
   backoff?: Partial<StudioBackoff>;
   stopTimeoutMs?: number;
@@ -350,6 +352,11 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
           if (ok) {
             setState('running');
             log.info({ pid: proc.pid, port: opts.port }, `${name} is running`);
+            try {
+              opts.onReady?.();
+            } catch (err) {
+              log.warn({ error: err instanceof Error ? err.message : String(err) }, `${name}: what runs when it is ready failed`);
+            }
           } else pollReady(proc);
         },
         () => pollReady(proc),

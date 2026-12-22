@@ -7,7 +7,8 @@ import { ProfileTag } from '../components/ProfileBadge';
 import { LiveProfilesIndicator, ProfileSwitcherView } from '../components/ProfileSwitcher';
 import { AuthProvider } from '../state/auth';
 import { ProfileContext, STATIC_PROFILE_CONTEXT, type ProfileContextValue } from '../state/profile';
-import { ColorPicker, ProfileForm, ProfilesList } from './ProfilesPage';
+import { ColorPicker, deleteProfileConsequence, ProfileForm, ProfilesList } from './ProfilesPage';
+import { DesignedOverlaysNote } from './settings/OverlayTab';
 import { IngestCard } from './settings/ObsTab';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -96,6 +97,21 @@ describe('profiles page (static render)', () => {
     expect(custom).toContain('swatch-custom is-checked');
     expect(custom).toContain('value="#123456"');
     expect(html(<ColorPicker value={null} onChange={noop} />)).toMatch(/<input type="radio"[^>]*checked=""/);
+  });
+});
+
+describe('deleting a profile, and the basic chat overlay', () => {
+  it('the dialog lists what goes with the profile (Relay Max hands out no stream keys)', () => {
+    expect(deleteProfileConsequence(false)).toBe(
+      'Everything set up for this profile is deleted for good: its accounts, destinations, OBS stream keys, chat overlay, show set-up, assets, and the API tokens limited to it. Other profiles are not touched.',
+    );
+    expect(deleteProfileConsequence(true)).not.toContain('stream keys');
+  });
+
+  it('the basic chat overlay tab points at the designed ones under Templates', () => {
+    expect(html(<DesignedOverlaysNote />)).toBe(
+      '<p class="muted small">This is the plain chat overlay. Designed chat overlays are under <a href="/studio/#/templates">Templates</a>.</p>',
+    );
   });
 });
 

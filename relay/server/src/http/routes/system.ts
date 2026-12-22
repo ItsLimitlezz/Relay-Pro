@@ -8,6 +8,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { TranscodeSettingsResponse } from '../../../../shared/api.js';
 import { MAX_WORKERS_LIMIT } from '../../../../shared/transcode.js';
+import type { StudioStatusResponse } from '../../../../shared/studio-status.js';
 import { transcodeCapabilitiesFor } from '../../media/transcode-capabilities.js';
 import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/transcode-settings.js';
 import type { AppServices } from '../../services.js';
@@ -22,6 +23,7 @@ import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
+import { registerVideoOverlayRoutes } from './system-video-overlays.js';
 
 /** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
 const NO_ENGINE = 'This server has no video engine';
@@ -84,7 +86,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   // disabled, its pid, restarts and last exit (docs/relay-pro/STUDIO.md).
   app.get('/api/system/studio', { preHandler: requireUser }, async (_req, reply) => {
     const studio = studioOf(services);
-    const status = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
+    const status: StudioStatusResponse = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
     return reply.header('cache-control', 'no-store').send(status);
   });
 
@@ -111,6 +113,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   registerVideoSettingsRoutes(app, services);
   // Relay Max, the Recordings page: the engine's recordings, listed, downloaded and deleted through Relay.
   registerRecordingsRoutes(app, services);
+  // Relay Max, "Add to the Switcher": the Studio's overlays as browser sources in the engine's scenes.
+  registerVideoOverlayRoutes(app, services);
 
   // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
   app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {

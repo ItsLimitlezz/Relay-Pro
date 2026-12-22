@@ -31,6 +31,18 @@ State: `GET /api/system/studio` (any signed-in user) gives `{ state, pid, port, 
 lastExit: { code, signal, at, uptimeMs }, problem, since }`, with `state` one of `starting`,
 `running`, `restarting`, `stopped`, `disabled`. `GET /healthz` adds `"studio": "<state>"`.
 
+**One health view.** A Studio that should run and doesn't is one of Relay's issues, kind
+`studio.down` (relay/docs/API.md §17.2; `relay/server/src/studio/health.ts` decides, looking at the
+supervisor's state every second): "Overlays and shows aren't running", with what to do, on the
+Dashboard, in the issue history, the sound and notification alerts and the API's `issue.*` events.
+It is raised once the Studio has not been running for 20 s (a run shorter than 10 s doesn't count
+as up, so a crash loop is caught), at once when it stopped on a configuration error or could not be
+set up (Overlay's files not found, a wrong `STUDIO` or `OVERLAY_PORT`), and cleared when it has run
+for 10 s. A normal start, a single restart and `STUDIO=off` raise nothing. It is server-wide, so it
+is open in every profile: critical where a session is running, a warning elsewhere. Its text never
+carries the supervisor's `problem` (that can name paths): the log has it. Settings → About shows
+the state in a row, "Overlays and shows".
+
 ## Addresses
 
 | Path on Relay's port (8443) | Goes to Overlay at |
@@ -166,7 +178,7 @@ have the same header, the same menu and the same look, and each item of the menu
 page in whichever half it is.
 
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
-Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, Profile.
+Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
 Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
 signed-in person while the Studio is on; the rest are Relay's pages, with Destinations, Accounts
 and Settings for Relay admins. Relay's web UI renders it from that file (Studio pages are full
@@ -192,6 +204,10 @@ off the answer is byte for byte what it was, so there is no field for it: a page
 on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
 down to 1101 px, where the menu goes behind its button, in both halves
 (`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
+Also Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
+Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
+are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
+(`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
 `account` is more links of the account menu for this person. `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.
@@ -200,7 +216,10 @@ admin is in the plan, section 9.
 color, status, startedAt, testMode }], pairings: [{ id, appName, code, expiresAt }] }`: every
 streaming profile with its live situation, the default one first, and for an admin the pairing
 requests still waiting (nobody else gets any). Relay's web UI has these from its live socket; a
-Studio page asks this route every `live.everyMs` (5 s) while its tab shows.
+Studio page asks this route every `live.everyMs` (5 s) while its tab shows. In Relay Max, while video is on,
+the answer also has `video: { label, tone, pulse, quiet, href? }`: the header's Video chip, the same
+word as on Relay's own pages (`relay/shared/server-obs.ts` `videoChip`), and for an admin where to
+read more. Never the reason of a problem.
 
 **The Studio's side.** In managed mode ([SIGN-IN.md](SIGN-IN.md)) the admin UI fetches
 `/api/pro/shell` at the origin's root with the session cookie and draws Relay's header from it
@@ -225,6 +244,47 @@ Relay Max; both are made by `npm run icons` in `relay/`), the page's own words s
 Relay Pro (`overlay/src/ui/names.js`), and a theme or an accent chosen in the Studio is not
 applied (the page, like its header, has Relay's colours and follows the system).
 
+**The frame from the first paint.** Going between a page of Relay's and a page of the Studio's is
+a full page load, and that stays. So that the frame doesn't vanish on each one, both halves draw it
+before anything has been asked, from what this browser remembers (`localStorage`, this origin):
+
+| Key | Written by | What |
+|---|---|---|
+| `relaypro.brand` | both | The product, "Relay Pro" or "Relay Max". Nobody's own: it stays after a sign-out. |
+| `relaypro.who` | Relay's web UI | `{ v, id, username, role }`: who the frame was last drawn for. |
+| `relaypro.build` | Relay's web UI | `{ v, version, commit, buildDate, apiRevision }`: the footer's line. |
+| `skp.pro.frame` | the Studio | `{ v, id, role, shell }`: the last `GET /api/pro/shell` answer as the Studio checked it, and the Studio session it was for. |
+
+Nothing in them is secret (a name, a role, a menu, a build), and none of them decides what a
+person may do: the pages behind the frame check the session as they always did. The three that are
+a person's are dropped at a sign-out in either half and when a session turns out to be over.
+
+- **Relay's web UI** (`web/src/App.tsx`, `state/frame.ts`): while `GET /api/auth/me` is on its way,
+  the frame is drawn for the person remembered (their menu by role, their name, the footer), with
+  the page's spinner inside it; the answer takes its place in the same elements. With nobody
+  remembered it is the spinner alone, as before (signed out, the next page is the sign-in page,
+  which has no frame). The built page's `<script>` has `blocking="render"` (`vite.config.ts`) and
+  the first render is synchronous (`main.tsx`), so the first thing a browser draws is the frame.
+- **The Studio** (`overlay/src/ui/first-paint.js`, `pro-shell.js`: `recall`, `remember`, `forget`;
+  `app.js`): a small script in `<head>` holds the frame's place and Relay's colours before anything
+  is drawn; `app.js`, asked for with `blocking="render"`, then draws the header from the remembered
+  shell and asks for the session, the shell, the settings and the page's file at once. What is read
+  back from storage is checked exactly as Relay's answer is. When the session answers and it is
+  someone else's (another person, or another role), the remembered menu goes at once and the frame
+  alone stays (the name, an empty menu row marked busy) until Relay's answer says what theirs is.
+  Relay's answer replaces the header only where it differs. If Relay gives no shell on that page
+  load, the Studio's own header is the one, as with nothing remembered, and the memory is dropped.
+  Only under a path (`/studio/`): on the Studio's own port nothing is read and nothing changes.
+- **One loading look**: a 32 px ring in the middle of the room between the header and the footer,
+  in both halves (`.main > .full-center` in Relay, `.loading-page` in the Studio). The header's
+  fonts and mark are asked for with the page (`<link rel="preload">` in Relay's page; the Studio's
+  first script adds the same), so its words don't change face a moment after they appear.
+- A browser that doesn't know `blocking="render"` draws once before the script has run, and one
+  that does may still, now and then, draw a frame between having the script and running it. In the
+  Studio that frame has the header's place held (the bar's height and colours, the spinner) and
+  the header's content comes a frame or two later; in Relay it is the empty page. Nothing moves
+  in either.
+
 **The page frame**, as Relay's web UI builds it (`relay/web/src/components/AppShell.tsx`; the
 header's rules are the block "The header, the same in both halves" in `relay/web/src/styles.css`).
 The Studio draws the same structure with the same look, each class with `pro-` before it
@@ -247,7 +307,7 @@ header.topbar                       sticky; two rows on wide screens (--topbar-h
     div.user-menu
       button.user-button            span.avatar (first letter) + span.user-name.truncate
       div.menu[role="menu"]         div.menu-header (name, "Administrator" / "Operator"),
-                                    a.menu-item "Profile & security" (/profile),
+                                    a.menu-item "Account & security" (/profile),
                                     a.menu-item … the shell's `account` links (not an admin, the Studio on),
                                     button.menu-item.is-danger "Log out"
   nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below
@@ -308,12 +368,60 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
 | `SKP_HOSTS` | unless set (in Relay's environment or `hosts` in Overlay's `config.json`), what Relay knows: the OBS ingest host setting, `LAN_HTTP_HOST`, this machine's LAN addresses (not inside a container), the public address' host; LAN ones first (`studio/hosts.ts`, read at every start). Overlay builds the overlay URLs it shares with CTD OBS for them |
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
-| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
-| `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token "Relay Pro Studio (built in)" Relay issues at startup. Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
+| `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)** (**Relay Max (built in)** in Relay Max: see `SKP_PRODUCT_NAME`), following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
+| `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token Relay issues at startup, named "Relay Pro Studio (built in)" in Relay Pro and "Relay Max overlays (built in)" in Relay Max (Settings → API shows this product's name for it, whichever it was issued as; Relay finds it by its id). Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
+| `SKP_RELAY_EDITION` | `pro` or `max`: which product this Relay is (`RELAY_EDITION`). Always set by Relay, whatever its own environment says. With `max`, Overlay also shares its overlays at `http://127.0.0.1:<OVERLAY_PORT>`, for the video engine on the same machine: see below |
+| `SKP_PRODUCT_NAME` | Always set, last (an operator's own value never reaches Overlay): `Relay Pro` or `Relay Max`, the product this server is (`RELAY_EDITION`). Words only: see below |
+
+### The product's name in Overlay's own words (`SKP_PRODUCT_NAME`)
+
+Overlay's server does not know which of the two products it is a part of; its pages learn it from
+the header's answer (`GET /api/pro/shell`), but what the server writes itself has no header to ask:
+a connection's name, a connector's name and guide, a refusal's message, a line of the log. So Relay
+says it at every start, and `overlay/src/product.js` is where those words ask.
+
+- **What follows it.** The built-in connection is made as **`<name> (built in)`**, and one this
+  code named before (`Relay Pro (built in)`, `Relay Max (built in)`, `CTD Relay (built in)`) is
+  renamed at the next start; a name a person gave it stays. The `ctd-multistream` connector's name,
+  settings help and guide say the product, never "CTD Relay" (on Connections and in an overlay's
+  Fed by: "Relay Max · feeds chat, alerts…"). Messages about being run by Relay say it ("sign in to
+  Relay Max"), and so do the log's lines.
+- **What never follows it.** Ids, scopes, stored values, API fields and anything a client matches
+  on: the connector is still `ctd-multistream`, the connection's `source` still `relay-pro`. Overlay
+  does nothing differently for the name, and it is not how anything learns the edition.
+- **Checked.** 2 to 40 characters: letters, digits and single spaces, starting with a letter. A
+  value that is anything else is left out with a warning at startup, and so is one set without
+  Relay's own variables (`SKP_RELAY_IDENTITY_FILE` or the internal link): a name never stops
+  Overlay, and CTD Overlay on its own keeps its words whatever the variable says.
+- **Without it** every word is what it was before Relay Max: "Relay Pro" where a sentence is about
+  being run by Relay, "CTD Relay" and "CTD Overlay" elsewhere.
+- **OBS or the Switcher** is not decided here. Relay Max's pages say "the Switcher" where Relay
+  Pro's say "OBS" from the header's answer (`words.switcher`, `overlay/src/ui/names.js`): the
+  server's own words name the product only.
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
 in `studioChildEnv` (functions read at every start).
+
+**`SKP_RELAY_EDITION=max`: the overlays are shared with the Switcher with nothing set.** The
+video engine of Relay Max runs on the same machine as Overlay, so Overlay's own port on loopback
+always works for it. In Relay Max that address is one of the addresses Overlay shares
+(`addresses.builtin` beside `local` and `public`: `overlay/src/app.js` `shareBase`):
+
+- With an address on the local network (`SKP_HOSTS`) or a public one (`SKP_PUBLIC_URL`), those
+  are what the overlay URLs use, exactly as in Relay Pro. An OBS plugin on another machine gets
+  an address it can open, never loopback. `builtin` is only named beside them.
+- With neither, the overlay URLs use the loopback address (`default: "builtin"`). So the overlays
+  are shared all the same, and no warning asks for `SKP_HOSTS`. An app on another machine reads
+  `builtin` as what it is; it never passes for a local network address.
+- Relay gives the engine's own built-in token the loopback address in every case: on
+  `GET /api/v1/profiles/{id}/overlays` over the internal link, the origin of each URL (and of its
+  scene URLs) is the `builtin` one, and `meta.addresses` says `local` is that
+  (`relay/server/src/api/obs-builtin.ts`). No other token gets that answer.
+
+In Relay Pro (`SKP_RELAY_EDITION=pro`) none of this exists: no `builtin` address, and what is
+shared and warned about is as it was. Putting an overlay into a scene is Relay's own doing in
+Relay Max: [OBS.md](OBS.md) → Overlays in the Switcher.
 
 Moving over from regular CTD Overlay: `relay-pro import` puts its `/data` in `$DATA_DIR/overlay`
 and its `/config` (with its master key) in `$DATA_DIR/overlay-config`, and makes its paired CTD

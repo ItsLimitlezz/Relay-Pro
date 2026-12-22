@@ -5,7 +5,7 @@ import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { ConfirmButton } from '../components/ConfirmButton';
+import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Field';
 import { PlusIcon } from '../components/icons';
@@ -29,6 +29,7 @@ import {
 } from '../state/assets';
 import { errorMessage } from '../state/errors';
 import { useProfileContext } from '../state/profile';
+import { useStudioEnabled } from '../state/shell';
 import './settings/admin.css';
 import './assets.css';
 
@@ -51,6 +52,7 @@ let nextKey = 1;
 export default function AssetsPage() {
   const { isAdmin } = useAuth();
   const { profiles } = useProfileContext();
+  const studio = useStudioEnabled();
   const [data, setData] = useState<AssetsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -66,12 +68,11 @@ export default function AssetsPage() {
     void load();
   }, [load]);
 
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const remove = async (a: AssetItem) => {
     try {
       await api.assets.remove(a.id);
       toast.success(`${a.name} deleted.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
     } finally {
       void load();
     }
@@ -85,6 +86,7 @@ export default function AssetsPage() {
       loadError={loadError}
       onReload={() => void load()}
       onDelete={remove}
+      studio={studio}
     />
   );
 }
@@ -97,19 +99,31 @@ export interface AssetsViewProps {
   loadError: string | null;
   onReload: () => void;
   onDelete: (a: AssetItem) => Promise<void>;
+  /** The Studio is on: say that an overlay's own files go to its Media page. */
+  studio?: boolean;
 }
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
-export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete }: AssetsViewProps) {
+/** What goes here: the files of the OBS set-ups CTD OBS saves per profile (shared/api.ts: Assets). */
+export const ASSETS_INTRO = 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
+/** The Studio's Media page (a full page load): where an overlay's pictures, video and sounds go. */
+export const STUDIO_MEDIA_HREF = '/studio/#/media';
+
+export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <h1>Assets</h1>
           <p>
-            Files the OBS show set-ups use, such as colour LUTs.{' '}
+            {ASSETS_INTRO}{' '}
             {isAdmin ? 'Upload a file, name it and choose which profile it is for.' : 'Only admins can upload or delete files.'}
           </p>
+          {studio && (
+            <p>
+              Pictures, video and sounds for overlays go to <a href={STUDIO_MEDIA_HREF}>Media</a>.
+            </p>
+          )}
         </div>
       </div>
 
@@ -142,6 +156,9 @@ export interface AssetsListProps {
   isAdmin: boolean;
   onDelete: (a: AssetItem) => Promise<void>;
 }
+
+/** What deleting a file does, for the dialog that asks first (server: routes/assets.ts). */
+export const DELETE_ASSET_CONSEQUENCE = 'The file is removed from the library for good: to use it in a set-up again you upload it again.';
 
 export function AssetsList({ data, profiles, isAdmin, onDelete }: AssetsListProps) {
   const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? id;
@@ -179,17 +196,19 @@ export function AssetsList({ data, profiles, isAdmin, onDelete }: AssetsListProp
                 </div>
                 {isAdmin && (
                   <div className="item-actions">
-                    <ConfirmButton
+                    <ConfirmDialogButton
                       size="sm"
                       variant="ghost"
                       disabled={blocked !== null}
-                      title={blocked ?? `Deletes ${a.name} from the library`}
-                      confirmLabel="Delete it?"
+                      title={blocked ?? undefined}
                       aria-label={`Delete ${a.name}`}
+                      question={`Delete "${a.name}"?`}
+                      consequence={DELETE_ASSET_CONSEQUENCE}
+                      confirmLabel="Delete file"
                       onConfirm={() => onDelete(a)}
                     >
                       Delete
-                    </ConfirmButton>
+                    </ConfirmDialogButton>
                   </div>
                 )}
               </li>

@@ -3,9 +3,10 @@
 In Relay Pro people sign in once, to Relay. Relay passes who they are to Overlay (the Studio) in a
 signed header on every request its proxy forwards to `/studio/`, and Overlay takes them as that
 user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) section 2. Code:
-`relay/server/src/studio/identity.ts`, `routes.ts`, `proxy.ts`; `overlay/src/auth/relay-identity.js`,
-`overlay/src/auth/index.js` (managed mode). CTD OBS Web (`/obs/`) takes the same sign-in with its
-own audience: [below](#ctd-obs-the-second-audience-relay-max).
+`relay/server/src/studio/identity.ts`, `routes.ts`, `proxy.ts`, `people.ts`;
+`overlay/src/auth/relay-identity.js`, `overlay/src/auth/index.js` (managed mode). CTD OBS Web
+(`/obs/`) takes the same sign-in with its own audience:
+[below](#ctd-obs-the-second-audience-relay-max).
 
 ## What people see
 
@@ -18,7 +19,7 @@ own audience: [below](#ctd-obs-the-second-audience-relay-max).
 - Overlay prints no setup code of its own; Relay's is the only one. Overlay's setup
   (`POST /api/v1/setup`) answers `409 managed`.
 - Every page of both halves has the same header ([STUDIO.md](STUDIO.md) → One interface), with
-  the signed-in person's menu at its right: their name and role, **Profile & security** (Relay's
+  the signed-in person's menu at its right: their name and role, **Account & security** (Relay's
   `/profile`: password, two-factor) and **Log out**.
 - **Log out**, on a Relay page or a Studio page, signs out of Relay and lands on Relay's sign-in
   page (`/login`). The Studio is signed out with it: Relay signs nothing for a request without a
@@ -27,6 +28,10 @@ own audience: [below](#ctd-obs-the-second-audience-relay-max).
   `x-csrf-token`), as `GET /api/pro/shell` describes it in `logout`.
 - Settings → Account in the Studio says the account is Relay Pro's: its password, two-factor,
   sessions and sign-out are in Relay.
+- People are added, removed and given a role in Relay (its Users page), and the Studio follows at
+  once ([Removed users and changed roles](#removed-users-and-changed-roles)): someone removed
+  loses the Studio and every API token they made there, someone made an operator is an operator
+  there too. The Studio's own Users page adds nobody (`POST /api/v1/users` answers `409 managed`).
 - Overlay pages (`/o/`, `/sdk/`, `/media/`) are not touched: they need no sign-in and carry their
   own keys, on Relay's port and on Overlay's own (4848). Overlay URLs are permanent.
 
@@ -85,7 +90,10 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
 
 - **Users.** Each Relay user is an Overlay user, found by Relay's user id (`relayId`), never by
   name. It is made the first time Relay sends it (no password), and its role and name follow
-  Relay's each time (a name another account has gets `-2`, `-3` …). Overlay's owner from before
+  Relay's each time (a name another account has gets `-2`, `-3` …), and whenever Relay's users
+  change, visited or not ([Removed users and changed roles](#removed-users-and-changed-roles)).
+  No account is made in Overlay itself: `POST /api/v1/users` answers `409 managed` (such an account
+  could never sign in). Overlay's owner from before
   Relay Pro (its own setup, or moved over from regular Overlay) becomes the Relay owner's account.
   If Relay's owner changes (the first admin removed or made an operator), the old owner becomes an
   admin when the new one is first seen, and the one who is no longer Relay's owner gets the role
@@ -93,11 +101,13 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
 - **Own sign-in off.** `POST /api/v1/auth/login` answers `403 managed`, except **break-glass**: the
   owner, with their Overlay password, from the local network (a private address), for when Relay
   is down. Their session works only from the local network. The owner's break-glass password is
-  set on the machine (`skp user password <owner>`), or is the one they had before Relay Pro.
+  set on the machine (`relay-pro skp user password <owner>` in the image), or is the one they had before Relay Pro.
   Sessions of anyone else are refused.
 - **API tokens** keep working: Overlay's (`skp_pat_…`) straight on port 4848 and through Relay at
   `/studio/api/` (Relay passes them on without a sign-in, Overlay checks them; LAN-only as before),
-  and the command line's local token on the machine. Relay checks only that the header looks like
+  and the command line's local token on the machine. A token is its user's: it never does more
+  than that user's role allows at the moment it is used, and it is refused once Relay has removed
+  the user. Relay checks only that the header looks like
   one, so it passes a token request on only to routes that need a token: never to Overlay's setup
   (`/api/v1/setup`), its sign-in, session and account routes (`/api/v1/auth/…`) or its OpenAPI
   document, which Overlay serves to anyone. Those need a Relay sign-in (signed out: Relay's `401`);
@@ -118,6 +128,81 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
   break-glass sign-in alike. `0.0.0.0/8`, TEST-NET, `198.18.0.0/15`, multicast, `240.0.0.0/4` and
   NAT64 (`64:ff9b::/96`) are nobody's LAN, though downloads still never go to them
   (`isPrivateAddress`, unchanged).
+
+## Removed users and changed roles
+
+Overlay makes and updates an account when its user visits, which says nothing of a user who never
+comes back. So Relay tells Overlay who its users are, all of them, and Overlay makes its accounts
+follow the list (`relay/server/src/studio/people.ts`; `reconcile` in `overlay/src/auth/index.js`).
+
+**What happens**
+
+| In Relay | In Overlay, without anyone visiting |
+| --- | --- |
+| A user is removed | Their account is **turned off** (`disabledAt`; `disabled: true` in `GET /api/v1/users`): its API tokens are refused (`401`), its sessions end, an event stream open on one of its tokens ends at its next check, and a header Relay signed for them earlier is refused. Nothing is deleted: the account, its tokens on file (the owner can still see and revoke them), what the person made and the audit log's entries stay. Audit: `user.disable` by `relay-pro` |
+| A role is changed | The account's role is changed at once (audit: `user.role`), and with it what each of its tokens may do (a token's scopes are cut to the role's each time it is used) |
+| The owner changes (the first admin removed or made an operator) | The new earliest admin is the owner here at once (their account is made if they never opened the Studio); the old one is an admin, then whatever the list says of them: their role, or turned off |
+| A removed user is added again | Relay gives them a new id, so they get a **new** account the first time they open the Studio (named `alex-2` while the old `alex` is still listed; the owner can delete the old one in the Studio's Users page). The old account stays off and its tokens stay refused |
+| The same user id is on the list again (Relay's database put back from a backup) | The account is turned on again, its tokens with it (audit: `user.enable`). Only a list does this, never a visit |
+
+Never touched: an account that is not a Relay user's (no `relayId`: Overlay's own from before
+Relay Pro, whose tokens keep working), and **the owner's account**. A list always names exactly one
+owner (Relay has had an admin since its setup, and never lets the last one go), and a list without
+one is refused whole, so no list can leave Overlay without its owner or lock out the break-glass
+sign-in. When Relay's owner changes, the break-glass sign-in is the new owner's: their password for
+it is set on the machine (`skp user password <owner>`), as on a new install; the one who is no
+longer Relay's owner can't use theirs any more.
+
+**When Relay sends it.** Each time the Studio becomes ready (every start and restart, so also
+after either half was down when a user changed), whenever Relay's users change (`POST`, `PATCH`
+and `DELETE /api/users`), and every 30 s whatever happened (a send that failed is made up for, and
+so is a change made past the routes, such as Relay's first setup). The whole list every time: a
+list is right whatever was missed before it. One at a time, in order. A send that fails is logged
+(one warning, then quietly until it works again) and tried again; it never fails or delays the
+request that changed the user.
+
+**The request.** Straight from Relay to Overlay's port over loopback, never through the proxy:
+
+```
+PUT /api/v1/relay/people
+x-relaypro-people: p1.<payload>.<mac>
+{ "users": [{ "id": "…", "name": "juan", "role": "admin", "owner": true }, …] }
+```
+
+| Part | What |
+| --- | --- |
+| `payload` | base64url of JSON `{ v: 1, iat, exp, jti, m, p, bh, run, seq }` |
+| `iat`, `exp`, `jti` | as in the identity header: 30 s, once |
+| `m`, `p` | `PUT` and `/api/v1/relay/people` |
+| `bh` | base64url of the SHA-256 of the body's bytes: the list is the one Relay signed |
+| `run`, `seq` | this start of Relay, and the list's number in it: an older list is never taken after a newer one |
+| `mac` | base64url of HMAC-SHA256(secret, `"p1." + payload`): the identity secret, another prefix, so an identity header is never a list and a list never an identity |
+| each user | Relay's id and username, `admin` or `operator`, and `owner` for the earliest admin: what the identity header says of them when they visit |
+
+Overlay takes it only when all of these hold (the header is checked before any of the body is
+read), and changes nothing otherwise:
+
+- the route exists in managed mode only;
+- the peer is loopback and the request was **not forwarded**: any `X-Forwarded-*`, `Forwarded`,
+  `X-Real-IP` or `Via` header refuses it, so nothing that came through a proxy is ever a list,
+  Relay's own proxy included (which also strips a client's `x-relaypro-*` headers, and answers
+  `404` itself for `/studio/api/v1/relay/…` and `/api/v1/studio/relay/…`, for a signed-in person,
+  an Overlay token and a Relay API token alike: `isRelayOnlyPath` in `people.ts`);
+- the MAC is right (constant time), it is in time, and `m` and `p` are this request;
+- the body's hash is `bh`; the `jti` is new; `run`/`seq` are later than the last list taken;
+- the list is one: not empty, each user `{ id, name, role, owner }` once, exactly one owner (an
+  admin). A list that isn't one is refused whole (`422`), the others `401` (`409` when stale).
+
+No sign-in gives this: not the owner's (signed in through Relay, or break-glass), not an API token
+of either half, not the command line's local token.
+
+**The later word wins.** A request Relay signed and a list can pass each other on the way, and an
+event stream is checked again at each heartbeat with the header that opened it. Both carry Relay's
+clock (`iat`), and Relay signs a person's header with their role as it is at that moment (someone
+removed in between gets none), so Overlay can order them: an identity header no newer than the
+last list is read as the list has it (not on it: refused; another role: the list's), and a list
+changes nothing of a user whom a newer header named (the next list, read later, will). An account
+that is off stays off whatever a header says.
 
 ## Tunnel visitors
 
@@ -220,6 +305,11 @@ else 403. CTD OBS can add a CSRF token derived from `sid`, as Overlay does.
   `web/src/router.test.ts` (back to the Studio or to CTD OBS Web after sign-in),
   `http/routes/shell.test.ts` (the sign-out `GET /api/pro/shell` describes, done as a Studio page
   does it: refused without the CSRF token, the session gone with it),
+  `studio/people.test.ts` (Relay's list of its users: what is sent and when, one at a time and
+  in order, checked by Overlay's own verifier, a failure logged once and sent again),
+  `studio/people.e2e.test.ts` (the real Overlay and Relay's real Users routes: a removed user's
+  token stops and the account is turned off, a role follows with nobody visiting, added again is a
+  new account, nobody but Relay sends the list, right after Overlay or Relay was down),
   `studio/obs-routes.test.ts` (CTD OBS: roles, header stripping, replay, audience mix-up both ways
   and against Overlay's verifier, path traversal, oversized and cross-site requests, SSE and
   WebSockets, the 503 and 502), `studio/obs-proxy.e2e.test.ts` (the real stand-in CTD OBS under
@@ -227,13 +317,20 @@ else 403. CTD OBS can add a CSRF token derived from `sid`, as Overlay does.
   Overlay's verifier and the child's, signed out with no connection made).
 - Overlay (`node --test`): `test/relay-identity.test.js` (forged, expired, replayed, misdirected and
   non-loopback headers; role mapping and the owner; break-glass, refused from reserved addresses;
-  tokens; CSRF; the LAN-only rule), `test/net-exposure.test.js` (which client addresses are LAN).
+  tokens; CSRF; the LAN-only rule; Relay's list of its users: removed, demoted, added again, the
+  owner and the break-glass sign-in, accounts that are not Relay's, every way a list is refused,
+  a header and a list that passed each other; no account made in managed mode),
+  `test/net-exposure.test.js` (which client addresses are LAN).
 
 ## Open
 
-- A Relay user removed in Relay keeps their Overlay account and its API tokens until the owner
-  removes it in the Studio's Users page (Relay doesn't tell Overlay).
-- Overlay accounts made in the Studio's Users page can't sign in (managed mode): people are added
-  in Relay.
+- A removed user's account stays in the Studio's Users page, turned off, and keeps its name:
+  someone added again under the same name is `name-2` there until the owner deletes the old
+  account. The Users page doesn't mark an account as turned off yet (the API does: `disabled`), and
+  still offers to add one (the API answers `409 managed`).
+- A Relay API token with a `studio:` scope is not a user's: removing the person who made it in
+  Relay doesn't revoke it (Settings → API does).
+- Relay's first setup tells Overlay within 30 s, not at once (nothing is there to turn off on a
+  new install).
 - The owner is worked out as Relay's earliest admin, not stored at setup: if that person is made an
   operator, the next earliest admin becomes Overlay's owner when next seen.

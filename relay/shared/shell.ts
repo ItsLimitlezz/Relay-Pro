@@ -5,6 +5,7 @@
 
 import { CSRF_HEADER, type VersionResponse } from './api.js';
 import { DEFAULT_PROFILE_ID, type PairingRequest, type ProfileSummary, type Role, type SessionStatus } from './types.js';
+import type { VideoChipUi } from './server-obs.js';
 import { SWITCHER, VIDEO } from './words.js';
 
 /**
@@ -95,8 +96,10 @@ export const SHELL_NAV: readonly ShellNavDef[] = [
   relay('accounts', 'Accounts', '/accounts', true),
   relay('assets', 'Assets', '/assets'),
   relay('settings', 'Settings', '/settings', true),
-  // The signed-in person's own page (password, two-factor): last, as it always was.
-  relay('profile', 'Profile', '/profile'),
+  // The signed-in person's own page (password, two-factor): last, as it always was. "My account", not
+  // "Profile": a profile here is a streaming profile (the switcher in the top bar). The id and the
+  // address keep the old word.
+  relay('profile', 'My account', '/profile'),
 ];
 
 /**
@@ -110,7 +113,7 @@ export const STUDIO_SETTINGS_LINKS: readonly { id: string; label: string; href: 
 ];
 
 /**
- * The account menu (under the person's name), between "Profile & security" and Log out. Someone
+ * The account menu (under the person's name), between "Account & security" and Log out. Someone
  * who is not an admin has no Settings item and no Settings page to find the Studio's own Settings
  * and Connections pages from, so while the Studio is on they are linked here for them.
  */
@@ -269,7 +272,15 @@ export interface ShellStatusResponse {
   profiles: ShellProfile[];
   /** Pairing requests waiting for an admin, newest first; always empty for anyone else. */
   pairings: ShellPairing[];
+  /**
+   * Relay Max only, while video is on: the header's Video chip (the same word Relay's own pages
+   * show, shared/server-obs.ts videoChip). `href`: where an admin reads more; absent for others.
+   */
+  video?: VideoChipUi & { href?: string };
 }
+
+/** Where the Video chip goes for an admin: Settings › Health and logs. */
+export const VIDEO_CHIP_HREF = '/settings?tab=health';
 
 export function shellStatus(role: Role, profiles: readonly ProfileSummary[], pairings: readonly PairingRequest[], now: number): ShellStatusResponse {
   const one = ({ id, name, color, status, startedAt, testMode }: ProfileSummary): ShellProfile => ({ id, name, color: color ?? null, status, startedAt, testMode });

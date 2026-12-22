@@ -74,7 +74,26 @@ describe('studioChildEnv', () => {
       SKP_PORT: '4848',
       SKP_BASE_PATH: '/studio',
       SKP_TRUST_PROXY: '127.0.0.1,::1',
+      SKP_RELAY_EDITION: 'pro',
+      SKP_PRODUCT_NAME: 'Relay Pro',
     });
+  });
+
+  it('Overlay is told which product it runs inside, by Relay and never by the operator: pro, or max where the video engine is on this machine', () => {
+    expect(studioChildEnv(studio, app, {}).SKP_RELAY_EDITION).toBe('pro');
+    expect(studioChildEnv(studio, { ...app, edition: 'pro' }, {}).SKP_RELAY_EDITION).toBe('pro');
+    expect(studioChildEnv(studio, { ...app, edition: 'max' }, {}).SKP_RELAY_EDITION).toBe('max');
+    // Not from Relay's environment, and not from another part's additions.
+    expect(studioChildEnv(studio, app, { SKP_RELAY_EDITION: 'max' }, [() => ({ SKP_RELAY_EDITION: 'max' })]).SKP_RELAY_EDITION).toBe('pro');
+    expect(studioChildEnv(studio, { ...app, edition: 'max' }, { SKP_RELAY_EDITION: 'pro' }).SKP_RELAY_EDITION).toBe('max');
+  });
+
+  it('always says which product this is, so Overlay\'s own words name it: Relay Pro, or Relay Max', () => {
+    expect(studioChildEnv(studio, app, {}).SKP_PRODUCT_NAME).toBe('Relay Pro');
+    expect(studioChildEnv(studio, { ...app, edition: 'pro' }, {}).SKP_PRODUCT_NAME).toBe('Relay Pro');
+    expect(studioChildEnv(studio, { ...app, edition: 'max' }, {}).SKP_PRODUCT_NAME).toBe('Relay Max');
+    // Never the operator's to set, nor another part's: a page and the server must say one name.
+    expect(studioChildEnv(studio, { ...app, edition: 'max' }, { SKP_PRODUCT_NAME: 'Something Else' }, [() => ({ SKP_PRODUCT_NAME: 'Other' })]).SKP_PRODUCT_NAME).toBe('Relay Max');
   });
 
   it('the operator can change the defaults, never the directories, the port, the base path or loopback trust', () => {

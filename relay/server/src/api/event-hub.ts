@@ -33,7 +33,7 @@ import type { AppServices } from '../services.js';
 import { alertEventData } from './alert-map.js';
 import { apiMessageFromUser, chatMessageData, moderationEvent } from './chat-map.js';
 import { appsForProfile, publicApp } from './hub.js';
-import { IssueTracker, type IssueHolds } from './issues.js';
+import { IssueTracker, type IssueHolds, type RecordStuckReason, type StudioDownReason } from './issues.js';
 import { guestFeedsOf } from './guest-feeds.js';
 import type { GuestFeedList } from '../../../shared/guest-feeds.js';
 import { deepEqual } from './json.js';
@@ -396,6 +396,24 @@ export class EventHub {
     return { ...status, issues: this.issues.list(profileId) };
   }
 
+  /**
+   * Relay Pro's Studio is down (why) or fine again (null): studio/health.ts decides, main.ts hands
+   * it on. Opens or clears studio.down in every profile (§17.2).
+   */
+  studioHealth(down: StudioDownReason | null): void {
+    if (this.closed) return;
+    this.guard(() => this.issues.studio(down));
+  }
+
+  /**
+   * Relay Max's recording is stuck (how) or fine again (null): studio/obs-record-watch.ts decides,
+   * main.ts hands it on. Opens or clears record.stuck in every profile (§17.2).
+   */
+  recordHealth(stuck: RecordStuckReason | null): void {
+    if (this.closed) return;
+    this.guard(() => this.issues.recording(stuck));
+  }
+
   /** A profile's open issues, oldest first (what GET /status → issues carries); the web UI's live socket sends them too. */
   openIssues(profileId: string = DEFAULT_PROFILE_ID): ApiIssue[] {
     return this.issues.list(profileId);
@@ -598,7 +616,10 @@ export class EventHub {
         this.tracks.delete(id); // its chat backfill goes with it
         this.issues.forgetProfile(id);
       }
-      for (const id of ids) this.track(id);
+      for (const id of ids) {
+        this.track(id);
+        this.issues.profile(id); // a new profile gets what is wrong server-wide (studio.down, record.stuck)
+      }
     }
     this.refreshAll(); // destinations of a deleted profile are gone: closes their down edges
     this.refreshSummaries();

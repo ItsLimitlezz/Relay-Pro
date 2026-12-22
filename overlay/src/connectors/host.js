@@ -36,6 +36,7 @@ import { isOAuthFlow } from './registry.js';
 import { ConnectionRunner, LIMITS } from './runner.js';
 import { createShare } from './share.js';
 import { profileOf } from '../bus/owners.js';
+import { productName } from '../product.js';
 
 // Where the v0 importer keeps Twitch and Kick credentials until a connector takes them (import/v0.js).
 const PENDING_CONNECTIONS = 'pending_connections';
@@ -220,7 +221,7 @@ export function createConnectorHost({
     for (const [k, s] of Object.entries(fieldsOf(def).config)) {
       if (s['x-skp-egress'] !== 'lan' || config[k] === undefined || config[k] === '') continue;
       let u;
-      try { u = new URL(String(config[k])); } catch { throw new ConnectorError(`${s.title || k} must be an address like http://192.168.1.50:30080.`, 'invalid'); }
+      try { u = new URL(String(config[k])); } catch { throw new ConnectorError(`${s.title || k} must be an address like http://192.0.2.50:30080.`, 'invalid'); }
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new ConnectorError(`${s.title || k} must start with http:// or https://.`, 'invalid');
       if (u.username || u.password) throw new ConnectorError(`${s.title || k} can't carry a user name or password: put them in their own fields, where they are kept encrypted.`, 'invalid');
       const host = u.hostname.replace(/^\[(.*)\]$/, '$1');
@@ -353,7 +354,7 @@ export function createConnectorHost({
         const before = doc.data.config || {};
         const moved = body.config === undefined ? [] : [...locked].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(body.config?.[k]));
         if (body.secrets !== undefined && Object.keys(body.secrets || {}).length) moved.push(...Object.keys(body.secrets));
-        if (moved.length) throw new ConnectorError(`${doc.data.name} is built into Relay Pro: its connection (${moved.join(', ')}) is set by Relay Pro itself. Its other settings can be changed.`, 'builtin', { status: 409 });
+        if (moved.length) throw new ConnectorError(`${doc.data.name} is built into ${productName()}: its connection (${moved.join(', ')}) is set by ${productName()} itself. Its other settings can be changed.`, 'builtin', { status: 409 });
       }
       if (body.config !== undefined) checkEgress(def, body.config || {});
       const { doc: saved, changed, reauth } = records.update(def, doc, body, { ifRev, actor: who?.label });
@@ -383,7 +384,7 @@ export function createConnectorHost({
 
     async remove(id, { who, ip, ifRev } = {}) {
       const doc = docOf(id);
-      if (lockedOf(doc)) throw new ConnectorError(`${doc.data.name} is built into Relay Pro and can't be deleted: turn it off instead.`, 'builtin', { status: 409 });
+      if (lockedOf(doc)) throw new ConnectorError(`${doc.data.name} is built into ${productName()} and can't be deleted: turn it off instead.`, 'builtin', { status: 409 });
       if (ifRev !== undefined && ifRev !== doc.rev) throw new ConnectorError('It changed meanwhile: read it again, then retry.', 'conflict');
       const fed = overlays?.fedBy(id) || [];
       flows.cancel(id);
@@ -421,7 +422,7 @@ export function createConnectorHost({
     async authorize(id, { who, ip } = {}) {
       const doc = docOf(id);
       const def = defOf(doc);
-      if (lockedOf(doc)) throw new ConnectorError('No sign-in needed: it is linked to Relay Pro by itself.', 'no-sign-in');
+      if (lockedOf(doc)) throw new ConnectorError(`No sign-in needed: it is linked to ${productName()} by itself.`, 'no-sign-in');
       if (!isOAuthFlow(def) && def.auth !== 'pairing') {
         const how = def.auth === 'client-credentials' ? 'it uses its client ID and secret, from its settings'
           : def.auth === 'password' ? 'it uses the password or token in its settings'

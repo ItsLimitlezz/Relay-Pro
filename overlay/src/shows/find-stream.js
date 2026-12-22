@@ -29,6 +29,7 @@
 import { newId } from '../ids.js';
 import { ShowError } from './registry.js';
 import { showDay } from './time.js';
+import { relayName } from '../product.js';
 
 export const WINDOW_MS = 90 * 60 * 1000;
 export const CHOICE_MS = 10 * 60 * 1000;
@@ -98,12 +99,12 @@ export function createFindStream({ shows, streams, now = Date.now, timers = { se
     const name = connName ? `${connName} · ${p.name || p.profile}` : String(p.name || p.profile);
     const found = match(key, at);
     if (!found) {
-      log.info('CTD Relay went live; no show is near it tonight', { profile: key, at: new Date(at).toISOString() });
+      log.info(`${relayName()} went live; no show is near it tonight`, { profile: key, at: new Date(at).toISOString() });
       return undefined;
     }
     if (found.tied) {
       const finders = found.tied.filter((s) => s.findsStream);
-      log.warn('CTD Relay went live as near to two shows: neither starts; pick one on Live', { profile: key, at: new Date(at).toISOString(), shows: found.tied.map((s) => s.name) });
+      log.warn(`${relayName()} went live as near to two shows: neither starts; pick one on Live`, { profile: key, at: new Date(at).toISOString(), shows: found.tied.map((s) => s.name) });
       if (finders.length) {
         const id = newId('match');
         choices.set(id, { id, profile: key, name, at, shows: found.tied.map((s) => s.id), until: t + CHOICE_MS });
@@ -111,7 +112,7 @@ export function createFindStream({ shows, streams, now = Date.now, timers = { se
       return undefined;
     }
     if (!found.show.findsStream) {
-      log.info('CTD Relay went live for a show that doesn\'t find its stream: it is left as it is', { profile: key, show: found.show.id, name: found.show.name });
+      log.info(`${relayName()} went live for a show that doesn't find its stream: it is left as it is`, { profile: key, show: found.show.id, name: found.show.name });
       return undefined;
     }
     shows.foundStream(found.show.id, at, { profile: key, name, matchedBy: found.by, fedByAll: found.all });
@@ -126,7 +127,7 @@ export function createFindStream({ shows, streams, now = Date.now, timers = { se
       try {
         all = streams.of('all');
       } catch (err) {
-        log.warn('CTD Relay\'s profiles could not be read to find their shows', { err: err.message });
+        log.warn(`${relayName()}'s profiles could not be read to find their shows`, { err: err.message });
         return acted;
       }
       const names = new Map((all.connections || []).map((c) => [c.id, c.name]));
@@ -150,12 +151,12 @@ export function createFindStream({ shows, streams, now = Date.now, timers = { se
           const id = wentLive(p, names.get(p.connection));
           if (id) acted.add(id);
         } catch (err) {
-          log.warn('a show could not start when CTD Relay went live', { profile: keyOf(p), err: err.message });
+          log.warn(`a show could not start when ${relayName()} went live`, { profile: keyOf(p), err: err.message });
         }
       }
       return acted;
     } finally {
-      try { after?.(acted); } catch (err) { log.warn('REC following CTD Relay failed', { err: err.message }); }
+      try { after?.(acted); } catch (err) { log.warn(`REC following ${relayName()} failed`, { err: err.message }); }
     }
   }
 

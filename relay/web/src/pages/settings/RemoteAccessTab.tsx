@@ -7,7 +7,7 @@ import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { Field } from '../../components/Field';
 import { Spinner } from '../../components/Spinner';
@@ -177,13 +177,10 @@ function TokenForm({ data, onSaved }: { data: RemoteAccessResponse; onSaved: (re
     }
   };
 
+  // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const remove = async () => {
-    try {
-      onSaved(await api.deleteTunnelToken());
-      toast.success('Tunnel token removed. Remote access is off.');
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    onSaved(await api.deleteTunnelToken());
+    toast.success('Tunnel token removed. Remote access is off.');
   };
 
   if (data.tokenSet && !editing) {
@@ -194,9 +191,16 @@ function TokenForm({ data, onSaved }: { data: RemoteAccessResponse; onSaved: (re
           <Button size="sm" onClick={() => setEditing(true)}>
             Replace
           </Button>
-          <ConfirmButton size="sm" variant="ghost" onConfirm={remove} confirmLabel="Click again to turn remote access off">
+          <ConfirmDialogButton
+            size="sm"
+            variant="ghost"
+            question="Remove the tunnel token?"
+            consequence="Remote access goes off at once: this server can no longer be reached at its public address. The token is deleted here and is never shown again, so to turn remote access back on you paste it in again from Cloudflare."
+            confirmLabel="Remove token"
+            onConfirm={remove}
+          >
             Remove
-          </ConfirmButton>
+          </ConfirmDialogButton>
         </div>
       </Field>
     );

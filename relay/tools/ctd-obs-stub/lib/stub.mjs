@@ -242,21 +242,43 @@ export async function startStub(cfg, opts = {}) {
   // ---- the recording: OBS's own record output (lib/obs.mjs), as /healthz and /api/record say it -------
   // (`model` is the OBS model made further down: /healthz is asked for while it is being made.)
   let model = null;
-  const rec = { pausedAt: 0, pausedMs: 0, lastFile: null };
-  const recordMs = () => (model.record.active ? (model.record.paused ? rec.pausedAt : Date.now()) - model.record.since - rec.pausedMs : 0);
+  // Faults a test sets (POST /__stub/record), as the real engine showed them once (why is not known):
+  // `noWrite` (it says it records, the file stays at 0 bytes, its running time and
+  // its bytes stand still) and `noStop` (it takes a stop, answers 200, and goes on recording).
+  // `bytes: true` adds `record.bytes`, as an engine that reports what it has written does.
+  const rec = { pausedAt: 0, pausedMs: 0, lastFile: null, noWrite: false, noStop: false, bytes: false, frozenAt: null };
+  const recordMs = () => {
+    if (!model.record.active) return 0;
+    if (rec.frozenAt !== null) return rec.frozenAt;
+    return (model.record.paused ? rec.pausedAt : Date.now()) - model.record.since - rec.pausedMs;
+  };
   const recordState = () => {
     if (!model) return { active: false, paused: false, timecode: '00:00:00.000' };
     const ms = Math.max(0, recordMs());
     const p = (n, w = 2) => String(Math.floor(n)).padStart(w, '0');
     const timecode = `${p(ms / 3_600_000)}:${p((ms / 60_000) % 60)}:${p((ms / 1000) % 60)}.${p(ms % 1000, 3)}`;
-    return { active: model.record.active, paused: model.record.active && model.record.paused, timecode, ...(rec.lastFile ? { lastFile: rec.lastFile } : {}) };
+    // about 2.5 Mbit/s while it writes
+    const bytes = rec.bytes ? { bytes: model.record.active ? Math.floor(ms * 312) : 0 } : {};
+    return { active: model.record.active, paused: model.record.active && model.record.paused, timecode, ...(rec.lastFile ? { lastFile: rec.lastFile } : {}), ...bytes };
   };
   const recordAction = (action) => {
     if (action === 'start') {
       model.setRecord(true);
       rec.pausedAt = 0;
       rec.pausedMs = 0;
+      rec.frozenAt = rec.noWrite ? 0 : null;
+      // A file it made and never writes to: 0 bytes in the recordings folder.
+      if (rec.noWrite && recDir && model.record.path) {
+        try {
+          fs.mkdirSync(recDir, { recursive: true, mode: 0o700 });
+          fs.closeSync(fs.openSync(path.join(recDir, model.record.path.split('/').pop()), 'w'));
+        } catch {
+          /* a folder that can't be written */
+        }
+      }
     } else if (action === 'stop') {
+      if (!model.record.active) return model.setRecord(false); // OBS's own "not running"
+      if (rec.noStop) return; // taken, and nothing happens: it goes on saying it records
       const recorded = model.record.path;
       model.setRecord(false);
       rec.lastFile = recorded ? recorded.split('/').pop() : rec.lastFile; // a name, never the folder
@@ -867,6 +889,19 @@ export async function startStub(cfg, opts = {}) {
           else state.reported[k] = body[k];
         }
         return json(res, 200, health());
+      }
+      case 'record': {
+        // POST /__stub/record {noWrite?: boolean, noStop?: boolean, bytes?: boolean}: the recording's faults
+        // (see `rec` above). `noWrite` holds for a recording started after it is set, and switched off it
+        // lets a frozen one run on from where it stood; `noStop` for every stop while it is set.
+        for (const k of ['noWrite', 'noStop', 'bytes']) if (typeof body[k] === 'boolean') rec[k] = body[k];
+        if (body.noWrite === false && rec.frozenAt !== null) {
+          // it writes again: the running time goes on from where it stood
+          model.record.since = Date.now() - rec.frozenAt;
+          rec.pausedMs = 0;
+          rec.frozenAt = null;
+        }
+        return json(res, 200, { noWrite: rec.noWrite, noStop: rec.noStop, bytes: rec.bytes, record: recordState() });
       }
       case 'recording': {
         // POST /__stub/recording {name, size?, duration?, ageMs?, pattern?} makes a file in the recordings

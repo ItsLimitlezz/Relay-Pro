@@ -4,7 +4,7 @@ import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { Field } from '../../components/Field';
 import { formatDateTime } from '../../components/format';
@@ -24,6 +24,10 @@ export const ROLE_OPTIONS: { value: Role; label: string }[] = [
 ];
 
 const ROLE_HELP = 'Admins manage everything. Operators can go live, change the title, toggle destinations and read chat.';
+
+/** What the two questions of a user's row do, for the dialogs that ask first (server: routes/users.ts). */
+export const DELETE_USER_CONSEQUENCE = 'They are signed out everywhere and can no longer sign in. What they did stays in the audit log.';
+export const RESET_2FA_CONSEQUENCE = 'They sign in with their password alone until they set two-factor authentication up again, with a new code in their authenticator app.';
 
 export function UsersTab() {
   const { user: me, refresh } = useAuth();
@@ -47,24 +51,17 @@ export function UsersTab() {
     }
   };
 
+  // These two ask in a dialog first, and a failure is shown there (ConfirmDialogButton).
   const resetTotp = async (u: User) => {
-    try {
-      replace(await api.updateUser(u.id, { resetTotp: true }));
-      toast.success(`Two-factor authentication turned off for ${u.username}.`);
-      if (u.id === me?.id) await refresh().catch(() => undefined);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    replace(await api.updateUser(u.id, { resetTotp: true }));
+    toast.success(`Two-factor authentication turned off for ${u.username}.`);
+    if (u.id === me?.id) await refresh().catch(() => undefined);
   };
 
   const remove = async (u: User) => {
-    try {
-      await api.deleteUser(u.id);
-      users.setData((list) => list?.filter((x) => x.id !== u.id));
-      toast.success(`${u.username} deleted.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    await api.deleteUser(u.id);
+    users.setData((list) => list?.filter((x) => x.id !== u.id));
+    toast.success(`${u.username} deleted.`);
   };
 
   let body;
@@ -120,20 +117,30 @@ export function UsersTab() {
                   Reset password
                 </Button>
                 {u.totpEnabled && (
-                  <ConfirmButton size="sm" variant="ghost" confirmLabel="Turn off 2FA?" onConfirm={() => resetTotp(u)}>
+                  <ConfirmDialogButton
+                    size="sm"
+                    variant="ghost"
+                    question={`Turn off two-factor authentication for "${u.username}"?`}
+                    consequence={RESET_2FA_CONSEQUENCE}
+                    confirmLabel="Turn off 2FA"
+                    onConfirm={() => resetTotp(u)}
+                  >
                     Reset 2FA
-                  </ConfirmButton>
+                  </ConfirmDialogButton>
                 )}
-                <ConfirmButton
+                <ConfirmDialogButton
                   size="sm"
                   variant="ghost"
-                  confirmLabel="Delete user?"
+                  aria-label={`Delete ${u.username}`}
+                  question={`Delete "${u.username}"?`}
+                  consequence={DELETE_USER_CONSEQUENCE}
+                  confirmLabel="Delete user"
                   onConfirm={() => remove(u)}
                   disabled={isMe}
                   title={isMe ? "You can't delete your own account" : undefined}
                 >
                   Delete
-                </ConfirmButton>
+                </ConfirmDialogButton>
               </div>
             </li>
           );

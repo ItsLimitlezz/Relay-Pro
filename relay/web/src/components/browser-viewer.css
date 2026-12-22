@@ -19,7 +19,7 @@
 }
 .bv-toolbar .icon-btn.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bv-address {
   flex: 1 1 180px;

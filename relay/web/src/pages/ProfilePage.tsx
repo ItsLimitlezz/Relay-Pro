@@ -32,7 +32,7 @@ export default function ProfilePage() {
     <div className="page page-narrow">
       <div className="page-header">
         <div>
-          <h1>Profile</h1>
+          <h1>My account</h1>
           <p>Your account, stream alerts and sign-in security.</p>
         </div>
       </div>

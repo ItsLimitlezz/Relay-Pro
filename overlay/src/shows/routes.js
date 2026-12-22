@@ -49,6 +49,7 @@
 import { FOLLOW_OBS_FIELDS } from '../obs/mapping.js';
 import { actName } from './djs.js';
 import { actKey } from './timeline.js';
+import { relayName } from '../product.js';
 
 const READ = 'timeline:read';
 const WRITE = 'timeline:write';
@@ -99,9 +100,9 @@ export function showRoutes({ api, shows, djs, timeline, streams, findStream }) {
     } }),
     r({ method: 'POST', path: '/api/v1/shows/:ref/rec', scope: CONTROL, command: true, summary: 'Start or reset REC', body: { fields: ['action'] }, run: ({ params, body }) => answer(shows.rec(params.ref, body.action)) }),
     // A stream that found its show (09 §9.1): undone in one tap, for 10 minutes.
-    r({ method: 'POST', path: '/api/v1/shows/:ref/found-stream/undo', scope: CONTROL, command: true, summary: 'Undo what CTD Relay going live did to the show (its go-live as planned, REC as it was), within 10 minutes', body: { fields: [] }, run: ({ params, who }) => answer(shows.undoFoundStream(params.ref, { actor: who.label })) }),
+    r({ method: 'POST', path: '/api/v1/shows/:ref/found-stream/undo', scope: CONTROL, command: true, summary: `Undo what ${relayName()} going live did to the show (its go-live as planned, REC as it was), within 10 minutes`, body: { fields: [] }, run: ({ params, who }) => answer(shows.undoFoundStream(params.ref, { actor: who.label })) }),
     ...(findStream ? [
-      r({ method: 'GET', path: '/api/v1/stream-matches', scope: READ, summary: 'CTD Relay went live near two shows equally: each such stream, with the shows to pick from (10 minutes)', paged: true, run: ({ url }) => api.paginate(findStream.pending(), url) }),
+      r({ method: 'GET', path: '/api/v1/stream-matches', scope: READ, summary: `${relayName()} went live near two shows equally: each such stream, with the shows to pick from (10 minutes)`, paged: true, run: ({ url }) => api.paginate(findStream.pending(), url) }),
       r({ method: 'POST', path: '/api/v1/stream-matches/:id/use', scope: CONTROL, command: true, summary: 'The show that stream belongs to: it starts as if it had found it (go-live, REC from the stream\'s start)', body: { fields: ['show'] }, run: ({ params, body, who }) => answer(findStream.use(params.id, body.show, { actor: who.label })) }),
       r({ method: 'DELETE', path: '/api/v1/stream-matches/:id', scope: CONTROL, command: true, summary: 'Neither show: the stream starts none', run: ({ params }) => findStream.dismiss(params.id) }),
     ] : []),

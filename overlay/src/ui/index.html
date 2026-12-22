@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Loading…</title>
+  <!-- Before the first paint: through Relay Pro, the page is its from the start (first-paint.js). -->
+  <script src="ui/first-paint.js"></script>
   <link rel="stylesheet" href="ui/styles.css">
-  <script type="module" src="ui/app.js"></script>
+  <!-- What every page needs, asked for with the page, not one after the other as each is read. -->
+  <link rel="modulepreload" href="ui/api.js">
+  <link rel="modulepreload" href="ui/dom.js">
+  <link rel="modulepreload" href="ui/names.js">
+  <link rel="modulepreload" href="ui/pro-shell.js">
+  <!-- blocking="render": nothing is drawn before app.js has run, so the header it draws from what
+       this browser remembers is in the first paint (a browser that doesn't know it draws first). -->
+  <script type="module" src="ui/app.js" blocking="render"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -24,7 +33,7 @@
     </nav>
   </header>
   <main id="main" class="main" tabindex="-1" data-view>
-    <p class="loading">Loading…</p>
+    <p class="loading loading-page"><span class="loading-ring" aria-hidden="true"></span><span class="loading-words">Loading…</span></p>
   </main>
   <div class="toasts" role="status" aria-live="polite" data-toasts></div>
   <noscript>The admin UI needs JavaScript.</noscript>

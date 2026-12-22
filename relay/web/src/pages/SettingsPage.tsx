@@ -8,6 +8,8 @@ import { Spinner } from '../components/Spinner';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
 import { Link, setQuery, useQuery } from '../router';
 import { useApi, type ApiResource } from '../state/hooks';
+import { useSession } from '../state/live';
+import { useProfileContext } from '../state/profile';
 import { useStudioState } from '../state/shell';
 import type { SettingsResponse } from '@shared/api';
 import { AboutTab } from './settings/AboutTab';
@@ -23,7 +25,7 @@ import { VideoTab } from './settings/VideoTab';
 import { IS_MAX } from '../edition';
 import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
-import { settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
+import { settingsDocumentTitle, settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
 import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
@@ -44,6 +46,16 @@ export default function SettingsPage() {
   // General, HTTPS and About share one request.
   const settings = useApi(() => api.settings(), []);
   const studio = useStudioState();
+
+  // The tab in the browser's title ("Settings · Users · Relay Pro"), as the Studio has it. The
+  // app sets every page's title from the page's name alone (App.tsx: DocumentTitle), and its effect
+  // runs before this one, which has the same inputs: so this one always has the last word here.
+  const live = useSession()?.status === 'live';
+  const { profiles, current } = useProfileContext();
+  const profileName = current && profiles && profiles.length > 1 ? current.name : null;
+  useEffect(() => {
+    document.title = settingsDocumentTitle(tab, live, profileName);
+  }, [tab, live, profileName]);
 
   // On narrow screens the tab bar scrolls sideways: keep the selected tab visible (e.g. ?tab=apps links).
   useEffect(() => {

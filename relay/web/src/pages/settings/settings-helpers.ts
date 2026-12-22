@@ -1,8 +1,8 @@
 // Pure helpers for the settings tabs (and a few shared with the accounts/destinations pages).
 
 import type { ApiAccessInfo, AppSettings, PlatformAppStatus, TranscodeCapabilities, TranscodeEncoderResult, TranscodeVideoCodec } from '@shared/api';
-import type { ApiScope, AuditEntry, FieldSpec, TlsMode, TlsStatus } from '@shared/types';
-import { API_SCOPES } from '@shared/types';
+import type { ApiScope, FieldSpec, TlsMode, TlsStatus } from '@shared/types';
+import { ADMIN_ONLY_SCOPES, API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
@@ -21,7 +21,8 @@ export const SETTINGS_TABS = [
   { id: 'health', label: 'Health and logs' }, // Relay Max only (settingsTabs)
   { id: 'apps', label: 'Developer apps' },
   { id: 'users', label: 'Users' },
-  { id: 'overlay', label: 'Chat overlay' },
+  // "Basic": the plain combined chat. Designed chat overlays are the Studio's (Templates).
+  { id: 'overlay', label: 'Basic chat overlay' },
   { id: 'spotify', label: 'Spotify' },
   { id: 'transcoding', label: 'Transcoding' },
   { id: 'api', label: 'API' },
@@ -49,6 +50,16 @@ export function settingsTabs(max: boolean = IS_MAX): readonly (typeof SETTINGS_T
 export function settingsTab(raw: string | null | undefined, max: boolean = IS_MAX): SettingsTabId {
   const found = settingsTabs(max).find((t) => t.id === raw);
   return found ? found.id : 'general';
+}
+
+/**
+ * The browser tab's title on a settings tab: the tab is named, as the Studio names its own
+ * ("Settings · Users · Relay Pro"). Around it, what every page's title has (App.tsx: DocumentTitle):
+ * "LIVE" first while streaming, the profile's name when there are several.
+ */
+export function settingsDocumentTitle(tab: SettingsTabId, live = false, profileName: string | null = null, product: string = PRODUCT_NAME): string {
+  const label = SETTINGS_TABS.find((t) => t.id === tab)?.label ?? '';
+  return `${live ? 'LIVE · ' : ''}Settings${label ? ` · ${label}` : ''}${profileName ? ` · ${profileName}` : ''} · ${product}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,14 +355,14 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'studio:read': {
     label: 'Read overlays and shows',
-    help: 'The Studio’s side of the API (/api/v1/studio): overlays, templates, shows and their timeline, state and events. Includes the overlays’ addresses with their keys.',
+    help: 'The overlays and shows part of the API (/api/v1/studio): overlays, templates, shows and their timeline, state and events. Includes the overlays’ addresses with their keys.',
   },
   'studio:write': {
     label: 'Run shows and overlays',
-    help: 'Everything “Read overlays and shows” gives, and changes: overlays, shows, cues, events and state. What an operator can do in the Studio.',
+    help: 'Everything “Read overlays and shows” gives, and changes: overlays, shows, cues, events and state. What an operator can do with overlays and shows.',
   },
   'studio:admin': {
-    label: 'Set up the Studio',
+    label: 'Set up overlays and shows',
     help: 'Everything “Run shows and overlays” gives, and the set-up: templates, media and connections. Never accounts or tokens. Only for tools you trust.',
   },
   'reports:read': {
@@ -368,6 +379,23 @@ export function chatPackReaders(readers: number): string {
 
 /** Permissions a new token starts with (read-only basics; the others are opt-in). */
 export const DEFAULT_TOKEN_SCOPES: readonly ApiScope[] = ['chat:read', 'status:read'];
+
+/**
+ * The ticked permissions that work for the whole server only (ADMIN_ONLY_SCOPES: the Studio's and
+ * Operator tools). The server refuses a token that has one and is limited to one profile, so the
+ * form sets Profile to "Every profile" as soon as one is ticked, and keeps it there.
+ */
+export function wholeServerScopes(scopes: readonly ApiScope[]): ApiScope[] {
+  return API_SCOPES.filter((s) => scopes.includes(s) && ADMIN_ONLY_SCOPES.includes(s));
+}
+
+/** Why Profile is "Every profile" and can't be changed, said beside the field. null: it is free. */
+export function tokenProfileLockNote(scopes: readonly ApiScope[]): string | null {
+  const locking = wholeServerScopes(scopes).map((s) => `“${API_SCOPE_INFO[s].label}”`);
+  if (locking.length === 0) return null;
+  const names = locking.length === 1 ? locking[0] : `${locking.slice(0, -1).join(', ')} and ${locking[locking.length - 1]}`;
+  return `Set to “Every profile” because ${names} ${locking.length === 1 ? 'works' : 'work'} for the whole server, not for one profile. To limit this token to one profile, untick ${locking.length === 1 ? 'it' : 'them'} first.`;
+}
 
 /** Scopes in the standard order, unknown ones dropped. */
 export function orderedScopes(scopes: readonly string[]): ApiScope[] {
@@ -460,18 +488,7 @@ export function tokenModalDismissible(state: TokenModalState<unknown>): boolean 
 
 export const AUDIT_PAGE_SIZE = 100;
 
-/** Append an older page (newest first overall), dropping duplicates by id. */
-export function appendAudit(existing: readonly AuditEntry[], page: readonly AuditEntry[]): AuditEntry[] {
-  const seen = new Set(existing.map((e) => e.id));
-  return existing.concat(page.filter((e) => !seen.has(e.id)));
-}
-
-/** Cursor for the next (older) page: the smallest id seen. */
-export function auditCursor(entries: readonly AuditEntry[]): number | undefined {
-  let min: number | undefined;
-  for (const e of entries) if (min === undefined || e.id < min) min = e.id;
-  return min;
-}
+// The paging and the merge of the two logs: audit-merge.ts.
 
 // ---------------------------------------------------------------------------
 // Errors

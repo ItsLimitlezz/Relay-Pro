@@ -103,11 +103,11 @@
     --accent-hover: #00d3f0;
     --accent-soft: #d4f8ff;
     --accent-text: #00708a;
-    --success: #12823e;
+    --success: #0b6b30;
     --success-soft: rgb(18 130 62 / 0.1);
-    --warn: #9a5b00;
+    --warn: #875000;
     --warn-soft: rgb(214 140 20 / 0.14);
-    --danger: #c8102e;
+    --danger: #b50e29;
     --danger-hover: #a50d26;
     --danger-fg: #ffffff;
     --danger-soft: rgb(200 16 46 / 0.08);
@@ -136,11 +136,11 @@
   --accent-hover: #00d3f0;
   --accent-soft: #d4f8ff;
   --accent-text: #00708a;
-  --success: #12823e;
+  --success: #0b6b30;
   --success-soft: rgb(18 130 62 / 0.1);
-  --warn: #9a5b00;
+  --warn: #875000;
   --warn-soft: rgb(214 140 20 / 0.14);
-  --danger: #c8102e;
+  --danger: #b50e29;
   --danger-hover: #a50d26;
   --danger-fg: #ffffff;
   --danger-soft: rgb(200 16 46 / 0.08);
@@ -294,6 +294,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
 }
 .main.narrow { max-width: 440px; padding-top: max(6vh, 24px); }
 .loading { color: var(--text-muted); }
+/* A page loading: the words on the admin UI's own port; under Relay Pro's header its spinner in
+   the middle of the page, where Relay's own pages have theirs (the block at the end). */
+.loading-ring { display: none; }
 
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 /* The title keeps its place at the top, as on Relay's pages, when the actions beside it are taller. */
@@ -445,6 +448,10 @@ label.btn > span:first-child { display: inline-flex; }
 .field.check > input { flex: none; }
 /* Its hint goes under its words, in line with them. */
 .field.check > label { flex: 0 1 auto; min-width: 0; }
+/* The box stays beside its words, however many lines they take: they never need more than the
+   row less the box (20 px and the 10 px between), so they are not sent to a line of their own. */
+.field.check > label, label.field.check > span { max-width: calc(100% - 30px); }
+label.field.check > span { min-width: 0; }
 .field.check > .hint { flex: 0 0 100%; padding-left: 30px; }
 /* The words of a checkbox are its target too: the row is a finger tall. They read as text, not as
    a field's label. */
@@ -556,6 +563,14 @@ div.countdown { font-family: var(--font-display); font-size: 2.1rem; line-height
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 0.9rem; }
 .kv dt { color: var(--text-muted); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* A badge with a long value wraps in its cell, not past the page's edge. */
+.kv dd .badge { height: auto; min-height: 24px; padding: 3px 10px; border-radius: 12px; white-space: normal; text-align: left; }
+/* A phone: each name over its value. */
+@media (max-width: 480px) {
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .kv dd { margin-bottom: 8px; }
+  .kv dd:last-child { margin-bottom: 0; }
+}
 .copy-field { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
 .copy-field input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 0.9rem; }
 
@@ -598,6 +613,25 @@ div.countdown { font-family: var(--font-display); font-size: 2.1rem; line-height
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tabs button:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+/* The strip scrolls sideways on a narrow screen: it fades out at the edge it goes on past, so the
+   next tab is seen to be there. The fade follows the scroll position (none at the end of the strip,
+   none when every tab fits); where the browser has no scroll timelines the strip is as before.
+   Relay's tab strip has the same rule (relay/web/src/styles.css). */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes edge-fade {
+  0% { --fade-start: 0px; --fade-end: 32px; }
+  10%, 90% { --fade-start: 32px; --fade-end: 32px; }
+  100% { --fade-start: 32px; --fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .tabs {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
 
 /* ---- dialogs and toasts ------------------------------------------------------------------ */
 /* Relay's modal: a title bar, the body, the actions under a line; the hard cyan offset. */
@@ -620,15 +654,16 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 10px 6px 10px 14px;
   border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border)); border-radius: var(--radius);
   background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow);
-  font-size: 0.92rem; overflow-wrap: anywhere; animation: toast-in 0.18s ease-out;
+  overflow-wrap: anywhere; animation: toast-in 0.18s ease-out;
 }
-.toast > span { flex: 1; min-width: 0; }
+/* The words at Relay's size for them (.toast-msg), on a toast of the page's own size as Relay's is. */
+.toast > span { flex: 1; min-width: 0; font-size: 0.92rem; }
 .toast.error { --tone: var(--danger); }
 /* Dismiss: Relay's icon button; a finger wide on a touch screen, reaching into the toast's padding
    so the toast stays slim. */
 .toast button {
   flex: none; min-width: var(--tap-sm); min-height: var(--tap-sm);
-  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; font-size: 0.92rem; line-height: 1; cursor: pointer;
 }
 .toast button:hover { background: var(--bg-hover); color: var(--text); }
 @media (pointer: coarse), (max-width: 759.98px) { .toast button { margin: -8px -4px -8px 0; } }
@@ -725,6 +760,49 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 :root[data-header="pro"] body { display: flex; flex-direction: column; }
 :root[data-header="pro"] .main { flex: 1 0 auto; }
 
+/* ---- under Relay Pro's header: a page of Relay's ------------------------------------------- */
+/* What Relay's own pages have that this UI's had not, so a person going from one to the other
+   sees one product (dom.js draws them only under that header; on the Studio's own port nothing
+   here applies). Relay's rules are in relay/web/src/styles.css under the names given. */
+
+/* The line under a page's title (.page-header p): what the page is for. */
+.page-intro { margin: 4px 0 0; color: var(--text-muted); }
+
+/* An empty list (.empty with Relay's EmptyState in a Card): what it is a list of drawn over an
+   upper-case title, in a card of its own unless it is in one already. */
+.empty-icon { margin-bottom: 4px; color: var(--text-faint); line-height: 0; }
+:root[data-header="pro"] .empty { padding: 50px 16px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+:root[data-header="pro"] .card .empty, :root[data-header="pro"] dialog .empty { padding: 32px 16px; background: none; border: 0; border-radius: 0; }
+:root[data-header="pro"] .empty h2 { text-transform: uppercase; }
+
+/* A dialog (.modal): the ✕ in its title bar (.icon-btn in .modal-header), a finger wide on a
+   touch screen; the title makes room for it and the bar is as tall as Relay's. */
+.dialog-close {
+  position: absolute; top: 13px; right: 12px; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  width: max(36px, var(--tap-sm)); height: max(36px, var(--tap-sm)); padding: 0;
+  background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--text-muted); cursor: pointer;
+}
+.dialog-close:hover { background: var(--bg-hover); color: var(--text); }
+dialog.has-close .dialog-body > h2:first-child {
+  display: flex; align-items: center; min-height: calc(max(36px, var(--tap-sm)) + 27px);
+  padding: 13px calc(max(36px, var(--tap-sm)) + 24px) 13px 18px;
+}
+/* The way out beside the main action is Relay's quiet button (.btn-ghost: its Cancel). */
+:root[data-header="pro"] dialog .form-actions .btn:not(.primary):not(.danger) {
+  --btn-bg: transparent;
+  --btn-border: transparent;
+  --btn-hover: var(--bg-hover);
+  --btn-fg: var(--text-muted);
+}
+:root[data-header="pro"] dialog .form-actions .btn:not(.primary):not(.danger):hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); }
+
+/* A box that must be filled in (.field-required): a red asterisk after its label, not read out
+   (the box itself says it is required). */
+:root[data-header="pro"] .field:has(:required:not(:disabled)) > label::after,
+:root[data-header="pro"] .field:has(:required:not(:disabled)) > .label::after {
+  content: '*'; content: '*' / ''; margin-left: 3px; color: var(--danger);
+}
+
 /* ==== RELAY PRO HEADER: BEGIN ==================================================================
    The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of
    its own (.top above). It is Relay's header: these are the header rules of
@@ -759,6 +837,7 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   --pro-magenta: #ff00b8;
   --pro-warn: #f2aa3c;
   --pro-danger: #ff5a6e;
+  --pro-success: #23d161;
   --pro-live: #ff00b8;
   --pro-test: #ff8a1f;
   --pro-test-soft: rgb(255 138 31 / 0.14);
@@ -773,6 +852,8 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   --pro-bar-h: 56px;
   --pro-nav-h: 40px;
   --pro-topbar-h: calc(var(--pro-bar-h) + var(--pro-nav-h));
+  /* The bottom line of every page, one line of it (54.06 px), rounded up: Relay's --footer-h. */
+  --pro-footer-h: 55px;
   --pro-gutter: 16px;
 }
 @media (prefers-color-scheme: light) {
@@ -789,8 +870,9 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
     --pro-accent-hover: #00d3f0;
     --pro-accent-soft: #d4f8ff;
     --pro-accent-text: #00708a;
-    --pro-warn: #9a5b00;
-    --pro-danger: #c8102e;
+    --pro-warn: #875000;
+    --pro-danger: #b50e29;
+    --pro-success: #0b6b30;
     --pro-live: #b8007f;
     --pro-test: #b35000;
     --pro-test-soft: rgb(235 120 20 / 0.12);
@@ -1055,6 +1137,8 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 .pro-tone-neutral { --pro-tone: var(--pro-neutral); }
 .pro-tone-warn { --pro-tone: var(--pro-warn); }
 .pro-tone-live { --pro-tone: var(--pro-live); }
+.pro-tone-success { --pro-tone: var(--pro-success); }
+.pro-tone-danger { --pro-tone: var(--pro-danger); }
 .pro-dot {
   display: inline-block;
   flex: none;
@@ -1154,6 +1238,9 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
   font-size: 0.75rem;
   font-weight: 700;
 }
+/* On the chosen profile's row the word is in the ink (magenta is 4.2:1 on that fill); its dot keeps
+   the tone. */
+.pro-profile-menu-item.is-current .pro-profile-menu-status { color: var(--pro-text); }
 .pro-profile-menu-status .pro-dot {
   width: 7px;
   height: 7px;
@@ -1210,6 +1297,16 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 .pro-live-pill.is-live .pro-dot { background: var(--pro-accent-fg); }
 .pro-live-pill.is-live .pro-live-elapsed { color: var(--pro-accent-fg); }
 .pro-live-pill.is-warn { color: var(--pro-warn); }
+.pro-live-pill.is-danger { color: var(--pro-danger); }
+/* Relay Max: how video is. While all is well it steps back on a narrow screen. */
+.pro-live-pill.pro-video-chip { gap: 6px; }
+.pro-video-chip .pro-video-name { color: var(--pro-text-muted); }
+.pro-video-chip.is-warn .pro-video-name,
+.pro-video-chip.is-danger .pro-video-name { color: inherit; }
+@media (max-width: 900px) {
+  .pro-live-pill.pro-video-chip.is-quiet,
+  .pro-video-chip .pro-video-state { display: none; }
+}
 .pro-live-pill.is-test {
   gap: 6px;
   padding: 0 10px;
@@ -1314,9 +1411,59 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 /* Not shown while nobody is signed in (app.js), whatever a part shows of its own accord. */
 [data-pro-held] { display: none !important; }
 
-@media (min-width: 1101px) and (max-width: 1240px) {
+/* The frame's place, held from the first paint (first-paint.js, when this browser has been here
+   through Relay Pro) until app.js has drawn the header in it: the page under it never moves. */
+:root[data-frame="held"] body::before {
+  content: '';
+  flex: none;
+  height: var(--pro-topbar-h);
+  border-bottom: 1px solid var(--pro-border);
+  background: var(--pro-bg-elev);
+}
+
+/* A page loading, as in Relay (.main > .full-center with its .spinner-lg): the spinner in the
+   middle of the room between the header and the bottom line, the same place on every page of
+   both halves, so it stays where it is when a page of one loads after a page of the other. The
+   words are for a screen reader. Only the page's own placeholder (.loading-page: index.html,
+   app.js): a part of a page that loads (.loading alone) keeps its words where they are. */
+:root[data-header="pro"] .loading-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - var(--pro-topbar-h) - 60px - var(--pro-footer-h));
+  min-height: calc(100dvh - var(--pro-topbar-h) - 60px - var(--pro-footer-h));
+  margin: 0;
+  color: var(--pro-text-muted);
+}
+:root[data-header="pro"] .loading-ring {
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--pro-border-strong); /* where color-mix() isn't known */
+  border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: pro-spin 0.7s linear infinite;
+}
+:root[data-header="pro"] .loading-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes pro-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Slower, not still, as Relay's: it is the only sign that the page is loading. */
+  :root[data-header="pro"] .loading-ring { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+}
+
+@media (min-width: 1101px) and (max-width: 1279px) {
   .pro-nav-link {
-    padding: 0 8px;
+    padding: 0 7px;
     letter-spacing: 0.1em;
   }
 }
@@ -1338,6 +1485,7 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
     max-height: calc(100vh - var(--pro-topbar-h)); /* where dvh isn't known */
     max-height: calc(100dvh - var(--pro-topbar-h));
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-top: 0;
     border-bottom: 1px solid var(--pro-border);
     background: var(--pro-bg-elev);
@@ -1412,5 +1560,38 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
 /* The narrowest phones: the running clock is on Relay's dashboard; the bar keeps "LIVE". */
 @media (max-width: 380px) {
   .pro-topbar-inner > .pro-live-pill .pro-live-elapsed { display: none; }
+}
+/* A finger needs 44 px, on a touch screen and on a narrow one: Relay's "touch" block, the header's
+   part of it. The menu's items and Log out grow; the top bar's controls keep their look and get a
+   larger area to press. */
+@media (pointer: coarse), (max-width: 759.98px) {
+  .pro-btn { min-height: 44px; }
+  .pro-menu-item { min-height: 44px; }
+  .pro-nav-toggle,
+  .pro-profile-button,
+  .pro-live-pill,
+  .pro-user-button {
+    position: relative;
+  }
+  .pro-nav-toggle::after,
+  .pro-profile-button::after,
+  .pro-live-pill::after,
+  .pro-user-button::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .pro-profile-button::after { inset: -6px -1px; }
+  .pro-live-pill::after { inset: -7px -1px; }
+  .pro-user-button::after { inset: -5px -2px; }
+}
+/* The TEST pill on a phone cuts its word, not the area above and below it. */
+@media (max-width: 480px) {
+  @supports (overflow-x: clip) {
+    .pro-topbar-inner > .pro-live-pill.is-test {
+      overflow: visible;
+      overflow-x: clip;
+    }
+  }
 }
 /* ==== RELAY PRO HEADER: END ==================================================================== */

@@ -2250,6 +2250,8 @@ detectors add a `kind`, not a new event.
 | `stream` | — | The profile's whole live session |
 | `obs.output` | `appId`, `output`, `canvas` (or `null`) | An OBS output (`obs.output`, §10) |
 | `obs.source` | `appId`, `source`, `path` (or `null`) | A source inside OBS: a camera, a CTD Live Source feed, a media source (`obs.feed.state`, §10) |
+| `studio` | — | Relay Pro's Studio: the overlays and shows Relay runs on the server (v1.24). One per server, not one per profile |
+| `recording` | — | Relay Max's recording (v1.24). One per server, not one per profile |
 
 ### 17.2 Kinds (v1.16)
 
@@ -2260,6 +2262,25 @@ detectors add a `kind`, not a new event.
 | `stream.down` | `stream.down` | critical | A running session has at least one counted destination (enabled, not skipped by test mode) and **every** one is down, for **5 s**. Not while every one only waits for a feed: this is for platforms failing | Any of them is up again (`recovered`), or the session ends (`ended`) |
 | `obs.output.down` | `obs.output.down\|<appId>\|<output>` | warning | An OBS output reports `reconnecting` for **3 s**, and no `feed.offline` already tells it (OBS streams elsewhere, Relay isn't live, or the feed never reached Relay this session) | It reports `live` (`recovered`) or `stopped` (`ended`); its app goes away (`removed` / `stale`) |
 | `obs.issue` | `obs.issue\|<appId>\|<plugin issue id>` | the plugin's | The plugin sends `obs.issue.raised` (it applies its own hold time) | The plugin sends `obs.issue.cleared` (`recovered`); its app unregisters (`removed`) or goes offline (`stale`) |
+| `studio.down` (v1.24) | `studio.down` | warning; **critical** in a profile whose session is running (`starting`/`live`): its overlays in OBS are on air | The Studio is switched on and has not been running for **20 s** (it doesn't come up, or keeps exiting and being restarted: a run shorter than 10 s doesn't count as up); at once when it stopped on a wrong setting, or could not be set up at all. Never while it is switched off, and never for a normal start or a single restart | It has been running for **10 s** (`recovered`); the profile is deleted (`removed`) |
+
+| `record.stuck` (v1.24, Relay Max only) | `record.stuck` | warning | The video engine says it is recording (not paused) and what it reports of the recording has not moved for **20 s**; or it took a stop and still records **30 s** later. Never for a paused recording or one that just started | The recording moves again for **10 s**, ends, or video is restarted (`recovered`); the profile is deleted (`removed`) |
+
+**`record.stuck` is about the server too**, like `studio.down` below: one recording, so the issue is
+open in every profile with the same `id`. It is a warning in each, also where a session runs (a
+recording never changes a show), and it does not end with the session. `title` is "The recording
+isn't being saved" or "The recording didn't stop"; `message` says what to do and never names a file
+or a folder. No `system.notice` goes with it. Relay Pro has no video engine and never raises it.
+
+**`studio.down` is about the server, not one profile.** There is one Studio, so the issue is open in
+**every** profile with the same `id`, and `issue.raised` / `issue.cleared` are sent once per profile
+(`src.profile` says which). Only its `severity` differs: critical where a session runs, and it
+follows the session (`update: true` when that profile goes live or stops). It does not end with the
+session. A client that shows several profiles at once can show it once, by `id`. `title` is
+"Overlays and shows aren't running"; `message` says what happens and what to do, and never names a
+path or a setting (Relay's log does). Streaming does not depend on the Studio. A server-wide
+`system.notice` (§5, `src.profile` null) goes with it: `warn` with the same words when it goes down,
+`info` "Overlays and shows are running again." when it is back.
 
 Hold times keep a blip (OBS reconnecting in a second, a platform retry) from becoming an alert.
 They are fixed in v1.16.
@@ -2305,7 +2326,7 @@ Relay sends at most one `issue.raised` per change; the plugin's 60 s state resen
 | `removed` | Its destination, app or profile was deleted |
 | `stale` | The OBS app that reported it went offline (§9.2's 90 s rule); its state is unknown. Relay forgets what that app reported. When it returns, its own next report raises whatever is still wrong (`update: false`, a new `firstSeen`); a problem that ended while it was away never comes back |
 
-`src` is the usual envelope source: `core` for `feed` and `stream` subjects, the destination for
+`src` is the usual envelope source: `core` for `feed`, `stream`, `studio` and `recording` subjects, the destination for
 `destination`, and `{ connection: <appId>, platform: "obs" }` for OBS subjects. `src.profile` is
 the profile.
 
@@ -2921,10 +2942,18 @@ At least one of `recording`, `streaming` and `scene`, in any mix (`{ "streaming"
 
 In Relay Pro, Relay starts its built-in Overlay itself and links it with no pairing:
 
-- At startup Relay issues (or reuses) the API token **"Relay Pro Studio (built in)"**: every
+- At startup Relay issues (or reuses) the API token **"Relay Pro Studio (built in)"** (in Relay Max
+  **"Relay Max overlays (built in)"**; Relay finds it by its id, never its name, and Settings → API
+  shows this product's name for one issued under the other): every
   profile, scopes `status:read`, `chat:read`, `apps:read`, `apps:write` (what pairing gives CTD
   Overlay; OBS state is `status:read`). It is in Settings → API marked *built in*, without Revoke
   (`DELETE /api/tokens/{id}` answers `409 builtin_token`), and the hub never supersedes it (§9.3).
+  What the Studio registers with it (§9.2) is the product's own, so Settings → API does not list
+  it among the connected apps and can't remove it (`DELETE /api/apps/{id}` answers
+  `409 builtin_app`). That goes by the token that registered the entry, never by its name, kind or
+  id: a CTD Overlay on another server that paired with its own token is listed as before.
+  `GET /api/v1/apps` is unchanged and still has the entry (the CTD OBS plugin finds the overlays
+  through it).
   Its secret is written to `$DATA_DIR/overlay-config/relay-internal.token` (mode 0600). A token
   whose file is gone, or whose row was deleted, is replaced at the next start; to rotate it, delete
   the file and restart.
@@ -3020,7 +3049,7 @@ The CTD OBS inside Relay Pro is not paired. Relay gives it a token of its own, "
 - Settings → API shows it as built in; it can't be revoked there (`409 builtin_token`), and it is
   removed when CTD OBS is switched off.
 
-For requests with that token on that link, three answers carry loopback addresses. **Every other
+For requests with that token on that link, four answers carry loopback addresses. **Every other
 client gets exactly what it got before**, also on the internal link.
 
 | Endpoint | For the built-in token |
@@ -3028,6 +3057,8 @@ client gets exactly what it got before**, also on the internal link.
 | `GET /profiles/{id}/ingest` (§9.1) | `feeds[].srtUrl`: `srt://127.0.0.1:<port>?streamid=publish:<path>:key=<CTD OBS's own key>&latency=20000[&passphrase=<p>]`, loopback SRT into the profile's own input; `null` while the input isn't marked as fed by CTD OBS (server) or SRT is off, with `feeds[].srtUrlReason` (a sentence to show, `null` when there is an address). `serverUrl`, `feeds[].streamKey` and `feeds[].fullUrl` are empty strings and `feeds[].srtla` is `null`: never an RTMP address, never the profile's own OBS key |
 | `GET /profiles/{id}/guest-feeds` (§18.2) | each feed has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/guest/<slot>` |
 | `GET /status` (§4) | each item of `feeds[]` it may read has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/live/[<slug>/]<feed>`. Never an input of the profile it runs (its own outputs), never an input marked as fed by it |
+
+| `GET /profiles/{id}/overlays` (§12.4) | for an overlay whose app sent `meta.addresses.builtin` (the Studio inside Relay Max: its own port on loopback, `http://127.0.0.1:<port>`): `url` and each `meta.scenes[].url` are at that origin, path and query unchanged, and `meta.addresses` has `local` equal to it with `default: "local"`. Any other overlay is as its app registered it |
 
 `rtspReadUrl` is absent, not `null`, while the loopback RTSP listener is off. Read it over TCP. No
 event carries one, and there is no `srtReadUrl`.
@@ -3066,6 +3097,10 @@ the revision in `info.version`.
 
 - **The Studio in this API (§22, additive):** `/api/v1/studio/…` with the new scopes `studio:read`,
   `studio:write` and `studio:admin`, and its routes in the OpenAPI document.
+- **Issue kind `studio.down` (§17.2, additive):** the Studio (overlays and shows) should run and
+  doesn't. Subject type `studio`. Server-wide: open in every profile, critical where a session runs.
+- **Issue kind `record.stuck` (§17.2, additive, Relay Max only):** the recording runs and nothing is
+  added to it, or it did not stop. Subject type `recording`. Server-wide: open in every profile, a warning.
 
 ### v1.23
 
@@ -3101,6 +3136,9 @@ is reserved everywhere.
   `GET /profiles/{id}/guest-feeds` and `GET /status` carry the new optional `rtspReadUrl`. No other
   client's answer changes. The token is refused off that link with the new problem code
   `internal_only` (403), and is the one token that registers `ctd-obs-server`.
+- **The same token's overlays (§21.4, additive, no new revision):** `GET /profiles/{id}/overlays`
+  gives it the Studio's overlays at the Studio's own loopback address, when the Studio said it has
+  one (`meta.addresses.builtin`, Relay Max). No other client's answer changes.
 
 ### v1.22
 

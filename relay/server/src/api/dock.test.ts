@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DOCK_CSS, DOCK_HTML, DOCK_JS } from './dock-assets.js';
+import { DOCK_CSS, DOCK_HTML, DOCK_JS, dockHtml, dockJs } from './dock-assets.js';
 import { DOCK_CSP } from './dock.js';
 import { createTestApi, type TestApi } from './test-helpers.js';
 
@@ -44,6 +44,29 @@ describe('dock routes', () => {
     expect(css.statusCode).toBe(200);
     expect(css.headers['content-type']).toMatch(/^text\/css/);
     expect(css.body).toBe(DOCK_CSS);
+  });
+
+  it('names the product this server is: Relay Pro, or Relay Max, in its title, its set-up steps and its messages', async () => {
+    const served = (await t.app.inject({ method: 'GET', url: '/dock' })).body;
+    expect(served).toBe(DOCK_HTML);
+    expect(served).toContain('<title>Relay Pro dock</title>');
+    expect(served).toContain('<h1>Relay Pro dock</h1>');
+    expect(served).toContain('Open Relay Pro in your browser');
+    expect((await t.app.inject({ method: 'GET', url: '/dock/dock.js' })).body).toBe(DOCK_JS);
+    expect(DOCK_JS).toContain('Cannot reach Relay Pro; retrying…');
+    const max = dockHtml('Relay Max');
+    expect(max).toContain('<title>Relay Max dock</title>');
+    expect(max).toContain('<h1>Relay Max dock</h1>');
+    expect(max).toContain('Open Relay Max in your browser');
+    const script = dockJs('Relay Max');
+    expect(() => new vm.Script(script)).not.toThrow();
+    expect(script).toContain('is not a Relay Max API token.');
+    expect(script).toContain('Cannot reach Relay Max; retrying…');
+    for (const text of [DOCK_HTML, DOCK_JS, max, script]) expect(text).not.toContain('CTD Relay');
+    for (const text of [max, script]) expect(text).not.toContain('Relay Pro');
+    // The page is otherwise the same: the same steps for an OBS on the person's own computer.
+    expect(max.replaceAll('Relay Max', 'Relay Pro')).toBe(DOCK_HTML);
+    expect(script.replaceAll('Relay Max', 'Relay Pro')).toBe(DOCK_JS);
   });
 
   it('script is valid JS and never parses text as HTML', () => {
@@ -240,7 +263,7 @@ describe('dock script', () => {
     expect(none.byId['setup-reason']!.textContent).toMatch(/No API token/);
     expect(none.calls).toEqual([]);
     const bad = harness('#token=nope', {});
-    expect(bad.byId['setup-reason']!.textContent).toMatch(/not a Relay API token/);
+    expect(bad.byId['setup-reason']!.textContent).toMatch(/not a Relay Pro API token/);
   });
 
   it('tells the user when the token is revoked', async () => {

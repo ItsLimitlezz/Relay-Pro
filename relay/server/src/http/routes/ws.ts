@@ -10,6 +10,7 @@ import { isUnknownProfileError, profileParam } from '../../orchestrator/registry
 import type { AppServices } from '../../services.js';
 import { sessionRevalidator, WS_SESSION_ENDED } from '../auth-plugin.js';
 import { requireUser, sendError, type RouteOptions } from '../guards.js';
+import { withoutBuiltinApp } from '../../studio/internal-link.js';
 
 export const WS_PING_INTERVAL_MS = 30_000;
 /** Skip sends to clients that aren't keeping up (slow network, backgrounded tab). */
@@ -336,7 +337,8 @@ const wsRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => 
     profiles: () => services.orchestrators.summaries(),
     pairings: () => services.pairings.list(),
     scopeUpgrades: () => services.scopeUpgrades.list(),
-    apps: () => services.apps.list(),
+    // Relay Pro: without the built-in Studio's own entry, as GET /api/apps (studio/internal-link.ts).
+    apps: () => withoutBuiltinApp(services.repos.settings, services.apps.list()),
   });
   // Issues (v1.18): the API event hub decides what is open; the dashboard shows it live.
   let issues: ReturnType<typeof eventHubFor> | null = null;

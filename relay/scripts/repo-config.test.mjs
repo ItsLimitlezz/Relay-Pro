@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { STUDIO_PREFIX, STUDIO_ROOT_PATHS } from '../server/src/studio/config.ts';
 import { SHELL_NAV } from '../shared/shell.ts';
-import viteConfig from '../vite.config.ts';
+import viteConfig, { ENTRY_TAG, renderBlockingEntry } from '../vite.config.ts';
 import vitestConfig from '../vitest.config.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,4 +104,51 @@ describe('srtla in the images (relay/Dockerfile and Relay Pro\'s root Dockerfile
       expect(text).toContain('--skip-srtla --srtla-built "$SRTLA_COMMIT"');
     },
   );
+});
+
+// The header is in the first paint of a page load only if nothing is drawn before the app has run
+// (web/src/main.tsx): the built page's own <script> tag says so. Vite writes that tag, so a Vite
+// that writes it another way would lose the attribute without a word.
+describe('vite.config.ts: the built page waits for the app before it draws', () => {
+  const built = `<head>\n    <title>Relay Pro</title>\n    ${ENTRY_TAG}"/assets/index-abc.js"></script>\n    <link rel="modulepreload" crossorigin href="/assets/x.js">\n  </head>`;
+
+  it('marks the entry script render-blocking, and nothing else', () => {
+    const out = renderBlockingEntry(built);
+    expect(out).toContain('<script type="module" blocking="render" crossorigin src="/assets/index-abc.js"></script>');
+    expect(out.replace(' blocking="render"', '')).toBe(built);
+  });
+
+  it('fails the build when the tag is not the one it knows, rather than leave it out', () => {
+    expect(() => renderBlockingEntry('<head><script type="module" src="/assets/index-abc.js"></script></head>')).toThrow(/ENTRY_TAG/);
+  });
+
+  it('is part of the build', () => {
+    const plugins = /** @type {Array<{ name?: string, apply?: string, transformIndexHtml?: { order?: string, handler?: unknown } }>} */ ((viteConfig.plugins ?? []).flat());
+    const plugin = plugins.find((p) => p?.name === 'relay-render-blocking-entry');
+    expect(plugin?.apply).toBe('build');
+    expect(plugin?.transformIndexHtml?.order).toBe('post');
+    expect(plugin?.transformIndexHtml?.handler).toBe(renderBlockingEntry);
+  });
+});
+
+// The header's faces and its mark are asked for with the page (<link rel="preload">), so they are
+// there when the header is first drawn and its words don't change face a moment later. The files
+// are the ones the stylesheet and the header name.
+describe('web/index.html: the header\'s faces and mark are asked for with the page', () => {
+  const page = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  const preloaded = [...page.matchAll(/<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin \/>/g)].map((m) => m[1]);
+
+  it('the faces the header is drawn in, each one a file the stylesheet names and that is there', () => {
+    expect(preloaded.sort()).toEqual(['/fonts/ChakraPetch-Bold.woff2', '/fonts/SpaceMono-Bold.woff2', '/fonts/SpaceMono-Regular.woff2']);
+    for (const href of preloaded) {
+      expect(css).toContain(`url('${href}')`);
+      expect(fs.existsSync(new URL(`../web/public${href}`, import.meta.url))).toBe(true);
+    }
+  });
+
+  it('the mark beside the name', () => {
+    expect(page).toContain('<link rel="preload" href="/favicon.svg" as="image" type="image/svg+xml" />');
+    expect(fs.existsSync(new URL('../web/public/favicon.svg', import.meta.url))).toBe(true);
+  });
 });

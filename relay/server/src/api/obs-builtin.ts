@@ -11,6 +11,10 @@
 //   GET /profiles/{id}/guest-feeds  guestFeeds[].rtspReadUrl: loopback RTSP, that feed's reader
 //   GET /status                     feeds[].rtspReadUrl:      credentials. Absent when the RTSP
 //                                   listener is off. Never on an input of the profile it runs.
+//   GET /profiles/{id}/overlays     items[].url (and its scenes' URLs): at the loopback address the
+//                                   Studio marked as the built-in engine's (meta.addresses.builtin),
+//                                   where it shared one. The engine's browser draws nothing at
+//                                   the server's LAN or public address from inside the container.
 //
 // Every other client (a paired desktop plugin, a phone, the web UI, the Studio's built-in token)
 // gets byte for byte what it got before: this file is not on their path at all (isObsBuiltinRequest
@@ -27,9 +31,9 @@ import { feedPath, guestPath } from '../media/paths.js';
 import { srtlaStatusOf, srtStatusOf } from '../media/srt-status.js';
 import type { AppServices } from '../services.js';
 import { isInternalLinkRequest } from '../studio/internal-link.js';
-import { isLocalObsToken } from './obs-local.js';
+import { isLocalObsToken, isLoopbackHost } from './obs-local.js';
 import { obsLocalMayReadInput, obsLocalOutput, obsLocalReadUrl, OUTPUT_SERVER_MODE_OFF } from './obs-local-media.js';
-import type { ApiFeed, ApiIngest, ApiStatus } from './types.js';
+import type { ApiFeed, ApiIngest, ApiOverlay, ApiStatus } from './types.js';
 
 /** The built-in token of the CTD OBS on this server (by its id; false while none is issued). */
 export function isObsBuiltinToken(services: Pick<AppServices, 'repos'>, token: Pick<ApiTokenInfo, 'id'>): boolean {
@@ -112,4 +116,43 @@ export async function obsBuiltinStatus<T extends Pick<ApiStatus, 'feeds'>>(servi
   await obsLocal.load();
   const feeds: ApiFeed[] = status.feeds.map((f) => (obsBuiltinMayRead(obsLocal, profileId, f.feed) ? withReadUrl(f, obsLocalReadUrl(obsLocal, feedPath(f.feed, slug))) : f));
   return { ...status, feeds };
+}
+
+/** `value` when it is exactly an http(s) origin on loopback (what the Studio shares as `builtin`), else null. */
+function loopbackOrigin(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const u = new URL(value);
+    return /^https?:$/.test(u.protocol) && u.origin === value && isLoopbackHost(u.hostname.replace(/^\[|\]$/g, '')) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * GET /profiles/{id}/overlays for the built-in token: each overlay at the address the Studio marked
+ * as the built-in engine's (`meta.addresses.builtin`, loopback: overlay/src/app.js shareBase), its
+ * scenes' URLs too. The engine reads that address as its local one. An overlay shared without such
+ * an address, or whose URL is not at the address it names as its default, is left exactly as it is.
+ */
+export function obsBuiltinOverlays(items: ApiOverlay[]): ApiOverlay[] {
+  return items.map((item) => {
+    const addresses = item.meta?.addresses;
+    if (!addresses || typeof addresses !== 'object' || Array.isArray(addresses) || typeof item.url !== 'string') return item;
+    const a = addresses as Record<string, unknown>;
+    const builtin = loopbackOrigin(a.builtin);
+    const from = typeof a.default === 'string' && ['local', 'public', 'builtin'].includes(a.default) ? a[a.default] : null;
+    if (!builtin || typeof from !== 'string' || !from || !item.url.startsWith(`${from}/`)) return item;
+    const at = (url: unknown): unknown => (typeof url === 'string' && url.startsWith(`${from}/`) ? `${builtin}${url.slice(from.length)}` : url);
+    const scenes = item.meta?.scenes;
+    return {
+      ...item,
+      url: at(item.url) as string,
+      meta: {
+        ...item.meta,
+        addresses: { ...a, local: builtin, default: 'local' },
+        ...(Array.isArray(scenes) ? { scenes: scenes.map((s: unknown) => (s && typeof s === 'object' ? { ...s, url: at((s as { url?: unknown }).url) } : s)) } : {}),
+      },
+    };
+  });
 }

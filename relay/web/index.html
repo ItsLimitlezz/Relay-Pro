@@ -13,6 +13,13 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Relay Pro" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The header's faces and its mark, asked for with the page instead of when the header is first
+         drawn: there in the first frame, so its words don't change face (and width) a moment later.
+         The files web/src/styles.css names for them. -->
+    <link rel="preload" href="/fonts/ChakraPetch-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/SpaceMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/favicon.svg" as="image" type="image/svg+xml" />
     <title>Relay Pro</title>
   </head>
   <body>

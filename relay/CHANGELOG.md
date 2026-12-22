@@ -7,6 +7,170 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**The header stays between pages.** No API revision, no database schema change.
+
+### Changed
+- **The header no longer vanishes while a page loads:** coming back from Live, Shows, Overlays,
+  Templates or Media, and on any reload, the header with its menu and the bottom line are on screen
+  from the first moment, with the page's spinner inside the frame, instead of an empty page with a
+  spinner in the middle. Those five pages do the same, with the same spinner in the same place. The
+  browser remembers a name, a role and the build for this (nothing secret) and forgets them at
+  sign-out; what a person may open is still decided by the server.
+- **The header's fonts and logo load with the page,** so its words no longer change typeface, and
+  the menu no longer shifts sideways, a moment after they appear.
+
+### Fixed
+- **By keyboard and with a screen reader, you stay where you were.** The first Tab on a page is "Skip
+  to content". The small-screen menu closes on Escape, a press outside it or when you leave it, and
+  a page opened from it has the focus. After a dialog, a question or a button that waited, the
+  focus is back where it was asked. The question about SRT encryption starts on Cancel.
+- **Overlay pages and the Switcher no longer fail to load now and then.** Relay kept its connections
+  to them open, and one could be closed just as Relay used it again: the page's file or data came
+  back as `502`. A read is now sent once more, and a change goes over a connection of its own.
+
+**Relay Max: an overlay goes on stream with one click.** No API revision, no database schema
+change. Relay Pro is unchanged.
+
+### Added
+- **Add to the Switcher.** On an overlay's page in Relay Max, one button puts the overlay into the
+  scene that is on air, at its own size, on top. Nobody copies a URL and nothing is set. Pressed
+  again, it says the overlay is already there and adds nothing. For admins and operators. When
+  video is not running, the page says so.
+- **Relay does it on the server.** `POST /api/system/video/overlays/:id/add` (and
+  `GET /api/system/video/overlays` for the list) take the overlay's id and, if wanted, a scene's
+  name. Relay reads the overlay's address and size from the Studio itself and gives them to the
+  video engine over loopback. The address holds the overlay's key, so it is never in an answer, an
+  error or the log. `docs/relay-pro/OBS.md` → Overlays in the Switcher.
+- **A new key no longer breaks the picture.** Relay marks each source it makes
+  (`relay_overlay_id`) and gives it the overlay's new address when the key, the name or the
+  Studio's port changes. Sources people made themselves are never touched.
+- **`GET /api/pro/shell`** says where the overlays are (`videoOverlays.path`) in Relay Max while
+  the Studio and video are on, for admins and operators.
+- **The Video chip is on every page.** `GET /api/pro/status` says how video is in Relay Max
+  (`video`), and the header of the overlay pages shows the same word as Relay's own.
+
+### Fixed
+- **Relay Max: "0 overlays" and a warning about `SKP_HOSTS` on Connections.** The Studio is now
+  told which product it runs inside (`SKP_RELAY_EDITION`), and in Relay Max it shares its overlays
+  with the Switcher at its own loopback address with nothing set. A plugin on another computer
+  still gets the local network or public address when one is known.
+
+**The overlay half and the dock name the product, and a token's permissions say "overlays and shows".**
+No new API revision, no database schema change.
+
+### Changed
+- **Overlays' own words name the product.** Relay now starts the overlay half with
+  `SKP_PRODUCT_NAME` (`Relay Pro` or `Relay Max`, always set, never the operator's:
+  `docs/relay-pro/STUDIO.md`), so its connection is "Relay Max (built in)" in Relay Max and what
+  feeds the overlays reads "Relay Pro" or "Relay Max", never "CTD Relay". Words only.
+- **The OBS dock is named for the product**: "Relay Pro dock" or "Relay Max dock" (its title, its
+  set-up steps, "Cannot reach Relay Max; retrying…"), where it said "Relay".
+- **Settings → API: "the Studio" is gone from a token's permissions**, in both products. "Set up
+  the Studio" is **Set up overlays and shows**, and the helps say "overlays and shows". The scopes
+  (`studio:read`, `studio:write`, `studio:admin`) and the API's paths are unchanged.
+- **Relay Max only:**
+  - The token Relay issues for its overlays is **Relay Max overlays (built in)**, beside "Relay Max
+    video (built in)". A server set up before keeps the same token (Relay finds it by its id);
+    Settings → API shows it with the new name. Relay Pro's is still "Relay Pro Studio (built in)".
+  - Settings → General no longer names OBS: Ingest host is "The host in the addresses a camera or
+    another program sends video to", and Disconnect grace waits "after the video stops arriving".
+  - A built-in token's note says "its built-in overlays and shows", and removing the built-in
+    overlays' app answers in Relay Max's name.
+
+**Relay Max: a recording that isn't being saved, or won't stop, is said.** No new API revision
+(issue kind `record.stuck` joins v1.24, additive), no database schema change. Relay Pro is unchanged.
+
+### Fixed
+- **Record no longer fails without a word.** Once, the video engine went on saying it was
+  recording while the file stayed empty, Stop answered as if it had worked, and the dashboard kept
+  showing RECORDING (why the file stayed empty is not known; it did not happen again). Relay
+  now watches what the engine reports of the recording at each look it already takes (every 5 s,
+  no new timer, no disk read):
+  - **Nothing added for 20 seconds** while it records and is not paused: the Recording row says
+    **Not being saved**, why that matters and what to do. A recording that just started or is
+    paused is never judged.
+  - **Stop tells the truth.** While the recording still runs after Stop the row says **Stopping…**
+    (`POST /api/system/record` answers `202 { stopping: true }`, not `200`; a healthy stop can
+    take several seconds). Still running 30 seconds later: **Did not stop**, and Stop pressed again answers `409 obs_record_not_stopped`.
+  - **The way out is on the row:** **Restart video** for an admin, the same action and the same
+    question as in Settings › Video, which says what a restart costs while a show is live. An
+    operator is told an admin can do it. After the restart the row is back to normal at once.
+  - It is also in the Recording row of Settings › Health and logs, and among Relay's issues in
+    every profile (`record.stuck`, a warning). No toast or sound goes with it.
+- What Relay goes by is the engine's own report: the bytes written so far when the engine says them
+  (`record.bytes`, which today's engine does not send yet), else the recording's running time. A
+  recording whose running time goes on while nothing reaches the disk is seen only with `bytes`
+  (`docs/relay-pro/OBS.md` → A recording that stands still or won't stop).
+
+**Phones and touch screens.** No API revision, no database schema change.
+
+### Changed
+- **Easier to press on a phone or tablet:** buttons, filter chips, tabs, menu items and a dialog's
+  Close are 44 px tall on a touch screen or a narrow window; switches and the top bar's menu button,
+  profile, LIVE pill and account button look the same and take a press 44 px tall. Nothing changes
+  with a mouse on a wide screen. The Studio's header has the same sizes.
+- **Easier to read in a light theme:** green, amber and red are a step darker; "You", a user's
+  initial and counts no longer show pale cyan on pale cyan; names and alert tags in chat keep their
+  colour but are dark enough on white. In the dark theme the time on an alert's row and "LIVE" in
+  the profile menu are easier to read.
+- Settings → Transcoding lists each encoder as its own block on a phone instead of a table that
+  scrolls sideways. A long badge in "Add an account" wraps inside its card. The Settings tabs and
+  the chat filters fade at the edge they scroll past. A control reached with Tab or a link stops
+  below the header, not under it.
+
+**One way of asking, one set of names.** No API revision, no database schema change. `GET /api/pro/shell`
+answers the same items with one label changed (`profile` is now "My account").
+
+### Changed
+- **Deleting asks in a dialog that says what happens.** Delete, Remove, Revoke and Rotate used to be
+  a button you clicked twice. Now a dialog names the thing and the consequence in one sentence
+  ("Delete "Twitch main"? Your stream is no longer sent there…"), with Cancel and a button named
+  after the action, as overlays and shows already asked. Focus starts on Cancel, Escape closes it,
+  the button is busy while it works, and an error is shown in the dialog. It covers destinations,
+  accounts, users (and turning off their 2FA), API tokens, streaming profiles, assets, recordings,
+  "Forget this user", extra feeds and their keys, pull links, the OBS stream keys, the chat overlay
+  URL, the OBS webhook, the tunnel token and the Instagram selector pack. The two-click button
+  stays for what is easily put back: ending a stream, stopping a recording, restarting video,
+  disconnecting Spotify, removing a connected app or a route.
+- **New API token: a permission for overlays and shows sets Profile to "Every profile" at once,**
+  and says why beside the field, instead of failing at Create with a message at the bottom. The
+  field stays there until those permissions are unticked; each of them is marked "every profile
+  only" in the list.
+- **`/settings?tab=api#api-tokens`** opens Settings → API at the API tokens card.
+- **The browser tab names the settings tab:** "Settings · Users · Relay Pro", as on the pages of
+  overlays and shows.
+- **"Profile" in the menu is now "My account"** (your own password, alerts and two-factor), so it no
+  longer reads as a streaming profile next to the profile switcher. The page's heading and the
+  menu under your name ("Account & security") say the same. The address stays `/profile`.
+- **Settings → "Chat overlay" is now "Basic chat overlay"**, with a line saying that designed chat
+  overlays are under Templates. The Assets page says what it is for (files for OBS set-ups) and
+  that pictures, video and sounds for overlays go to Media.
+
+**One audit log.** No API revision, no database schema change.
+
+### Changed
+- **Settings → Audit log shows the whole product:** what was done to overlays, templates and shows is
+  in the same list as sign-ins, destinations and go-live actions, newest first, with Everything /
+  Streams and accounts / Overlays and shows to narrow it. The page reads the Studio's entries with
+  the signed-in session, so nothing new is trusted on the server. When the Studio is off or can't be
+  reached, the list shows the rest and says so in one line.
+
+**Removing someone removes them from the Studio too.** No API revision, no database schema change.
+
+### Fixed
+- **A removed user loses the Studio at once.** Removing someone in Users used to leave their Studio
+  account and every API token they had made there working. Now the account is turned off the moment
+  they are removed: its tokens are refused and its sessions end. Nothing they made is deleted. Added
+  again later, they start with a new Studio account.
+- **A changed role is the role in the Studio at once.** Someone made an operator kept an admin's
+  reach on their Studio tokens until they next opened the Studio. The Studio now follows without
+  anyone visiting.
+- It holds after either half was down: Relay tells the Studio who its users are each time the
+  Studio starts, on every change, and every 30 s (`docs/relay-pro/SIGN-IN.md` → Removed users and
+  changed roles). The list is signed by Relay for that one request and its body, and nobody else
+  can send it: not a signed-in person, not a token, not through `/studio/` or `/api/v1/studio/`.
+  If the Studio can't be told, Relay logs it once and keeps trying; removing the user still works.
+
 **One API.** API 1.24 (additive). No database schema change.
 
 ### Added
@@ -14,6 +178,21 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   Studio too (read, run shows, or set up), and overlays, templates and shows are at
   `/api/v1/studio/…` beside everything else, in the same API document (docs/API.md §22). The Studio's
   own API address and older tokens keep working.
+- **Relay says when overlays and shows aren't running.** If they stay down for 20 seconds, keep
+  restarting or couldn't start, the Dashboard shows "Overlays and shows aren't running" with what to
+  do, in the same list, history, alerts and API events as every other issue (new kind `studio.down`,
+  docs/API.md §17.2); it is critical while you are live and clears by itself when they run again. A
+  normal start or one restart says nothing, and neither does a server with them switched off.
+  Settings → About has a row with their state.
+
+**The Studio is not a connected app.** No API revision, no database schema change.
+
+### Fixed
+- **Settings → API no longer lists Relay Pro's own Studio among the connected apps** ("CTD Overlay"
+  with Open app and Remove, as if it were an outside app). The server leaves out what the built-in
+  token registered, and refuses to remove it (`409 builtin_app`). It goes by the token, never by
+  the app's name or id, so a CTD Overlay on another server that paired normally is listed as
+  before. `GET /api/v1/apps` is unchanged: the CTD OBS plugin still finds the overlays there.
 
 **Relay Pro's own logo.** No API revision, no database schema change.
 

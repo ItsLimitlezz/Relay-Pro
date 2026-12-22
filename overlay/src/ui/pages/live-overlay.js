@@ -26,6 +26,8 @@ import { byObsWords } from '../obs.js';
 import { needsShow, showNotice, suggestedShow } from '../show-from-overlay.js';
 import { connectionChip, fedByWords } from '../streams.js';
 import { SIMULATIONS } from './overlays.js';
+import { obsName } from '../names.js';
+import { addCard } from '../switcher.js';
 
 const POLL_MS = 3000;
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -199,15 +201,14 @@ export function overlayPanel(ctx, { ref, show, onWholeShow, onOverlay, onAdded }
         !ok ? badge(overlay.status === 'template-missing' ? 'Template missing' : 'Template can\'t run', 'danger') : null,
         h('div.actions', h('a.btn.ghost', { href: `#/overlays/${api.seg(slug)}` }, 'All settings'))),
       h('p.small.muted', `${manifest?.name || overlay.template?.id || 'Unknown template'}${overlay.template?.version ? ` · version ${overlay.template.version}` : ''}`),
-      !ok ? notice('Its template isn\'t usable, so OBS shows nothing: open its settings to fix it.', 'danger')
+      !ok ? notice(`Its template isn't usable, so ${obsName()} shows nothing: open its settings to fix it.`, 'danger')
         : !canPreview ? h('p.muted', 'Your role can\'t open the overlay\'s preview.')
           : urls.error ? notice(`The preview could not be read: ${urls.error.message}`, 'warn')
             : canvases.length ? [pick ? h('div.inline-form', field('Canvas in the preview', pick)) : null, previewSlot] : h('p.muted', 'This overlay has no canvas to preview.'));
     if (ok && canPreview && canvases.length) showPreview();
 
     // ---- add to OBS --------------------------------------------------------------------------
-    const obs = canPreview && canvases.length ? h('section.card.stack',
-      h('h2', 'Add to OBS'),
+    const obs = canPreview && canvases.length ? addCard(overlay,
       canvases.map((c) => {
         const label = canvasLabel(c, manifest);
         const copier = copyField(c.url, { label: 'Copy', copied: `${label.split(' · ')[0]} URL of "${slug}" copied: paste it into an OBS browser source.` });

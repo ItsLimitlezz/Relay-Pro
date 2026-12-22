@@ -11,7 +11,7 @@ import type { ApiScope } from '../../../shared/types.js';
 export const STUDIO_API_PREFIX = '/studio';
 
 /** First segments (after /api/v1/) that are not offered through Relay: the Studio's own accounts, sign-in and tokens, and its document. */
-export const STUDIO_HIDDEN: ReadonlySet<string> = new Set(['setup', 'auth', 'users', 'tokens', 'openapi.json']);
+export const STUDIO_HIDDEN: ReadonlySet<string> = new Set(['setup', 'auth', 'users', 'tokens', 'relay', 'openapi.json']);
 
 type Json = Record<string, unknown>;
 type StudioScope = Extract<ApiScope, `studio:${string}`>;

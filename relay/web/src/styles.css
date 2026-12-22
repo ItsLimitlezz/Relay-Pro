@@ -102,6 +102,9 @@
   --bar-h: 56px;
   --nav-h: 40px;
   --topbar-h: calc(var(--bar-h) + var(--nav-h));
+  /* The bottom line of every page (.app-footer), one line of it (54.06 px), rounded up: a page
+     that is loading is never taller than the window. */
+  --footer-h: 55px;
   --gutter: 16px;
 }
 
@@ -123,11 +126,11 @@
     --accent-hover: #00d3f0;
     --accent-soft: #d4f8ff;
     --accent-text: #00708a;
-    --success: #12823e;
+    --success: #0b6b30;
     --success-soft: rgb(18 130 62 / 0.1);
-    --warn: #9a5b00;
+    --warn: #875000;
     --warn-soft: rgb(214 140 20 / 0.14);
-    --danger: #c8102e;
+    --danger: #b50e29;
     --danger-hover: #a50d26;
     --danger-fg: #ffffff;
     --danger-soft: rgb(200 16 46 / 0.08);
@@ -152,9 +155,11 @@
   box-sizing: border-box;
 }
 
+/* A control focused by Tab, or scrolled to, stops below the sticky header, not under it (2.4.11). */
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--topbar-h) + 8px);
 }
 
 body {
@@ -232,6 +237,28 @@ img {
 
 ::selection {
   background: var(--accent-soft);
+}
+
+/* The first Tab on a page: past the menu, to the page. */
+.skip-link {
+  position: absolute;
+  top: -60px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.skip-link:focus {
+  top: 8px;
+}
+/* The page itself takes the focus after a link of the menu: it is where reading goes on, not a
+   control to outline. */
+.main:focus,
+.main:focus-visible {
+  box-shadow: none;
 }
 
 /* ---------------------------------------------------------------- utilities */
@@ -343,11 +370,12 @@ img {
     transform 0.08s linear,
     box-shadow 0.08s linear;
 }
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--btn-hover);
   text-decoration: none;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -363,14 +391,15 @@ img {
   --btn-hover: var(--accent-hover);
   box-shadow: var(--shadow-offset-magenta);
 }
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) {
   transform: translate(-1px, -1px);
 }
-.btn-primary:active:not(:disabled) {
+.btn-primary:active:not(:disabled, [aria-disabled='true']) {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
   box-shadow: none;
 }
 .btn-danger {
@@ -387,10 +416,10 @@ img {
   --btn-hover: #ff3dca;
   box-shadow: var(--shadow-offset-cyan);
 }
-.btn-hot:hover:not(:disabled) {
+.btn-hot:hover:not(:disabled, [aria-disabled='true']) {
   transform: translate(-1px, -1px);
 }
-.btn-hot:active:not(:disabled) {
+.btn-hot:active:not(:disabled, [aria-disabled='true']) {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
@@ -400,7 +429,7 @@ img {
   --btn-hover: var(--bg-hover);
   --btn-fg: var(--text-muted);
 }
-.btn-ghost:hover:not(:disabled) {
+.btn-ghost:hover:not(:disabled, [aria-disabled='true']) {
   color: var(--text);
 }
 .btn-sm {
@@ -849,7 +878,7 @@ img {
   background: var(--accent-fg);
 }
 .tone-accent {
-  --tone: var(--accent);
+  --tone: var(--accent-text);
   --tone-soft: var(--accent-soft);
 }
 
@@ -1524,10 +1553,20 @@ img {
   text-align: center;
 }
 
+/* A page loading inside the frame: the spinner in the middle of the room between the header and
+   the bottom line, whether that line is there yet or not, so it stays where it is from the first
+   paint to the page. The Studio's pages have theirs in the same place (overlay/src/ui/styles.css,
+   .loading under Relay Pro's header). */
+.main > .full-center {
+  min-height: calc(100dvh - var(--topbar-h) - 60px - var(--footer-h));
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 /* Just above the menu button's breakpoint the menu row is a little tighter, so every item fits. */
-@media (min-width: 1101px) and (max-width: 1240px) {
+@media (min-width: 1101px) and (max-width: 1279px) {
   .nav-link {
-    padding: 0 8px;
+    padding: 0 7px;
     letter-spacing: 0.1em;
   }
 }
@@ -1550,6 +1589,7 @@ img {
     height: auto;
     max-height: calc(100dvh - var(--topbar-h));
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-top: 0;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elev);
@@ -1694,6 +1734,11 @@ img {
   color: var(--tone);
   font-size: 0.75rem;
   font-weight: 700;
+}
+/* On the chosen profile's row the word is in the ink (magenta is 4.2:1 on that fill); its dot keeps
+   the tone. */
+.profile-menu-item.is-current .profile-menu-status {
+  color: var(--text);
 }
 .profile-menu-status .dot {
   width: 7px;
@@ -2807,6 +2852,10 @@ img {
   color: var(--text);
   font-style: normal;
 }
+/* On the alert's tint the faint time is under 4.5:1. */
+.chat-msg.is-alert .chat-time {
+  color: var(--text-muted);
+}
 .chat-msg.alert-follow,
 .chat-msg.alert-raid {
   --alert-tone: var(--info);
@@ -2844,6 +2893,20 @@ img {
 .chat-alert-tier {
   font-weight: 600;
   opacity: 0.85;
+}
+/* Paper: a viewer's own colour (often a pastel picked for a dark chat) and an alert's tone are mixed
+   further toward the ink, so a name and a tag are 4.5:1 on the card and on an alert's tint. */
+@media (prefers-color-scheme: light) {
+  .chat-author,
+  .chat-msg.is-action .chat-text {
+    color: color-mix(in oklab, var(--author-color) 40%, var(--text));
+  }
+  .chat-alert-tag {
+    color: color-mix(in oklab, var(--alert-tone) 40%, var(--text));
+  }
+  .chat-alert-tier {
+    opacity: 1;
+  }
 }
 .chat-jump {
   position: absolute;
@@ -3093,5 +3156,131 @@ img {
   .server-obs-card > .card-header .card-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
+  }
+}
+
+/* ---------------------------------------------------------------- a row that scrolls sideways */
+
+/* The Settings tabs and the chat filters scroll sideways on a narrow screen: the row fades out at
+   the edge it goes on past, so the next item is seen to be there. The fade follows the scroll
+   position (none at the end of the row, none when everything fits); where the browser has no
+   scroll timelines the row is as before. The Studio's tab strip has the same rule. */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes edge-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: 32px;
+  }
+  10%,
+  90% {
+    --fade-start: 32px;
+    --fade-end: 32px;
+  }
+  100% {
+    --fade-start: 32px;
+    --fade-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .tabs,
+  .chips {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* ---------------------------------------------------------------- touch */
+
+/* A finger needs 44 px: on a touch screen and on a narrow one, as in the Studio
+   (overlay/src/ui/styles.css, "A finger still needs 44 px"). Buttons, chips, tabs and menu items
+   grow; a switch and the top bar's controls keep their look and get a larger area to press. With a
+   mouse on a wide screen nothing here applies. The header's part of this is mirrored in the
+   Studio's "RELAY PRO HEADER" block. */
+@media (pointer: coarse), (max-width: 759.98px) {
+  .btn,
+  .btn-sm,
+  .copy-field .btn,
+  .input-with-actions .btn,
+  .title-row .btn {
+    min-height: 44px;
+  }
+  .icon-btn:not(.nav-toggle) {
+    width: 44px;
+    height: 44px;
+  }
+  /* Three in a column beside a link's fields: they stay as they are. */
+  .link-actions .icon-btn {
+    width: 32px;
+    height: 30px;
+  }
+  .chip {
+    height: 44px;
+  }
+  .tab {
+    min-height: 44px;
+  }
+  .menu-item {
+    min-height: 44px;
+  }
+  .details-toggle > summary {
+    padding: 11px 0;
+  }
+  .details-toggle[open] > summary {
+    margin-bottom: 0;
+  }
+  /* The same look, a larger area: the area reaches past the control's edge. */
+  .nav-toggle,
+  .profile-button,
+  .live-pill,
+  .user-button {
+    position: relative;
+  }
+  .toggle::after,
+  .nav-toggle::after,
+  .profile-button::after,
+  .live-pill::after,
+  .user-button::after,
+  .feed-thumb-watch::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .toggle::after {
+    inset: -10px -1px;
+  }
+  .toggle-sm::after {
+    inset: -12px -5px;
+  }
+  .profile-button::after {
+    inset: -6px -1px;
+  }
+  .live-pill::after {
+    inset: -7px -1px;
+  }
+  .user-button::after {
+    inset: -5px -2px;
+  }
+  .feed-thumb-watch::after {
+    inset: -8px 0 -7px;
+  }
+}
+/* The TEST pill on a phone cuts its word, not the area above and below it. */
+@media (max-width: 480px) {
+  @supports (overflow-x: clip) {
+    .topbar-inner > .live-pill.is-test {
+      overflow: visible;
+      overflow-x: clip;
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { PRODUCT_NAME } from './edition';
 import { AppShell } from './components/AppShell';
 import { Button, buttonClass } from './components/Button';
@@ -16,6 +16,7 @@ import SetupPage from './pages/SetupPage';
 import { Link, navigate, nextFromQuery, useRoute, type RouteName } from './router';
 import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/auth';
 import { reloadingImport } from './state/chunk-reload';
+import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
 import { ProfileProvider, useProfileContext } from './state/profile';
 
@@ -69,7 +70,9 @@ function Root() {
   const auth = useAuth();
   const route = useRoute();
   const profile = useProfileContext();
-  const { status } = auth;
+  const { status, user } = auth;
+  // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
+  const [remembered] = useState(() => readPerson());
 
   // Keep the URL in line with the auth state.
   useEffect(() => {
@@ -90,7 +93,20 @@ function Root() {
     }
   }, [status, route.name, route.path, route.pathname, route.search]);
 
-  if (status === 'loading') return <FullPageSpinner />;
+  // Remembered for the next page load while someone is signed in; not once they are signed out
+  // (here, or the session found over). A server that can't be reached changes nothing.
+  useEffect(() => {
+    if (status === 'authenticated' && user) storePerson(user, PRODUCT_NAME);
+    else if (status === 'anonymous' || status === 'setup') forgetPerson();
+  }, [status, user]);
+
+  const inApp = route.name !== 'login' && route.name !== 'setup';
+  // The session is being read. A page load with someone remembered (coming back from the Studio is
+  // one) draws the frame for them at once, the page loading inside it, and the session's answer
+  // takes its place below: the same <AppShell>, so nothing is drawn twice. With nobody remembered
+  // the person is most likely signed out, and the sign-in page has no frame: the spinner alone.
+  const early = status === 'loading' && inApp ? remembered : null;
+  if (status === 'loading' && !early) return <FullPageSpinner />;
   if (status === 'error') {
     return (
       <div className="full-center">
@@ -126,11 +142,13 @@ function Root() {
 
   const Page = PAGES[route.name];
   return (
-    <AppShell>
+    <AppShell pending={early}>
       <DocumentTitle label={route.label} />
       {/* Keyed by profile too: switching profile starts the page fresh (no data from the other one). */}
       <ErrorBoundary key={`${route.name}:${profile.profileId}`}>
-        {!profile.ready ? (
+        {early ? (
+          <FullPageSpinner />
+        ) : !profile.ready ? (
           <FullPageSpinner label="Loading profiles…" />
         ) : route.adminOnly && !auth.isAdmin ? (
           <EmptyState

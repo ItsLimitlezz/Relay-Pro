@@ -54,8 +54,11 @@ export interface ObsHealth {
   encodeLagged?: number;
   /** Memory it uses, in megabytes, only when it says so. */
   memoryMb?: number;
-  /** Its recording, only when it says so: running, paused, the running time and the last file's name (never a path). */
-  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string };
+  /**
+   * Its recording, only when it says so: running, paused, the running time and the last file's name
+   * (never a path), and how many bytes it has written to it so far when it says that too.
+   */
+  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string; bytes?: number };
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -94,6 +97,7 @@ export function parseObsRecord(v: unknown): ObsHealth['record'] | undefined {
     paused: r.paused === true,
     timecode: typeof r.timecode === 'string' && /^[0-9:.,]{0,16}$/.test(r.timecode) ? r.timecode : '',
     ...(lastFile ? { lastFile } : {}),
+    ...only('bytes', amount(r.bytes, Number.MAX_SAFE_INTEGER)),
   };
 }
 

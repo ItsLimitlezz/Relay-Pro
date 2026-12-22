@@ -74,7 +74,7 @@ test('the admin UI is served from src/ui: no-store, the admin CSP, and nothing o
   assert.equal(index.headers.get('cache-control'), 'no-store', 'H14');
   assert.match(index.headers.get('content-security-policy'), /default-src 'self'/);
   assert.match(index.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-  assert.match(await index.text(), /<script type="module" src="ui\/app\.js"><\/script>/);
+  assert.match(await index.text(), /<script type="module" src="ui\/app\.js" blocking="render"><\/script>/);
 
   // The headers are decided on the path as routed, not as written: "/o/%2e%2e/" is the admin UI.
   for (const p of DISGUISED_ADMIN) {

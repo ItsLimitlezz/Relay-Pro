@@ -1659,9 +1659,11 @@ const issueSubject = {
       properties: { type: { const: 'obs.source' }, appId: str, source: str, path: nullable(str) },
     },
     { type: 'object', required: ['type', 'slot', 'name'], properties: { type: { const: 'guest.feed' }, slot: str, name: str }, description: 'A guest feed slot (v1.17, §18)' },
+    { type: 'object', required: ['type'], properties: { type: { const: 'studio' } }, description: "Relay Pro's Studio, the overlays and shows (v1.24, §17.2): one per server" },
+    { type: 'object', required: ['type'], properties: { type: { const: 'recording' } }, description: "Relay Max's recording (v1.24, §17.2): one per server" },
   ],
 };
-const issueKind = { enum: ['feed.offline', 'destination.down', 'stream.down', 'obs.output.down', 'obs.issue', 'guest.feed.offline', 'guest.feed.codec'], description: 'Treat a kind you do not know by its severity and title' };
+const issueKind = { enum: ['feed.offline', 'destination.down', 'stream.down', 'obs.output.down', 'obs.issue', 'guest.feed.offline', 'guest.feed.codec', 'studio.down', 'record.stuck'], description: 'Treat a kind you do not know by its severity and title' };
 const issueProperties = {
   id: { ...str, description: '<kind>|<subject key>: the one key for raise, update, clear and dedupe. Opaque' },
   kind: issueKind,

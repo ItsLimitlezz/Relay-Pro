@@ -179,7 +179,7 @@ A new app with its own dataset; the old apps stopped, not deleted.
    | 5000/udp | 5000/udp | SRTLA |
    | 4848 | 4848 | Overlay's port, where OBS opens the overlays (CTD Overlay's `4848:4848`) |
 
-   Set `SKP_HOSTS` as the old CTD Overlay app had it (the NAS's LAN address, e.g. `192.168.1.50`):
+   Set `SKP_HOSTS` as the old CTD Overlay app had it (the NAS's LAN address, e.g. `192.0.2.50`):
    the import can't see an app's environment. Without it Relay gives Overlay what it knows (the OBS
    ingest host setting, `LAN_HTTP_HOST`, the public address' host); inside a container it can't see
    the NAS's own address. Set `MASTER_KEY` / `SKP_MASTER_KEY` only if the old apps had them. Start it.

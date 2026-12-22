@@ -36,12 +36,14 @@
 // and updates the page in place, so focus, scroll and loaded previews stay; countdowns tick every
 // second in server time.
 import * as api from '../api.js';
-import { badge, clock, confirm, countdown, empty, every, field, h, isPhone, menu, mount, notice, pageHead, preview, run, toast } from '../dom.js';
+import { badge, clock, confirm, countdown, empty, emptyState, every, field, h, EMPTY_ICONS, isPhone, menu, mount, notice, pageHead, preview, run, toast } from '../dom.js';
 import { byObsWords } from '../obs.js';
 import { foundKey, foundLine, matchesKey, matchesNotice } from '../found-stream.js';
+import { throughRelay } from '../through-relay.js';
 import { needsShow, showNotice, showWords, suggestedShow } from '../show-from-overlay.js';
 import { isRunning, streamStatus } from '../streams.js';
 import { firedText, MEDIA_ACTIONS, overlayPanel, quietLine, readDrawn, withoutMedia } from './live-overlay.js';
+import { obsName } from '../names.js';
 
 const PREVIEWS_KEY = 'skp.live.previews';
 const CUES_KEY = 'skp.live.cues';
@@ -54,7 +56,8 @@ const PREVIEW_MAX_H = 280; // px: the tallest they grow
 const GRACE_MS = 5 * 60 * 1000; // a cue later than this is missed, not fired (09 §9.4)
 const LIVE_MS = 12 * 60 * 60 * 1000; // a go-live counts this long (09 §9.1)
 const COOL_MS = 1200; // after "Trigger now", "Skip" or "Next act": a double tap can't hit the next one
-const NO_CONTROL = 'Your role can watch the show here but not run it, so its buttons are off. Ask the owner or an admin to make you an operator.';
+// Relay Pro's roles are administrator and operator, and it is an administrator who gives them.
+const noControl = (ctx) => `Your role can watch the show here but not run it, so its buttons are off. ${throughRelay(ctx.session) ? 'Ask an administrator to make you an operator.' : 'Ask the owner or an admin to make you an operator.'}`;
 
 // Per-viewer conveniences (the show chosen, which panels are open): nothing breaks if they're lost.
 const remembered = {
@@ -191,7 +194,7 @@ function upgradeNote(groups, { show = false, live = false, compact = false } = {
     const versions = [...new Set(g.behind.map((o) => o.template.version))];
     const all = n === g.of;
     let advice;
-    if (live) advice = `upgrade ${it}${n === 1 ? ` ${where}` : `, ${where},`} after the ${show ? 'show' : 'stream'}, since an upgrade reloads ${it} in OBS.`;
+    if (live) advice = `upgrade ${it}${n === 1 ? ` ${where}` : `, ${where},`} after the ${show ? 'show' : 'stream'}, since an upgrade reloads ${it} in ${obsName()}.`;
     else if (!show || g.of === 1) advice = `upgrade ${it} ${where} before going live.`;
     else {
       advice = `upgrade ${it} ${all ? 'together' : 'too'}, ${where}, before going live.`;
@@ -251,6 +254,28 @@ async function openShow(view, ctx, wanted, overlay) {
 // A card per show, and per overlay outside a show: on air or not, its platforms, viewers and
 // connections, REC; running ones (on air, or REC) first. Read every 3 s, and soon after a
 // connection's status changes (system.connection, for whoever may read events).
+// "Go live on the Dashboard", shown while Relay Pro's header says the profile on screen is offline.
+// The header knows (pro-shell.js: its status pill, drawn again from GET /api/pro/status every few
+// seconds, and a link to the Dashboard itself), so this reads it there instead of asking Relay a
+// second time: no pill, or one that says anything else (starting, live, reconnecting), no link.
+// → { el, stop() }.
+function dashboardLink() {
+  const el = h('a.btn', { href: '/', hidden: true, dataset: { goLive: '' } }, 'Go live on the Dashboard');
+  const header = document.querySelector('header[data-pro-shell]');
+  if (!header || typeof MutationObserver !== 'function') return { el, stop() {} };
+  const sync = () => {
+    const pill = header.querySelector('a[data-pro-status]');
+    const offline = Boolean(pill) && !pill.classList.contains('is-live') && /:\s*Offline$/i.test(pill.getAttribute('aria-label') || '');
+    const home = pill?.getAttribute('href');
+    if (offline && home && el.getAttribute('href') !== home) el.setAttribute('href', home);
+    if (el.hidden === offline) el.hidden = !offline;
+  };
+  const watcher = new MutationObserver(sync);
+  watcher.observe(header, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-label', 'href'] });
+  sync();
+  return { el, stop: () => watcher.disconnect() };
+}
+
 async function streams(view, ctx) {
   const canShows = ctx.can('timeline:read');
   let stopped = false;
@@ -415,12 +440,22 @@ async function streams(view, ctx) {
     draw(all);
   }
 
-  mount(emptyBox, h('div.card', empty('Nothing to go live with yet',
-    'A stream is a show, or an overlay on its own. Make an overlay from a template, then put overlays that run together in a show.',
-    h('a.btn.primary', { href: '#/templates' }, 'Go to Templates'), h('a.btn', { href: '#/shows' }, 'Go to Shows'))));
+  mount(emptyBox, h('div.card', emptyState({
+    icon: EMPTY_ICONS.live,
+    title: 'Nothing to go live with yet',
+    text: 'A stream is a show, or an overlay on its own. Make an overlay from a template, then put overlays that run together in a show.',
+    actions: [h('a.btn.primary', { href: '#/templates' }, 'Go to Templates'), h('a.btn', { href: '#/shows' }, 'Go to Shows')],
+  })));
   await refresh();
   if (!ctx.alive()) return () => { stopped = true; };
-  mount(view, pageHead('Live'), h('div.stack', problemBox, matchBox, intro, grid, emptyBox));
+  // Under Relay Pro's header the page says what it is for under its title, as Relay's pages do
+  // (the paragraph over the streams says more, and is then not there a second time), and while
+  // the profile is offline it links to where a stream is started: this page runs what is on
+  // screen, the Dashboard goes live.
+  const goLive = ctx.proShell ? dashboardLink() : undefined;
+  mount(view,
+    pageHead('Live', { intro: 'Run what is on screen while you stream. Each show, and each overlay outside a show, is a stream of its own.', actions: goLive ? [goLive.el] : [] }),
+    h('div.stack', problemBox, matchBox, ctx.proShell ? null : intro, grid, emptyBox));
 
   let soon;
   const stops = [every(STREAMS_POLL_MS, (() => { let first = true; return () => { if (first) { first = false; return undefined; } return refresh(); }; })())];
@@ -433,6 +468,7 @@ async function streams(view, ctx) {
   return () => {
     stopped = true;
     clearTimeout(soon);
+    goLive?.stop();
     for (const stop of stops) stop();
   };
 }
@@ -486,7 +522,7 @@ async function overlayConsole(view, ctx, ref) {
   mount(view,
     pageHead(overlay.slug, { crumbs: [ALL_STREAMS] }),
     h('div.stack',
-      canControl ? null : notice(NO_CONTROL, 'warn'),
+      canControl ? null : notice(noControl(ctx), 'warn'),
       // Set times, the countdown and title cards need a show: said first (show-from-overlay.js).
       panel.needs,
       h('section.card', h('h2.sr-only', 'Stream status'), status.el, upgradeBox),
@@ -1186,7 +1222,7 @@ async function showConsole(view, ctx, first, shows, { switchTo, reopen, overlay:
   mount(view,
     head,
     h('div.stack',
-      canControl ? null : notice(NO_CONTROL, 'warn'),
+      canControl ? null : notice(noControl(ctx), 'warn'),
       problemBox,
       statusCard,
       selectorBox,

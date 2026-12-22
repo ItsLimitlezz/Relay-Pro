@@ -68,8 +68,12 @@ export interface ServerObsHealth {
   encodeLagged?: number;
   /** Memory it uses, in megabytes, only when it says so. */
   memoryMb?: number;
-  /** Its recording, only when it says so: running, paused, the running time and the last file's name (never a path). */
-  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string };
+  /**
+   * Its recording, only when it says so: running, paused, the running time and the last file's name
+   * (never a path). `bytes` is how much it has written to the recording so far, only from an engine
+   * that says so (Relay watches it, or else the running time, to notice a recording that stands still).
+   */
+  record?: { active: boolean; paused: boolean; timecode: string; lastFile?: string; bytes?: number };
   /** When Relay read it (ISO 8601). */
   at: string;
 }
@@ -108,10 +112,61 @@ export interface VerticalFromLandscape {
 /** What a person can do with the engine's recording (POST /api/system/record). */
 export const RECORD_ACTIONS = ['start', 'stop', 'pause', 'resume'] as const;
 export type RecordAction = (typeof RECORD_ACTIONS)[number];
-/** 200 from POST /api/system/record: the recording as the engine says it is now (null when it did not say). */
+/**
+ * 200 from POST /api/system/record: the recording as the engine says it is now (null when it did
+ * not say). A stop the engine took while the recording still runs is not a 200: it is 202 with
+ * `stopping: true` (still trying to stop), and after RECORD_STOP_MS 409 `obs_record_not_stopped`.
+ */
 export interface RecordResponse {
   record: NonNullable<ServerObsHealth['record']> | null;
+  /** Only on 202: the engine took the stop and the recording has not ended yet. */
+  stopping?: true;
 }
+
+/**
+ * How long a recording that is running (not paused) may stand still, with nothing added to it,
+ * before Relay says so. Relay reads the engine every 5 s, so this is four looks in a row without
+ * one more frame or byte: a recording that works adds some every fraction of a second, also right
+ * after it started, so nothing healthy gets here, and a person who pressed Record hears of it
+ * within half a minute. The count starts when the recording is first seen, and again at a resume.
+ */
+export const RECORD_STALL_MS = 20_000;
+/**
+ * How long a recording may still run after a stop the engine took. The engine finishes the file
+ * after Stop, and that takes a while: a healthy stop has been seen to take about 6 s. So five
+ * times that is allowed, with "Stopping…" said meanwhile, before Relay says it did not stop.
+ */
+export const RECORD_STOP_MS = 30_000;
+/** How long a recording that stood still must have moved again before Relay says it is fine (so it never flips back and forth). */
+export const RECORD_RECOVER_MS = 10_000;
+
+/**
+ * What Relay itself has noticed about the recording (the engine goes on saying "recording"):
+ * - not-writing: it runs, and nothing has been added to it for RECORD_STALL_MS
+ * - stopping: a stop was taken and it has not ended yet (no problem so far)
+ * - not-stopped: a stop was taken RECORD_STOP_MS ago and it still runs
+ */
+export type RecordTroubleKind = 'not-writing' | 'stopping' | 'not-stopped';
+export interface RecordTrouble {
+  kind: RecordTroubleKind;
+  /** Since when (ISO 8601): the last time it moved, or when the stop was taken. */
+  since: string;
+}
+
+/** The row's few words and the sentence under it, for each. No file, no folder. */
+export const RECORD_TROUBLE_TEXT: Record<RecordTroubleKind, { state: string; message: string }> = {
+  'not-writing': {
+    state: 'Not being saved',
+    message: `Nothing has been added to this recording for ${RECORD_STALL_MS / 1000} seconds or more, so it may be empty or cut short. Stop recording and start again; if it won't stop, restarting ${VIDEO} ends it.`,
+  },
+  stopping: { state: 'Stopping…', message: 'Still stopping the recording.' },
+  'not-stopped': {
+    state: 'Did not stop',
+    message: `The recording did not stop: it is still running ${RECORD_STOP_MS / 1000} seconds after Stop. Restarting ${VIDEO} ends it.`,
+  },
+};
+/** Under the sentence, for someone who can't restart video (an operator). */
+export const RECORD_TROUBLE_ASK_ADMIN = `An admin can restart ${VIDEO} here or in Settings › Video.`;
 
 /** What the card says while Relay makes the Vertical input (the CTO's words, 2026-12-16). */
 export const VERTICAL_FROM_LANDSCAPE_TEXT = 'Vertical made by Relay from landscape (no graphics card)';
@@ -153,4 +208,87 @@ export interface ServerObsStatus {
    * reports software rendering with its vertical canvas off, and the vertical input is linked to it.
    */
   verticalFromLandscape?: VerticalFromLandscape;
+  /** Present only while Relay has noticed something about the recording: it stands still, or a stop has not ended it. */
+  recordTrouble?: RecordTrouble;
+}
+
+/**
+ * What the badge shows. The supervisor's state, and while its process runs what CTD OBS itself
+ * reports: "crashed" when OBS inside it crashed, "problem" when its health check says it is not
+ * OK, "silent" when it gives no report (it stopped answering). "held" is an admin's stop, as
+ * opposed to "stopped": on, but it can't run.
+ */
+export type ServerObsUiState = 'running' | 'problem' | 'silent' | 'starting' | 'restarting' | 'held' | 'stopped' | 'crashed' | 'off';
+
+/** How long a CTD OBS that just came up may take over its first health report before "not answering" is said. */
+export const SERVER_OBS_FIRST_REPORT_MS = 15_000;
+
+export function serverObsUiState(status: ServerObsStatus, now: number = Date.now()): ServerObsUiState {
+  switch (status.state) {
+    case 'disabled':
+      return 'off';
+    case 'running': {
+      const health = status.health;
+      if (!health) {
+        // No report: it has only just come up (its first one is on the way), or it stopped answering.
+        const since = Date.parse(status.since);
+        return Number.isFinite(since) && now - since < SERVER_OBS_FIRST_REPORT_MS ? 'running' : 'silent';
+      }
+      if (health.obs === 'crashed') return 'crashed';
+      return health.ok ? 'running' : 'problem';
+    }
+    case 'stopped':
+      return status.problem?.startsWith(SERVER_OBS_HELD_PREFIX) ? 'held' : 'stopped';
+    default:
+      return status.state;
+  }
+}
+
+/**
+ * The Video chip in the header (docs/relay-pro/ONE-APP.md): one of five words, for everyone, on
+ * every page. Relay's web UI works it out from the status it reads; the Studio's pages get it
+ * with GET /api/pro/status (shared/shell.ts), worked out here too, so both say one word.
+ * Null while video is switched off: there is nothing to say then.
+ */
+export interface VideoChipUi {
+  label: 'Running' | 'Starting' | 'Restarting' | 'Stopped' | 'Problem';
+  tone: 'success' | 'warn' | 'neutral' | 'danger';
+  pulse: boolean;
+  /** True when nothing needs a person's eye: the chip may step back on a narrow screen. */
+  quiet: boolean;
+}
+/** How long OBS inside the engine may say "starting" before the word is Problem (the engine's own start grace is 2 min). */
+export const SERVER_OBS_LOADING_MAX_MS = 3 * 60_000;
+
+/**
+ * The engine answers, and OBS inside it is still loading (its health says `obs: "starting"`): a
+ * normal start, not a problem, for the first few minutes. The chip and the badges say Starting;
+ * the health line says what is going on ("Its outputs are not sending yet.").
+ */
+export function serverObsLoading(status: ServerObsStatus | null | undefined, now: number = Date.now()): boolean {
+  if (!status || status.state !== 'running' || status.health?.obs !== 'starting') return false;
+  const since = Date.parse(status.since);
+  return Number.isFinite(since) && now - since < SERVER_OBS_LOADING_MAX_MS;
+}
+
+export function videoChip(status: ServerObsStatus | null, now: number = Date.now()): VideoChipUi | null {
+  if (!status || !status.enabled) return null;
+  if (serverObsLoading(status, now)) return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
+  switch (serverObsUiState(status, now)) {
+    case 'running':
+      return { label: 'Running', tone: 'success', pulse: false, quiet: true };
+    case 'starting':
+      return { label: 'Starting', tone: 'warn', pulse: true, quiet: false };
+    case 'restarting':
+      return { label: 'Restarting', tone: 'warn', pulse: true, quiet: false };
+    case 'held':
+      return { label: 'Stopped', tone: 'neutral', pulse: false, quiet: false };
+    case 'off':
+      return null;
+    case 'stopped':
+    case 'crashed':
+      return { label: 'Problem', tone: 'danger', pulse: false, quiet: false };
+    default:
+      return { label: 'Problem', tone: 'warn', pulse: false, quiet: false }; // not answering, or it reports a problem of its own
+  }
 }

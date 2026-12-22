@@ -10,6 +10,7 @@
 // Going offline leaves REC as it is (the next go-live resets it). In the platform it looks right
 // after each look of find-stream.js (no timer of its own), so a show that both follows CTD Relay
 // and found its stream in that look has its REC started once.
+import { relayName } from '../product.js';
 const RECENT_MS = 5 * 60 * 1000;
 
 export function createRecFollow({ shows, streams, now = Date.now, timers = { setInterval, clearInterval }, log, everyMs = 2000 }) {
@@ -44,7 +45,7 @@ export function createRecFollow({ shows, streams, now = Date.now, timers = { set
       try {
         shows.recFromRelay(show.id, at, { profile: live.name || live.profile });
       } catch (err) {
-        log.warn('REC could not start when CTD Relay went live', { show: show.id, err: err.message });
+        log.warn(`REC could not start when ${relayName()} went live`, { show: show.id, err: err.message });
       }
     }
     // Shows gone, or that stopped following: looked at afresh if they follow again.

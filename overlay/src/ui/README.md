@@ -18,8 +18,10 @@ them at its root too.
 | `index.html` | The shell: header, navigation, `<main data-view>`, the toast region. |
 | `styles.css` | Design tokens (`:root` custom properties) and every class the pages use, on Relay Pro's design system (below). |
 | `app.js` | Session, preferences, the hash router, the error boundary; which header is shown. |
-| `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below). |
-| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or Relay Pro for both under its header. |
+| `pro-shell.js` | Relay Pro's page frame (header, banner, footer), drawn from Relay's `GET /api/pro/shell` and `GET /api/pro/status` when the UI is opened through Relay Pro (below); and what this browser remembers of it (`recall`, `remember`, `forget`). |
+| `first-paint.js` | The one classic script, in `<head>`: under a path (`/studio/`), in a browser that has been here through Relay Pro, it holds the frame's place and Relay's colours before anything is drawn, names the product in the tab and asks for the header's fonts and mark. Does nothing on the UI's own port. |
+| `names.js` | The product names in the pages' own words: CTD Overlay and CTD Relay, or the product's name (Relay Pro, Relay Max) for both under its header; whether that header is shown (`inRelayPro()`), what a sentence calls the overlay half and this UI's Settings page, and what shows the overlays: OBS, or the Switcher in Relay Max (`obsName()`, `obsWord()` and the others: one for each place in a sentence). A new sentence about OBS asks them, never writes "OBS" itself; a constant with such a sentence is a function, since the answer comes with the header. |
+| `through-relay.js` | Whether the person came through Relay Pro (managed mode, a session through Relay), who may open Relay Pro's settings, and the addresses of its pages. The Settings and Connections pages ask it, to not offer what Relay Pro's own pages do. |
 | `api.js` | The API client: CSRF, If-Match, problems, paging, server time, live events. |
 | `dom.js` | Building blocks: `h()`, dialogs, menus, toasts, previews, time, polling. |
 | `schema-form.js` | The settings form generated from a template's schema (04 §4.3). |
@@ -53,7 +55,7 @@ three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own
   profile on screen is the one Relay's web UI remembers (`localStorage[live.profileKey]`), and
   choosing one here is remembered there. Not answering: "Reconnecting…". A shell without `live`
   or `version` draws the header without those parts.
-- The account menu has Relay's `account` links after "Profile & security" (the UI's own Settings
+- The account menu has Relay's `account` links after "Account & security" (the UI's own Settings
   and Connections pages, for someone with no Settings page in Relay).
 - The tab's icon is Relay's while this header is shown (`useIcons` in app.js), and the pages' own
   words name one product (`names.js`: `relayName()`, `overlayName()`).
@@ -74,7 +76,51 @@ three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own
   break-glass sign-in, where it isn't asked for at all): the UI's own header, as before. Outside
   managed mode nothing is asked and nothing changes.
 
+**From the first paint.** Coming from a page of Relay's is a page load, so the frame is drawn
+before anything is asked, from what this browser remembers (`localStorage`, only under a path):
+
+- `relaypro.brand` (`BRAND_KEY`): the product, "Relay Pro" or "Relay Max"; Relay's web UI writes
+  it too. `first-paint.js` reads it before the first paint: `data-header="pro"` (Relay's faces and
+  colours), `data-frame="held"` (the header's place, `body::before` in `styles.css`) and the tab's
+  title. Nobody's own, so it stays after a sign-out.
+- `skp.pro.frame` (`FRAME_KEY`): `{ v, id, role, shell }`, Relay's last answer as `readShell()`
+  checked it and the session it was for. `recall()` runs it through `readShell()` again: what is in
+  storage is as untrusted as the answer. Nothing in it is secret.
+- `start()` in app.js draws the header from it (`setShell`), then asks for the session, the shell,
+  the settings and the page's file at once. `app.js` is asked for with `blocking="render"` and its
+  imports with `modulepreload`, so this is in the first frame where the browser knows that.
+- The session's answer (`sessionAnswered`): signed out or not through Relay, no frame; another
+  person or another role, the remembered menu goes at once and `bareHeader()` (the name, an empty
+  menu row marked busy, the same height) stays until Relay answers. Relay's answer (`loadShell`)
+  replaces the header only when `sameShell()` says it differs, and is what is remembered next.
+  No shell from Relay on this page load: the UI's own header, and the memory is dropped.
+- Forgotten (`forget()`): Log out, a session that ended, a status read that says signed out; Relay's
+  web UI drops it when someone signs out there.
+- A page that is loading (`p.loading.loading-page`, in `index.html` and `freshView()`): the words
+  on the UI's own port; under Relay Pro's header a ring in the middle of the room between header
+  and footer, where Relay's pages have theirs. A part of a page that loads keeps `p.loading` alone.
+
 `ctx.proShell` is true while Relay Pro's header is the one shown.
+
+Under that header a page is drawn and worded as one of Relay's own. A page does not branch for
+most of it: `dom.js` asks `names.js` (`inRelayPro()`) and `styles.css` has the rules (the block
+"under Relay Pro's header: a page of Relay's", on `:root[data-header="pro"]`).
+- `pageHead(title, { intro })`: one line under the title saying what the page is for (Relay's
+  `.page-header p`). A page of the menu gives one; it is not drawn on the UI's own header.
+- `emptyState({ icon, title, text, actions })`: an empty list with what it is a list of drawn over
+  it (`EMPTY_ICONS`), an uppercase title and a card of its own unless it is in one. `empty()` is
+  the same without an icon. On the UI's own header neither has an icon, a card or capitals.
+- `dialog()`, `prompt()` and `formDialog()` get a ✕ named "Close" as their first element
+  (`closeButton(d, { blocked })`, which a page's own `<dialog>` calls too); a button of a dialog
+  that is neither `.primary` nor `.danger` is Relay's quiet one; a `.field` holding a required,
+  enabled control has a red asterisk after its label (CSS, not read out).
+- Words: `thisPlatform()` and `thePlatform()` for the overlay half in a sentence ("this platform"
+  on its own, the product's name here), `settingsName()` for this UI's Settings page ("Overlay
+  settings" here, where "Settings" is Relay's page). A role is named as the person's sign-in names
+  it: through Relay Pro (`throughRelay(session)`) "an administrator", on its own "owners and admins".
+- Live's "Go live on the Dashboard" reads the header's status pill (`a[data-pro-status]`: its
+  `aria-label` ends in the status, its `href` is the Dashboard) instead of asking Relay again: a
+  change to that pill in `pro-shell.js` is a change to `dashboardLink()` in `pages/live.js`.
 
 ## The look
 
@@ -231,7 +277,8 @@ link back) and show it in the page.
 - `countdown(ms)`, `clock(iso, timeZone)`, `ago(iso)`, `bytes(n)`.
 - `every(ms, fn)` → stop.
 - `empty(title, text, ...actions)`, `notice(text, kind)`, `badge(text, kind)`,
-  `statusDot(kind, label)`, `pageHead(title, { crumbs, actions })`,
+  `emptyState({ icon, title, text, actions })`,
+  `statusDot(kind, label)`, `pageHead(title, { crumbs, actions, intro })`,
   `tabs([{ id, label, render(panel) → cleanup? }], { selected, onChange })`,
   `field(label, input, { hint, error })`.
 

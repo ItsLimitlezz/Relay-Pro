@@ -6,7 +6,7 @@
 // yet. Saved with If-Match (H16).
 import * as api from './api.js';
 import { field, h, mount, notice, run, toast } from './dom.js';
-import { relayName, switcherName } from './names.js';
+import { anObsWord, obsName, obsNameCap, obsWord, relayName, switcherName } from './names.js';
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const CANVAS = { landscape: 'Landscape (main)', vertical: 'Vertical' };
@@ -28,11 +28,11 @@ export function obsStrip(stream) {
   if (!feeds.length) return null;
   // One line per thing to say: two connections relaying the same OBS under one name say it once.
   const lines = [...new Map(feeds.map((o) => {
-    const head = feeds.length > 1 ? `OBS (${o.name || o.source})` : 'OBS';
+    const head = feeds.length > 1 ? `${obsWord()} (${o.name || o.source})` : obsWord();
     const words = ` · ${obsWords(o) || 'no scene yet'}`;
     return [`${head}${words}`, [head, words]];
   })).values()];
-  return h('div.stack.obs-strip', { role: 'list', 'aria-label': 'OBS' }, lines.map(([head, words]) => h('p.small', { role: 'listitem' }, h('strong', head), words)));
+  return h('div.stack.obs-strip', { role: 'list', 'aria-label': obsWord() }, lines.map(([head, words]) => h('p.small', { role: 'listitem' }, h('strong', head), words)));
 }
 
 // When OBS took the scene last: "Set by OBS (BRB, landscape) at 9:41 PM", or null.
@@ -40,7 +40,7 @@ export function byObsWords(byObs, timeZone) {
   if (!byObs || typeof byObs !== 'object' || !byObs.at) return null;
   let at = '';
   try { at = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(new Date(byObs.at)); } catch { at = ''; }
-  return `Set by OBS${byObs.obsScene ? ` (${byObs.obsScene}${byObs.canvas ? `, ${byObs.canvas}` : ''})` : ''}${at ? ` at ${at}` : ''}.`;
+  return `Set by ${obsName()}${byObs.obsScene ? ` (${byObs.obsScene}${byObs.canvas ? `, ${byObs.canvas}` : ''})` : ''}${at ? ` at ${at}` : ''}.`;
 }
 
 // The Follow OBS card. resource: the show or overlay as read (followObs, stream, its ETag);
@@ -50,7 +50,7 @@ export function byObsWords(byObs, timeZone) {
 export function followObsCard({ resource, path, scenes, what = 'show', canWrite, reload }) {
   const saved = resource?.followObs && typeof resource.followObs === 'object' ? resource.followObs : { enabled: false, canvas: 'landscape', map: [] };
   const feeds = list(resource?.stream?.obs).filter((o) => o && typeof o.source === 'string');
-  const card = h('section.card.stack#follow-obs', h('h2', 'Follow OBS'));
+  const card = h('section.card.stack#follow-obs', h('h2', `Follow ${obsName()}`));
   const sceneOptions = list(scenes).filter((s) => s && typeof s.value === 'string');
   card.append(h('p.muted', switcherName()
     ? `When the scene changes in the ${switcherName()}, this ${what} takes the scene you pick for it, so you switch once, in the ${switcherName()}.`
@@ -72,10 +72,10 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
   source.value = saved.source || '';
   const canvas = h('select', { disabled }, Object.entries(CANVAS).map(([value, label]) => h('option', { value }, label)));
   canvas.value = saved.canvas === 'vertical' ? 'vertical' : 'landscape';
-  const otherwise = sceneSelect(saved.otherwise, 'Any other OBS scene');
+  const otherwise = sceneSelect(saved.otherwise, `Any other ${obsWord()} scene`);
   const rowsBox = h('div.stack');
   const statusBox = h('div', { 'aria-live': 'polite' });
-  const addName = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', spellcheck: 'false', placeholder: 'Scene name in OBS', disabled });
+  const addName = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', spellcheck: 'false', placeholder: `Scene name in ${obsName()}`, disabled });
   const addButton = h('button.btn', { type: 'button', disabled, onclick: () => {
     const name = addName.value.trim();
     if (!name) return;
@@ -115,20 +115,20 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
     for (const [n, u] of uuids) { const x = chosen.get(n); if (x && !x.uuid) x.uuid = u; }
     rowSelects = new Map();
     const rows = names.map((n) => {
-      const sel = sceneSelect(chosen.get(n)?.scene, `Scene for the OBS scene ${n}`);
+      const sel = sceneSelect(chosen.get(n)?.scene, `Scene for the ${obsWord()} scene ${n}`);
       sel.addEventListener('change', () => {
         chosen.set(n, { scene: sel.value, uuid: chosen.get(n)?.uuid || uuids.get(n) });
       });
       rowSelects.set(n, sel);
-      return field(`${n}${n === now ? ' (on now)' : all && !inObs.has(n) ? ' (not in OBS now)' : ''}`, sel);
+      return field(`${n}${n === now ? ' (on now)' : all && !inObs.has(n) ? ` (not in ${obsName()} now)` : ''}`, sel);
     });
-    const none = all ? 'OBS has no scenes on this canvas.' : 'No scene from OBS yet: change scenes in OBS once to list them here, or add one by its name.';
+    const none = all ? `${obsNameCap()} has no scenes on this canvas.` : `No scene from ${obsName()} yet: change scenes in ${obsName()} once to list them here, or add one by its name.`;
     mount(rowsBox,
-      h('h3', `OBS scenes, ${CANVAS[c].toLowerCase()} canvas`),
-      all ? h('p.small.muted', `Every scene in ${f.name}'s OBS on this canvas, in OBS's order.`) : null,
+      h('h3', `${obsWord()} scenes, ${CANVAS[c].toLowerCase()} canvas`),
+      all ? h('p.small.muted', switcherName() ? `Every scene of ${f.name} on this canvas, in the ${switcherName()}'s order.` : `Every scene in ${f.name}'s OBS on this canvas, in OBS's order.`) : null,
       rows.length ? h('div.obs-map', rows) : h('p.muted', none),
-      canWrite ? h('div.inline-form', field('Add an OBS scene', addName), addButton) : null,
-      field('Any other OBS scene', otherwise, { hint: 'For a scene in OBS not listed above.' }));
+      canWrite ? h('div.inline-form', field(`Add ${anObsWord()} scene`, addName), addButton) : null,
+      field(`Any other ${obsWord()} scene`, otherwise, { hint: `For a scene in ${obsName()} not listed above.` }));
     drawStatus();
   }
   function drawStatus() {
@@ -137,7 +137,9 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
     if (!feeds.length) msg = notice(switcherName()
       ? `The ${switcherName()} reports no scenes for this ${what} yet.`
       : `No OBS reports scenes for this ${what} yet: its connections need ${relayName() === 'CTD Relay' ? 'CTD Relay v1.5' : relayName()} and the CTD OBS plugin with scene publishing.`, 'warn');
-    else if (!f) msg = notice(source.value ? 'The OBS picked isn\'t reporting now.' : `Several OBS feed this ${what}: pick the one it follows.`, 'warn');
+    else if (!f) msg = notice(switcherName()
+      ? (source.value ? 'The profile picked isn\'t reporting now.' : `Several profiles feed this ${what}: pick the one it follows.`)
+      : (source.value ? 'The OBS picked isn\'t reporting now.' : `Several OBS feed this ${what}: pick the one it follows.`), 'warn');
     else msg = h('p', `Following ${f.name}${f[canvas.value]?.scene ? `: the ${canvas.value} canvas shows "${f[canvas.value].scene}" now` : ''}.`);
     mount(statusBox, msg);
   }
@@ -179,17 +181,17 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
       }
       throw err;
     }
-    toast(next.enabled ? `Following OBS: ${next.map.length} scene${next.map.length === 1 ? '' : 's'} mapped on the ${next.canvas} canvas.` : 'Not following OBS.');
+    toast(next.enabled ? `Following ${obsName()}: ${next.map.length} scene${next.map.length === 1 ? '' : 's'} mapped on the ${next.canvas} canvas.` : `Not following ${obsName()}.`);
     await reload?.();
   }));
 
   drawRows();
   card.append(
     statusBox,
-    field('Follow OBS scenes', enabled),
+    field(`Follow ${obsWord()} scenes`, enabled),
     h('div.grid',
-      field('Whose OBS', source, { hint: `The ${relayName()} profile whose OBS it follows.` }),
-      field('Canvas', canvas, { hint: what === 'show' ? 'The show\'s overlays share one scene, so one OBS canvas drives it.' : 'The OBS canvas whose scene it follows.' })),
+      field(switcherName() ? 'Profile' : 'Whose OBS', source, { hint: switcherName() ? `The ${relayName()} profile whose scenes it follows.` : `The ${relayName()} profile whose OBS it follows.` }),
+      field('Canvas', canvas, { hint: what === 'show' ? `The show's overlays share one scene, so one ${obsWord()} canvas drives it.` : `The ${obsWord()} canvas whose scene it follows.` })),
     rowsBox,
     canWrite ? h('div.form-actions', save) : h('p.muted', `Your role can see this but not change it.`));
   return card;

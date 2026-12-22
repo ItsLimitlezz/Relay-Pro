@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { User } from '../../../../shared/types.js';
 import { hashPassword, passwordSchema, usernameSchema } from '../../security/passwords.js';
 import { forgetTotpUser } from '../../security/totp.js';
+import { studioOf } from '../../studio/index.js';
 import { sessionToken } from '../auth-plugin.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 
@@ -20,6 +21,9 @@ const IdParams = z.object({ id: z.string().min(1).max(64) });
 const userRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   const { repos } = services;
   const adminCount = () => repos.users.list().filter((u) => u.role === 'admin').length;
+  // Relay Pro §2: the Studio's accounts follow Relay's users (studio/people.ts). Told after the
+  // change is made; it never throws and never waits, so it can't fail the request.
+  const usersChanged = (): void => studioOf(services)?.usersChanged?.();
 
   app.get('/api/users', { preHandler: requireAdmin }, async (): Promise<User[]> => repos.users.list());
 
@@ -30,6 +34,7 @@ const userRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =
     // create() throws a 409 ConflictError if the name was taken while we hashed.
     const user = repos.users.create({ username: body.username, passwordHash, role: body.role });
     audit(services, req, 'user.create', `${user.username} (${user.role})`);
+    usersChanged();
     return user;
   });
 
@@ -68,6 +73,7 @@ const userRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =
       repos.authSessions.deleteForUser(id, keep);
     }
     if (changes.length > 0) audit(services, req, 'user.update', `${target.username}: ${changes.join(', ')}`);
+    if (roleChanged) usersChanged();
     return updated;
   });
 
@@ -83,6 +89,7 @@ const userRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) =
     repos.users.delete(id);
     forgetTotpUser(id);
     audit(services, req, 'user.delete', target.username);
+    usersChanged();
     return {};
   });
 };

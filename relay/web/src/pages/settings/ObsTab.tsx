@@ -5,7 +5,7 @@ import { DEFAULT_PROFILE_ID } from '@shared/types';
 import { api } from '../../api';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmButton } from '../../components/ConfirmButton';
+import { ConfirmDialogButton } from '../../components/ConfirmDialog';
 import { CopyField } from '../../components/CopyField';
 import { EmptyState } from '../../components/EmptyState';
 import { ProfileTag } from '../../components/ProfileBadge';
@@ -13,7 +13,6 @@ import { Spinner } from '../../components/Spinner';
 import { SrtLatencyNote, SrtUnavailable } from '../../components/SrtInfo';
 import { SrtlaFields, SrtlaSteps, SrtlaUnavailable } from '../../components/SrtlaInfo';
 import { toast } from '../../components/Toast';
-import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { FEED_LABEL } from '../destinations/destination-form';
@@ -36,11 +35,10 @@ export function ObsTab() {
 
   const rotate = async (feed: Feed) => {
     setRotating(feed);
+    // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
     try {
       ingest.setData(await api.rotateIngestKey(feed, profileId));
       toast.warn(`New ${FEED_LABEL[feed].toLowerCase()} stream key. Paste it into OBS before you stream again.`);
-    } catch (err) {
-      toast.error(errorMessage(err));
     } finally {
       setRotating(null);
     }
@@ -141,6 +139,9 @@ export interface IngestCardProps {
   onRotate: (feed: Feed) => Promise<void>;
 }
 
+/** What a new stream key does, for the dialog that asks first. */
+export const ROTATE_INGEST_KEY_CONSEQUENCE = 'The key in use now stops working for good: an OBS that streams with it is cut off, and it can’t send this feed again until you paste the new key in.';
+
 export function IngestCard({ info, profile, profileCount, rotating, onRotate }: IngestCardProps) {
   const isDefault = (profile?.id ?? info.profileId) === DEFAULT_PROFILE_ID;
   return (
@@ -163,15 +164,17 @@ export function IngestCard({ info, profile, profileCount, rotating, onRotate }: 
           <div key={f.feed} className="stack-sm">
             <CopyField label={`Stream key (${FEED_LABEL[f.feed].toLowerCase()})`} value={f.streamKey} secret />
             <div>
-              <ConfirmButton
+              <ConfirmDialogButton
                 size="sm"
                 variant="ghost"
-                confirmLabel="Rotate? OBS must be updated"
+                question={`Rotate the ${FEED_LABEL[f.feed].toLowerCase()} stream key?`}
+                consequence={ROTATE_INGEST_KEY_CONSEQUENCE}
+                confirmLabel="Rotate key"
                 loading={rotating === f.feed}
                 onConfirm={() => onRotate(f.feed)}
               >
                 Rotate {FEED_LABEL[f.feed].toLowerCase()} key
-              </ConfirmButton>
+              </ConfirmDialogButton>
             </div>
           </div>
         ))}
