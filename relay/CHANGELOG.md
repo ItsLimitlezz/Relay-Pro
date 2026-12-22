@@ -16,6 +16,22 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   the signed-in session, so nothing new is trusted on the server. When the Studio is off or can't be
   reached, the list shows the rest and says so in one line.
 
+**Removing someone removes them from the Studio too.** No API revision, no database schema change.
+
+### Fixed
+- **A removed user loses the Studio at once.** Removing someone in Users used to leave their Studio
+  account and every API token they had made there working. Now the account is turned off the moment
+  they are removed: its tokens are refused and its sessions end. Nothing they made is deleted. Added
+  again later, they start with a new Studio account.
+- **A changed role is the role in the Studio at once.** Someone made an operator kept an admin's
+  reach on their Studio tokens until they next opened the Studio. The Studio now follows without
+  anyone visiting.
+- It holds after either half was down: Relay tells the Studio who its users are each time the
+  Studio starts, on every change, and every 30 s (`docs/relay-pro/SIGN-IN.md` → Removed users and
+  changed roles). The list is signed by Relay for that one request and its body, and nobody else
+  can send it: not a signed-in person, not a token, not through `/studio/` or `/api/v1/studio/`.
+  If the Studio can't be told, Relay logs it once and keeps trying; removing the user still works.
+
 **One API.** API 1.24 (additive). No database schema change.
 
 ### Added

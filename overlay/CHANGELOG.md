@@ -12,6 +12,16 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **Under Relay Pro, accounts follow Relay's users.** Someone removed in Relay Pro has their
+  account here turned off at once: its API tokens are refused and its sessions end, while the
+  account, what they made and the audit log stay. A role changed in Relay Pro is changed here at
+  once, and a token never does more than its user's role. Relay Pro sends the list of its users
+  itself, signed (`PUT /api/v1/relay/people`, managed mode only; nobody else can call it), at each
+  start, on each change and every 30 s. `GET /api/v1/users` marks an account that is off with
+  `disabled: true`. Accounts from before Relay Pro are left alone, and the owner's account is never
+  turned off.
+- **Under Relay Pro, the Users page's API adds nobody.** `POST /api/v1/users` answers
+  `409 managed`: an account made here could never sign in. People are added in Relay Pro.
 - **Relay Pro's logo from the first moment.** Under Relay Pro the browser tab no longer shows CTD
   Overlay's icon while the page loads, and the built-in connection has Relay Pro's logo.
 - **Saved DJs.** Shows → **Saved DJs** keeps DJ names, each with its logo. Pick one in a lineup or in

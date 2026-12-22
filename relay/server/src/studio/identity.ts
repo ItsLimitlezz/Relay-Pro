@@ -28,6 +28,12 @@
 // (docs/relay-pro/MAX-INTEGRATION.md) with the audience bound twice: its own secret file
 // (CTD_OBS_IDENTITY_FILE, never Overlay's), and `aud: 'ctd-obs'` in the signed payload, which CTD
 // OBS requires and Overlay refuses (Overlay's headers carry no aud). See IdentityAudience below.
+//
+// Relay's users, all of them (people.ts): Relay itself tells Overlay who its users are, straight to
+// Overlay's port, in a request signed with the same secret under another prefix:
+// `x-relaypro-people: p1.<payload>.<mac>`, payload { v: 1, iat, exp, jti, m, p, bh, run, seq } with
+// bh the SHA-256 of the body and mac HMAC-SHA256(secret, "p1." + payload). An identity header is
+// never a people header, nor the other way round (signPeople below).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -43,6 +49,32 @@ export const IDENTITY_SECRET_FILE = 'relay-identity.key';
 export const IDENTITY_FILE_ENV = 'SKP_RELAY_IDENTITY_FILE';
 /** How long a signed header is good for: one request over loopback, so a few seconds is plenty. */
 export const IDENTITY_TTL_MS = 30_000;
+
+/** Relay's own request to Overlay with its users (people.ts; overlay/src/auth/relay-identity.js). */
+export const PEOPLE_HEADER = 'x-relaypro-people';
+export const PEOPLE_METHOD = 'PUT';
+export const PEOPLE_PATH = '/api/v1/relay/people';
+
+/** What Relay signs for a list of its users: this request, this body, once, in this order. */
+export interface PeopleClaims {
+  v: 1;
+  iat: number;
+  exp: number;
+  jti: string;
+  m: string;
+  p: string;
+  /** base64url SHA-256 of the body's bytes. */
+  bh: string;
+  /** This start of Relay, and the list's number in it: Overlay never takes an older list after a newer. */
+  run: string;
+  seq: number;
+}
+
+/** `p1.<payload>.<mac>`: the same secret as the identity header's, another prefix under the MAC. */
+export function signPeople(secret: Buffer, claims: PeopleClaims): string {
+  const body = `p1.${Buffer.from(JSON.stringify(claims)).toString('base64url')}`;
+  return `${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
+}
 
 /**
  * Who a signed header is for. Each audience has its own secret file, its own session hash, and its
@@ -173,6 +205,8 @@ export interface StudioIdentity {
   headersFor(req: Pick<FastifyRequest, 'user' | 'authSession' | 'method'>, upstreamPath: string): Record<string, string>;
   /** The identity header for a Relay API token's request at `upstreamPath` (Overlay's audience only), or {}. */
   headersForToken?(token: StudioTokenCaller, method: string, upstreamPath: string): Record<string, string>;
+  /** The header for Relay's own list of its users with this body (Overlay's audience only; people.ts), or {}. */
+  headersForPeople?(body: Buffer, order: { run: string; seq: number }): Record<string, string>;
 }
 
 /** Overlay: an admin is its admin, anyone else signed in to Relay its operator. */
@@ -194,6 +228,14 @@ export interface IdentitySignerOptions {
   users: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   /** Overlay's when not given. */
   audience?: IdentityAudience;
+  /**
+   * Sign a person's header from `users()` as it is at that moment, not from the request's user as
+   * the session check found them a moment earlier: the role they have now, and no header for
+   * someone no longer among them. For Overlay with Relay's real users (createStudio sets it): a
+   * header then never says more than Relay's users did at its `iat`, which is how Overlay puts it
+   * in order with a list of them (people.ts).
+   */
+  asNow?: boolean;
   now?: () => number;
 }
 
@@ -214,7 +256,11 @@ export function createIdentitySigner(opts: IdentitySignerOptions): StudioIdentit
     headersFor(req, upstreamPath): Record<string, string> {
       const user = req.user;
       if (!secret || !user || !req.authSession) return {};
-      const role = roleOf(user);
+      const all = opts.users();
+      // asNow: the user as they are at this moment; someone removed since the session check gets no header.
+      const current = opts.asNow ? all.find((u) => u.id === user.id) : user;
+      if (!current) return {};
+      const role = roleOf(current);
       if (!role) return {};
       const iat = now();
       const claims: IdentityClaims = {
@@ -222,7 +268,7 @@ export function createIdentitySigner(opts: IdentitySignerOptions): StudioIdentit
         uid: user.id,
         name: user.username,
         role,
-        owner: user.role === 'admin' && ownerIdOf(opts.users()) === user.id,
+        owner: current.role === 'admin' && ownerIdOf(all) === user.id,
         // Not the session's own id (that is its cookie's hash): a hash of it, which the child can't use.
         sid: crypto.createHash('sha256').update(`${sidDomain}:${req.authSession.id}`).digest('base64url').slice(0, 32),
         iat,
@@ -251,6 +297,22 @@ export function createIdentitySigner(opts: IdentitySignerOptions): StudioIdentit
         p: upstreamPath,
       };
       return { [IDENTITY_HEADER]: signIdentity(secret, claims, audience) };
+    },
+    headersForPeople(body, order): Record<string, string> {
+      if (!secret || audience !== OVERLAY_AUDIENCE) return {};
+      const iat = now();
+      const claims: PeopleClaims = {
+        v: 1,
+        iat,
+        exp: iat + IDENTITY_TTL_MS,
+        jti: crypto.randomBytes(16).toString('base64url'),
+        m: PEOPLE_METHOD,
+        p: PEOPLE_PATH,
+        bh: crypto.createHash('sha256').update(body).digest('base64url'),
+        run: order.run,
+        seq: order.seq,
+      };
+      return { [PEOPLE_HEADER]: signPeople(secret, claims) };
     },
   };
 }

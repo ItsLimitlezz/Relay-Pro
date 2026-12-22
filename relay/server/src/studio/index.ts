@@ -9,6 +9,7 @@ import type { AppConfig } from '../config.js';
 import type { User } from '../../../shared/types.js';
 import { loadStudioConfig, prepareStudioDirs, studioChildEnv, type StudioChildEnv, type StudioConfig } from './config.js';
 import { createStudioIdentity, IDENTITY_FILE_ENV, identitySecretFile, type StudioIdentity } from './identity.js';
+import { createStudioPeople, type RelayUser, type StudioPeople } from './people.js';
 import { createStudioSupervisor, type StudioStatus, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
 export { STUDIO_PREFIX, STUDIO_ROOT_PATHS, type StudioChildEnv } from './config.js';
@@ -24,6 +25,11 @@ export interface Studio {
   status(): StudioStatus;
   /** More environment for the child from the next start on (section 3: the internal link). */
   addChildEnv(more: StudioChildEnv): void;
+  /**
+   * Relay's users changed (one added, removed, or given another role): Overlay is told who they
+   * are now (people.ts). Never throws and never waits, whatever state the Studio is in.
+   */
+  usersChanged?(): void;
 }
 
 export interface CreateStudioOptions {
@@ -33,8 +39,10 @@ export interface CreateStudioOptions {
   env?: NodeJS.ProcessEnv;
   /** More environment for the child, read at every start (section 3: the internal link). */
   childEnv?: StudioChildEnv[];
-  /** Relay's users, for the identity header's owner (the earliest admin). */
-  users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
+  /** Relay's users: for the identity header's owner (the earliest admin), and told to Overlay (people.ts). */
+  users?: () => readonly RelayUser[];
+  /** Tests: how often Overlay is told Relay's users without anything having happened (ms). */
+  peopleIntervalMs?: number;
   cwd?: string;
   /** Tests: supervisor options (timings, the command). */
   supervisor?: Partial<StudioSupervisorOptions>;
@@ -46,8 +54,12 @@ export function createStudio(opts: CreateStudioOptions): Studio {
   const config = loadStudioConfig(env, opts.config, opts.cwd);
   // Relay Pro §2: one sign-in. The secret's file is made before each start; its path turns on
   // Overlay's managed mode (its own sign-in off, Relay's identity header taken instead).
-  const identity = createStudioIdentity({ file: identitySecretFile(config.configDir), users: opts.users ?? (() => []) });
+  const users = opts.users ?? (() => []);
+  // With Relay's users given, a header says who its user is at the moment it is signed (asNow).
+  const identity = createStudioIdentity({ file: identitySecretFile(config.configDir), users, asNow: opts.users !== undefined });
   childEnv.unshift(() => ({ [IDENTITY_FILE_ENV]: identity.file }));
+  // Relay Pro §2: Overlay's accounts follow Relay's users (removed: turned off; a role: changed).
+  let people: StudioPeople | null = null;
   const supervisor: StudioSupervisor = createStudioSupervisor({
     enabled: config.enabled,
     problem: config.problem,
@@ -61,13 +73,21 @@ export function createStudio(opts: CreateStudioOptions): Studio {
       prepareStudioDirs(config);
       identity.ensure();
     },
+    onReady: () => people?.ready(),
     ...opts.supervisor,
   });
+  if (config.enabled) {
+    people = createStudioPeople({ users, identity, port: config.port, running: () => supervisor.status().state === 'running', log: opts.log, intervalMs: opts.peopleIntervalMs });
+  }
   return {
     config,
     identity,
     start: () => supervisor.start(),
-    stop: () => supervisor.stop(),
+    stop: () => {
+      people?.stop();
+      return supervisor.stop();
+    },
+    usersChanged: () => people?.changed(),
     status: () => supervisor.status(),
     addChildEnv: (more) => {
       childEnv.push(more);

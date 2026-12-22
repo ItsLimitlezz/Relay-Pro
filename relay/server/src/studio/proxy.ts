@@ -20,6 +20,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { SESSION_COOKIE } from '../../../shared/api.js';
 import { studioRequestHeaders, type StudioIdentity, type StudioTokenCaller } from './identity.js';
+import { isRelayOnlyPath } from './people.js';
 import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
 import { PROBLEM_TYPE } from '../api/http.js';
@@ -280,6 +281,15 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
       reply.hijack();
       const res = reply.raw;
       const page = !fwd.token && isStudioPageLoad(req.raw, prefix);
+      // Overlay's routes for Relay itself (/api/v1/relay/…: its list of users, people.ts) are
+      // nobody else's: not a signed-in person's, not a token's. Overlay refuses them from a proxy
+      // anyway; here they don't exist.
+      if (isRelayOnlyPath(path)) {
+        req.raw.resume();
+        if (fwd.token) sendRaw(res, 404, { type: 'about:blank', title: 'Not found', status: 404, code: 'not_found', detail: 'There is nothing at this address.' }, { 'content-type': 'application/problem+json', 'access-control-allow-origin': '*' });
+        else sendRaw(res, 404, { error: 'Not found', code: 'not_found' });
+        return;
+      }
       if (!opts.status()) {
         req.raw.resume();
         unavailable(res, page, fwd.token !== undefined);

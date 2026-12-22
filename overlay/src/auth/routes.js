@@ -13,15 +13,17 @@
 //   GET/POST /api/v1/users · GET/PATCH/DELETE /api/v1/users/:ref        (users:admin)
 //   GET/POST /api/v1/tokens · DELETE /api/v1/tokens/:id                 your API tokens
 //   GET    /api/v1/system/audit          ?limit=&cursor=&action= (audit:read)
+//   PUT    /api/v1/relay/people          managed mode only, and only Relay Pro itself: its users now
 //
 // Every request goes through guard(): addressed to the platform by its own name, from its own
 // origin if any (http/local.js), signed in (a session cookie, an API token, or the command line's
 // local token), with the CSRF header on a cookie's changes, and holding the route's scope.
 import { timingSafeEqual } from 'node:crypto';
 import { refusedHere } from '../http/local.js';
-import { sendProblem } from '../http/server.js';
+import { readBytes, sendProblem } from '../http/server.js';
 import { AuthError, newestFirst } from './index.js';
 import { tokenScopesOf } from './roles.js';
+import { PEOPLE_BYTES, PEOPLE_METHOD, PEOPLE_PATH } from './relay-identity.js';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TITLES = { 401: 'Not signed in', 403: 'Forbidden', 404: 'Not found', 409: 'Conflict', 422: 'Not possible', 429: 'Too many requests' };
@@ -115,5 +117,13 @@ export function authRoutes({ api, auth, audit }) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new AuthError('"limit" is 1 to 200.', 'invalid');
       return audit.list({ limit, cursor: url.searchParams.get('cursor') || undefined, action: url.searchParams.get('action') || undefined });
     } }),
+    // Managed mode (Relay Pro §2): Relay's users, all of them, from Relay itself. No sign-in is asked
+    // for because none could give this: what lets it in is Relay's signature over this very request
+    // and body (auth/relay-identity.js), from this machine and through no proxy. The header is checked
+    // before any of the body is read.
+    ...(auth.relayPeople ? [r({ method: PEOPLE_METHOD, path: PEOPLE_PATH, open: true, command: true, summary: 'Relay Pro itself: who its users are now (signed by Relay Pro; not for clients)', body: { stream: true, types: ['application/json'] }, run: async ({ req }) => {
+      const claims = auth.relayPeople.admit(req);
+      return auth.relayPeople.take(req, claims, await readBytes(req, PEOPLE_BYTES));
+    } })] : []),
   ];
 }

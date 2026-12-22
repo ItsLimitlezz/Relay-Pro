@@ -480,6 +480,32 @@ describe('studio proxy: one sign-in (Relay Pro §2)', () => {
     expect(carriesOverlayToken({ headers: { authorization: 'Bearer skp_pat_x' } }, '/api/v1/x')).toBe(true);
   });
 
+  it('never forwards Overlay\'s routes for Relay itself (/api/v1/relay/…): not for a signed-in person, not for a token, however the path is written', async () => {
+    const paths = ['/api/v1/relay/people', '/api/v1/relay/people?x=1', '/api/v1/%72elay/people', '/api/v1/x/../relay/people', '/api/v1/x/%2e%2e/relay/people', '/api/v1/relay/', '/api/v1/relay'];
+    const body = JSON.stringify({ users: [{ id: 'u-op', name: 'alex', role: 'admin', owner: true }] });
+    const signedIn = await relay();
+    const signedOut = await relay({ user: null });
+    try {
+      const { url } = signedIn;
+      for (const p of paths) {
+        // The owner, signed in, with a people header of their own making and Overlay's CSRF header.
+        const res = await raw(url, `/studio${p}`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-relaypro-people': 'p1.e30.AAAA', 'x-skp-csrf': 'x', origin: url }, body });
+        expect([p, res.status, JSON.parse(res.body)]).toEqual([p, 404, { error: 'Not found', code: 'not_found' }]);
+        expect((await raw(url, `/studio${p}`)).status).toBe(404);
+        // One of Overlay's tokens, signed out of Relay.
+        const token = await raw(signedOut.url, `/studio${p}`, { method: 'PUT', headers: { authorization: 'Bearer skp_pat_0123456789abcdef', 'content-type': 'application/json' }, body });
+        expect([p, token.status]).toEqual([p, 404]);
+      }
+      expect(seen).toEqual([]);
+      // Its neighbours are forwarded as before.
+      expect((await raw(url, '/studio/api/v1/relays')).status).toBe(200);
+      expect(seen.map((r) => r.url)).toEqual(['/api/v1/relays']);
+    } finally {
+      await signedIn.app.close();
+      await signedOut.app.close();
+    }
+  });
+
   it('a token alone never reaches Overlay\'s setup, sign-in, session or account routes: they need a Relay sign-in', async () => {
     const { app, url } = await relay({ user: null });
     try {
