@@ -5,7 +5,7 @@
 // and the others still work (H17).
 //
 // Through Relay Pro (through-relay.js) what Relay Pro's own settings do is not offered here too:
-// Users and Security are not tabs, and their addresses say where those settings are; API tokens
+// Users, Security and Audit log are not tabs, and their addresses say where those settings are; API tokens
 // says the same and lists the older ones; Appearance has what works under Relay Pro's header;
 // About has the overlay addresses Security had.
 import * as api from '../api.js';
@@ -246,7 +246,7 @@ let refocus; // the tab a click or an arrow key chose: focused again once the ro
 
 export async function settings(view, ctx) {
   signedOut = ctx.signedOut;
-  // Through Relay Pro, Users and Security are Relay Pro's: no tab, and the old address (a
+  // Through Relay Pro, Users, Security and Audit log are Relay Pro's: no tab, and the old address (a
   // bookmark, a link in a message) shows where they are now (moved).
   const inRelay = throughRelay(ctx.session);
   const list = [
@@ -258,7 +258,7 @@ export async function settings(view, ctx) {
     ctx.can('templates:write') ? { id: 'templates', label: 'Templates', build: templatesTab } : null,
     ctx.can('templates:write') ? { id: 'integrations', label: 'Integrations', build: integrationsTab } : null,
     inRelay ? { id: 'security', label: 'Security', build: securityMoved, moved: true } : { id: 'security', label: 'Security', build: securityTab },
-    ctx.can('audit:read') ? { id: 'audit', label: 'Audit log', build: auditTab } : null,
+    ctx.can('audit:read') ? { id: 'audit', label: 'Audit log', ...(inRelay ? { build: auditMoved, moved: true } : { build: auditTab }) } : null,
     { id: 'about', label: 'About', build: aboutTab },
   ].filter(Boolean);
   const shown = list.filter((t) => !t.moved);
@@ -326,6 +326,12 @@ async function securityMoved(panel, ctx) {
     `Who can reach ${productName()}, and HTTPS, are set in ${productName()}'s settings.`,
     [['remote', 'Open Remote access'], ['https', 'Open HTTPS']],
     spaced(h('p.small.muted', 'The addresses OBS opens the overlays at are in ', h('a', { href: '#/settings/about' }, 'About'), '.')))));
+}
+
+async function auditMoved(panel, ctx) {
+  mount(panel, h('div.stack', movedCard(ctx, 'Audit log',
+    `What was done to overlays and shows is in ${productName()}'s audit log, with everything else.`,
+    [['audit', 'Open Audit log']])));
 }
 
 // ---- Appearance (08 §8.6) ----------------------------------------------------------------------

@@ -63,7 +63,7 @@ test('through Relay Pro an admin has no Users and no Security tab; their address
   // Appearance: the density, which works under Relay Pro's header. No theme, no accent, and no
   // name and logo of the installation (they are in the Studio's own header only).
   const look = await seen(page);
-  assert.deepEqual(look.tabs, ['Appearance', 'Account', 'API tokens', 'Templates', 'Integrations', 'Audit log', 'About']);
+  assert.deepEqual(look.tabs, ['Appearance', 'Account', 'API tokens', 'Templates', 'Integrations', 'About']);
   assert.deepEqual(look.selected, ['Appearance']);
   assert.deepEqual(look.cards, ['How the admin looks']);
   assert.deepEqual(look.buttons, ['Comfortable', 'Compact']);
@@ -108,6 +108,11 @@ test('through Relay Pro an admin has no Users and no Security tab; their address
   await page.waitFor('location.hash === "#/settings/account" && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "You")', 20000);
   assert.deepEqual((await seen(page)).selected, ['Account']);
   assert.deepEqual(page.problems, []);
+
+  // The audit log is one list for all of it, in Relay Pro's settings.
+  const audit = await at(page, 'audit', 'Audit log');
+  assert.deepEqual(audit.cards, ['Audit log']);
+  assert.ok(JSON.stringify(audit.links).includes('/settings?tab=audit'), JSON.stringify(audit.links));
 });
 
 test('through Relay Pro an operator is told to ask an administrator at both addresses: no link to Relay Pro\'s settings', opts, async (t) => {
