@@ -725,7 +725,9 @@ describe.skipIf(skip)('The Studio\'s API through Relay: every operation of the r
         // One address here is Relay's own and anyone's to read: its own document, /api/v1/openapi.json
         // (Fastify takes an absolute address as its path). Relay's, never Overlay's.
         const relaysOwnDocument = target === 'openapi.json' && asked.startsWith('http://') && relay.status === 200 && relay.text.includes('"title":"Relay API"') && !relay.text.includes('x-skp-scope');
-        if (!REFUSED.has(relay.status) && !relaysOwnDocument) wrong.push(`${target} as ${show(asked)}: Relay answered ${relay.status}: ${relay.text.slice(-300)}`);
+        // In a checkout where the web UI is built, an address outside the API is answered with its page.
+        const relaysOwnPage = relay.status === 200 && relay.text.includes('<div id="root"></div>') && relay.text.includes('needs JavaScript enabled.');
+        if (!REFUSED.has(relay.status) && !relaysOwnDocument && !relaysOwnPage) wrong.push(`${target} as ${show(asked)}: Relay answered ${relay.status}: ${relay.text.slice(-300)}`);
         if (forwarded && routes(forwarded.status)) wrong.push(`${target} as ${show(asked)}: Relay forwards ${decided} and Overlay routes that (${forwarded.status})`);
       });
     }
