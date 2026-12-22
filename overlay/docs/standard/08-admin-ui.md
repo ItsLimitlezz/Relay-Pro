@@ -256,9 +256,11 @@ edited with the show's If-Match, and each asking before its unsaved edits are dr
   edited): *"When the countdown ends: Sat, Oct 31, 11:00 PM."* An act set before the go-live is
   said, in Details and on its Lineup row (*"Before the show goes live at 10:15 PM: on Auto the
   countdown covers this set."*), never refused.
-- A lineup's act and B2B fields offer the names of every lineup and plan (`GET /acts`, v0's
-  roster) as they are typed, and a known act's latest logo comes with its name to a row without
-  one. Headliner and closer are flagged apart (H8).
+- **Saved DJs** (Shows → *Saved DJs*) keeps names and logos ready: add, edit, delete, a logo picked
+  from Media or uploaded there and then.
+- A lineup's act and B2B fields offer the saved DJs, then the names of every lineup and plan
+  (`GET /acts`, v0's roster) as they are typed, and a known act's logo comes with its name to a row
+  without one; *Acts tonight* offers them too, with a saved DJ's logo. Headliner and closer are flagged apart (H8).
 - The list says which overlays that read who's on are in no show, with *Make a show from …* for
   each template's: the overlay page's dialog (§8.3), and first *Add … to <show>* for a show
   plainly theirs. **New show** takes any overlays, those picked when they are of one template.

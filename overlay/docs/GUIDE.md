@@ -82,7 +82,8 @@ Three apps work together. You stream through **CTD Relay**, **CTD Overlay** draw
 3. **Choose what feeds each overlay.** On the overlay's **Settings → Fed by**, choose **Only these**
    and tick the profile (*Relay · Miami or Bust*). The overlay now shows only that profile's chat,
    alerts and viewers.
-4. **Say tonight's acts.** The simple way: on a TAKEOVER overlay's page, **Acts tonight** takes
+4. **Say tonight's acts.** Save your regular DJs first, with their logos, under **Shows → Saved
+   DJs**: they are offered as you type, and the logo comes with the name. The simple way: on a TAKEOVER overlay's page, **Acts tonight** takes
    each act's time and name, with the date and the go-live on one line. **Save acts and make the
    show** makes the show behind the scenes (named after the template, tonight, with its vertical
    twin), so the overlay shows who's on. In a show already, it edits that show's acts; **More: the

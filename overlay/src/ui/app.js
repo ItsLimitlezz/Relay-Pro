@@ -16,6 +16,7 @@ const ROUTES = [
   { path: '/templates', page: 'templates', fn: 'list', title: 'Templates' },
   { path: '/templates/:id', page: 'templates', fn: 'detail', title: 'Template' },
   { path: '/shows', page: 'shows', fn: 'list', title: 'Shows' },
+  { path: '/shows/djs', page: 'djs', fn: 'list', title: 'Saved DJs' }, // before /shows/:id: a show's id is show_…
   { path: '/shows/:id', page: 'shows', fn: 'detail', title: 'Show' },
   { path: '/connections', page: 'connections', fn: 'list', title: 'Connections' },
   { path: '/connections/new/:connector', page: 'connections', fn: 'create', title: 'New connection' },

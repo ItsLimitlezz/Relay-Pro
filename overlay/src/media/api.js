@@ -35,10 +35,10 @@ function detached(req) {
   return body;
 }
 
-export function mediaApiRoutes({ api, media, overlays, shows, timeline, audit, now }) {
+export function mediaApiRoutes({ api, media, overlays, shows, djs, timeline, audit, now }) {
   const tag = 'Media';
   const r = (def) => api.route({ tag, ...def });
-  const users = () => mediaUsers({ overlays, shows, timeline, now });
+  const users = () => mediaUsers({ overlays, shows, djs, timeline, now });
   const view = (doc, usedBy = users()) => ({ id: doc.id, rev: doc.rev, url: mediaUrl(doc), ...doc.data, usedBy: usedBy(doc) });
   const find = (id) => {
     const doc = typeof id === 'string' && /^med_[0-9A-Z]{26}$/.test(id) ? media.get(id) : undefined;
@@ -75,7 +75,7 @@ export function mediaApiRoutes({ api, media, overlays, shows, timeline, audit, n
       audit.record({ action: 'media.add', actor: who.label, ip: req.client?.ip, target: doc.id, name: doc.data.name, converted: doc.data.converted });
       return { status: 201, body: view(doc) };
     } }),
-    r({ method: 'DELETE', path: '/api/v1/media/:id', scope: 'media:write', summary: 'Delete a file (refused while an overlay, a show\'s lineup, a cue or a plan uses it)', run: ({ params, who, req }) => {
+    r({ method: 'DELETE', path: '/api/v1/media/:id', scope: 'media:write', summary: 'Delete a file (refused while an overlay, a show\'s lineup, a saved DJ, a cue or a plan uses it)', run: ({ params, who, req }) => {
       find(params.id);
       const doc = media.remove(params.id, { usedBy: users() });
       audit.record({ action: 'media.remove', actor: who.label, ip: req.client?.ip, target: doc.id, name: doc.data.name });

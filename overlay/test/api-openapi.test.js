@@ -78,7 +78,7 @@ const fits = (range, type) => {
 function declarations() {
   const api = createApi({ guard: () => undefined, hosts: () => [], store: {}, log: {} });
   authRoutes({ api, auth: {}, audit: {} });
-  showRoutes({ api, shows: {}, timeline: {}, findStream: {} });
+  showRoutes({ api, shows: {}, djs: {}, timeline: {}, findStream: {} });
   simulateRoutes({ api, overlays: {}, bus: {}, log: {} });
   alertRoutes({ api, alerts: {}, overlays: {}, shows: {} });
   overlayApiRoutes({ api, overlays: {}, templates: {}, shows: {}, audit: {}, base: () => '' });
@@ -113,13 +113,13 @@ test('what 03 names: creates answer 201 (an install 201 or 200), every paged lis
   const { doc } = await start(t);
   const op = (m, p) => doc.paths[`/api/v1${p}`][m];
   const success = (o) => Object.keys(o.responses).filter((s) => s !== 'default').sort();
-  for (const p of ['/setup', '/users', '/tokens', '/overlays', '/shows', '/shows/{ref}/cues', '/shows/{ref}/plans', '/templates/sources', '/media']) {
+  for (const p of ['/setup', '/users', '/tokens', '/overlays', '/shows', '/shows/{ref}/cues', '/shows/{ref}/plans', '/djs', '/templates/sources', '/media']) {
     assert.deepEqual(success(op('post', p)), ['201'], `POST ${p}`);
     assert.equal(op('post', p).responses['201'].description, 'Created');
   }
   assert.deepEqual(success(op('post', '/templates')), ['200', '201'], 'installed, or there already');
   assert.deepEqual(success(op('post', '/events')), ['202']);
-  for (const p of ['/auth/sessions', '/users', '/tokens', '/system/audit', '/overlays', '/shows', '/shows/{ref}/cues', '/shows/{ref}/plans', '/acts', '/templates', '/templates/sources', '/templates/{id}/versions', '/media']) {
+  for (const p of ['/auth/sessions', '/users', '/tokens', '/system/audit', '/overlays', '/shows', '/shows/{ref}/cues', '/shows/{ref}/plans', '/djs', '/acts', '/templates', '/templates/sources', '/templates/{id}/versions', '/media']) {
     assert.deepEqual(queryOf(op('get', p)).slice(0, 2), ['limit', 'cursor'], `GET ${p}`);
     assert.deepEqual(op('get', p).responses['200'].content['application/json'].schema.required, ['items'], `GET ${p}`);
   }
@@ -344,6 +344,13 @@ test('a tour of every route: each success it answers, the type it answers in, th
   await call('GET', '/media');
   await call('GET', `/media/${file.id}`);
   await call('DELETE', `/media/${file.id}`);
+
+  // Saved DJs.
+  const dj = (await call('POST', '/djs', { body: { name: 'Eddie Born Ready' } })).body;
+  await call('GET', '/djs');
+  await call('GET', `/djs/${dj.id}`);
+  await call('PATCH', `/djs/${dj.id}`, { body: { logo: 'https://show.example.com/eddie.png' } });
+  await call('DELETE', `/djs/${dj.id}`);
 
   await call('GET', '/system/audit?action=overlay');
   await call('POST', '/auth/logout', { as: 'ui', body: {} });

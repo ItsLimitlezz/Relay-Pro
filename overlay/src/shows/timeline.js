@@ -45,11 +45,12 @@
 // plan not yet applied can be replaced whole, or applied by hand before its day (v0's "Load now");
 // one the show couldn't take (a lineup too large to send) is refused when saved, and by hand.
 //
-// The acts of every lineup, the shows' and their plans', are the names a lineup is offered (v0's
-// roster), worked out on each read.
+// The saved DJs (djs.js), then the acts of every lineup, the shows' and their plans', are the names a
+// lineup is offered (v0's roster), worked out on each read.
 import { newId } from '../ids.js';
 import { mediaUrl } from '../media/library.js';
 import { jsonBytes, SAVED_BYTES, validateSettings } from '../templates/settings.js';
+import { actName } from './djs.js';
 import { DEFAULT_RECIPE } from './recipe.js';
 import { ShowError } from './registry.js';
 import { isDate, isTime, nightBoundary, resolveTime, showDay } from './time.js';
@@ -88,11 +89,12 @@ const MAX_DELAY = 2 ** 31 - 1;
 
 // An act's name as names are told apart (letter case and spacing aside), and an act's place in the
 // list of acts (GET /acts): latest night first (each digit of its date turned around), then by name.
-const actName = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
-export const actKey = (a) => `${a.date.replace(/\d/g, (d) => String(9 - Number(d)))}|${actName(a.name)}`;
+// Where an act is in the acts' order (and its page cursor): saved DJs first, by name; then the latest
+// night first ("!" sorts before every digit).
+export const actKey = (a) => `${a.saved ? '!' : a.date.replace(/\d/g, (d) => String(9 - Number(d)))}|${actName(a.name)}`;
 
 // connectors: the connector host (connectors/host.js), which checks and runs connector.action cues.
-export function createTimeline({ store, shows, overlays, media, connectors, log, now = Date.now, timers = { setInterval, clearInterval, setTimeout, clearTimeout }, record = () => {} }) {
+export function createTimeline({ store, shows, overlays, media, connectors, djs, log, now = Date.now, timers = { setInterval, clearInterval, setTimeout, clearTimeout }, record = () => {} }) {
   const armed = new Map(); // cue id → { showId, at, order }: what the tick looks at
   const planTimers = new Map(); // plan id → timer
   const stepTimers = new Map(); // cue id → Set of timers for the later steps of its sequence
@@ -961,7 +963,8 @@ export function createTimeline({ store, shows, overlays, media, connectors, log,
   }
 
   // ---- acts (v0's roster) ---------------------------------------------------------------------
-  // The names to suggest for a lineup: every act of the shows' lineups and their plans, partners
+  // The names to suggest for a lineup: the saved DJs first (saved: true), spelled as saved and with
+  // their own logo where they have one, whether they have played or not; then every act of the shows' lineups and their plans, partners
   // too, kept nowhere of its own. One entry per name (letter case and spacing aside), spelled as on
   // its latest night, with that night's date and the latest logo the act had; latest night first.
   function acts() {
@@ -984,7 +987,11 @@ export function createTimeline({ store, shows, overlays, media, connectors, log,
         note(s.b2b, date);
       }
     }
-    return [...byName.values()].map(({ name, date, logo }) => ({ name, date, ...(logo ? { logo } : {}) })).sort((a, b) => (actKey(a) < actKey(b) ? -1 : 1));
+    for (const dj of djs?.list() || []) {
+      const was = byName.get(actName(dj.name));
+      byName.set(actName(dj.name), { name: dj.name, date: was?.date, logo: dj.logo || was?.logo, saved: true });
+    }
+    return [...byName.values()].map(({ name, date, logo, saved }) => ({ name, ...(date ? { date } : {}), ...(logo ? { logo } : {}), ...(saved ? { saved } : {}) })).sort((a, b) => (actKey(a) < actKey(b) ? -1 : 1));
   }
 
   // ---- startup -------------------------------------------------------------------------------

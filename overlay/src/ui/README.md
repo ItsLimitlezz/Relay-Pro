@@ -398,7 +398,8 @@ same draw is still showing and untouched.
 
 `lineupEditor({ rows, night, images, acts, disabled, onChange })` is the Lineup's and a plan's: an
 act per fieldset, its time (`timeInput`, its problem right under it), name and B2B (a `<datalist>`
-of `GET /api/v1/acts`), logo (a known act's latest comes with its name to a row without one),
+of `GET /api/v1/acts`: saved DJs first), logo (a known act's comes with its name to a row without
+one; another act's name changes it unless it was picked by hand),
 headliner, closer, up, down and Remove in a menu; under it when it plays, and, with `night().goLive`,
 that it is before the go-live (the countdown covers it). `sort()` puts it in the order of the night,
 from the day boundary; `check()` fails at the first act that can't be saved, by number and name

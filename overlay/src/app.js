@@ -34,6 +34,7 @@ import { createOverlays } from './overlays/registry.js';
 import { overlayRoutes } from './overlays/routes.js';
 import { simulateRoutes } from './overlays/simulate.js';
 import { createSecrets, loadMasterKey, SecretsError } from './secrets.js';
+import { createDjs } from './shows/djs.js';
 import { createShows } from './shows/registry.js';
 import { createTimeline } from './shows/timeline.js';
 import { showRoutes } from './shows/routes.js';
@@ -146,8 +147,9 @@ export function openData(config, { log, templateDirs = [], purpose = 'platform',
       ...(connectorOptions.holdMs ? { holdMs: connectorOptions.holdMs } : {}),
       exposure: config.exposure, publicUrl: config.publicUrl,
     });
+    const djs = createDjs({ store, ...(clock.now ? { now: clock.now } : {}) });
     const timeline = createTimeline({
-      store, shows, overlays, media, connectors, log: log.child('timeline'), ...clock,
+      store, shows, overlays, media, connectors, djs, log: log.child('timeline'), ...clock,
       record: (action, details) => audit.record({ action, ...details }),
     });
     // The GitHub token template sources read private repositories with: the one saved in Settings
@@ -160,7 +162,7 @@ export function openData(config, { log, templateDirs = [], purpose = 'platform',
     });
     connectors.setSummaryParts?.({ sources, shows });
     return {
-      lock, store, bus, secrets, audit, templates, overlays, media, shows, timeline, sources, connectors, alerts, github, obs,
+      lock, store, bus, secrets, audit, templates, overlays, media, shows, djs, timeline, sources, connectors, alerts, github, obs,
       close() {
         clearInterval(freshen);
         obs.stop();
@@ -211,7 +213,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   }
 
   const data = openData(config, { log, templateDirs, ffmpeg, media: mediaOptions, fetch, sourceLimits, lookup, clock, connectors: connectorOptions, github: githubOptions });
-  const { store, bus, secrets, audit, templates, overlays, media, shows, timeline, sources, connectors, github } = data;
+  const { store, bus, secrets, audit, templates, overlays, media, shows, djs, timeline, sources, connectors, github } = data;
   // In lan and public modes the machine's own names too, read again as its addresses change; a
   // container's are its own, not the host's: SKP_HOSTS names those. hosts(req): with the request,
   // a Host that isn't among them has them read again (http/local.js).
@@ -250,7 +252,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       ...mediaRoutes({ media }),
       // The API (03): every route on its conventions (http/api.js).
       ...authRoutes({ api, auth, audit }),
-      ...showRoutes({ api, shows, timeline, streams, findStream }),
+      ...showRoutes({ api, shows, djs, timeline, streams, findStream }),
       ...simulateRoutes({ api, overlays, bus, log: log.child('simulate'), holdMs: simulateHoldMs }),
       ...alertRoutes({ api, alerts: data.alerts, overlays, shows }),
       // An overlay's URL is the public URL's, else the one the request came to (the guard checked
@@ -261,7 +263,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       // The GitHub token template installs use (Settings → Integrations → GitHub).
       ...githubRoutes({ api, github }),
       // A file is in use while an overlay, a lineup, a cue or a plan points to it (03 §3.4).
-      ...mediaApiRoutes({ api, media, overlays, shows, timeline, audit, now: clock.now }),
+      ...mediaApiRoutes({ api, media, overlays, shows, djs, timeline, audit, now: clock.now }),
       // Connections (06): their setup, sign-in, the OAuth callback and inbound webhooks.
       ...connectorRoutes({ api, host: connectors, auth, hosts, log: log.child('connectors'), prefix: (req) => prefixOf(req, config.basePath) }),
       ...systemRoutes({ api, bus, store, media, templates, overlays, shows, connectors, config, version: VERSION, heartbeatMs, now: clock.now, addresses: () => shared }),
@@ -327,6 +329,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
     overlays,
     media,
     shows,
+    djs,
     timeline,
     sources,
     connectors,

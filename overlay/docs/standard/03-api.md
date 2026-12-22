@@ -141,7 +141,9 @@ It acts as the owner and is accepted only from a loopback address, never through
 | `POST /shows/{id}/cues/build` | Regenerate cues from the lineup (09 §9.5) |
 | `GET/POST /shows/{id}/plans` · `GET/PUT/DELETE /shows/{id}/plans/{planId}` | Pre-planned future dates (09 §9.6). `PUT` replaces a plan not yet applied, whole (`If-Match`): what it carries is what is sent; `409 applied` once applied, `409 plan-exists` for another plan's date; `422 too-large` for a lineup the show couldn't send to its overlays, as `PATCH /shows/{id}` |
 | `POST /shows/{id}/plans/{planId}/apply` | The plan becomes the show now, before its day (`timeline:write`, a command); `409 live` while the show is live, `409 applied` once applied; `422` (with why) when the show can't take it, and the plan stays as it was |
-| `GET /acts` | The names a lineup is offered (09 §9.1): every act of the shows' lineups and plans, B2B partners too, `{ name, date, logo? }` (its latest night, the latest logo it had), latest night first, a list (`timeline:read`) |
+| `GET /djs` · `POST /djs` | The saved DJs (09 §9.1), by name, a list (`timeline:read`); save one: `{ name, logo? }` (`timeline:write`) |
+| `GET /djs/{id}` · `PATCH` · `DELETE` | One saved DJ; change (a null `logo` takes it off) or delete it: no lineup changes |
+| `GET /acts` | The names a lineup is offered (09 §9.1): the saved DJs, by name (`saved: true`), then every act of the shows' lineups and plans, B2B partners too, latest night first: `{ name, date?, logo?, saved? }` (its latest night, the saved logo or the latest it had), a list (`timeline:read`) |
 
 **Stream status.** A show and an overlay carry `stream`, worked out on each read (it never moves
 the ETag): `{ connections: [{ id, name, connector, status, detail? }], onAir?, platforms: [{
