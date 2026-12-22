@@ -1,0 +1,512 @@
+/* Relay Max: the Studio (pages/StudioDeskPage.tsx). Three columns on a wide screen, two with the
+   right one under them on a tablet, and on a phone the screens with tabs under them. */
+
+/* The one page that uses a wide monitor's whole width. */
+.main:has(.desk) {
+  max-width: 1920px;
+  padding-top: 14px;
+}
+.desk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.desk [hidden] {
+  display: none;
+}
+.desk-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.desk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.desk-columns > * {
+  min-width: 0;
+}
+.desk-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.desk-screens-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (min-width: 760px) {
+  .desk-columns {
+    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'left screens'
+      'left sound'
+      'right right';
+  }
+  .desk-left {
+    grid-area: left;
+  }
+  .desk-screens-area {
+    grid-area: screens;
+  }
+  .desk-sound-area {
+    grid-area: sound;
+  }
+  .desk-right {
+    grid-area: right;
+  }
+  /* Video can't be worked: the notice has the room of both. */
+  .desk-screens-area:has(.desk-notice) {
+    grid-column: 1 / 3;
+  }
+}
+@media (min-width: 1180px) {
+  .desk-columns {
+    grid-template-columns: 250px minmax(0, 1fr) 320px;
+    grid-template-areas:
+      'left screens right'
+      'left sound right';
+  }
+}
+@media (min-width: 1500px) {
+  .desk-columns {
+    grid-template-columns: 290px minmax(0, 1fr) 380px;
+  }
+}
+
+/* ---- the row over it: the dashboard's status card in one line */
+.status-card.is-bar .card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 10px 14px;
+}
+.status-card.is-bar .status-row {
+  flex: 1 1 520px;
+  gap: 10px 16px;
+}
+.status-card.is-bar .status-label {
+  font-size: 1.3rem;
+}
+.status-card.is-bar .status-elapsed {
+  font-size: 1.05rem;
+}
+.status-card.is-bar .status-sub {
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+.status-card.is-bar .status-record {
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.status-card.is-bar .status-record-text {
+  flex: 0 1 auto;
+  max-width: 260px;
+}
+/* The help is read with the switch, and there is no room to show it. */
+.status-card.is-bar .test-switch-text span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- panels and lists */
+.desk-panel {
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.desk-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.desk-panel h2,
+.desk-screen h2 {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.desk-panel-note {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.desk-scene-name {
+  color: var(--text);
+}
+.desk .empty {
+  padding: 16px 4px;
+}
+.desk-list,
+.desk-sound-list,
+.desk-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.desk-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desk-row {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+.desk-row:hover {
+  background: var(--bg-hover);
+}
+.desk-row[aria-pressed='true'] {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.desk-row.is-program {
+  border-left-color: var(--live);
+}
+.desk-row.is-hidden .desk-row-name {
+  color: var(--text-muted);
+}
+.desk-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk-row-note {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+.desk-row-note.is-offline {
+  color: var(--warn);
+}
+.desk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.desk-tools .btn {
+  padding: 0 8px;
+}
+.desk-tools .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.desk .icon-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.desk-advanced {
+  margin: 0;
+}
+.desk-advanced a {
+  display: inline-block;
+  padding: 4px 0;
+  color: var(--text-muted);
+}
+
+/* ---- the two screens */
+.desk-screens {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.desk-screen {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent-text);
+  background: var(--bg-elev);
+}
+.desk-screen.is-program {
+  border-top-color: var(--live);
+}
+.desk-screen-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+.desk-screen.is-preview h2 {
+  color: var(--accent-text);
+}
+.desk-screen.is-program h2 {
+  color: var(--live);
+}
+.desk-screen-scene {
+  overflow: hidden;
+  min-width: 0;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  color: #f2fbff;
+}
+.desk-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.desk-frame-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.desk-live {
+  position: relative;
+}
+/* Right after a take: the still over the live picture, which is a few seconds late. */
+.desk-live > .desk-frame {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.desk-live .live-note {
+  display: none;
+}
+.desk-live .live-controls {
+  gap: 6px;
+  margin-top: 6px;
+}
+.desk-live .live-volume,
+.desk-live .live-meter {
+  width: 70px;
+}
+.desk-take {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.desk-take-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.desk-take p {
+  flex: 1 1 200px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- sound */
+.desk-sound-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 8px 16px;
+}
+.desk-sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.desk-sound .icon-btn.is-muted {
+  color: var(--danger);
+}
+.desk-sound-main {
+  flex: 1;
+  min-width: 0;
+}
+.desk-sound-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.desk-sound-head .desk-row-note {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.desk-sound.is-off .desk-row-name {
+  color: var(--text-muted);
+}
+.desk-meter {
+  position: relative;
+  display: block;
+  height: 7px;
+  margin: 4px 0 2px;
+  border-radius: 2px;
+  background: var(--bg-elev-2);
+}
+.desk-meter-bar {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* From -60 to 0 dB: amber from -20, red from -9. */
+  background: linear-gradient(90deg, var(--success) 0 66.7%, var(--warn) 66.7% 85%, var(--danger) 85%);
+  transition: clip-path 0.12s linear;
+}
+.desk-level {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* ---- video can't be worked */
+.desk-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 20px;
+}
+.desk-notice h2 {
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- "+ Add…" */
+.desk-add-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 240px;
+}
+.desk-add-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+}
+.desk-add-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.desk-colour {
+  height: 40px;
+  padding: 4px;
+}
+
+@media (pointer: coarse), (max-width: 759.98px) {
+  .desk-tools .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .desk-row {
+    min-height: 44px;
+  }
+  .desk-level {
+    height: 44px;
+  }
+  .desk-advanced a {
+    padding: 14px 12px 14px 0;
+  }
+  .desk-colour,
+  .desk-add-forms .input {
+    min-height: 44px;
+  }
+}
+@media (max-width: 759.98px) {
+  .desk-screens {
+    gap: 8px;
+  }
+  .desk-screen {
+    padding: 6px;
+  }
+  .desk-screen-head {
+    flex-direction: column;
+    gap: 0;
+  }
+  .desk-screen-scene {
+    max-width: 100%;
+  }
+  /* Half a phone's width: the sound's button and its state, no slider. */
+  .desk-live .live-volume,
+  .desk-live .live-meter {
+    display: none;
+  }
+  .desk-take-buttons {
+    flex: 1 1 100%;
+  }
+  .desk-take-buttons .btn {
+    flex: 1 1 30%;
+  }
+  .status-card.is-bar .status-row,
+  .status-card.is-bar .status-record {
+    flex: 1 1 100%;
+  }
+  /* Test mode beside Go live, what Record says beside its buttons: the screens are near the top. */
+  .status-card.is-bar .status-actions {
+    flex-wrap: nowrap;
+  }
+  .status-card.is-bar .test-switch {
+    flex: 0 1 auto;
+  }
+  .status-card.is-bar .status-actions .btn {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 0 12px;
+  }
+  .status-card.is-bar .status-record-text {
+    flex: 1 1 0;
+  }
+  .status-card.is-bar .status-record-label {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-meter-bar {
+    transition: none;
+  }
+}

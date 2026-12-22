@@ -307,6 +307,29 @@ the real Overlay as the Studio, a pretend engine behind `api/obs-fake`), `shell.
 `relay/server/src/api/obs-builtin.test.ts`, and for the Studio's side
 `overlay/test/ui-switcher-add.test.js` (Chromium) and `overlay/test/relay-max-share.test.js`.
 
+## The Studio's scenes, screens and sound
+
+Relay Max's page `/` ([ONE-SCREEN.md](ONE-SCREEN.md)) works the engine through Relay's own routes
+under `/api/system/desk` (shapes and list: `relay/shared/desk.ts`), for admins and operators; a Relay
+without the engine answers 404. The browser never speaks to the engine for it.
+
+- **One connection.** Relay opens one loopback obs-websocket connection when the page first asks and
+  closes it 20 s after the last question (`studio/desk-link.ts`). Over it the engine says what
+  changed and how loud each source is. The page asks for the state once a second and for the meters
+  four times a second; both are answered from memory, so what someone changes in the Switcher shows
+  without a reload and an idle page costs the engine next to nothing. Pictures of the scenes are
+  taken at most once a second each, for everyone who looks.
+- **Preview** is Relay's own choice, the same for everyone, while the engine's two-screen mode is
+  off (as it comes): a change to the scene on Program then shows at once. With that mode on (set in
+  the Switcher) the engine's Preview is used, and the page says that changes wait for the next take.
+  After a take the two screens change places.
+- **What is added** is made hidden, put in its place, then shown. A camera is the Extra feed's source
+  under the feed's name, over the whole picture and behind the overlays; the same camera or file in a
+  second scene is the same source. An overlay goes through the route of the section above.
+- **What a person reads** are names they gave (`studio/desk-names.ts`); no answer, log line or audit
+  entry holds an address, a path or a key. Audit: `obs.scene`, `obs.preview`, `obs.take`,
+  `obs.source`, `obs.sound` (one entry when a slider comes to rest).
+
 ## Recordings
 
 What Record has recorded is on the **Recordings** page (`/recordings`), for admins and operators

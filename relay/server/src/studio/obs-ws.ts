@@ -13,7 +13,9 @@
 // These are not: every request sent here is written in Relay's own code, and nothing a browser
 // sent is ever a request type, a setting, a path or an address in one.
 //
-// One connection per call, closed when the work is done. Errors carry Relay's own words only: the
+// One connection per call, closed when the work is done. The Studio's page needs what the engine
+// says by itself (a scene changed, how loud a source is), so its one connection stays open while
+// someone looks at it (`hold` and `events`; studio/desk-link.ts). Errors carry Relay's own words only: the
 // engine's `comment` can quote names and settings, so it is never passed on.
 
 import WebSocket, { type RawData } from 'ws';
@@ -27,10 +29,10 @@ export const OBS_WS_TIMEOUT_MS = 8000;
 /** The most Relay reads in one message of the engine. */
 const OBS_WS_MAX_PAYLOAD = 4 * 1024 * 1024;
 
-const OP = { hello: 0, identify: 1, identified: 2, request: 6, requestResponse: 7 } as const;
+const OP = { hello: 0, identify: 1, identified: 2, event: 5, request: 6, requestResponse: 7 } as const;
 
 /** obs-websocket's RequestStatus codes this code tells apart. */
-export const OBS_STATUS = { notFound: 600, alreadyExists: 601 } as const;
+export const OBS_STATUS = { notReady: 207, notFound: 600, alreadyExists: 601 } as const;
 
 /** The engine could not be asked at all: it is not running, or its link did not work. Words for a person. */
 export class ObsWsUnavailable extends Error {
@@ -62,12 +64,23 @@ function text(data: RawData): string {
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+export interface ObsWsOptions {
+  timeoutMs?: number;
+  /** What the engine should say by itself (obs-websocket's EventSubscription bits), and who hears it. */
+  events?: { subscriptions: number; on: (eventType: string, eventData: Record<string, unknown>) => void };
+  /**
+   * The time is for connecting and signing in only: `work` keeps the connection for as long as it
+   * runs, sets its own time for what it asks, and ends when `closed` (its second argument) resolves.
+   */
+  hold?: boolean;
+}
+
 /**
  * Opens the engine's obs-websocket, signs in, and runs `work` with a function that sends one
  * request at a time. The connection is closed when `work` settles or the time is up. Throws
  * ObsWsUnavailable when the engine can't be asked and ObsWsRefused when it says no to a request.
  */
-export async function withObsWs<T>(obs: Pick<Obs, 'status' | 'config' | 'wsPassword'>, work: (ask: ObsAsk) => Promise<T>, opts: { timeoutMs?: number } = {}): Promise<T> {
+export async function withObsWs<T>(obs: Pick<Obs, 'status' | 'config' | 'wsPassword'>, work: (ask: ObsAsk, closed: Promise<void>) => Promise<T>, opts: ObsWsOptions = {}): Promise<T> {
   const status = obs.status();
   if (!status.enabled) throw new ObsWsUnavailable(`${VIDEO_CAP} is switched off.`);
   if (status.state !== 'running') throw new ObsWsUnavailable(status.state === 'starting' ? `${VIDEO_CAP} is starting. Try again in a moment.` : `${VIDEO_CAP} is not running.`);
@@ -84,12 +97,15 @@ export async function withObsWs<T>(obs: Pick<Obs, 'status' | 'config' | 'wsPassw
   let identified: (() => void) | null = null;
   const waiting = new Map<string, { requestType: string; resolve: (data: Record<string, unknown>) => void; reject: (err: Error) => void }>();
   let onFail: ((err: Error) => void) | null = null;
+  let onClosed = (): void => {};
+  const closed = new Promise<void>((resolve) => (onClosed = resolve));
   const fail = (err: Error): void => {
     if (failed) return;
     failed = err;
     for (const w of waiting.values()) w.reject(err);
     waiting.clear();
     onFail?.(err);
+    onClosed();
     socket.terminate();
   };
   const deadline = setTimeout(() => fail(new ObsWsUnavailable(`${VIDEO_CAP} did not answer in time.`)), timeoutMs);
@@ -106,11 +122,13 @@ export async function withObsWs<T>(obs: Pick<Obs, 'status' | 'config' | 'wsPassw
     const d = msg.d;
     if (msg.op === OP.hello) {
       const auth = isObject(d.authentication) ? d.authentication : null;
-      const identify: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: 0 };
+      const identify: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: opts.events?.subscriptions ?? 0 };
       if (auth) identify.authentication = obsAuthString(password, String(auth.salt ?? ''), String(auth.challenge ?? ''));
       socket.send(JSON.stringify({ op: OP.identify, d: identify }));
     } else if (msg.op === OP.identified) {
       identified?.();
+    } else if (msg.op === OP.event) {
+      if (typeof d.eventType === 'string') opts.events?.on(d.eventType, isObject(d.eventData) ? d.eventData : {});
     } else if (msg.op === OP.requestResponse && typeof d.requestId === 'string') {
       const w = waiting.get(d.requestId);
       if (!w) return;
@@ -139,7 +157,8 @@ export async function withObsWs<T>(obs: Pick<Obs, 'status' | 'config' | 'wsPassw
       onFail = reject;
     });
     onFail = null;
-    return await work(ask);
+    if (opts.hold) clearTimeout(deadline);
+    return await work(ask, closed);
   } finally {
     clearTimeout(deadline);
     failed ??= new ObsWsUnavailable('closed'); // nothing more is asked on this connection
