@@ -2,7 +2,9 @@
 // tracker in server/src/api/issues.ts, the 7-day history in server/src/api/issue-history.ts) and the
 // web UI (the dashboard's issues strip, badges and history). server/src/api/types.ts re-exports these.
 
+import { plainSourceName } from './source-names.js';
 import type { Feed, PlatformId } from './types.js';
+import { wordsAreMax } from './words.js';
 
 export type IssueSeverity = 'info' | 'warning' | 'critical';
 export const ISSUE_SEVERITIES: readonly IssueSeverity[] = ['info', 'warning', 'critical'];
@@ -129,8 +131,10 @@ export function issueAffects(subject: ApiIssueSubject): string {
     case 'stream':
       return 'The whole stream';
     case 'obs.output':
+      if (wordsAreMax()) return subject.output ? `Video output ${subject.output}` : 'A video output';
       return subject.output ? `OBS output ${subject.output}` : 'An OBS output';
     case 'obs.source':
+      if (wordsAreMax()) return subject.source ? `Source ${plainSourceName({ name: subject.source })}` : 'A source in the picture';
       return subject.source ? `OBS source ${subject.source}` : 'An OBS source';
     case 'guest.feed':
       return subject.name ? `Extra feed ${subject.name}` : 'An extra feed';

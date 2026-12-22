@@ -20,6 +20,7 @@ import { installErrorHandler } from '../validation.js';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import { SYSTEM_LOGS_MAX_TAIL, SYSTEM_LOGS_TAIL, type SystemLogsResponse } from '../../../../shared/server-obs.js';
 import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
+import { maxLogText } from '../../max-words.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
@@ -104,8 +105,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const problem = answer.status === 404 ? `This version of ${VIDEO} has no log to read here.` : obsCallError(answer);
     const body: SystemLogsResponse = {
       relay: buffer.tail(tail),
-      video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maskLogText(line).slice(0, LOG_LINE_MAX)),
-      videoError: problem ? maskLogText(problem) : null,
+      video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maxLogText(maskLogText(line)).slice(0, LOG_LINE_MAX)),
+      videoError: problem ? maxLogText(maskLogText(problem)) : null,
     };
     return reply.header('cache-control', 'no-store').send(body);
   });

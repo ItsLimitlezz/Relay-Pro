@@ -7,6 +7,22 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: a guide for the first start, and only its own words.** No API revision
+(`/api/system/first-start` is a web-session route), no database schema change. Relay Pro is unchanged.
+
+### Added
+- **The first-start guide.** A new Relay Max opens with a short guide in place of an empty page: a
+  template for the first overlay, the first camera (it waits until the picture arrives), where the show
+  goes. It ends in a scene with the camera and the overlay in it. Every step can be skipped, and
+  Settings opens it again.
+
+### Changed
+- **Relay Max names only itself.** No page, message, tooltip or example names OBS, CTD Relay,
+  CTD Overlay, Relay Pro or a plugin any more, the log and the audit log in Settings included. Example
+  addresses are ones nobody has. The OBS dock is the **live panel** there.
+- **An authenticator app added from now on** lists a Relay Max account under "Relay Max", where it said
+  "CTD Relay". Codes set up before keep working.
+
 **The header stays between pages.** No API revision, no database schema change.
 
 ### Changed

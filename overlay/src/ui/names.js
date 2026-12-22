@@ -47,6 +47,37 @@ export const obsBrowserSource = () => (switcher ? `a browser source in the ${swi
 export const ownName = () => (switcher ? product : 'CTD Overlay');
 // What reads the overlays' list and roles: "the CTD OBS plugin", or the Switcher itself.
 export const obsPlugin = () => (switcher ? `the ${switcher}` : 'the CTD OBS plugin');
+// A video program on another computer that shows an overlay by its link: an OBS, which Relay Max
+// doesn't name (a person using it may have any program there).
+export const farProgram = () => (switcher ? 'a video program' : 'OBS');
+export const farBrowserSource = () => (switcher ? 'a browser source' : 'an OBS browser source');
+// An address to type as an example. Relay Max shows one that is nobody's (RFC 5737).
+export const exampleAddress = () => (switcher ? '198.51.100.20' : '192.168.1.20');
+export const exampleRange = () => (switcher ? '198.51.100.0/24' : '192.168.1.0/24');
+
+// Words that come from somewhere else (a template's description, a setting's help, an answer of
+// this server) are written once, for every edition, and may name OBS or the two apps Relay Max is
+// made of. In Relay Max they are read with its own words; anywhere else they are left as they are.
+// References to this project's specification, "(04 §4.12, H6)", are for its makers: left out.
+const SPEC = String.raw`(?:\d\d §[\d.]+|[A-Z]\d{1,2})`;
+const WORDS = [
+  [new RegExp(String.raw`\s*\(${SPEC}(?:,\s*${SPEC})*\)`, 'g'), () => ''],
+  [/\b([Tt])he (?:CTD )?OBS plug-?in\b/g, (_, t) => `${t}he ${switcher}`],
+  [/\bthe computer running OBS\b/g, () => 'this server'],
+  [/\b([Tt])he OBS browser source/g, (_, t) => `${t}he browser source`],
+  [/\b([Aa])n OBS (?:browser )?source\b/g, (_, a) => `${a} source in the ${switcher}`],
+  [/\bSeveral OBS\b/g, () => 'Several profiles'],
+  [/\bwhose OBS\b/g, () => 'whose scenes'],
+  [/\b([Aa])n OBS\b/g, (_, a) => `${a} ${switcher}`],
+  [/\b([Tt])he (?:CTD )?OBS\b/g, (_, t) => `${t}he ${switcher}`],
+  [/^(?:CTD )?OBS\b/g, () => `The ${switcher}`],
+  [/\b(?:CTD )?OBS\b/g, () => `the ${switcher}`],
+  [/\bCTD (?:Relay|Overlay)\b|\bRelay Pro\b/g, () => product],
+  [/\bthe Studio\b/g, () => 'the overlay pages'],
+  [/\bthe the\b/g, () => 'the'],
+  [/\(192\.168\.1\.20, 192\.168\.1\.0\/24/g, () => `(${exampleAddress()}, ${exampleRange()}`],
+];
+export const inMaxWords = (text) => (switcher && typeof text === 'string' ? WORDS.reduce((said, [re, as]) => said.replace(re, as), text) : text);
 // The product the Studio is built into: "Relay Pro" or "Relay Max".
 export const productName = () => product;
 // The app the streams and their profiles are in.

@@ -12,6 +12,10 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **In Relay Max the pages say only Relay Max's words.** A template's description, a setting's help and
+  an error message are written once for every edition; Relay Max reads them with its own names (the
+  Switcher, Relay Max), and leaves out references to this project's specification. Links for another
+  computer are under **For another computer**. Relay Pro and CTD Overlay on its own are unchanged.
 - **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
   or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
   and when the focus leaves it.

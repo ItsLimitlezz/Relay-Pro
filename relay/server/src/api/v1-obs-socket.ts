@@ -18,6 +18,7 @@ import { APP_ID_RE } from './hub.js';
 import { MAX_SOCKETS_PER_TOKEN, obsRelayFor } from './obs-relay.js';
 import { LOCAL_OBS_APP_ID } from './obs-local.js';
 import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { SWITCHER, VIDEO_CAP, wordsAreMax } from '../../../shared/words.js';
 import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_UPLINKS, uplinkServes } from './obs-uplink.js';
 import type { V1Context } from './v1.js';
 
@@ -49,7 +50,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const { token } = ctx.authOf(req);
     if (relay.socketsFor(token.id) >= MAX_SOCKETS_PER_TOKEN) {
       reply.header('retry-after', '30');
-      return sendProblem(reply, 429, 'rate_limited', `At most ${MAX_SOCKETS_PER_TOKEN} OBS sockets per token; close one first.`);
+      return sendProblem(reply, 429, 'rate_limited', `At most ${MAX_SOCKETS_PER_TOKEN} ${wordsAreMax() ? 'control connections' : 'OBS sockets'} per token; close one first.`);
     }
   };
 
@@ -71,7 +72,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const id = params(req).appId;
     if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
     if (id === LOCAL_OBS_APP_ID) {
-      if (!relay.local.enabled) return sendProblem(reply, 404, 'not_found', 'CTD OBS isn\'t running on this server (server mode is off).');
+      if (!relay.local.enabled) return sendProblem(reply, 404, 'not_found', wordsAreMax() ? `${VIDEO_CAP} is switched off on this server.` : 'CTD OBS isn\'t running on this server (server mode is off).');
       if (!relay.local.serves(token.profileId ?? null)) return sendProblem(reply, 403, 'profile_forbidden', `"${id}" runs another profile's show.`);
       return;
     }
@@ -95,7 +96,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     // The server's own CTD OBS is reached on loopback, never by uplink: no uplink under its id, also
     // not for an app that registered the id before it was reserved (it would be a second OBS with
     // the reserved id in GET /obs/targets).
-    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for the CTD OBS built into ${PRODUCT_NAMES.max}; pick another app id.`);
+    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for ${wordsAreMax() ? `the ${SWITCHER} of` : 'the CTD OBS built into'} ${PRODUCT_NAMES.max}; pick another app id.`);
     const appRecord = services.apps.get(id);
     if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}": register it first (PUT /api/v1/apps/${id}).`);
     if (appRecord.tokenId !== token.id) return sendProblem(reply, 409, 'app_owned', `"${id}" was registered by another token.`);
@@ -114,7 +115,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const { token } = ctx.authOf(req);
     if (!relay.uplinks.hasRoomFor({ appId: String(params(req).appId), tokenId: token.id })) {
       reply.header('retry-after', '30');
-      return sendProblem(reply, 429, 'rate_limited', `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once; disconnect another OBS computer first.`);
+      return sendProblem(reply, 429, 'rate_limited', wordsAreMax() ? `At most ${UPLINK_MAX_UPLINKS} other computers at once; disconnect one first.` : `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once; disconnect another OBS computer first.`);
     }
   };
 

@@ -18,6 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { feedProblem, type FeedProblem } from '../../../shared/feed-codec.js';
 import type { Feed, FeedState } from '../../../shared/types.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 /** Viewers per feed at once (LIVE_PREVIEW_MAX_VIEWERS). */
 export const DEFAULT_LIVE_MAX_VIEWERS = 4;
@@ -359,7 +360,7 @@ export class LivePreviewService<K extends string = Feed> {
   }
 
   private offline(key: K): LiveError {
-    return fail(404, 'feed_offline', `The ${this.label(key)} is offline (${this.deps.offlineReason ?? "OBS isn't sending it"}).`);
+    return fail(404, 'feed_offline', `The ${this.label(key)} is offline (${this.deps.offlineReason ?? (wordsAreMax() ? 'nothing is sending it' : "OBS isn't sending it")}).`);
   }
 
   private prune(): void {

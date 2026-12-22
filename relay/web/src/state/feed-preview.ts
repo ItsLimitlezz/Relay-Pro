@@ -3,6 +3,7 @@
 
 import { feedProblem, type FeedProblem } from '@shared/feed-codec';
 import type { FeedState } from '@shared/types';
+import { IS_MAX } from '../edition';
 
 /** Thumbnails refresh this often while the page is visible and the feed is online. */
 export const THUMB_REFRESH_MS = 3_000;
@@ -95,7 +96,7 @@ export function playerError(status: number, code: string | undefined, message: s
   const backoff = Math.min(1000 * 2 ** Math.min(attempt, 4), 10_000);
   if (status === 401) return { kind: 'auth', message: 'Sign in again to watch.' };
   if (code === 'feed_codec' || status === 409) return { kind: 'codec', message: message ?? "This feed's codec can't be previewed." };
-  if (code === 'feed_offline') return { kind: 'offline', message: 'The feed is offline. The player starts again when OBS sends it.' };
+  if (code === 'feed_offline') return { kind: 'offline', message: IS_MAX ? 'The feed is offline. The player starts again when video arrives.' : 'The feed is offline. The player starts again when OBS sends it.' };
   if (code === 'viewer_cap' || code === 'live_off' || status === 429) {
     return { kind: 'stop', message: message ?? 'The live preview is not available right now.' };
   }

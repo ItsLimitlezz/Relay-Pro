@@ -82,7 +82,7 @@ export default function ProfilesPage() {
           <h1>Profiles</h1>
           <p>
             Independent streaming set-ups, e.g. your personal channel and a club night. Each has its own accounts, destinations,
-            title, OBS stream keys, test mode and chat, and several can be live at the same time.
+            title, {IS_MAX ? 'stream keys' : 'OBS stream keys'}, test mode and chat, and several can be live at the same time.
           </p>
         </div>
         {newButton}
@@ -373,12 +373,22 @@ export function ProfileForm({
 
   return (
     <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
-      <Field label="Name" error={error ?? undefined} required help="E.g. DPRTMNT or Miami or Bust. Shown in the switcher, notices and the OBS dock.">
+      <Field label="Name" error={error ?? undefined} required help={IS_MAX ? 'E.g. DPRTMNT or Miami or Bust. Shown at the top of every page and in notices.' : 'E.g. DPRTMNT or Miami or Bust. Shown in the switcher, notices and the OBS dock.'}>
         <TextInput value={name} autoFocus autoComplete="off" maxLength={PROFILE_NAME_MAX} onValueChange={setName} />
       </Field>
       <ColorPicker value={color} onChange={setColor} />
       <p className="muted small">
-        {existing ? (
+        {IS_MAX ? (
+          existing ? (
+            <>Renaming keeps the stream keys, so what sends to this profile keeps working.</>
+          ) : slug ? (
+            <>
+              Its stream keys will start with <code>{slug}/</code>.
+            </>
+          ) : (
+            <>It gets its own stream keys.</>
+          )
+        ) : existing ? (
           existing.id === DEFAULT_PROFILE_ID ? (
             <>Renaming keeps the original OBS stream keys, so OBS keeps working.</>
           ) : (

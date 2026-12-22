@@ -34,6 +34,7 @@ import { ProgressParser, type ProgressBlock } from './ffmpeg-progress.js';
 import { defaultSpawn, onLines, terminate, type SpawnFn } from './process-utils.js';
 import { redactFragments, redactSecretsInText, redactUrl, urlSecretFragments } from './redact.js';
 import { buildTranscodePushArgs, resolveTranscodeJob, type TranscodeJob } from './transcode-args.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export interface PushSupervisorDeps {
   spawn?: SpawnFn;
@@ -136,7 +137,7 @@ const SLOW_GRACE_US = 10_000_000;
 
 /** The card warning while the server can't encode Twitch Dual Format in real time. */
 export function slowEncodeMessage(speed: number): string {
-  return `This server can't encode Twitch Dual Format fast enough (${speed.toFixed(2)}× real time), so viewers will see stutters. Close other heavy apps on the server, or use "OBS sends Dual Format directly".`;
+  return `This server can't encode Twitch Dual Format fast enough (${speed.toFixed(2)}× real time), so viewers will see stutters. Close other heavy apps on the server, or ${wordsAreMax() ? 'choose "Relay one feed" for this destination' : 'use "OBS sends Dual Format directly"'}.`;
 }
 
 /** A failed Twitch Dual Format connection (RtmpPublisher) in plain words. */
@@ -181,7 +182,7 @@ export function transcodeBehindMessage(speed: number, cantCopy: string | null = 
 }
 
 export function transcodeFallbackMessage(why: string): string {
-  return `Transcoding stopped (${why}). This destination now gets the feed as OBS sends it.`;
+  return `Transcoding stopped (${why}). This destination now gets the feed as ${wordsAreMax() ? 'it comes in' : 'OBS sends it'}.`;
 }
 
 /** Why the platform can't be sent the feed as it is, e.g. "kick can't take the feed as it is (AV1 3440×1440)". */

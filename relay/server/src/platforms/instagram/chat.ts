@@ -41,6 +41,7 @@ export const DEFAULT_CHAT_TIMINGS: ChatTimings = {};
  * and the Instagram app doesn't show your own live), so a rehearsal checks that comments reach the chat.
  */
 export const TEST_COMMENT = 'CTD Relay chat test ✅';
+export const TEST_COMMENT_MAX = 'Relay Max chat test ✅';
 const TEST_COMMENT_DELAY_MS = 4_000;
 /** No comment read this long after the test comment: log what the reader sees. */
 const TEST_COMMENT_CHECK_MS = 20_000;

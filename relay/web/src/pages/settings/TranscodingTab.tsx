@@ -14,6 +14,7 @@ import { useAuth } from '../../state/auth';
 import { errorMessage } from '../../state/errors';
 import { useApi, useNow } from '../../state/hooks';
 import { encoderRows, relativeTime, workingCodecs } from './settings-helpers';
+import { IS_MAX } from '../../edition';
 
 /** While the startup probe runs, ask again this often. */
 const PROBING_POLL_MS = 3000;
@@ -102,7 +103,7 @@ export function SwitchCard({
   return (
     <Card
       title="Transcoding"
-      subtitle="Send one high-quality feed from OBS and let this server make a version each platform accepts. Off by default: every destination gets the feed exactly as OBS sends it."
+      subtitle={`Send one high-quality feed${IS_MAX ? '' : ' from OBS'} and let this server make a version each platform accepts. Off by default: every destination gets the feed exactly as ${IS_MAX ? 'it is' : 'OBS sends it'}.`}
     >
       <div className="stack">
         <Toggle

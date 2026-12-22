@@ -3,7 +3,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { PlatformAppStatus } from '../../../../shared/api.js';
+import { isMax } from '../../edition.js';
 import { CHAT_DEBUG_BODY_LIMIT, CHAT_PACK_BODY_LIMIT, chatDebug, chatPackStatus, putChatPack, revertChatPack } from '../../platforms/instagram/chat-admin.js';
+import { platformInfoInMax } from '../../platforms/max-words.js';
 import type { PlatformDriver } from '../../platforms/types.js';
 import type { AppServices } from '../../services.js';
 import { audit, requireAdmin, requireUser, type RouteOptions } from '../guards.js';
@@ -58,7 +60,8 @@ async function appStatus(services: AppServices, driver: PlatformDriver): Promise
 const platformRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   installErrorHandler(app);
 
-  app.get('/api/platforms', { preHandler: requireUser }, async () => services.platforms.all().map((d) => d.info));
+  const max = isMax(services.config);
+  app.get('/api/platforms', { preHandler: requireUser }, async () => services.platforms.all().map((d) => (max ? platformInfoInMax(d.info) : d.info)));
 
   app.get('/api/platform-apps', { preHandler: requireAdmin }, async () => {
     const drivers = services.platforms.all().filter((d) => d.info.developerApp !== null);

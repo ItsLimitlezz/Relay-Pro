@@ -14,7 +14,7 @@ import {
   prompt, q, run, statusDot, tabs, toast,
 } from '../dom.js';
 import { repoTest, usingText } from '../github.js';
-import { inRelayPro, obsName, overlayName, ownName, productName, relayName, settingsName, thePlatform, thisPlatform } from '../names.js';
+import { exampleAddress, exampleRange, farProgram, inMaxWords, inRelayPro, obsName, overlayName, ownName, productName, relayName, settingsName, switcherName, thePlatform, thisPlatform } from '../names.js';
 import { opensRelaySettings, relaySettings, throughRelay } from '../through-relay.js';
 
 // ---- words -----------------------------------------------------------------------------------
@@ -208,7 +208,7 @@ function device(ua) {
   const os = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android'
     : /Windows/.test(s) ? 'Windows' : /CrOS/.test(s) ? 'ChromeOS' : /Macintosh|Mac OS X/.test(s) ? 'Mac' : /Linux/.test(s) ? 'Linux' : '';
   const browser = /Edg(e|A|iOS)?\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\/|FxiOS/.test(s) ? 'Firefox'
-    : /HeadlessChrome/.test(s) ? 'Chrome (headless)' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /OBS\//.test(s) ? 'OBS'
+    : /HeadlessChrome/.test(s) ? 'Chrome (headless)' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /OBS\//.test(s) ? (switcherName() ? 'Video program' : 'OBS')
       : /Safari\//.test(s) ? 'Safari' : '';
   if (browser && os) return `${browser} on ${os}`;
   return browser || os || s.split(/[\s/;(]/)[0].slice(0, 40) || 'Unknown device';
@@ -990,7 +990,7 @@ function tokenForm(mine, { onCreated, onCancel }) {
   const days = h('input', { type: 'number', name: 'days', min: 1, max: 3650, step: 1, value: '90', inputmode: 'numeric' });
   const never = h('input', { type: 'checkbox', name: 'never' });
   never.addEventListener('change', () => { days.disabled = never.checked; });
-  const ips = h('input', { type: 'text', name: 'ips', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: '192.168.1.0/24' });
+  const ips = h('input', { type: 'text', name: 'ips', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: exampleRange() });
   const message = h('div', { 'aria-live': 'polite' });
   const submit = h('button.btn.primary', { type: 'submit' }, 'Create token');
   const form = h('form', { novalidate: true },
@@ -1000,7 +1000,7 @@ function tokenForm(mine, { onCreated, onCancel }) {
       groups),
     field('Expires after (days)', days, { hint: 'From 1 to 3650 days.' }),
     choiceRow(never, 'Never expires'),
-    field('Only from these addresses (optional)', ips, { hint: 'Addresses or ranges separated by commas, like 192.168.1.20 or 192.168.1.0/24. Empty: any address.' }),
+    field('Only from these addresses (optional)', ips, { hint: `Addresses or ranges separated by commas, like ${exampleAddress()} or ${exampleRange()}. Empty: any address.` }),
     message,
     h('div.form-actions', h('button.btn', { type: 'button', onclick: () => { reset(); onCancel(); } }, 'Cancel'), submit));
 
@@ -1263,10 +1263,10 @@ function appAddressRows(a) {
   const tag = (kind) => (a.default === kind ? [' ', badge('default for apps', 'ok')] : []);
   // Relay Max (a.builtin: app.js shareBase): its Switcher runs on this server and needs no address
   // set. With none for the local network, that is said instead of what to set.
-  const noLocal = a.builtin ? 'Not set. Only OBS on another computer needs it.' : a.localProblem || 'Not set (SKP_HOSTS)';
+  const noLocal = a.builtin ? 'Not set. Only a video program on another computer needs it.' : a.localProblem || 'Not set (SKP_HOSTS)';
   return [
     ['Overlays on your network', a.local ? [h('code', a.local), ...tag('local')] : noLocal],
-    ['Overlays on the internet', a.public ? [h('code', a.public), ...tag('public')] : 'Not set: set SKP_PUBLIC_URL (https://) for OBS outside your network'],
+    ['Overlays on the internet', a.public ? [h('code', a.public), ...tag('public')] : `Not set: set SKP_PUBLIC_URL (https://) for ${farProgram()} outside your network`],
   ];
 }
 
@@ -1285,7 +1285,7 @@ async function securityTab(panel, ctx, life) {
   mount(panel, h('div.stack',
     card('Who can reach this platform',
       h('p.row', badge(mode || 'unknown', mode === 'public' ? 'warn' : 'ok'), h('strong', about.title)),
-      about.text ? h('p', about.text) : null,
+      about.text ? h('p', inMaxWords(about.text)) : null,
       info?.plainInternet ? notice('Also open to the internet without encryption (SKP_ALLOW_PLAIN_INTERNET, for a port forward): from outside your network, passwords and overlay links cross the internet unencrypted. Turn on two-factor, and move to HTTPS (a tunnel and SKP_EXPOSURE=public) when you can.', 'warn') : null,
       needsTwoFactor ? notice(h('span', 'You don\'t have two-factor on yet. ', h('a', { href: '#/settings/account' }, 'Turn it on in Account'), '.'), 'warn') : null,
       kv([

@@ -5,6 +5,7 @@
 import { issueAffects, type ApiIssue, type ApiIssueSubject, type IssueHistoryEntry, type IssueSeverity } from '@shared/issues';
 import type { Feed } from '@shared/types';
 import type { Tone } from '../components/utils';
+import { IS_MAX } from '../edition';
 
 const RANK: Record<IssueSeverity, number> = { info: 0, warning: 1, critical: 2 };
 
@@ -76,7 +77,7 @@ const RESOLUTION_TEXT: Record<string, string> = {
   recovered: 'Recovered',
   ended: 'Ended with the stream',
   removed: 'Removed',
-  stale: 'OBS app went offline',
+  stale: IS_MAX ? 'Its app went offline' : 'OBS app went offline',
   restarted: 'Relay restarted',
 };
 

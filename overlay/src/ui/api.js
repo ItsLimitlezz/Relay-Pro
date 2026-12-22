@@ -3,9 +3,11 @@
 // an edit of a resource sends If-Match with the ETag it was read with (H16), so a change made
 // meanwhile is a 412, never overwritten.
 
+import { inMaxWords } from './names.js';
+
 export class ApiProblem extends Error {
   constructor(status, body) {
-    super(body?.detail || body?.title || `The request failed (${status}).`);
+    super(inMaxWords(body?.detail || body?.title || `The request failed (${status}).`)); // names.js
     this.name = 'ApiProblem';
     this.status = status;
     this.code = typeof body?.type === 'string' && body.type.startsWith('https://skp.dev/errors/') ? body.type.slice(23) : undefined;

@@ -7,6 +7,7 @@
 import http from 'node:http';
 import type { FastifyRequest } from 'fastify';
 import type { FirstStartTemplate } from '../../../shared/first-start.js';
+import { maxTemplateText } from '../max-words.js';
 import { STUDIO_PREFIX } from './config.js';
 import { IDENTITY_HEADER } from './identity.js';
 import type { Studio } from './index.js';
@@ -100,7 +101,7 @@ async function read(studio: Studio, req: Person): Promise<Template[]> {
       id: item.id,
       version: item.latest,
       name: typeof item.name === 'string' && item.name ? item.name : 'Template',
-      description: typeof item.description === 'string' ? item.description : '',
+      description: typeof item.description === 'string' ? maxTemplateText(item.description) : '',
       preview: previewOf(item),
     });
   }

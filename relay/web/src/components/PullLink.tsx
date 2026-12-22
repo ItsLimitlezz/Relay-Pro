@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MEDIA_SOURCE_WHY, mediaSourceSettings, mediaSourceSettingsText, type PullLinkState } from '@shared/pull-links';
+import { mediaSourceWhy, mediaSourceSettings, mediaSourceSettingsText, type PullLinkState } from '@shared/pull-links';
 import { api, type PullLinkTarget } from '../api';
 import { errorMessage } from '../state/errors';
 import { useApi } from '../state/hooks';
@@ -12,6 +12,7 @@ import { SrtLatencyNote, SrtUnavailable } from './SrtInfo';
 import { Toggle } from './Toggle';
 import { maskSrtUrl } from '@shared/srt';
 import { copyText } from './utils';
+import { IS_MAX } from '../edition';
 
 /** How often the reader count is refreshed while the panel is on screen. */
 export const PULL_POLL_MS = 3_000;
@@ -26,7 +27,7 @@ export function pullStepsText(label: string, url: string): string {
   return [
     `Pull link for ${label} (keep it private: anyone with it can watch):`,
     url,
-    'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input".',
+    IS_MAX ? 'A video program on another computer: add a media source, untick "Local File" and paste the link into "Input".' : 'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input".',
     ...mediaSourceSettingsText('rtmp'),
     'VLC: Media → Open Network Stream → paste the link (VLC keeps about 1 s of network caching).',
   ].join('\n');
@@ -37,7 +38,9 @@ export function srtPullStepsText(label: string, url: string): string {
   return [
     `SRT pull link for ${label} (lower delay; keep it private: anyone with it can watch):`,
     url,
-    'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input" → set "Input Format" to mpegts.',
+    IS_MAX
+      ? 'A video program on another computer: add a media source, untick "Local File", paste the link into "Input" and set "Input Format" to mpegts.'
+      : 'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input" → set "Input Format" to mpegts.',
     ...mediaSourceSettingsText('srt'),
     'latency= is in microseconds: 500000 (500 ms) suits the internet and can go lower on a good link (e.g. 300000); on the same LAN as Relay 150000 is enough.',
   ].join('\n');
@@ -51,7 +54,7 @@ export function MediaSourceSettings({ kind, onCopy }: { kind: 'rtmp' | 'srt'; on
   return (
     <div className="stack-sm media-source-settings" role="group" aria-label={kind === 'srt' ? 'Media Source settings for the SRT pull link' : 'Media Source settings for the pull link'}>
       <span className="small">
-        <strong>Media Source settings (low delay)</strong> · <span className="muted">{MEDIA_SOURCE_WHY}</span>
+        <strong>Media Source settings (low delay)</strong> · <span className="muted">{mediaSourceWhy()}</span>
       </span>
       <dl className="small media-source-list">
         {mediaSourceSettings(kind).map((s) => (
@@ -79,16 +82,20 @@ export function CheckYourDelay() {
     <details className="small check-delay">
       <summary>Check your delay (5 minutes)</summary>
       <ol className="pull-link-steps">
-        <li>On the sending OBS, add a clock with tenths of a second to the canvas (e.g. a Browser Source with an online stopwatch).</li>
+        <li>
+          {IS_MAX
+            ? 'Put a clock with tenths of a second in the picture (e.g. a web page with an online stopwatch).'
+            : 'On the sending OBS, add a clock with tenths of a second to the canvas (e.g. a Browser Source with an online stopwatch).'}
+        </li>
         <li>
           On the receiving machine, open the same pull link twice: in the Media Source with the settings above, and in{' '}
           <code>ffplay -fflags nobuffer -flags low_delay -framedrop "&lt;pull link&gt;"</code> (or VLC).
         </li>
-        <li>Take one phone photo showing the sending OBS's preview and the receiving screen, and compare the clocks.</li>
+        <li>Take one phone photo showing the sending {IS_MAX ? 'screen' : "OBS's preview"} and the receiving screen, and compare the clocks.</li>
       </ol>
       <p>
         ffplay close (under 1 s) but the Media Source seconds behind: the Media Source is buffering; restart it after the feed is up, or use a VLC Video
-        Source. Both seconds behind: the delay is before Relay (the sending OBS's encoder or upload): try 1 s keyframes, no B-frames, a wired connection.
+        Source. Both seconds behind: the delay is before Relay (the {IS_MAX ? "sender's" : "sending OBS's"} encoder or upload): try 1 s keyframes, no B-frames, a wired connection.
         Relay itself adds about 0 ms (measured).
       </p>
     </details>
@@ -157,7 +164,7 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
   return (
     <div className="pull-link" aria-label={`Pull link for ${label}`} role="group">
       <div className="row">
-        <strong className="small">Pull link (OBS, VLC)</strong>
+        <strong className="small">{IS_MAX ? 'Pull link (VLC, other video programs)' : 'Pull link (OBS, VLC)'}</strong>
         {isAdmin && state.maxReaders > 0 && (
           <Toggle
             size="sm"
@@ -209,7 +216,7 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
             </ConfirmDialogButton>
           </div>
           <ol className="small pull-link-steps">
-            <li>In OBS: Sources → + (Add) → Media Source.</li>
+            <li>{IS_MAX ? 'In a video program on another computer: add a media source.' : 'In OBS: Sources → + (Add) → Media Source.'}</li>
             <li>Untick “Local File”.</li>
             <li>Paste the link into “Input”, and set the rest as below. (VLC: Media → Open Network Stream.)</li>
           </ol>
@@ -230,7 +237,7 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
                   </Button>
                 </div>
                 <ol className="small pull-link-steps">
-                  <li>In OBS: Sources → + (Add) → Media Source, untick “Local File”.</li>
+                  <li>{IS_MAX ? 'In a video program on another computer: add a media source, untick “Local File”.' : 'In OBS: Sources → + (Add) → Media Source, untick “Local File”.'}</li>
                   <li>Paste the SRT link into “Input”.</li>
                   <li>Set “Input Format” to <code>mpegts</code>, and the rest as below.</li>
                 </ol>

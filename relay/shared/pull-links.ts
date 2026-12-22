@@ -4,6 +4,7 @@
 
 import type { SrtStatus } from './srt.js';
 import type { Feed } from './types.js';
+import { wordsAreMax } from './words.js';
 
 /** Default of the server's cap on concurrent pull readers per feed (env PULL_LINK_MAX_READERS). */
 export const DEFAULT_PULL_LINK_MAX_READERS = 2;
@@ -70,15 +71,16 @@ export function mediaSourceSettings(kind: 'rtmp' | 'srt'): MediaSourceSetting[] 
 }
 
 /** Why the settings matter, in one line. */
-export const MEDIA_SOURCE_WHY =
-  'Players buffer when they start and keep that delay for as long as they play; these settings make OBS start close to live.';
+export function mediaSourceWhy(): string {
+  return `Players buffer when they start and keep that delay for as long as they play; these settings make ${wordsAreMax() ? 'the program' : 'OBS'} start close to live.`;
+}
 
 /** The settings as plain lines, for "Copy with steps". */
 export function mediaSourceSettingsText(kind: 'rtmp' | 'srt'): string[] {
   return [
-    'OBS Media Source settings (low delay):',
+    wordsAreMax() ? 'Media source settings (low delay):' : 'OBS Media Source settings (low delay):',
     ...mediaSourceSettings(kind).map((s) => `  ${s.label}: ${s.value}`),
-    `Why: ${MEDIA_SOURCE_WHY}`,
+    `Why: ${mediaSourceWhy()}`,
     'After the feed is up: right-click the source → Restart, so it joins close to live.',
   ];
 }

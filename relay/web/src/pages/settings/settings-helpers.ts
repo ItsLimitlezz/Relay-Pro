@@ -6,7 +6,7 @@ import { ADMIN_ONLY_SCOPES, API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
-import { VIDEO_CAP } from '@shared/words';
+import { SWITCHER, VIDEO_CAP } from '@shared/words';
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -140,7 +140,7 @@ export function validateGeneral(d: GeneralDraft): Partial<Record<keyof GeneralDr
   }
   const host = d.ingestHost.trim();
   if (host && (/\s/.test(host) || host.includes('://') || host.includes('/'))) {
-    errors.ingestHost = 'Enter only a hostname or IP address, e.g. 192.168.1.20 (no rtmp://, no port).';
+    errors.ingestHost = `Enter only a hostname or IP address, e.g. ${EXAMPLE_LAN_HOST} (no rtmp://, no port).`;
   } else if (host && /^[^[\]:]+:\d+$/.test(host)) {
     errors.ingestHost = 'Leave out the port; the RTMP port is added automatically.';
   }
@@ -305,45 +305,61 @@ export function parseWholeNumber(raw: string): number | null {
 // External API (Settings → API)
 // ---------------------------------------------------------------------------
 
+/**
+ * An address of a home network to show as an example. Relay Max shows one made for documents
+ * (RFC 5737), so that it is never somebody's own.
+ */
+export const EXAMPLE_LAN_HOST = IS_MAX ? '198.51.100.20' : '192.168.1.20';
+
 /** Same limit as the server (http/routes/tokens.ts). */
 export const TOKEN_NAME_MAX = 60;
-export const DOCK_TOKEN_NAME = 'OBS dock';
+export const DOCK_TOKEN_NAME = IS_MAX ? 'Live panel' : 'OBS dock';
 export const DOCK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read'];
 
 export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: string }>> = {
   'chat:read': { label: 'Read chat', help: 'Chat history and live chat: messages, alerts (subs, gifts, Super Chats…) and removed messages.' },
   'status:read': { label: 'Read status', help: 'Stream, feed and destination status, bitrates, viewers, notices, the list of profiles and a still frame of each feed.' },
   'ingest:read': {
-    label: 'Read OBS stream keys',
-    help: "The profile's OBS server and stream keys, so an app (the CTD OBS plugin) can set up OBS. Stream keys are secrets: only for apps that configure OBS.",
+    label: IS_MAX ? 'Read stream keys' : 'Read OBS stream keys',
+    help: IS_MAX
+      ? "The profile's server and stream keys, so a program can send its picture here. Stream keys are secrets: only for apps that send video."
+      : "The profile's OBS server and stream keys, so an app (the CTD OBS plugin) can set up OBS. Stream keys are secrets: only for apps that configure OBS.",
   },
   'apps:read': {
     label: 'See connected apps',
-    help: 'The other connected apps and what they offer (e.g. the overlays CTD Overlay assigned to a profile), and messages sent to this app.',
+    help: `The other connected apps and what they offer (e.g. the overlays ${IS_MAX ? 'made for' : 'CTD Overlay assigned to'} a profile), and messages sent to this app.`,
   },
   'apps:write': {
     label: 'Register and message apps',
     help: `Register this app and what it offers so other apps can find it, and send messages to other apps through ${PRODUCT_NAME}.`,
   },
   'obs:write': {
-    label: 'Send OBS events',
-    help: "OBS's state — sources losing or regaining signal, outputs starting and stopping, scene changes — for apps like CTD Live mobile to show (the CTD OBS plugin).",
+    label: IS_MAX ? 'Send video events' : 'Send OBS events',
+    help: IS_MAX
+      ? 'What a video program does — sources losing or regaining signal, outputs starting and stopping, scene changes — for apps like CTD Live mobile to show.'
+      : "OBS's state — sources losing or regaining signal, outputs starting and stopping, scene changes — for apps like CTD Live mobile to show (the CTD OBS plugin).",
   },
   'obs:control': {
-    label: 'Control OBS',
-    help: `Full control of OBS through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.`,
+    label: IS_MAX ? `Control the ${SWITCHER}` : 'Control OBS',
+    help: IS_MAX
+      ? `Full control of the ${SWITCHER} through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile).`
+      : `Full control of OBS through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.`,
   },
   'show:read': {
     label: 'Load show profiles',
-    help: "The profile's saved OBS set-ups (scenes, OBS settings, vertical canvas) and their assets such as LUTs, so CTD OBS can load them on this machine.",
+    help: IS_MAX
+      ? "The profile's saved scene set-ups (scenes, video settings, vertical canvas) and their assets such as LUTs."
+      : "The profile's saved OBS set-ups (scenes, OBS settings, vertical canvas) and their assets such as LUTs, so CTD OBS can load them on this machine.",
   },
   'show:write': {
     label: 'Save show profiles',
-    help: "Save new versions of the profile's OBS set-up and upload its assets (LUTs, images, media) from CTD OBS.",
+    help: IS_MAX
+      ? "Save new versions of the profile's scene set-up and upload its assets (LUTs, images, media)."
+      : "Save new versions of the profile's OBS set-up and upload its assets (LUTs, images, media) from CTD OBS.",
   },
   'show:secrets': {
     label: 'Read show-profile secrets',
-    help: 'Keys and passwords found in saved OBS sources (e.g. a key in a browser-source URL), held encrypted on this server. Only for machines you trust; without it they must be re-entered.',
+    help: `Keys and passwords found in saved ${IS_MAX ? "scenes (e.g. a key in a web page's address)" : 'OBS sources (e.g. a key in a browser-source URL)'}, held encrypted on this server. Only for machines you trust; without it they must be re-entered.`,
   },
   'system:admin': {
     label: 'Operator tools',
@@ -351,7 +367,7 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
   },
   'feeds:watch': {
     label: 'Watch the feeds live',
-    help: 'The landscape and vertical feeds as live video with sound, about 1–3 s behind (CTD Live Studio, CTD Live mobile, the CTD OBS Producer). Each player uses the feed’s full bitrate, from your upload when watched from outside.',
+    help: `The landscape and vertical feeds as live video with sound, about 1–3 s behind (CTD Live Studio, CTD Live mobile${IS_MAX ? '' : ', the CTD OBS Producer'}). Each player uses the feed’s full bitrate, from your upload when watched from outside.`,
   },
   'studio:read': {
     label: 'Read overlays and shows',

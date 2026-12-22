@@ -38,11 +38,12 @@ import { fetchJson, PlatformHttpError } from '../common/http.js';
 import { DriverError, type IvsTrack, type PushPlan } from '../types.js';
 import { appendQuery, type ReportedClient, type VideoFormat } from './options.js';
 import { DEFAULT_REPORTED_GPU, type ReportedGpu } from './reported-gpus.js';
+import { wordsAreMax } from '../../../../shared/words.js';
 
 export const CLIENT_CONFIG_URL = 'https://ingest.twitch.tv/api/v3/GetClientConfiguration';
 const SCHEMA_VERSION = '2025-01-25';
 const CONFIG_TIMEOUT_MS = 10_000;
-const FALLBACK = 'Use "OBS sends Dual Format directly" instead.';
+const fallback = (): string => (wordsAreMax() ? 'Choose "Relay one feed" instead.' : 'Use "OBS sends Dual Format directly" instead.');
 /** Twitch Dual Format's minimum: two tracks per canvas (the full-size one and a small one). */
 export const MIN_DUAL_FORMAT_TRACKS = 4;
 /** x264 preset for the tracks Relay encodes (override with CTD_X264_PRESET). */
@@ -116,7 +117,7 @@ export function stripHtml(html: string): string {
 
 function rejected(reason: string): DriverError {
   const text = reason.trim().replace(/[\s.!]+$/, '') || 'unknown reason';
-  return new DriverError(`Twitch rejected relay Dual Format: ${text}. ${FALLBACK}`, 'misconfigured');
+  return new DriverError(`Twitch rejected relay Dual Format: ${text}. ${fallback()}`, 'misconfigured');
 }
 
 function canvas(f: VideoFormat): Record<string, unknown> {

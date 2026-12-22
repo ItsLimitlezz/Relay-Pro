@@ -1,5 +1,9 @@
 # OBS setup
 
+> **Relay Max** makes the picture itself, so there is nothing on this page to set up for it. Its
+> Settings has no OBS setup tab; its first start is a guide
+> ([ONE-APP.md](../../docs/relay-pro/ONE-APP.md#the-first-start)).
+
 CTD Relay takes two feeds from OBS on your LAN:
 
 | Feed | Sent by | Goes to (defaults) |

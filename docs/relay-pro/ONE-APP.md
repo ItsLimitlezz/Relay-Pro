@@ -17,12 +17,57 @@ has no engine, none of the Max screens exist, and everything about an OBS on the
 computer stays as it is today. Standalone CTD OBS Web (desktop CTD OBS's own web UI) also keeps
 every screen.
 
+## Since 22 December 2026: one screen runs the show
+
+[ONE-SCREEN.md](ONE-SCREEN.md) changed **where** things are in Relay Max: five menu items (Studio,
+Shows, Library, Reports, Settings) in place of fourteen, with the dashboard, Live, the Switcher and
+Chat as one screen, the **Studio**, at `/`. The seven rules below hold as they are, and so does what
+each table decides to keep, move or hide. Where a table names a place, read it so:
+
+| In the tables below | Where it is now |
+|---|---|
+| Dashboard | The **Studio** (`/`) runs the show; the feed cards, the ingest details and the numbers are at `/status`, one click from the header's status chip |
+| Record, "next to Go live" on the dashboard | The Studio's top bar, next to Go live |
+| Menu item **Switcher** (`/obs/`) | No item of its own: the Studio's left and middle columns. The address still opens |
+| The Studio, meaning Overlay's pages (`/studio/`) | **Overlays**, **Templates** and **Media** in the Library; **Overlay settings** and **Connections** in Settings. "The Studio" is the one screen now, and nothing else |
+| Recordings page, Assets | Tabs of the **Library** (`/library`) |
+| Destinations, Accounts, My account | Sections of **Settings** |
+
+Relay Pro has none of this: its menu and pages are what they were.
+
+### The first start
+
+An admin who opens a new Relay Max gets a short guide in place of an empty Studio
+(`relay/web/src/pages/FirstStartPage.tsx`): choose a template for the first overlay, add a camera
+(the address and key to put into it; the page waits and says when the picture arrives), choose where
+the show goes, and the Studio opens with a scene that has the camera and the overlay in it. Every
+step can be skipped, and so can the whole guide. It shows until an admin has finished
+or skipped it, and to admins only; a server updated from a version without it shows it once too.
+**Open the set-up guide** in Settings shows it again.
+
+What was done or skipped is kept on the server (`GET`/`PUT /api/system/first-start`, admins only;
+`404` in Relay Pro), so it is not asked again in another browser.
+
+### Names a person reads
+
+- **A source** has a plain name, never its kind's own: a camera is what it was called when it was
+  added ("Stage camera"), a web page is "Web page". Written once, in `relay/shared/source-names.ts`.
+- **The words Relay Max never says**, on any page, in any message, title, tooltip or example: the
+  engine's name, "CTD Relay", "CTD Overlay", "Relay Pro", "plugin", and an example address that could
+  be somebody's own. Three tests read them: `relay/scripts/max-words.test.ts` (every string in the
+  source that Relay Max can show, the server's messages included),
+  `relay/server/src/http/routes/max-words.ui.test.ts` (every page and Settings tab in a browser) and
+  `overlay/test/ui-relay-max-words.test.js` (every overlay page in a browser).
+- **Relay's log, the engine's log and the audit log** are shown in those words too
+  (`relay/server/src/max-words.ts`). The log on the container's output keeps the programs' own names,
+  for whoever runs the server.
+
 ## The seven rules, in short
 
 | # | Rule |
 |---|------|
 | 1 | One shell: Relay's header, navigation, sign-in, status chips and design tokens only. |
-| 2 | No "CTD OBS" in the Max UI. The tab is **Switcher**; the engine is "video" in messages. No separate "CTD OBS on this server" card. |
+| 2 | No "CTD OBS" in the Max UI. What puts the picture together is the **Switcher**; the engine is "video" in messages. No separate "CTD OBS on this server" card. |
 | 3 | No pairing, no links to make, no OBS stream keys. Relay owns the link and the destinations. |
 | 4 | One go-live: Relay's Go live and test mode. The engine sends to Relay all the time. |
 | 5 | One settings: what a person needs of OBS lives in Relay **Settings › Video**. |

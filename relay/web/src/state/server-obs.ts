@@ -32,6 +32,7 @@ import type { Tone } from '../components/utils';
 import { useAuth } from './auth';
 import { errorMessage, isApiError } from './errors';
 import { setServerObsOn, useServerObsOn } from './shell';
+import { IS_MAX } from '../edition';
 
 /** How often the status is re-read while something on screen shows it (the server reads CTD OBS every 5 s). */
 export const SERVER_OBS_POLL_MS = 5000;
@@ -616,7 +617,7 @@ export function fedByServerObs(status: ServerObsStatus | null | undefined, profi
 
 /** The help under the dashboard's auto go-live switch: as it always was, except for the profile CTD OBS on this server feeds. */
 export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean, waits = false): string {
-  if (!fed) return 'Start automatically when OBS starts streaming';
+  if (!fed) return IS_MAX ? 'Start automatically when video starts arriving' : 'Start automatically when OBS starts streaming';
   if (autoGoLive && waits) return `On. ${VIDEO_CAP} is being sent now, so nothing starts: the show goes live the next time ${VIDEO} starts being sent`;
   return autoGoLive
     ? `On: the show goes live the next time ${VIDEO} starts being sent`

@@ -3,14 +3,17 @@
 // server; the script sends it as an Authorization header to /api/v1. No inline scripts (CSP
 // script-src 'self'); user text is rendered with textContent only.
 
-import { PRODUCT_NAME } from '../../../shared/shell.js';
+import { PRODUCT_NAME, PRODUCT_NAMES } from '../../../shared/shell.js';
 import { PLATFORM_BADGES } from '../chat/overlay-assets.js';
 
 /**
  * The dock's page, naming the product this server is ("Relay Pro" or "Relay Max": edition.ts
  * brandOf). The name is one of the two fixed ones, never text from a person.
  */
-export const dockHtml = (product: string): string => `<!doctype html>
+export const dockHtml = (product: string): string => {
+  // Relay Max calls it the live panel, and any program that shows web pages can hold it.
+  const max = product === PRODUCT_NAMES.max;
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -18,20 +21,20 @@ export const dockHtml = (product: string): string => `<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
-<title>${product} dock</title>
+<title>${product} ${max ? 'live panel' : 'dock'}</title>
 <link rel="stylesheet" href="/dock/dock.css">
 </head>
 <body>
 <div id="setup" class="setup" hidden>
-  <h1>${product} dock</h1>
+  <h1>${product} ${max ? 'live panel' : 'dock'}</h1>
   <p id="setup-reason"></p>
   <ol>
     <li>Open ${product} in your browser and go to <b>Settings → API</b>.</li>
-    <li>Click <b>OBS dock</b> (or create a token with <b>status:read</b> and <b>chat:read</b>).</li>
-    <li>Copy the dock URL (it ends with <code>/dock#token=ctd_pat_…</code>).</li>
-    <li>In OBS: <b>Docks → Custom Browser Docks</b>, paste it as the URL.</li>
+    <li>Click <b>${max ? 'Live panel' : 'OBS dock'}</b> (or create a token with <b>status:read</b> and <b>chat:read</b>).</li>
+    <li>Copy the ${max ? 'panel' : 'dock'} URL (it ends with <code>/dock#token=ctd_pat_…</code>).</li>
+    <li>${max ? 'Open it in a browser, or in a program that can show a web page beside its picture.' : 'In OBS: <b>Docks → Custom Browser Docks</b>, paste it as the URL.'}</li>
   </ol>
-  <p class="hint">Each profile has its own dock link. A token for every profile shows the default profile unless the link ends with <code>&amp;profile=&lt;profile id&gt;</code>.</p>
+  <p class="hint">Each profile has its own ${max ? 'panel' : 'dock'} link. A token for every profile shows the default profile unless the link ends with <code>&amp;profile=&lt;profile id&gt;</code>.</p>
 </div>
 <main id="app" class="app" hidden>
   <section id="status-panel" class="status-panel" hidden>
@@ -58,6 +61,7 @@ export const dockHtml = (product: string): string => `<!doctype html>
 </body>
 </html>
 `;
+};
 /** Relay Pro's page: what a server that says nothing of its edition serves. */
 export const DOCK_HTML = dockHtml(PRODUCT_NAME);
 
@@ -150,7 +154,9 @@ body.flash { animation: flash-bg 0.4s ease-in-out 3; }
 `;
 
 /** Embedded in a template literal: no backticks or placeholders besides the constants injected here. */
-export const dockJs = (product: string): string => `(function () {
+export const dockJs = (product: string): string => {
+  const panel = product === PRODUCT_NAMES.max ? 'panel' : 'dock';
+  return `(function () {
   'use strict';
   var BADGES = ${JSON.stringify(PLATFORM_BADGES)};
   var FALLBACK = { label: 'Chat', letter: '?', bg: '#888888', fg: '#FFFFFF' };
@@ -606,7 +612,7 @@ export const dockJs = (product: string): string => `(function () {
     feedWatchdog();
     fetch(API + withProfile('/events'), init).then(function (res) {
       if (res.status === 401) { stopWatchdog(); showSetup('This token is invalid or was revoked. Create a new one.'); return null; }
-      if (res.status === 404) { stopWatchdog(); showSetup('This profile no longer exists. Copy the dock link again in Settings → API.'); return null; }
+      if (res.status === 404) { stopWatchdog(); showSetup('This profile no longer exists. Copy the ${panel} link again in Settings → API.'); return null; }
       if (!res.ok || !res.body) throw new HttpError(res.status, Number(res.headers.get('retry-after')) || 0);
       setConn('Connected');
       healthy = true;
@@ -643,7 +649,7 @@ export const dockJs = (product: string): string => `(function () {
 
   function start() {
     if (!TOKEN_RE.test(token)) {
-      showSetup(token ? 'The token in the dock URL is not a ${product} API token.' : 'No API token in the dock URL.');
+      showSetup(token ? 'The token in the ${panel} URL is not a ${product} API token.' : 'No API token in the ${panel} URL.');
       return;
     }
     setConn('Connecting…');
@@ -653,7 +659,7 @@ export const dockJs = (product: string): string => `(function () {
       profile = own || fragment.profile || 'default';
       var showStatus = has('status:read');
       var showChat = has('chat:read');
-      if (!showStatus && !showChat) { showSetup('This token has no scopes the dock can use.'); return null; }
+      if (!showStatus && !showChat) { showSetup('This token has no scopes the ${panel} can use.'); return null; }
       $('setup').hidden = true;
       $('app').hidden = false;
       $('status-panel').hidden = !showStatus;
@@ -670,7 +676,7 @@ export const dockJs = (product: string): string => `(function () {
         return;
       }
       if (err instanceof HttpError && (err.status === 403 || err.status === 404) && profile) {
-        showSetup('This dock link names a profile this token can’t show (deleted, or another profile’s token). Copy the dock link again in Settings → API.');
+        showSetup('This ${panel} link names a profile this token can’t show (deleted, or another profile’s token). Copy the ${panel} link again in Settings → API.');
         return;
       }
       setConn('Cannot reach ${product}; retrying…', true);
@@ -689,5 +695,6 @@ export const dockJs = (product: string): string => `(function () {
   start();
 })();
 `;
+};
 /** Relay Pro's script. */
 export const DOCK_JS = dockJs(PRODUCT_NAME);

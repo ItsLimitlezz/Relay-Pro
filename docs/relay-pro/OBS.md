@@ -59,8 +59,12 @@ from now on. A few messages are written in code Relay Pro runs too (a feed that 
 extra feed that went away): Relay Pro keeps its words for those, and Relay Max has its own
 (`wordsFor`, said once at start).
 
-Not yet: what Settings says about an OBS on a person's own computer (the plugin, stream keys,
-pairing) is still there in Relay Max until the step that takes those screens away.
+A program on another computer that sends to Relay Max, or shows one of its overlays, is "a video
+program" or "another computer": a person may run any. Why a phone's control connection was closed is
+said in Relay Max's words as it leaves the server, and so are the log and the audit log in Settings
+(`relay/server/src/max-words.ts`); a platform's own description too
+(`relay/server/src/platforms/max-words.ts`). What checks all of it: [ONE-APP.md](ONE-APP.md) → Names a
+person reads.
 
 ## At `/obs/` while the Switcher can't be shown
 
@@ -157,8 +161,9 @@ phone without a graphics card).
 
 ## Record
 
-On the dashboard of the profile the Switcher feeds, the stream status card has a row under Go
-live: **Recording** ([ONE-APP.md](ONE-APP.md), build step 7). For admins and operators.
+**Record** is in the Studio's top bar, next to Go live ([ONE-SCREEN.md](ONE-SCREEN.md)). At `/status`, for
+the profile the Switcher feeds, the stream status card has a row under Go live: **Recording**
+([ONE-APP.md](ONE-APP.md), build step 7). For admins and operators.
 
 - Not recording: **Record**. While it records: its running time, **Pause** and **Stop recording**
   (a second tap, so a slip does not cut a recording in two). Paused: where it stands, **Resume**
@@ -317,9 +322,8 @@ What Record has recorded is on the **Recordings** page (`/recordings`), for admi
   is marked and has neither, until the recording is stopped.
 - **The disk:** how much is free of how much. Under 8 GiB free (about three hours of a 6,000 kbps
   recording) the page warns: a recording stops when the disk is full.
-- **Where it is reached from:** the dashboard's Recording row ("Recordings") and the account menu
-  under the person's name, while video is on. It is not an item of the main menu: with the Studio
-  on, an admin's menu already fills its one row at 1280 px (`shared/shell.ts`).
+- **Where it is reached from:** the **Library**'s Recordings tab ([ONE-SCREEN.md](ONE-SCREEN.md)) and
+  the Recording row at `/status`. The address `/recordings` keeps opening it.
 - **The routes** (`relay/server/src/http/routes/system-recordings.ts`; `404` in Relay Pro):
   `GET /api/system/recordings` (anyone signed in), `GET /api/system/recordings/<name>` (anyone
   signed in; one byte range, so a download resumes), `DELETE /api/system/recordings/<name>`

@@ -177,6 +177,11 @@ Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page o
 have the same header, the same menu and the same look, and each item of the menu leads to its
 page in whichever half it is.
 
+**Relay Max has another menu:** five items, Studio, Shows, Library, Reports and Settings
+([ONE-SCREEN.md](ONE-SCREEN.md)). There "the Studio" is the one screen that runs a show, and this half's
+pages are Overlays, Templates, Media, Overlay settings and Connections. What follows describes Relay
+Pro's menu, and what both products share: the header, and how it reaches this half's pages.
+
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
 Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
 Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every

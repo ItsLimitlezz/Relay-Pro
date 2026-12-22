@@ -32,6 +32,7 @@ import { useProfileContext } from '../state/profile';
 import { useStudioEnabled } from '../state/shell';
 import './settings/admin.css';
 import './assets.css';
+import { IS_MAX } from '../edition';
 
 /** A file waiting for (or going through) upload. */
 export interface PendingUpload {
@@ -105,7 +106,9 @@ export interface AssetsViewProps {
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
 /** What goes here: the files of the OBS set-ups CTD OBS saves per profile (shared/api.ts: Assets). */
-export const ASSETS_INTRO = 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
+export const ASSETS_INTRO = IS_MAX
+  ? 'Files your scenes use, kept on this server: colour LUTs, fonts, pictures, video and sound.'
+  : 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
 /** The Studio's Media page (a full page load): where an overlay's pictures, video and sounds go. */
 export const STUDIO_MEDIA_HREF = '/studio/#/media';
 

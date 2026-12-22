@@ -26,7 +26,7 @@ import { byObsWords } from '../obs.js';
 import { needsShow, showNotice, suggestedShow } from '../show-from-overlay.js';
 import { connectionChip, fedByWords } from '../streams.js';
 import { SIMULATIONS } from './overlays.js';
-import { obsName } from '../names.js';
+import { farBrowserSource, obsName } from '../names.js';
 import { addCard } from '../switcher.js';
 
 const POLL_MS = 3000;
@@ -211,7 +211,7 @@ export function overlayPanel(ctx, { ref, show, onWholeShow, onOverlay, onAdded }
     const obs = canPreview && canvases.length ? addCard(overlay,
       canvases.map((c) => {
         const label = canvasLabel(c, manifest);
-        const copier = copyField(c.url, { label: 'Copy', copied: `${label.split(' · ')[0]} URL of "${slug}" copied: paste it into an OBS browser source.` });
+        const copier = copyField(c.url, { label: 'Copy', copied: `${label.split(' · ')[0]} URL of "${slug}" copied: paste it into ${farBrowserSource()}.` });
         copier.querySelector('input')?.setAttribute('aria-label', `${label} URL of ${slug}`);
         copier.querySelector('button')?.setAttribute('aria-label', `Copy the ${label} URL of ${slug}`);
         return h('div', h('h3', label), copier, h('p.small.muted', c.width ? `A Browser source, Width ${c.width}, Height ${c.height}.` : 'A Browser source at your canvas size.'));

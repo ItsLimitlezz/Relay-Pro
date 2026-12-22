@@ -85,6 +85,11 @@ The pictures use made-up names and data. `cd relay && npm run readme:shots` take
 | <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
 | <img src="docs/images/icons/relay-max.png" alt="Relay Max icon" width="56" height="56"><br>**Relay Max** | Relay, Overlay and CTD OBS as **one app** on the server. You run the whole show from Relay in a browser: OBS is built in, not a second app, so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
 
+Relay Max has five menu items: **Studio**, the one screen that runs a show (scenes, preview and
+program, sound, overlays, chat, where it goes, Record and Go live), **Shows**, **Library** (overlays,
+templates, media, assets, recordings), **Reports** and **Settings**. Its first start is a short guide:
+a template, the first camera, where the show goes. See [ONE-SCREEN.md](docs/relay-pro/ONE-SCREEN.md).
+
 Relay Max works best on a server with a graphics card. Without one, it streams landscape at
 720p 30 fps, and Relay makes the vertical by cropping the landscape. A 720p camera is the supported
 setup on those servers. Relay Pro and Relay Max ship side by side: Relay Pro stays the lighter choice for anyone who runs
