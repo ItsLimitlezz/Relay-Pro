@@ -17,6 +17,7 @@ import { lanClientPolicy } from '../../tls/http-listener.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 import { MAX_PROFILE_ID } from '../validation.js';
 import { builtinTokenId } from '../../studio/internal-link.js';
+import { brandOf } from '../../edition.js';
 import { localObsTokenId } from '../../api/obs-local.js'; // Relay Max
 import { SWITCHER, VIDEO } from '../../../../shared/words.js';
 
@@ -227,7 +228,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     // Relay Pro §3: the built-in Studio token links Relay to its own Overlay; revoking it would cut
     // the overlays off from CTD OBS. To rotate it: delete DATA_DIR/overlay-config/relay-internal.token and restart.
     if (token.id === builtinTokenId(repos.settings)) {
-      return sendError(reply, 409, 'This token links Relay Pro Studio (the built-in overlays) to Relay, so it can\'t be revoked. To replace it, delete the token file and restart Relay Pro.', 'builtin_token');
+      return sendError(reply, 409, `This token links ${brandOf(services.config)}'s Studio (the built-in overlays) to Relay, so it can't be revoked. To replace it, delete the token file and restart ${brandOf(services.config)}.`, 'builtin_token');
     }
     // Relay Max: the built-in token of the CTD OBS on this server. Revoking it would cut CTD OBS
     // off from Relay in the middle of whatever it does. It goes by itself when CTD OBS is switched

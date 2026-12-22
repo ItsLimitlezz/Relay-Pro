@@ -334,7 +334,11 @@ describe('/obs/ proxy', () => {
     expect(viewerPage.headers['content-type']).toContain('text/html');
     expect(viewerPage.body).toContain('No access to the Switcher');
     expect(viewerPage.body).toContain('Back to Relay Max');
-    expect(viewerPage.body).not.toMatch(/CTD OBS|CTD Relay/);
+    // The product in the tab, as on every other page, with its icon (which the page's policy lets through).
+    expect(viewerPage.body).toContain('<title>No access to the Switcher · Relay Max</title>');
+    expect(viewerPage.body).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
+    expect(viewerPage.headers['content-security-policy']).toContain("img-src 'self'");
+    expect(viewerPage.body).not.toMatch(/CTD OBS|CTD Relay|Relay Pro/);
     expect(seen).toHaveLength(0);
   });
 

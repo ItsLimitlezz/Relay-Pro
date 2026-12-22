@@ -928,6 +928,7 @@ describe('the built-in app id', () => {
     const res = await register(pluginToken, LOCAL_OBS_APP_ID, 'Imposter');
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'app_owned' });
+    expect(res.json<{ detail: string }>().detail).toContain('reserved for the CTD OBS built into Relay Max'); // the engine is Relay Max's, whichever edition answers
     expect(t.services.apps.get(LOCAL_OBS_APP_ID)).toBeNull();
     await serverMode();
     expect((await register(pluginToken, LOCAL_OBS_APP_ID, 'Imposter')).statusCode).toBe(409);
@@ -948,13 +949,18 @@ describe('the built-in app id', () => {
     // As a Relay before this revision stored it.
     t.repos.connectedApps.upsert({ id: LOCAL_OBS_APP_ID, name: 'Old app', kind: 'ctd-obs-plugin', version: null, tokenId, profileId: null, resources: [], capabilities: [] } as never);
     const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/apps/${LOCAL_OBS_APP_ID}/obs/uplink`, [OBS_UPLINK_SUBPROTOCOL], { headers: { authorization: `Bearer ${token}` } });
+    let said = '';
     const status = await new Promise<number>((resolve) => {
-      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+      ws.on('unexpected-response', (_req, res) => {
+        res.on('data', (d: Buffer) => (said += d.toString()));
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      });
       ws.on('open', () => resolve(101));
       ws.on('error', () => {});
     });
     ws.terminate();
     expect(status).toBe(409);
+    expect(said).toContain('reserved for the CTD OBS built into Relay Max');
     expect(relay().uplinks.list()).toHaveLength(0);
     await serverMode();
     expect((await targets()).items.map((i) => [i.appId, i.kind])).toEqual([[LOCAL_OBS_APP_ID, 'server']]); // one OBS under the id

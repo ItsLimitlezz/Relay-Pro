@@ -133,6 +133,8 @@ describe('the built-in Studio token', () => {
     const refused = await t.app.inject({ method: 'DELETE', url: `/api/tokens/${token.id}`, headers });
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'builtin_token' });
+    expect(refused.json<{ error: string }>().error).toContain("links Relay Pro's Studio");
+    expect(refused.json<{ error: string }>().error).toContain('restart Relay Pro.');
     expect(t.repos.apiTokens.verify(fileSecret())?.id).toBe(token.id);
     expect((await t.app.inject({ method: 'DELETE', url: `/api/tokens/${other.token.id}`, headers })).statusCode).toBe(200);
   });

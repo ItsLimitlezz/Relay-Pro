@@ -192,12 +192,13 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
   const title = escapeHtml(a.title ?? SWITCHER);
   const body = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
+<title>${title.includes(BRAND) ? title : `${title} · ${BRAND}`}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>${PAGE_CSS}</style>
 </head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to ${escapeHtml(BRAND)}</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
 `;
   return {
-    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" },
+    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'" },
     body,
   };
 }

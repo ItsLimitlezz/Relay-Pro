@@ -17,6 +17,7 @@ import { params, sendProblem } from './http.js';
 import { APP_ID_RE } from './hub.js';
 import { MAX_SOCKETS_PER_TOKEN, obsRelayFor } from './obs-relay.js';
 import { LOCAL_OBS_APP_ID } from './obs-local.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
 import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_UPLINKS, uplinkServes } from './obs-uplink.js';
 import type { V1Context } from './v1.js';
 
@@ -94,7 +95,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     // The server's own CTD OBS is reached on loopback, never by uplink: no uplink under its id, also
     // not for an app that registered the id before it was reserved (it would be a second OBS with
     // the reserved id in GET /obs/targets).
-    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
+    if (id === LOCAL_OBS_APP_ID) return sendProblem(reply, 409, 'app_owned', `"${id}" is reserved for the CTD OBS built into ${PRODUCT_NAMES.max}; pick another app id.`);
     const appRecord = services.apps.get(id);
     if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}": register it first (PUT /api/v1/apps/${id}).`);
     if (appRecord.tokenId !== token.id) return sendProblem(reply, 409, 'app_owned', `"${id}" was registered by another token.`);

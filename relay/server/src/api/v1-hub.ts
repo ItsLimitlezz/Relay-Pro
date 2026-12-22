@@ -23,6 +23,7 @@ import { isBuiltinToken } from '../studio/internal-link.js';
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
 import type { V1Context } from './v1.js';
+import { brandOf } from '../edition.js';
 import { mediaHostname } from '../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 import { isTunnelRequest } from '../tunnel/trust.js'; // Relay Pro §5
 
@@ -493,7 +494,7 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     // Relay Pro's own tokens (the Studio's, the CTD OBS on this server's) have a fixed list of
     // scopes: nothing a child asks for, and no click of an admin, adds to it.
     if (isBuiltinToken(services.repos.settings, token.id) || isObsBuiltinToken(services, token)) {
-      return sendProblem(reply, 403, 'denied', "This token is Relay Pro's own; its scopes are fixed.");
+      return sendProblem(reply, 403, 'denied', `This token is ${brandOf(services.config)}'s own; its scopes are fixed.`);
     }
     if (!tokenLimited(upgradeLimiter, token.id, reply, 'scope upgrade requests')) return reply;
     const parsed = UpgradeBody.safeParse(req.body ?? {});

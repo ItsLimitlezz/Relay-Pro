@@ -17,6 +17,7 @@ import type { EventBus } from '../events.js';
 import type { AppRegistry, Repos } from '../services.js';
 import { ApiProblem } from './http.js';
 import { isBuiltinToken } from '../studio/internal-link.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
 import { LOCAL_OBS_NAME, isLocalObsToken, LOCAL_OBS_APP_ID, mayRegisterLocalObs } from './obs-local.js';
 import { CONTROL_RE, deepEqual, jsonBytes } from './json.js';
 import type { ApiConnectedApp, ApiOverlay } from './types.js';
@@ -448,11 +449,11 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
       // Relay issues for the child registers it (mayRegisterLocalObs: that token's id and no
       // other), so no app can pose as the server's OBS or take the id over.
       if (parsed.id === LOCAL_OBS_APP_ID && !mayRegisterLocalObs(token, repos.settings)) {
-        throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for the CTD OBS built into Relay Pro; pick another app id.`);
+        throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for the CTD OBS built into ${PRODUCT_NAMES.max}; pick another app id.`);
       }
       // And the other way round: that token is for the server's OBS and registers nothing else.
       if (parsed.id !== LOCAL_OBS_APP_ID && isLocalObsToken(repos.settings, token.id)) {
-        throw new ApiProblem(409, 'app_owned', `This token is Relay Pro's own, for the CTD OBS it runs: it registers "${LOCAL_OBS_APP_ID}" and no other app id.`);
+        throw new ApiProblem(409, 'app_owned', `This token is ${PRODUCT_NAMES.max}'s own, for the CTD OBS it runs: it registers "${LOCAL_OBS_APP_ID}" and no other app id.`);
       }
       const tokenProfile = token.profileId ?? null;
       let known: Set<string> | null = null;
