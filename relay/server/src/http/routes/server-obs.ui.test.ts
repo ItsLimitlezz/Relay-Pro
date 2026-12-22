@@ -197,7 +197,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const item = t.page.locator('#main-nav a.nav-link', { hasText: 'Switcher' });
     expect(await item.getAttribute('href')).toBe('/obs/');
     const labels = await menu(t.page);
-    expect(labels[labels.indexOf('Switcher') + 1]).toBe('Chat');
+    expect(labels[labels.indexOf('Switcher') + 1]).toBe('Destinations');
     if (studioOn()) expect(labels[labels.indexOf('Switcher') - 1]).toBe('Media');
 
     await waitFor(() => obs.status().state === 'running', 20_000, 'the stand-in CTD OBS to run');
