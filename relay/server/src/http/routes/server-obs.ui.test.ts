@@ -162,7 +162,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(await card(t.page).count()).toBe(0);
     expect(await t.page.locator('#server-obs-card-title').count()).toBe(0);
     // The stream status card's words are the ones it always had.
-    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when video starts arriving');
     expect(await t.page.locator('.status-auto').textContent()).not.toMatch(/Switcher|video is sent/i);
 
     // A minute on the dashboard, then on two other pages: not one request for it.
@@ -955,7 +955,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const before = t.reads();
     await t.pass(60_000);
     expect(t.reads()).toBe(before);
-    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when OBS starts streaming');
+    expect(await t.page.locator('.status-auto').textContent()).toContain('Start automatically when video starts arriving');
     expect(t.errors).toEqual([]);
   }, 120_000);
 
