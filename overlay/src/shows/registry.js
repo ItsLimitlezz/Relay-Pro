@@ -42,14 +42,14 @@ const NAME_CHARS = 80;
 const SLOTS = 100;
 const ARGS_BYTES = 4096;
 const ARGS_DEPTH = 16;
-const LOGO_CHARS = 500;
+export const LOGO_CHARS = 500;
 // What a show publishes goes to each member as a state.changed envelope of at most 64 KiB, value
 // and previous value together (02 §2.9): a lineup larger than this is refused before it is saved.
 export const LINEUP_BYTES = 24 * 1024;
 const SCENE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const TRANSITION = /^[a-z][a-z0-9-]{0,39}$/;
 const OVERLAY_ID = /^ovl_[0-9A-Z]{26}$/;
-const LOGO = /^(\/media\/[A-Za-z0-9_-]+\/[^/\\?#%\s]+|https:\/\/\S+)$/;
+export const LOGO = /^(\/media\/[A-Za-z0-9_-]+\/[^/\\?#%\s]+|https:\/\/\S+)$/;
 const SLOT_FIELDS = ['time', 'name', 'b2b', 'headliner', 'closer', 'logo'];
 // What the show resource adds to each slot (09 §9.1–9.2): taken and ignored on a write, so a
 // lineup read, edited and sent back whole goes through.

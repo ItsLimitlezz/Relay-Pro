@@ -56,14 +56,15 @@ export const mediaUrl = (doc) => `/media/${doc.data.fileId}/${doc.data.name}`;
 
 // What points to media, for remove()'s usedBy and the API's (03 §3.4): the overlays whose
 // settings use a file (by slug; the version kept for revert too), show lineups (an act's logo),
-// cues that will still play it, and plans still to come (the lineup and the overlay settings they
+// saved DJs' logos, cues that will still play it, and plans still to come (the lineup and the overlay settings they
 // will apply). Removing a file any of them use would put a broken logo or a failing clip on air.
-// shows and timeline are optional: without them, only overlays are asked. Everything is read once
+// shows, djs and timeline are optional: without them, only overlays are asked. Everything is read once
 // here, so a whole list is matched in one pass: mediaUsers(data)(doc) → names, in plain words.
 // now: the timeline's clock.
-export function mediaUsers({ overlays, shows, timeline, now = Date.now }) {
+export function mediaUsers({ overlays, shows, djs, timeline, now = Date.now }) {
   const others = []; // { name, text } (the URLs it holds) or { name, plays } (the media ids it plays)
   const at = now();
+  for (const dj of djs?.list() || []) if (dj.logo) others.push({ name: `saved DJ ${dj.name}`, text: dj.logo });
   for (const show of shows?.list() || []) {
     others.push({ name: `lineup of show ${show.name}`, text: JSON.stringify(show.lineup) });
     if (!timeline) continue;

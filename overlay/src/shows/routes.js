@@ -26,7 +26,9 @@
 //   GET    /api/v1/stream-matches                  CTD Relay went live near two shows equally: which?
 //   POST   /api/v1/stream-matches/:id/use          { show }: that one found its stream
 //   DELETE /api/v1/stream-matches/:id              neither
-//   GET    /api/v1/acts                            every act of the lineups and plans, latest first
+//   GET    /api/v1/djs · POST { name, logo? }      the saved DJs (djs.js)
+//   GET    /api/v1/djs/:id · PATCH (If-Match) · DELETE
+//   GET    /api/v1/acts                            the saved DJs, then every act of the lineups and plans
 //   PUT    /api/v1/overlays/:ref/scene             an overlay outside a show
 //   POST   /api/v1/overlays/:ref/actions/:name     one overlay's action
 //
@@ -45,6 +47,7 @@
 // followObs (09 §9.7): which OBS canvas drives the show's scene, whose OBS, and OBS scene → scene;
 // an edit like the others (If-Match). sceneByObs: the last take was OBS's (src/obs/follow.js).
 import { FOLLOW_OBS_FIELDS } from '../obs/mapping.js';
+import { actName } from './djs.js';
 import { actKey } from './timeline.js';
 
 const READ = 'timeline:read';
@@ -68,7 +71,7 @@ export function showResource(s) {
 }
 const cueKey = (c) => `${c.at}|${String(c.order).padStart(2, '0')}|${c.id}`;
 
-export function showRoutes({ api, shows, timeline, streams, findStream }) {
+export function showRoutes({ api, shows, djs, timeline, streams, findStream }) {
   const tag = 'Shows';
   const showRev = (p) => {
     const s = shows.get(p.ref);
@@ -117,7 +120,15 @@ export function showRoutes({ api, shows, timeline, streams, findStream }) {
     r({ method: 'PUT', path: '/api/v1/shows/:ref/plans/:planId', scope: WRITE, summary: 'Replace a plan not yet applied: what it carries is what is sent (left out, the show keeps its own on that day)', body: PLAN_BODY, resource: (p) => timeline.plans.get(p.ref, p.planId), run: ({ params, body }) => timeline.plans.replace(params.ref, params.planId, body) }),
     r({ method: 'DELETE', path: '/api/v1/shows/:ref/plans/:planId', scope: WRITE, summary: 'Delete a plan', run: ({ params }) => timeline.plans.remove(params.ref, params.planId) }),
     r({ method: 'POST', path: '/api/v1/shows/:ref/plans/:planId/apply', scope: WRITE, command: true, summary: 'Make the plan the show now, before its day (never while the show is live; one the show can\'t take is refused and stays as it was)', body: { fields: [] }, run: ({ params, who }) => timeline.plans.apply(params.ref, params.planId, { actor: who.label }) }),
-    r({ method: 'GET', path: '/api/v1/acts', scope: READ, summary: 'Every act of the shows\' lineups and plans, partners too, for suggesting names: { name, date (its latest night), logo? }, latest night first', paged: true, run: ({ url }) => api.paginate(timeline.acts(), url, actKey) }),
+    // Saved DJs (djs.js): names and logos kept ahead of any lineup.
+    ...(djs ? [
+      r({ method: 'GET', path: '/api/v1/djs', scope: READ, summary: 'The saved DJs, by name, each with its logo if it has one', paged: true, run: ({ url }) => api.paginate(djs.list(), url, (d) => actName(d.name)) }),
+      r({ method: 'POST', path: '/api/v1/djs', scope: WRITE, summary: 'Save a DJ: a name, and a logo shown in its place (uploaded media or an https URL)', body: { fields: ['name', 'logo'] }, status: 201, run: ({ body, who }) => ({ status: 201, body: djs.add(body, { actor: who.label }) }) }),
+      r({ method: 'GET', path: '/api/v1/djs/:id', scope: READ, summary: 'A saved DJ', run: ({ params }) => djs.get(params.id) }),
+      r({ method: 'PATCH', path: '/api/v1/djs/:id', scope: WRITE, summary: 'Change a saved DJ (a null logo takes it off); lineups already saved keep what they have', body: { fields: ['name', 'logo'] }, resource: (p) => djs.get(p.id), run: ({ params, body, ifRev }) => djs.update(params.id, body, { ifRev }) }),
+      r({ method: 'DELETE', path: '/api/v1/djs/:id', scope: WRITE, summary: 'Delete a saved DJ; lineups already saved keep the name and logo', resource: (p) => djs.get(p.id), run: ({ params }) => djs.remove(params.id) }),
+    ] : []),
+    r({ method: 'GET', path: '/api/v1/acts', scope: READ, summary: 'The names to suggest for a lineup: the saved DJs, by name (saved: true), then every act of the shows\' lineups and plans, partners too, latest night first: { name, date? (its latest night), logo?, saved? }', paged: true, run: ({ url }) => api.paginate(timeline.acts(), url, actKey) }),
     r({ method: 'PUT', path: '/api/v1/overlays/:ref/scene', scope: CONTROL, command: true, tag: 'Overlays', summary: 'Take a scene on an overlay outside a show', body: { fields: ['scene', 'transition'] }, run: ({ params, body, who }) => shows.takeOverlay(params.ref, body.scene, { transition: body.transition ?? 'fade', actor: who.label }) }),
     r({ method: 'POST', path: '/api/v1/overlays/:ref/actions/:name', scope: CONTROL, command: true, tag: 'Overlays', summary: 'Fire an overlay\'s action', body: { fields: ['args'] }, run: ({ params, body, who }) => {
       const out = shows.fireOverlay(params.ref, params.name, { args: body.args ?? {}, actor: who.label });
