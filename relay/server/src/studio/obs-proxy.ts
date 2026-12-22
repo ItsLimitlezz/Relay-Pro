@@ -32,7 +32,7 @@ import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
-import { clientScheme, connectionMayDrop, isRelayOrigin, isRelaySetCookie, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
+import { clientScheme, connectionMayDrop, frameBody, isRelayOrigin, isRelaySetCookie, withoutRelayCookie, type UpstreamTarget } from './proxy.js';
 
 // The Studio's proxy has the same rule for Overlay's answers, so the check is its (proxy.ts).
 export { isRelaySetCookie } from './proxy.js';
@@ -143,6 +143,7 @@ export function obsUpstreamHeaders(
     out.upgrade = 'websocket';
   }
   for (const [name, value] of Object.entries(extra)) out[name.toLowerCase()] = value;
+  if (!opts.upgrade) frameBody(incoming, out);
   return out;
 }
 
