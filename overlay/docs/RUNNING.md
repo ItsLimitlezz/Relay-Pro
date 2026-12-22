@@ -127,6 +127,12 @@ the owner's from the local network (break-glass, for when Relay is down; set its
 `skp user password`). API tokens work as before. It needs a loopback address in `SKP_TRUST_PROXY`.
 Details: Relay Pro's `docs/relay-pro/SIGN-IN.md`.
 
+**Which product it runs inside:** Relay also sets `SKP_RELAY_EDITION` (`pro` or `max`). Inside
+Relay Max the video engine runs on the same machine, so CTD Overlay also shares its overlays at
+its own port on loopback (`http://127.0.0.1:4848`), with nothing to set: no `SKP_HOSTS` is needed
+for it. With `SKP_HOSTS` or `SKP_PUBLIC_URL` set, OBS on another computer gets those addresses as
+before. Not set, or `pro`: nothing changes. Details: Relay Pro's `docs/relay-pro/STUDIO.md`.
+
 **Spotify now playing:** connect Spotify for a profile in **CTD Relay → Settings → Spotify**
 (CTD Relay v1.8 or newer). What it plays then feeds that profile's overlays as **now playing**
 (title, artists, album art, progress), for any template that shows the track, with no Spotify

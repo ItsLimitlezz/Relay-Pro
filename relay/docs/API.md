@@ -3047,7 +3047,7 @@ The CTD OBS inside Relay Pro is not paired. Relay gives it a token of its own, "
 - Settings → API shows it as built in; it can't be revoked there (`409 builtin_token`), and it is
   removed when CTD OBS is switched off.
 
-For requests with that token on that link, three answers carry loopback addresses. **Every other
+For requests with that token on that link, four answers carry loopback addresses. **Every other
 client gets exactly what it got before**, also on the internal link.
 
 | Endpoint | For the built-in token |
@@ -3055,6 +3055,8 @@ client gets exactly what it got before**, also on the internal link.
 | `GET /profiles/{id}/ingest` (§9.1) | `feeds[].srtUrl`: `srt://127.0.0.1:<port>?streamid=publish:<path>:key=<CTD OBS's own key>&latency=20000[&passphrase=<p>]`, loopback SRT into the profile's own input; `null` while the input isn't marked as fed by CTD OBS (server) or SRT is off, with `feeds[].srtUrlReason` (a sentence to show, `null` when there is an address). `serverUrl`, `feeds[].streamKey` and `feeds[].fullUrl` are empty strings and `feeds[].srtla` is `null`: never an RTMP address, never the profile's own OBS key |
 | `GET /profiles/{id}/guest-feeds` (§18.2) | each feed has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/guest/<slot>` |
 | `GET /status` (§4) | each item of `feeds[]` it may read has `rtspReadUrl`: `rtsp://ctdobs:<password>@127.0.0.1:<port>/live/[<slug>/]<feed>`. Never an input of the profile it runs (its own outputs), never an input marked as fed by it |
+
+| `GET /profiles/{id}/overlays` (§12.4) | for an overlay whose app sent `meta.addresses.builtin` (the Studio inside Relay Max: its own port on loopback, `http://127.0.0.1:<port>`): `url` and each `meta.scenes[].url` are at that origin, path and query unchanged, and `meta.addresses` has `local` equal to it with `default: "local"`. Any other overlay is as its app registered it |
 
 `rtspReadUrl` is absent, not `null`, while the loopback RTSP listener is off. Read it over TCP. No
 event carries one, and there is no `srtReadUrl`.
@@ -3132,6 +3134,9 @@ is reserved everywhere.
   `GET /profiles/{id}/guest-feeds` and `GET /status` carry the new optional `rtspReadUrl`. No other
   client's answer changes. The token is refused off that link with the new problem code
   `internal_only` (403), and is the one token that registers `ctd-obs-server`.
+- **The same token's overlays (§21.4, additive, no new revision):** `GET /profiles/{id}/overlays`
+  gives it the Studio's overlays at the Studio's own loopback address, when the Studio said it has
+  one (`meta.addresses.builtin`, Relay Max). No other client's answer changes.
 
 ### v1.22
 

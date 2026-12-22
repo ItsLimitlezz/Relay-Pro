@@ -5,10 +5,12 @@
 // - Registration: PUT /apps/<appId> with every overlay bound to this connection ("all" counts),
 //   one resource per canvas: its URL for OBS (absolute, key included), size, and meta { canvas:
 //   landscape | vertical, slot, transparent, addresses?, scenes? }. addresses: { local?, public?,
-//   default }, the origins the platform is reached at (app.js shareBase): local, its LAN address
-//   (http://192.0.2.50:4850); public, SKP_PUBLIC_URL (always https://); default, the one url and
-//   the scene URLs use (public when there is one, as before both were shared, so an older OBS
-//   plugin adds what it always did). Every URL is <origin><path>: the OBS plugin swaps the origin
+//   builtin?, default }, the origins the platform is reached at (app.js shareBase): local, its LAN
+//   address (http://192.0.2.50:4850); public, SKP_PUBLIC_URL (always https://); builtin, inside
+//   Relay Max only, this platform on loopback, for the video engine on the same machine; default,
+//   the one url and the scene URLs use (public when there is one, as before both were shared, so an
+//   older OBS plugin adds what it always did; builtin only while it is the one address known).
+//   Every URL is <origin><path>: the OBS plugin swaps the origin
 //   for the other address, so each URL is sent once (two origins, about 100 bytes, per resource;
 //   CTD Relay keeps meta as sent, so no newer CTD Relay is needed). scenes: [{ id, name, core?, url }], the scenes
 //   of its template a browser source can stay on: url is the resource's URL with scene=<id> (04
@@ -85,15 +87,18 @@ function withScenes(meta, scenes, url) {
 }
 
 // meta.addresses for a resource whose URL is url: only http(s) origins, public only https://, and
-// only when url is at the default one (so the plugin can swap it); else nothing.
+// only when url is at the default one (so the plugin can swap it); else nothing. builtin (Relay
+// Max only: app.js shareBase) is this platform on loopback, for the video engine on this machine:
+// sent under its own name, so an app on another machine never reads it as an address of its own.
 export function addressesFor(addresses, url) {
   if (!addresses || typeof addresses !== 'object') return {};
   const origin = (u, scheme) => { try { const x = new URL(u); return scheme.test(x.protocol) && x.origin === u ? u : undefined; } catch { return undefined; } };
   const local = origin(addresses.local, /^https?:$/);
   const pub = origin(addresses.public, /^https:$/);
-  const def = addresses.default === 'public' ? pub : addresses.default === 'local' ? local : undefined;
+  const builtin = origin(addresses.builtin, /^https?:$/);
+  const def = addresses.default === 'public' ? pub : addresses.default === 'local' ? local : addresses.default === 'builtin' ? builtin : undefined;
   if (!def || !str(url) || !url.startsWith(`${def}/`)) return {};
-  return { addresses: { ...(local ? { local } : {}), ...(pub ? { public: pub } : {}), default: addresses.default } };
+  return { addresses: { ...(local ? { local } : {}), ...(pub ? { public: pub } : {}), ...(builtin ? { builtin } : {}), default: addresses.default } };
 }
 
 // One overlay's resources, one per canvas that has a URL, assigned to profileId. tag: the profile,

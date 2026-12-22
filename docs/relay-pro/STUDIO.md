@@ -204,6 +204,10 @@ off the answer is byte for byte what it was, so there is no field for it: a page
 on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
 down to 1101 px, where the menu goes behind its button, in both halves
 (`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
+Also Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
+Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
+are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
+(`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
 `account` is more links of the account menu for this person. `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.
@@ -322,10 +326,31 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
 | `SKP_RELAY_INTERNAL_URL` | `http://127.0.0.1:<RELAY_INTERNAL_PORT>/api/v1`: Relay's API on the internal link. With the next one, Overlay keeps the connection **Relay Pro (built in)**, following every profile, with no pairing (`overlay/src/connectors/builtin-relay.js`; a non-loopback address is a startup error) |
 | `SKP_RELAY_INTERNAL_TOKEN_FILE` | `$DATA_DIR/overlay-config/relay-internal.token` (0600): the built-in token "Relay Pro Studio (built in)" Relay issues at startup. Overlay re-reads it when Relay answers 401 and every 30 s; delete it and restart Relay to rotate the token |
+| `SKP_RELAY_EDITION` | `pro` or `max`: which product this Relay is (`RELAY_EDITION`). Always set by Relay, whatever its own environment says. With `max`, Overlay also shares its overlays at `http://127.0.0.1:<OVERLAY_PORT>`, for the video engine on the same machine: see below |
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
 in `studioChildEnv` (functions read at every start).
+
+**`SKP_RELAY_EDITION=max`: the overlays are shared with the Switcher with nothing set.** The
+video engine of Relay Max runs on the same machine as Overlay, so Overlay's own port on loopback
+always works for it. In Relay Max that address is one of the addresses Overlay shares
+(`addresses.builtin` beside `local` and `public`: `overlay/src/app.js` `shareBase`):
+
+- With an address on the local network (`SKP_HOSTS`) or a public one (`SKP_PUBLIC_URL`), those
+  are what the overlay URLs use, exactly as in Relay Pro. An OBS plugin on another machine gets
+  an address it can open, never loopback. `builtin` is only named beside them.
+- With neither, the overlay URLs use the loopback address (`default: "builtin"`). So the overlays
+  are shared all the same, and no warning asks for `SKP_HOSTS`. An app on another machine reads
+  `builtin` as what it is; it never passes for a local network address.
+- Relay gives the engine's own built-in token the loopback address in every case: on
+  `GET /api/v1/profiles/{id}/overlays` over the internal link, the origin of each URL (and of its
+  scene URLs) is the `builtin` one, and `meta.addresses` says `local` is that
+  (`relay/server/src/api/obs-builtin.ts`). No other token gets that answer.
+
+In Relay Pro (`SKP_RELAY_EDITION=pro`) none of this exists: no `builtin` address, and what is
+shared and warned about is as it was. Putting an overlay into a scene is Relay's own doing in
+Relay Max: [OBS.md](OBS.md) → Overlays in the Switcher.
 
 Moving over from regular CTD Overlay: `relay-pro import` puts its `/data` in `$DATA_DIR/overlay`
 and its `/config` (with its master key) in `$DATA_DIR/overlay-config`, and makes its paired CTD

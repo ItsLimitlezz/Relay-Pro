@@ -5,6 +5,7 @@
 import * as api from './api.js';
 import { confirm, h, holdsFocus, mount, q, toast } from './dom.js';
 import { setRelayPro } from './names.js';
+import { setSwitcher } from './switcher.js';
 import * as pro from './pro-shell.js';
 
 const ROUTES = [
@@ -283,6 +284,7 @@ async function loadShell() {
   else delete document.documentElement.dataset.header;
   useIcons(Boolean(shell));
   setRelayPro(Boolean(shell), shell?.brand, shell?.words); // names.js: the pages' own words name one product
+  setSwitcher(shell); // switcher.js: Relay Max's "Add to the Switcher", when Relay offers it
   applyPreferences(lookPrefs); // the accent goes with the header
 }
 

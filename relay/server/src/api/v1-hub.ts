@@ -18,7 +18,7 @@ import { CONTROL_RE, jsonBytes } from './json.js';
 import { PAIRING_POLL_INTERVAL_SEC, PAIRING_SCOPES, TOKEN_NAME_MAX } from './pairing.js';
 import { SCOPE_UPGRADE_APP_NAME_MAX, SCOPE_UPGRADE_REASON_MAX } from './scope-upgrade.js';
 import { apiProfile, buildApiIngest } from './profiles.js';
-import { buildObsBuiltinIngest, isObsBuiltinRequest, isObsBuiltinToken } from './obs-builtin.js'; // Relay Max
+import { buildObsBuiltinIngest, isObsBuiltinRequest, isObsBuiltinToken, obsBuiltinOverlays } from './obs-builtin.js'; // Relay Max
 import { isBuiltinToken } from '../studio/internal-link.js';
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
@@ -220,7 +220,10 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
   app.get('/profiles/:id/overlays', { preHandler: requireToken('apps:read') }, async (req, reply) => {
     const id = pathProfile(req, reply);
     if (id === null) return reply;
-    return reply.header('cache-control', 'no-store').send({ items: overlaysFor(services.apps.list(), id) });
+    const items = overlaysFor(services.apps.list(), id);
+    // Relay Max: the video engine on this server gets each overlay at the loopback address the
+    // Studio shared for it; every other client gets them as they were registered.
+    return reply.header('cache-control', 'no-store').send({ items: isObsBuiltinRequest(services, req, authOf(req).token) ? obsBuiltinOverlays(items) : items });
   });
 
   // ---- connected apps ----

@@ -191,9 +191,30 @@ describe('GET /api/pro/shell', () => {
       const operator = (await shell(login('operator'))).json<ShellResponse>();
       expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'My account']);
       expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      // Nothing else in the answer changes with it.
+      // Nothing else in the answer changes with it, but where the Studio's overlays are for the Switcher (below).
       const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'words']);
+      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'videoOverlays', 'words']);
+    });
+
+    it('says where the Studio\'s overlays are for the Switcher ("Add to the Switcher"): only while the Studio and video are both on', async () => {
+      const admin = login('admin', 'alex');
+      const op = login('operator');
+      const said = async (who: string) => (await shell(who)).json<ShellResponse & { videoOverlays?: unknown }>().videoOverlays;
+      // Neither on, the Studio alone, video alone: not said.
+      expect(await said(admin)).toBeUndefined();
+      studio(true);
+      expect(await said(admin)).toBeUndefined();
+      studio(false);
+      obs({ RELAY_PRO_OBS: '1' });
+      expect(await said(admin)).toBeUndefined();
+      // Both: said to the roles the Switcher is for, as a path of this origin and nothing else.
+      studio(true);
+      expect(await said(admin)).toEqual({ path: '/api/system/video/overlays' });
+      expect(await said(op)).toEqual({ path: '/api/system/video/overlays' });
+      // Never in Relay Pro, whatever is bound.
+      (services.config as { edition?: string }).edition = 'pro';
+      expect(await said(admin)).toBeUndefined();
+      expect((await shell(admin)).body).not.toContain('videoOverlays');
     });
 
     it('follows the Settings switch at once, with the Studio on or off', async () => {

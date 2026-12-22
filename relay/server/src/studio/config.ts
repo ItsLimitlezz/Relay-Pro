@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppConfig } from '../config.js';
+import { editionOf } from '../edition.js';
 
 /** Where Relay serves Overlay's admin UI and API (the prefix is stripped before forwarding). */
 export const STUDIO_PREFIX = '/studio';
@@ -74,12 +75,13 @@ const LOOPBACK_PROXY = ['127.0.0.1', '::1'];
  * The child's environment. Overridable defaults (an SKP_* in Relay's environment wins):
  * SKP_EXPOSURE=lan, SKP_HOST=0.0.0.0 (OBS on the LAN keeps opening overlays at :4848),
  * SKP_FFMPEG=Relay's ffmpeg, SKP_LOG_LEVEL from LOG_LEVEL. Then `extra` (later wins). Always set
- * last: SKP_DATA_DIR, SKP_CONFIG_DIR, SKP_PORT, SKP_BASE_PATH=/studio, and SKP_TRUST_PROXY with
- * loopback added to the operator's list.
+ * last: SKP_DATA_DIR, SKP_CONFIG_DIR, SKP_PORT, SKP_BASE_PATH=/studio, SKP_TRUST_PROXY with
+ * loopback added to the operator's list, and SKP_RELAY_EDITION (`pro` or `max`: in Relay Max the
+ * video engine is on this machine, so Overlay shares its overlays with it at a loopback address).
  */
 export function studioChildEnv(
   studio: Pick<StudioConfig, 'dataDir' | 'configDir' | 'port'>,
-  appConfig: Pick<AppConfig, 'ffmpegBin' | 'logLevel'>,
+  appConfig: Pick<AppConfig, 'ffmpegBin' | 'logLevel'> & Partial<Pick<AppConfig, 'edition'>>,
   parentEnv: NodeJS.ProcessEnv,
   extra: StudioChildEnv[] = [],
 ): NodeJS.ProcessEnv {
@@ -103,8 +105,12 @@ export function studioChildEnv(
     SKP_PORT: String(studio.port),
     SKP_BASE_PATH: STUDIO_PREFIX,
     SKP_TRUST_PROXY: [...new Set([...trusted, ...LOOPBACK_PROXY])].join(','),
+    [EDITION_ENV]: editionOf(appConfig),
   };
 }
+
+/** Which product Overlay runs inside, `pro` or `max` (SKP_RELAY_EDITION): Relay's word, never the operator's. */
+export const EDITION_ENV = 'SKP_RELAY_EDITION';
 
 /** Overlay's data and key directories, made (0700) if missing. */
 export function prepareStudioDirs(studio: Pick<StudioConfig, 'dataDir' | 'configDir'>): void {

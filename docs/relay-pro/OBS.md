@@ -221,6 +221,92 @@ Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in
 `POST /__stub/record { noWrite, noStop, bytes }`: the answers, the status, the issue, Restart
 video) and `relay/server/src/api/issues-recording.test.ts`.
 
+## Overlays in the Switcher
+
+In Relay Max an overlay goes on stream with one click. Nobody copies a URL, and nothing is set
+(`SKP_HOSTS` is not needed for it). For admins and operators.
+
+- On an overlay's page in the Studio the card is **Add to the Switcher**. The button puts the
+  overlay into the scene that is on air, as a browser source at the overlay's own size, on top of
+  what the scene has. The page then says what happened ("Added to "Live" in the Switcher, on
+  top.", or that it is there already) with a link to the Switcher. **Choose a scene in the
+  Switcher** opens `/obs/#add-overlay=<overlay id>`, where the Switcher asks which scene.
+- The URLs to copy are still on that page, closed, under **For OBS on another computer**. The
+  Switcher needs none of them.
+- When video is not running, or the person may not use the Switcher, the page says so in Relay's
+  own sentence and nothing is added.
+
+The routes (a signed-in web session; the POST with its CSRF token; never cached; `404` in Relay
+Pro; `403` for a role that is neither admin nor operator):
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/system/video/overlays` | `{ overlays: [{ id, name, width, height, updatedAt }] }`: the Studio's overlays as this person may read them. No URL and no key. `updatedAt` is always `null` today (the Studio keeps no such time). `width` and `height` are the landscape canvas' and `null` when the template names none |
+| `POST /api/system/video/overlays/:id/add` | Body `{ "scene"?: "<a scene's name>" }` and nothing else (anything more is `400 invalid`). Without `scene`: the scene that is on air. `200 { result: "added" \| "already", scene, source }`, `source` being the source's name in the engine |
+
+What the POST answers when it adds nothing: `404 overlay_not_found` (no overlay with that id; a
+name in place of the id is not taken), `404 scene_not_found` (the engine lists no scene with that
+name), `409 overlay_no_page`, `503 studio_unavailable`, `503 obs_unavailable` (video is not
+running), `502 obs_refused`. Each with one sentence for a person in `error`.
+
+How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
+
+- **The browser sends the overlay's id only.** Relay's server reads the overlay's address and size
+  from the Studio itself, over loopback, as the person who asked. It never takes a URL, a path, a
+  size or source settings from the browser.
+- **The address the engine gets is always `http://127.0.0.1:<OVERLAY_PORT>/o/…`**: the Studio's
+  own port on this machine, plain http. (The engine's browser draws nothing at Relay's https
+  address with a self-signed certificate.) Only the path and query of what the Studio answered
+  are used, never its host.
+- **That address holds the overlay's key.** It goes from the Studio to the engine and nowhere
+  else: it is in no answer of these routes, in no error, in no log line and not in the audit log
+  (`obs.overlay` names the overlay, the scene and the source).
+- **The engine is asked over its obs-websocket on loopback**, with the password the supervisor
+  made, only while its state is `running`: `GetSceneList`, `GetSceneItemList`, `GetInputList`,
+  `GetInputSettings`, then `CreateInput` (kind `browser_source`, settings `url`, `width`,
+  `height`) or `CreateSceneItem`, and `SetSceneItemIndex` to put it on top. Every request is
+  written in Relay's code; nothing from the browser is part of one except the scene's name, and
+  only after the engine's own list had it.
+- **Relay marks each source it makes** with the overlay's id in the source's own settings:
+  `relay_overlay_id`. By that mark it finds the source again. The source is named
+  `Overlay: <the overlay's name>` (with ` 2`, ` 3` … when that name is taken).
+- **Not twice.** A scene that has the overlay's source answers `already`. So does a scene with a
+  browser source a person made by hand for the same overlay page; that source is left as it is.
+  Asked for another scene, the source Relay made is used there too, not made a second time.
+- **Landscape scenes only.** A scene is named by its name, among the scenes the engine lists. A
+  scene of the vertical canvas can have the same name and is never chosen or guessed. (A
+  `sceneUuid` may join `scene` later; it is not taken today.)
+
+**When an overlay's address changes** (a new key, another name, another `OVERLAY_PORT`), Relay
+gives its own sources the new one: `SetInputSettings` with only `url` and `overlay: true`, so
+every other setting of the source stays. It looks:
+
+- when the engine becomes ready (a start, a restart);
+- when the overlays the Studio shares through Relay's hub change (it says so within a second),
+  two seconds later;
+- and every ten minutes on the engine's health read, for what neither shows.
+
+There is no timer of its own. A source without the mark is never changed. A source whose overlay
+was deleted is left alone. A source that shows one scene or one canvas of the overlay keeps
+showing that one.
+
+**The Studio says where the overlays are.** `GET /api/pro/shell` has
+`videoOverlays: { path: "/api/system/video/overlays" }` in Relay Max while the Studio and video
+are both on, for admins and operators. It is absent otherwise, and never there in Relay Pro. The
+Studio draws "Add to the Switcher" only when it is there.
+
+**The engine's own list of overlays** (what it reads with its built-in token,
+`GET /api/v1/profiles/{id}/overlays` on the internal link) has loopback addresses too: see
+[STUDIO.md](STUDIO.md) → `SKP_RELAY_EDITION`.
+
+Not tried against the real engine: these were written against its obs-websocket contract and the
+stand-ins.
+
+Tests: `relay/server/src/http/routes/system-video-overlays.test.ts` (Relay as `main()` builds it,
+the real Overlay as the Studio, a pretend engine behind `api/obs-fake`), `shell.test.ts`,
+`relay/server/src/api/obs-builtin.test.ts`, and for the Studio's side
+`overlay/test/ui-switcher-add.test.js` (Chromium) and `overlay/test/relay-max-share.test.js`.
+
 ## Recordings
 
 What Record has recorded is on the **Recordings** page (`/recordings`), for admins and operators

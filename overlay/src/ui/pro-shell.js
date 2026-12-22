@@ -114,9 +114,17 @@ function readEdition(body) {
   return { edition: 'max', ...(switcher ? { words: { switcher } } : {}) };
 }
 
+// Relay Max only: where Relay puts an overlay into its Switcher for the person who asks ("Add to
+// the Switcher": switcher.js). Relay says it only while video and the Studio run there and to the
+// people who may use it; Relay Pro's answer never has it.
+function readVideoOverlays(body) {
+  const path = body.edition === 'max' ? safePath(body.videoOverlays?.path) : undefined;
+  return path ? { videoOverlays: { path } } : {};
+}
+
 // readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
 // href }], account: [the same], logout, live, version }, or undefined when there is no header to
-// draw from it (no user, no usable item).
+// draw from it (no user, no usable item). Relay Max adds { edition, words, videoOverlays? }.
 export function readShell(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const username = text(body.user?.username, 64);
@@ -126,6 +134,7 @@ export function readShell(body) {
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
     ...readEdition(body),
+    ...readVideoOverlays(body),
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
     account: readItems(body.account, 8),

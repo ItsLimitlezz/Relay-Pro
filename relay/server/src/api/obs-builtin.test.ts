@@ -260,3 +260,57 @@ describe('every other client gets byte for byte what it got before', () => {
     expect(poll.text).not.toContain('srt://');
   });
 });
+
+describe('GET /profiles/{id}/overlays for the built-in token', () => {
+  const KEY = 'k3yOfTheOverlay';
+  /** What the Studio registers for one overlay (overlay/src/connectors/defs/ctd-multistream-hub.js), with these addresses. */
+  const overlay = (origin: string, addresses: Record<string, string> | null) => ({
+    type: 'overlay',
+    id: 'ovl_1:h:default',
+    name: 'takeover — landscape',
+    profileId: 'default',
+    url: `${origin}/o/takeover?key=${KEY}`,
+    width: 1920,
+    height: 1080,
+    meta: { canvas: 'landscape', slot: 'takeover-landscape', transparent: true, ...(addresses ? { addresses } : {}), scenes: [{ id: 'live', name: 'Live', url: `${origin}/o/takeover?key=${KEY}&scene=live` }, { id: 'brb', name: 'BRB', url: `${origin}/o/takeover?key=${KEY}&scene=brb` }] },
+  });
+  /** The Studio's app, registered by a token of its own; the overlays as each kind of client reads them. */
+  async function shared(resources: unknown[]) {
+    const r = await on();
+    const studio = r.services.repos.apiTokens.create({ name: 'Studio', scopes: ['apps:read', 'apps:write'], createdBy: 'admin' }).secret;
+    const put = await r.outside('PUT', '/apps/ctd-overlay', studio, { name: 'CTD Overlay', kind: 'ctd-overlay', resources });
+    expect(put.status, put.text).toBe(200);
+    const read = async (via: 'internal' | 'outside', token: string) => ((await r[via]('GET', '/profiles/default/overlays', token)).json() as { items: { url: string; meta: { addresses?: Record<string, string>; scenes: { url: string }[] } }[] }).items;
+    return { r, read, paired: pairedToken(r) };
+  }
+
+  it('the engine on this server gets the loopback address the Studio marked as its own, its scenes too; an OBS elsewhere gets the LAN one, with loopback only under that mark', async () => {
+    const lan = 'http://192.0.2.10:4848';
+    const here = 'http://127.0.0.1:4848';
+    const { r, read, paired } = await shared([overlay(lan, { local: lan, builtin: here, default: 'local' })]);
+    const [mine] = await read('internal', r.secret());
+    expect(mine!.url).toBe(`${here}/o/takeover?key=${KEY}`);
+    expect(mine!.meta.scenes.map((s) => s.url)).toEqual([`${here}/o/takeover?key=${KEY}&scene=live`, `${here}/o/takeover?key=${KEY}&scene=brb`]);
+    // For the engine its local address is this machine: nothing it reads points off it.
+    expect(mine!.meta.addresses).toEqual({ local: here, builtin: here, default: 'local' });
+    // A desktop OBS's plugin, on either listener: byte for byte what the Studio registered.
+    for (const via of ['outside', 'internal'] as const) {
+      const [theirs] = await read(via, paired);
+      expect(theirs!.url).toBe(`${lan}/o/takeover?key=${KEY}`);
+      expect(theirs!.meta.scenes[0]!.url).toBe(`${lan}/o/takeover?key=${KEY}&scene=live`);
+      expect(theirs!.meta.addresses).toEqual({ local: lan, builtin: here, default: 'local' });
+    }
+  });
+
+  it('nothing is swapped without a loopback address under that mark, or when the URL is not at its default address', async () => {
+    const lan = 'http://192.0.2.10:4848';
+    const others: (Record<string, string> | null)[] = [null, { local: lan, default: 'local' }, { local: lan, builtin: 'http://192.0.2.99:4848', default: 'local' }, { local: lan, builtin: 'http://127.0.0.1:4848/x', default: 'local' }, { local: 'http://192.0.2.11:4848', builtin: 'http://127.0.0.1:4848', default: 'local' }];
+    for (const addresses of others) {
+      const { r, read } = await shared([overlay(lan, addresses)]);
+      const [mine] = await read('internal', r.secret());
+      expect(mine!.url, JSON.stringify(addresses)).toBe(`${lan}/o/takeover?key=${KEY}`);
+      expect(mine!.meta.scenes[0]!.url).toBe(`${lan}/o/takeover?key=${KEY}&scene=live`);
+      await closeLinkRelays();
+    }
+  });
+});

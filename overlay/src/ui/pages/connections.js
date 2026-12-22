@@ -100,18 +100,20 @@ function feedValues(c) {
     return rows.length ? h('div', h('h3.small', names.get(f.profile) || f.profile), kv(rows)) : null;
   });
 }
-// What it shares with the OBS plugin (CTD Relay's hub); a failure's reason is a warning.
+// What it shares with the OBS plugin (CTD Relay's hub); a failure's reason is a warning. In Relay
+// Max the app that reads them is its Switcher, and the line says so.
 function hubLine(c) {
   const hub = c.info?.hub;
   if (!hub || typeof hub !== 'object') return null;
+  const app = switcherName() ? `the ${switcherName()}` : 'the OBS plugin';
   if (hub.status === 'shared') {
     return h('div',
-      h('p.small', `Shared with the OBS plugin: ${hub.overlays} overlay${hub.overlays === 1 ? '' : 's'}${hub.resources !== hub.overlays ? ` (${hub.resources} canvases)` : ''}.`),
+      h('p.small', `Shared with ${app}: ${hub.overlays} overlay${hub.overlays === 1 ? '' : 's'}${hub.resources !== hub.overlays ? ` (${hub.resources} canvases)` : ''}.`),
       addressLine(hub.addresses));
   }
-  if (hub.status === 'starting') return h('p.small.muted', 'Sharing its overlays with the OBS plugin…');
-  if (hub.status === 'failed') return h('p.small.muted', 'Not shared with the OBS plugin: see the warning.');
-  return h('p.small.muted', `Not shared with the OBS plugin: ${hub.detail || 'off'}`);
+  if (hub.status === 'starting') return h('p.small.muted', `Sharing its overlays with ${app}…`);
+  if (hub.status === 'failed') return h('p.small.muted', `Not shared with ${app}: see the warning.`);
+  return h('p.small.muted', `Not shared with ${app}: ${hub.detail || 'off'}`);
 }
 
 // The addresses the OBS plugin can add the overlays at (CTD Overlay's SKP_HOSTS and

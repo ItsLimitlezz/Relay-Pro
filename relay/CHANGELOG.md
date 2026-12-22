@@ -7,6 +7,31 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: an overlay goes on stream with one click.** No API revision, no database schema
+change. Relay Pro is unchanged.
+
+### Added
+- **Add to the Switcher.** On an overlay's page in Relay Max, one button puts the overlay into the
+  scene that is on air, at its own size, on top. Nobody copies a URL and nothing is set. Pressed
+  again, it says the overlay is already there and adds nothing. For admins and operators. When
+  video is not running, the page says so.
+- **Relay does it on the server.** `POST /api/system/video/overlays/:id/add` (and
+  `GET /api/system/video/overlays` for the list) take the overlay's id and, if wanted, a scene's
+  name. Relay reads the overlay's address and size from the Studio itself and gives them to the
+  video engine over loopback. The address holds the overlay's key, so it is never in an answer, an
+  error or the log. `docs/relay-pro/OBS.md` → Overlays in the Switcher.
+- **A new key no longer breaks the picture.** Relay marks each source it makes
+  (`relay_overlay_id`) and gives it the overlay's new address when the key, the name or the
+  Studio's port changes. Sources people made themselves are never touched.
+- **`GET /api/pro/shell`** says where the overlays are (`videoOverlays.path`) in Relay Max while
+  the Studio and video are on, for admins and operators.
+
+### Fixed
+- **Relay Max: "0 overlays" and a warning about `SKP_HOSTS` on Connections.** The Studio is now
+  told which product it runs inside (`SKP_RELAY_EDITION`), and in Relay Max it shares its overlays
+  with the Switcher at its own loopback address with nothing set. A plugin on another computer
+  still gets the local network or public address when one is known.
+
 **Relay Max: a recording that isn't being saved, or won't stop, is said.** No new API revision
 (issue kind `record.stuck` joins v1.24, additive), no database schema change. Relay Pro is unchanged.
 

@@ -391,7 +391,7 @@ export function ownHosts(server, configuredHost, { exposure = 'local', extra = [
 }
 
 // The addresses OBS on another machine opens this platform's overlays at (06 §6.11):
-// { url, addresses: { local?, public?, default }, localProblem? } or { problem }.
+// { url, addresses: { local?, public?, builtin?, default }, localProblem? } or { problem }.
 // - public: SKP_PUBLIC_URL (always https://: config.js refuses anything else, and so does this).
 // - local: in lan and public modes, the first SKP_HOSTS name that is on the local network, with the
 //   port it names or the one the platform listens on (the NAS sets SKP_HOSTS=192.0.2.50:4850 →
@@ -402,13 +402,20 @@ export function ownHosts(server, configuredHost, { exposure = 'local', extra = [
 //   browser source changes. addresses.default says which it is.
 // The machine's own addresses are never guessed: inside a container they aren't the ones the
 // network sees.
+// - builtin: inside Relay Max only (SKP_RELAY_EDITION=max, set by Relay), this platform's own port
+//   on loopback (http://127.0.0.1:4848). Relay Max's video engine runs on this machine, so that
+//   address always works for it, with nothing to set. It is its own entry, named for what it is: an
+//   app on another machine can't open it, and never takes it for the local network's address. It
+//   is the one url and the URLs use (default: 'builtin') only while no other address is known;
+//   with a public or a local one, those are shared exactly as before, and builtin beside them.
 export function shareBase(config, { scheme, port }) {
   const pub = typeof config.publicUrl === 'string' && /^https:\/\//i.test(config.publicUrl) ? new URL(config.publicUrl).origin : undefined;
   const local = localBase(config, { scheme, port, publicHost: pub ? new URL(pub).hostname : undefined });
-  if (!pub && !local.url) return { problem: local.problem };
+  const builtin = config.relayEdition === 'max' ? `${scheme}://127.0.0.1:${port}` : undefined;
+  if (!pub && !local.url && !builtin) return { problem: local.problem };
   return {
-    url: pub || local.url,
-    addresses: { ...(local.url ? { local: local.url } : {}), ...(pub ? { public: pub } : {}), default: pub ? 'public' : 'local' },
+    url: pub || local.url || builtin,
+    addresses: { ...(local.url ? { local: local.url } : {}), ...(pub ? { public: pub } : {}), ...(builtin ? { builtin } : {}), default: pub ? 'public' : local.url ? 'local' : 'builtin' },
     ...(local.problem ? { localProblem: local.problem } : {}),
   };
 }

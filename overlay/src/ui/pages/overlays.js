@@ -16,6 +16,7 @@ import { ago, badge, confirm, copy, copyField, dialog, EMPTY_ICONS, emptyState, 
 import { followObsCard } from '../obs.js';
 import { actsCard } from '../acts-tonight.js';
 import { relayName, settingsName, switcherName, thisPlatform } from '../names.js';
+import { switcherCard, switcherPlace } from '../switcher.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
@@ -604,8 +605,9 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
         rows.map((r) => r.el),
         h('p.small.muted', 'A button shows only on the scenes its template draws it on. Scenes that end by themselves aren\'t listed: they would never end.')));
   }
-  const urlCard = h('section.card.stack',
-    h('h2', 'Add to OBS'),
+  // What a person copies into an OBS of their own. In Relay Max that is only for an OBS on another
+  // computer: there the card is "Add to the Switcher" (switcher.js), and this is kept below it.
+  const manualUrls = [
     data.urls.error
       ? notice(`The URL could not be read: ${data.urls.error.message}`, 'danger')
       : canvases.length ? canvases.map((c, i) => {
@@ -622,7 +624,9 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     h('p.small', 'This URL never changes when you change the settings, the theme or the template version. It changes only if you rename the overlay or make a new key.'),
     h('p.small.muted', overlay.keyRequired
       ? 'The URL carries the overlay\'s key: anyone who has it can show this overlay. Paste it only into OBS.'
-      : `This URL works without its key: anyone who can reach ${thisPlatform()} and knows the overlay's name can open it.`));
+      : `This URL works without its key: anyone who can reach ${thisPlatform()} and knows the overlay's name can open it.`),
+  ];
+  const urlCard = switcherPlace() ? switcherCard(overlay, manualUrls) : h('section.card.stack', h('h2', 'Add to OBS'), manualUrls);
 
   // ---- settings (04 §4.3) ----------------------------------------------------------------
   const schema = settingsSchemaOf(manifest);

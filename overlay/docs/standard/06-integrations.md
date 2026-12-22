@@ -456,6 +456,12 @@ ever shared), `public` `SKP_PUBLIC_URL` (always `https://`), and `default` the o
 `local`. A reader that wants the other address replaces the origin of `url` (or of a scene's
 `url`) with it, the path and query unchanged, so each URL is sent once and the two origins add
 about 100 bytes to each resource's 4096 (scenes are cut first). Left out when no address is known.
+Inside Relay Max only (`SKP_RELAY_EDITION=max`, which Relay sets) there is one more,
+`builtin`: the platform's own port on loopback (`http://127.0.0.1:4848`), for the video engine
+that runs on the same machine. It is always known there, so the overlays are shared with nothing
+set. It is the `default` (and the origin of `url`) only while neither `local` nor `public` is
+known; with either, `url` is as described above and `builtin` is only named beside them. A reader
+on another machine never uses `builtin`, and it is never sent as `local`.
 `meta.scenes` (additive; an older plugin ignores it) is `[{ id, name, core?, url }]`: the scenes
 of the overlay's template a browser source can stay on (`name` is the scene's label). A scene's
 `url` is the resource's `url` with `scene=<scene id>` added

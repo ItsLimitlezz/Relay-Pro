@@ -6,6 +6,9 @@
 // { header: true } Relay's own answers for its header are there too (GET /api/pro/shell, GET
 // /api/pro/status, its fonts), so the Studio draws Relay Pro's header; without, they are not
 // (404) and the Studio keeps its own header. Relay's own pages are never here.
+// A test of something Relay itself answers gives it: shell(answer) → the header's answer to use
+// (Relay Max's, say), and routes(req, res, at, json) → true when it answered a request outside
+// /studio/ (a route of Relay's own).
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -51,8 +54,9 @@ const STATUS = { profiles: [{ id: 'default', name: 'Main', color: null, status: 
 // → { platform, url, as, setStatus }: the platform, the stand-in's address, the person as the
 // platform's own functions take them (the account the first request through Relay made), and
 // setStatus(body): what GET /api/pro/status answers from now on. env: more SKP_* settings for
-// Overlay.
-export async function relayPro(t, who, { header = false, env = {} } = {}) {
+// Overlay. shell(answer): the header's answer, changed; routes(req, res, at, json): more routes of
+// Relay's, true when it answered.
+export async function relayPro(t, who, { header = false, env = {}, shell = (answer) => answer, routes = () => false } = {}) {
   let status = STATUS; // what Relay says of its profiles now: setStatus() changes it (a profile goes live)
   const root = tempDir(t);
   const secret = randomBytes(32);
@@ -71,9 +75,10 @@ export async function relayPro(t, who, { header = false, env = {} } = {}) {
   const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(body));
   const server = http.createServer((req, res) => {
     if (!req.url.startsWith(`${PREFIX}/`)) {
-      req.resume();
       const at = new URL(req.url, 'http://relay.invalid').pathname;
-      if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shellFor(who));
+      if (routes(req, res, at, json)) return;
+      req.resume();
+      if (header && req.method === 'GET' && at === '/api/pro/shell') json(res, 200, shell(shellFor(who)));
       else if (header && req.method === 'GET' && at === '/api/pro/status') json(res, 200, status);
       else if (header && at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
       else if (header && /^\/fonts\/[\w-]+\.woff2$/.test(at)) {

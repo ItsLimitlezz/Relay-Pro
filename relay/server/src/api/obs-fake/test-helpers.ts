@@ -75,6 +75,11 @@ export class FakeObs {
   /** Every request type that reached this OBS (single requests and each one of a batch), and the raw frames. */
   readonly requests: string[] = [];
   readonly frames: string[] = [];
+  /**
+   * A test's own answer to a single request: `{ data }` answers it with that, `{ code }` refuses
+   * it with that status code. Not set, or it returns nothing: answered as ever (`{ who }`).
+   */
+  respond: ((requestType: string, requestData: Record<string, unknown>) => { code?: number; data?: Record<string, unknown> } | undefined) | null = null;
   private readonly salt = crypto.randomBytes(16).toString('base64');
 
   constructor(
@@ -106,6 +111,12 @@ export class FakeObs {
         } else if (m.op === 6) {
           this.frames.push(data.toString());
           this.requests.push(String(m.d.requestType));
+          const own = this.respond?.(String(m.d.requestType), (m.d.requestData as Record<string, unknown> | undefined) ?? {});
+          if (own) {
+            const code = own.code ?? 100;
+            send({ op: 7, d: { requestType: m.d.requestType, requestId: m.d.requestId, requestStatus: { result: code === 100, code }, ...(own.data ? { responseData: own.data } : {}) } });
+            return;
+          }
           const responseData = m.d.requestType === 'GetVersion' ? { obsVersion: '31.1.2', obsWebSocketVersion: '5.6.2', who: this.label } : { who: this.label };
           send({ op: 7, d: { requestType: m.d.requestType, requestId: m.d.requestId, requestStatus: { result: true, code: 100 }, responseData } });
         }

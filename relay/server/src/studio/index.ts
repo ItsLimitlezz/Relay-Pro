@@ -33,7 +33,8 @@ export interface Studio {
 }
 
 export interface CreateStudioOptions {
-  config: Pick<AppConfig, 'dataDir' | 'ffmpegBin' | 'logLevel'>;
+  /** `edition`: which product this is, told to Overlay (SKP_RELAY_EDITION). Not given: Relay Pro. */
+  config: Pick<AppConfig, 'dataDir' | 'ffmpegBin' | 'logLevel'> & Partial<Pick<AppConfig, 'edition'>>;
   /** A logger for the Studio: Overlay's own log lines go here too. */
   log: Logger;
   env?: NodeJS.ProcessEnv;

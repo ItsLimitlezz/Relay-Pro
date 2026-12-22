@@ -177,6 +177,15 @@ As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types i
   (`obsLinkOf(services).sync()`): switched off, the built-in token, its file and its hub entry are
   removed and the RTSP listener goes.
 - A Relay with no OBS service bound (tests, tools) answers 404 on `/api/system/obs*`.
+- **`GET /api/system/video/overlays`** and **`POST /api/system/video/overlays/:id/add`** (admins
+  and operators; the POST with CSRF, audited `obs.overlay`): the Studio's overlays, and one of
+  them put into a scene of the engine as a browser source by Relay itself. The Studio's "Add to
+  the Switcher" and the Switcher's own page use them; `GET /api/pro/shell` says where they are
+  (`videoOverlays.path`). The browser names an overlay by its id; Relay reads its address from
+  the Studio and gives the engine `http://127.0.0.1:<OVERLAY_PORT>/o/…` over the engine's
+  loopback obs-websocket. Each source Relay makes has the overlay's id in its settings
+  (`relay_overlay_id`), and Relay keeps those sources at their overlays' addresses.
+  [OBS.md](OBS.md) → Overlays in the Switcher.
 
 ## The `/obs/` proxy
 

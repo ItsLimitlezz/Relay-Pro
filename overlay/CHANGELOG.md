@@ -12,6 +12,17 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **Inside Relay Max, "Add to the Switcher".** An overlay's page has one button that puts the
+  overlay into the scene on air in the Switcher, at its own size, on top, and says what happened.
+  The page sends the overlay's id only; Relay's server does the rest. The URLs to copy stay,
+  closed, under "For OBS on another computer". Inside Relay Pro and on its own the page is as it
+  was ("Add to OBS").
+- **Inside Relay Max, overlays are shared with nothing set.** Relay now says which product this is
+  (`SKP_RELAY_EDITION`: `pro` or `max`). With `max`, the overlays are also shared at this
+  platform's own port on loopback (`meta.addresses.builtin`), where Relay Max's video engine
+  reaches them. Connections no longer says "0 overlays" or asks for `SKP_HOSTS` there, and says
+  "Shared with the Switcher". With `SKP_HOSTS` or `SKP_PUBLIC_URL` set, apps on other machines get
+  those addresses as before, never loopback.
 - **Under Relay Pro, accounts follow Relay's users.** Someone removed in Relay Pro has their
   account here turned off at once: its API tokens are refused and its sessions end, while the
   account, what they made and the audit log stay. A role changed in Relay Pro is changed here at

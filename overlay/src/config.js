@@ -32,6 +32,9 @@ const SETTINGS = {
   relayInternalTokenFile: ['SKP_RELAY_INTERNAL_TOKEN_FILE', null, false],
   // Relay Pro §2: set by Relay Pro's supervisor only: its identity secret's file. Managed mode.
   relayIdentityFile: ['SKP_RELAY_IDENTITY_FILE', null, false],
+  // Set by Relay's supervisor only: which product this runs inside, pro or max (Relay Max has its
+  // video engine on this machine: app.js shareBase).
+  relayEdition: ['SKP_RELAY_EDITION', null, false],
   timezone: ['TZ', 'timezone', true],
   githubToken: ['SKP_GITHUB_TOKEN', null, false], // a secret: for template sources in private repos
   githubClientId: ['SKP_GITHUB_CLIENT_ID', null, true], // an OAuth app's id (no secret): "Sign in with GitHub"
@@ -45,6 +48,7 @@ const SETTINGS = {
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error'];
 const STORES = ['sqlite', 'json'];
 const EXPOSURES = ['local', 'lan', 'public'];
+const RELAY_EDITIONS = ['pro', 'max'];
 
 export function loadConfig({ argv = process.argv.slice(2), env = process.env, platform = process.platform, home = homedir() } = {}) {
   const p = platform === 'win32' ? path.win32 : path.posix;
@@ -137,6 +141,7 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
   if (relayIdentityFile !== undefined && !trustProxy.some((a) => isLoopback(a))) {
     throw new ConfigError(`${get('relayIdentityFile').source} is set (Relay Pro's managed mode): SKP_TRUST_PROXY must include 127.0.0.1 or ::1, where Relay Pro's proxy connects from.`);
   }
+  const relayEdition = oneOf(get('relayEdition'), RELAY_EDITIONS, undefined);
   const allowPlainInternet = parseBool(get('allowPlainInternet'), false);
   if (allowPlainInternet) {
     if (exposure !== 'lan') throw new ConfigError(`${get('allowPlainInternet').source} is only for SKP_EXPOSURE=lan (a port forward without HTTPS); public mode has its own TLS.`);
@@ -149,6 +154,7 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     publicUrl, trustProxy, basePath, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
     ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet,
     ...(relayInternal ? { relayInternal } : {}),
+    ...(relayEdition ? { relayEdition } : {}),
     ...(relayIdentityFile !== undefined ? { relayIdentityFile: p.resolve(relayIdentityFile) } : {}), warnings: Object.freeze(warnings),
   });
 }
