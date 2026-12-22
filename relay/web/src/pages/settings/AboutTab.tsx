@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
 import type { TranscodeCapabilities } from '@shared/api';
+import type { StudioStatusResponse } from '@shared/studio-status';
 import { PRODUCT_NAME } from '../../edition';
 import { api } from '../../api';
+import { Badge } from '../../components/Badge';
 import { Card } from '../../components/Card';
 import { useApi } from '../../state/hooks';
 import { transcodeSummary } from './settings-helpers';
+import { STUDIO_STATUS_POLL_MS, studioStatusLine, studioStatusSettling } from './studio-status';
 
 /** Docs in the repository (shown as plain paths: the app has no fixed public docs URL). */
 export const DOC_LINKS: { path: string; label: string }[] = [
@@ -31,6 +34,10 @@ export function AboutTab({ version }: { version: string | null }) {
           <dt>Transcoding</dt>
           <dd>
             <TranscodeCapabilitiesLine />
+          </dd>
+          <dt>Overlays and shows</dt>
+          <dd>
+            <StudioStatusRow />
           </dd>
         </dl>
         <div className="stack-sm">
@@ -75,6 +82,35 @@ export function TranscodeCapabilitiesView({ caps, error }: { caps: TranscodeCapa
           Tested on this machine at startup ({caps.cpu.cores} CPU threads). Transcoding is set up in Settings → Transcoding and per destination.
         </span>
       )}
+    </div>
+  );
+}
+
+/** Loads the Studio's state (asking again while it starts or restarts) and shows it. */
+function StudioStatusRow() {
+  const studio = useApi(() => api.studioStatus(), []);
+  const settling = studioStatusSettling(studio.data);
+  const { reload } = studio;
+  useEffect(() => {
+    if (!settling) return;
+    const timer = setTimeout(reload, STUDIO_STATUS_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [settling, studio.data, reload]);
+  return <StudioStatusView status={studio.data ?? null} error={studio.error} />;
+}
+
+/** Read-only: whether the overlays and shows run, and what to do when they don't. */
+export function StudioStatusView({ status, error }: { status: StudioStatusResponse | null; error: string | null }) {
+  if (!status) return <span className="muted">{error ? `Couldn't check: ${error}` : 'Checking…'}</span>;
+  const line = studioStatusLine(status);
+  return (
+    <div className="stack-sm" data-testid="studio-status">
+      <span>
+        <Badge tone={line.tone} dot>
+          {line.label}
+        </Badge>
+      </span>
+      {line.detail && <span className="muted small">{line.detail}</span>}
     </div>
   );
 }

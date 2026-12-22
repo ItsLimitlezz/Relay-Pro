@@ -31,6 +31,18 @@ State: `GET /api/system/studio` (any signed-in user) gives `{ state, pid, port, 
 lastExit: { code, signal, at, uptimeMs }, problem, since }`, with `state` one of `starting`,
 `running`, `restarting`, `stopped`, `disabled`. `GET /healthz` adds `"studio": "<state>"`.
 
+**One health view.** A Studio that should run and doesn't is one of Relay's issues, kind
+`studio.down` (relay/docs/API.md §17.2; `relay/server/src/studio/health.ts` decides, looking at the
+supervisor's state every second): "Overlays and shows aren't running", with what to do, on the
+Dashboard, in the issue history, the sound and notification alerts and the API's `issue.*` events.
+It is raised once the Studio has not been running for 20 s (a run shorter than 10 s doesn't count
+as up, so a crash loop is caught), at once when it stopped on a configuration error or could not be
+set up (Overlay's files not found, a wrong `STUDIO` or `OVERLAY_PORT`), and cleared when it has run
+for 10 s. A normal start, a single restart and `STUDIO=off` raise nothing. It is server-wide, so it
+is open in every profile: critical where a session is running, a warning elsewhere. Its text never
+carries the supervisor's `problem` (that can name paths): the log has it. Settings → About shows
+the state in a row, "Overlays and shows".
+
 ## Addresses
 
 | Path on Relay's port (8443) | Goes to Overlay at |

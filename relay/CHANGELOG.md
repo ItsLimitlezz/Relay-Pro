@@ -23,6 +23,12 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   Studio too (read, run shows, or set up), and overlays, templates and shows are at
   `/api/v1/studio/…` beside everything else, in the same API document (docs/API.md §22). The Studio's
   own API address and older tokens keep working.
+- **Relay says when overlays and shows aren't running.** If they stay down for 20 seconds, keep
+  restarting or couldn't start, the Dashboard shows "Overlays and shows aren't running" with what to
+  do, in the same list, history, alerts and API events as every other issue (new kind `studio.down`,
+  docs/API.md §17.2); it is critical while you are live and clears by itself when they run again. A
+  normal start or one restart says nothing, and neither does a server with them switched off.
+  Settings → About has a row with their state.
 
 **The Studio is not a connected app.** No API revision, no database schema change.
 

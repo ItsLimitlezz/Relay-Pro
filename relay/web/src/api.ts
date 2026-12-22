@@ -10,6 +10,7 @@ import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
+import type { StudioStatusResponse } from '@shared/studio-status'; // Relay Pro: the Studio's state
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
@@ -371,6 +372,8 @@ export const api = {
   deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
   // Relay Max: CTD OBS on this server (docs/relay-pro/OBS.md). 404 when this server has none.
   // Reading: any signed-in user; the switch and restart: admin.
+  /** Relay Pro's Studio (overlays and shows): whether it runs (Settings › About). */
+  studioStatus: () => get<StudioStatusResponse>('/api/system/studio'),
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.

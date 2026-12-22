@@ -59,4 +59,36 @@ describe('GET /api/profiles/:id/issues and /api/issues/history', () => {
     hub.close();
     db.close();
   });
+
+  it('studio.down (server-wide) is in the profile\'s open set and in the history, and closes there when the Studio is back', async () => {
+    const db = openDatabase(':memory:');
+    const repos = createRepos(db, createSecretBox(crypto.randomBytes(32)));
+    const current = session({ destinations: [] });
+    const hub = new EventHub({ bus: new EventBus(), log: silentLog, state: () => current, destinations: () => [], destination: () => null, platformInfo });
+    const services = { repos, log: silentLog } as unknown as AppServices;
+    setEventHubFor(services, hub);
+    const history = new IssueHistory({ repo: createIssueHistoryRepo(db), events: hub, log: silentLog, timers: false });
+    setIssueHistoryFor(services, history);
+    history.start();
+    const app = Fastify();
+    app.decorateRequest('user', null);
+    app.addHook('onRequest', async (req) => {
+      req.user = user;
+    });
+    await app.register(issueRoutes, { services });
+
+    hub.studioHealth('restarting');
+    const open = (await app.inject('/api/profiles/default/issues')).json();
+    expect(open.issues).toEqual([expect.objectContaining({ id: 'studio.down', kind: 'studio.down', severity: 'critical', title: "Overlays and shows aren't running", subject: { type: 'studio' } })]);
+    expect((await app.inject('/api/issues/history')).json().items).toMatchObject([{ kind: 'studio.down', profileId: 'default', subject: { type: 'studio' }, clearedAt: null }]);
+
+    hub.studioHealth(null);
+    expect((await app.inject('/api/profiles/default/issues')).json().issues).toEqual([]);
+    expect((await app.inject('/api/issues/history')).json().items).toMatchObject([{ kind: 'studio.down', peakSeverity: 'critical', resolution: 'recovered' }]);
+
+    await app.close();
+    history.close();
+    hub.close();
+    db.close();
+  });
 });

@@ -9,6 +9,8 @@
 //   obs.issue         the plugin's obs.issue.raised / obs.issue.cleared, as they are
 //   guest.feed.offline  a running session's guest feed stopped (not because an admin rotated/revoked it)
 //   guest.feed.codec    a guest sends video that isn't H.264 (docs/API.md §18.5)
+//   studio.down       Relay Pro's Studio (overlays and shows) should run and doesn't (studio/health.ts
+//                     decides when; server-wide, so it is open in every profile, §17.2)
 //
 // Each open issue has one stable id (`<kind>|<subject key>`); hold times keep blips from becoming
 // alerts; a raise of an open id is an update; clears carry a resolution. Pure logic plus timers:
@@ -49,6 +51,30 @@ const FIRST_SEEN_AHEAD_MS = 5 * 60_000;
 const FIRST_SEEN_MAX_AGE_MS = 7 * 24 * 3600_000;
 const TITLE_MAX = 120;
 const MESSAGE_MAX = 300;
+
+/** The one id of studio.down (one Studio per server, so the subject has no key). */
+export const STUDIO_ISSUE_ID = 'studio.down';
+
+/**
+ * Why the Studio isn't running, as studio/health.ts reports it: it doesn't come up (`starting`), it
+ * keeps exiting and being restarted (`restarting`), it stopped on a wrong setting and won't be
+ * restarted (`failed`), or it should run and could not even be set up (`setup`).
+ */
+export type StudioDownReason = 'starting' | 'restarting' | 'failed' | 'setup';
+
+// What a person reads. Never the supervisor's own problem text: that can name paths and settings.
+const STUDIO_TITLE = "Overlays and shows aren't running";
+const STUDIO_MESSAGE: Record<StudioDownReason, string> = {
+  starting: "They are taking too long to start. Overlays in OBS stay empty and shows can't run until they are up; streaming goes on. If this doesn't clear in a minute, restart Relay and check its log.",
+  restarting: "They keep stopping and Relay keeps restarting them. Overlays in OBS stay empty and shows can't run meanwhile; streaming goes on. Restart Relay; if it happens again, Relay's log says why.",
+  failed: "They stopped because one of their settings is wrong and won't start again by themselves. Streaming goes on. Relay's log says which setting: fix it, then restart Relay.",
+  setup: "They couldn't be started on this server. Streaming goes on. Relay's log says what is missing or wrong at start-up: fix it, then restart Relay.",
+};
+
+/** studio.down in words, for the issue and for the notice that goes with it (studio/health.ts). */
+export function studioDownText(reason: StudioDownReason): { title: string; message: string } {
+  return { title: STUDIO_TITLE, message: STUDIO_MESSAGE[reason] };
+}
 
 export interface IssueSource {
   connection: string;
@@ -190,6 +216,8 @@ export class IssueTracker {
   private readonly holds: IssueHolds;
   private readonly profiles = new Map<string, ProfileState>();
   private closed = false;
+  /** Why the Studio is down; null = it runs, or isn't meant to. Server-wide: the same for every profile. */
+  private studioDown: StudioDownReason | null = null;
 
   constructor(deps: IssueTrackerDeps) {
     this.deps = deps;
@@ -221,6 +249,8 @@ export class IssueTracker {
     const was = st.running;
     st.running = running;
     if (was !== running) st.lostAt.clear();
+    // studio.down is critical only while this profile is live: its severity follows the session.
+    if (was !== running) this.refreshStudio(st, profileId);
     if (was && !running) {
       this.dropWhere(
         st,
@@ -229,6 +259,46 @@ export class IssueTracker {
         'ended',
       );
     }
+  }
+
+  /** A profile exists (the hub says so for every profile): what is wrong server-wide is open in it too. */
+  profile(profileId: string): void {
+    this.state(profileId);
+  }
+
+  /**
+   * The Studio is down (why), or fine again (null). It is one Studio for the whole server, so the
+   * issue is open in every profile, each with its own severity: critical where a session runs
+   * (overlays in OBS are on air), a warning elsewhere. No hold here: studio/health.ts already waited.
+   */
+  studio(down: StudioDownReason | null): void {
+    this.studioDown = down;
+    for (const [profileId, st] of this.profiles) {
+      if (down) this.refreshStudio(st, profileId);
+      else this.drop(st, profileId, STUDIO_ISSUE_ID, 'recovered');
+    }
+  }
+
+  private refreshStudio(st: ProfileState, profileId: string): void {
+    if (this.studioDown) this.want(st, profileId, STUDIO_ISSUE_ID, 0, () => this.studioDraft(profileId));
+  }
+
+  private studioDraft(profileId: string): IssueDraft | null {
+    const st = this.profiles.get(profileId);
+    const down = this.studioDown;
+    if (!st || !down) return null;
+    return {
+      id: STUDIO_ISSUE_ID,
+      kind: 'studio.down',
+      rule: null,
+      severity: st.running ? 'critical' : 'warning',
+      title: STUDIO_TITLE,
+      message: STUDIO_MESSAGE[down],
+      subject: { type: 'studio' },
+      onProgram: null,
+      scene: null,
+      src: { connection: 'core', platform: 'core' },
+    };
   }
 
   /**
@@ -611,6 +681,7 @@ export class IssueTracker {
         guests: new Map(),
       };
       this.profiles.set(profileId, st);
+      this.refreshStudio(st, profileId); // a profile made while the Studio is down has the issue too
     }
     return st;
   }
@@ -735,6 +806,8 @@ export class IssueTracker {
       case 'guest.feed.offline':
       case 'guest.feed.codec':
         return { type: 'guest.feed', slot: id.split('|')[1] ?? '', name: '' };
+      case 'studio.down':
+        return { type: 'studio' };
       default:
         return null;
     }

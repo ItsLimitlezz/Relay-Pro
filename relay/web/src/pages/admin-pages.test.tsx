@@ -9,7 +9,7 @@ import { AccountForm } from './accounts/AddAccountModal';
 import { ConnectModal, Instructions, type ConnectState } from './accounts/ConnectModal';
 import { DestinationForm } from './destinations/DestinationForm';
 import { PlatformPicker } from './destinations/PlatformPicker';
-import { AboutTab, TranscodeCapabilitiesView } from './settings/AboutTab';
+import { AboutTab, StudioStatusView, TranscodeCapabilitiesView } from './settings/AboutTab';
 import { InstagramChatReaderCard } from './settings/AdvancedTab';
 import {
   AccessCard,
@@ -285,6 +285,19 @@ describe('settings tabs (static render)', () => {
     // The transcoding line loads after mount; the static render shows it checking.
     expect(out).toContain('Transcoding');
     expect(out).toContain('Checking which encoders work…');
+    // So does the Studio's row.
+    expect(out).toContain('Overlays and shows');
+  });
+
+  it('About tab: the overlays and shows row says whether they run, without the server\'s own problem text', () => {
+    const base = { pid: 4242, port: 4848, restarts: 0, lastExit: null, problem: null, since: '2026-12-10T21:00:01.000Z' };
+    expect(html(<StudioStatusView status={{ ...base, state: 'running' }} error={null} />)).toContain('Running');
+    const down = html(<StudioStatusView status={{ ...base, pid: null, state: 'stopped', problem: 'configuration error: SKP_DATA_DIR /data/overlay' }} error={null} />);
+    expect(down).toContain('Not running');
+    expect(down).toContain('restart Relay');
+    expect(down).not.toContain('/data/overlay');
+    expect(html(<StudioStatusView status={null} error={null} />)).toContain('Checking…');
+    expect(html(<StudioStatusView status={null} error="Network error" />)).toContain('Couldn&#x27;t check: Network error');
   });
 
   it('Advanced tab: the Instagram chat reader card on the built-in pack', () => {

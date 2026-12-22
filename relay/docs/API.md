@@ -2250,6 +2250,7 @@ detectors add a `kind`, not a new event.
 | `stream` | — | The profile's whole live session |
 | `obs.output` | `appId`, `output`, `canvas` (or `null`) | An OBS output (`obs.output`, §10) |
 | `obs.source` | `appId`, `source`, `path` (or `null`) | A source inside OBS: a camera, a CTD Live Source feed, a media source (`obs.feed.state`, §10) |
+| `studio` | — | Relay Pro's Studio: the overlays and shows Relay runs on the server (v1.24). One per server, not one per profile |
 
 ### 17.2 Kinds (v1.16)
 
@@ -2260,6 +2261,17 @@ detectors add a `kind`, not a new event.
 | `stream.down` | `stream.down` | critical | A running session has at least one counted destination (enabled, not skipped by test mode) and **every** one is down, for **5 s**. Not while every one only waits for a feed: this is for platforms failing | Any of them is up again (`recovered`), or the session ends (`ended`) |
 | `obs.output.down` | `obs.output.down\|<appId>\|<output>` | warning | An OBS output reports `reconnecting` for **3 s**, and no `feed.offline` already tells it (OBS streams elsewhere, Relay isn't live, or the feed never reached Relay this session) | It reports `live` (`recovered`) or `stopped` (`ended`); its app goes away (`removed` / `stale`) |
 | `obs.issue` | `obs.issue\|<appId>\|<plugin issue id>` | the plugin's | The plugin sends `obs.issue.raised` (it applies its own hold time) | The plugin sends `obs.issue.cleared` (`recovered`); its app unregisters (`removed`) or goes offline (`stale`) |
+| `studio.down` (v1.24) | `studio.down` | warning; **critical** in a profile whose session is running (`starting`/`live`): its overlays in OBS are on air | The Studio is switched on and has not been running for **20 s** (it doesn't come up, or keeps exiting and being restarted: a run shorter than 10 s doesn't count as up); at once when it stopped on a wrong setting, or could not be set up at all. Never while it is switched off, and never for a normal start or a single restart | It has been running for **10 s** (`recovered`); the profile is deleted (`removed`) |
+
+**`studio.down` is about the server, not one profile.** There is one Studio, so the issue is open in
+**every** profile with the same `id`, and `issue.raised` / `issue.cleared` are sent once per profile
+(`src.profile` says which). Only its `severity` differs: critical where a session runs, and it
+follows the session (`update: true` when that profile goes live or stops). It does not end with the
+session. A client that shows several profiles at once can show it once, by `id`. `title` is
+"Overlays and shows aren't running"; `message` says what happens and what to do, and never names a
+path or a setting (Relay's log does). Streaming does not depend on the Studio. A server-wide
+`system.notice` (§5, `src.profile` null) goes with it: `warn` with the same words when it goes down,
+`info` "Overlays and shows are running again." when it is back.
 
 Hold times keep a blip (OBS reconnecting in a second, a platform retry) from becoming an alert.
 They are fixed in v1.16.
@@ -2305,7 +2317,7 @@ Relay sends at most one `issue.raised` per change; the plugin's 60 s state resen
 | `removed` | Its destination, app or profile was deleted |
 | `stale` | The OBS app that reported it went offline (§9.2's 90 s rule); its state is unknown. Relay forgets what that app reported. When it returns, its own next report raises whatever is still wrong (`update: false`, a new `firstSeen`); a problem that ended while it was away never comes back |
 
-`src` is the usual envelope source: `core` for `feed` and `stream` subjects, the destination for
+`src` is the usual envelope source: `core` for `feed`, `stream` and `studio` subjects, the destination for
 `destination`, and `{ connection: <appId>, platform: "obs" }` for OBS subjects. `src.profile` is
 the profile.
 
@@ -3072,6 +3084,8 @@ the revision in `info.version`.
 
 - **The Studio in this API (§22, additive):** `/api/v1/studio/…` with the new scopes `studio:read`,
   `studio:write` and `studio:admin`, and its routes in the OpenAPI document.
+- **Issue kind `studio.down` (§17.2, additive):** the Studio (overlays and shows) should run and
+  doesn't. Subject type `studio`. Server-wide: open in every profile, critical where a session runs.
 
 ### v1.23
 

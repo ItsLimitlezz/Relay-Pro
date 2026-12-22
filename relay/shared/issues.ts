@@ -7,7 +7,7 @@ import type { Feed, PlatformId } from './types.js';
 export type IssueSeverity = 'info' | 'warning' | 'critical';
 export const ISSUE_SEVERITIES: readonly IssueSeverity[] = ['info', 'warning', 'critical'];
 
-export type IssueKind = 'feed.offline' | 'destination.down' | 'stream.down' | 'obs.output.down' | 'obs.issue' | 'guest.feed.offline' | 'guest.feed.codec';
+export type IssueKind = 'feed.offline' | 'destination.down' | 'stream.down' | 'obs.output.down' | 'obs.issue' | 'guest.feed.offline' | 'guest.feed.codec' | 'studio.down';
 
 export type IssueResolution = 'recovered' | 'ended' | 'removed' | 'stale';
 
@@ -18,7 +18,9 @@ export type ApiIssueSubject =
   | { type: 'obs.output'; appId: string; output: string; canvas: string | null }
   | { type: 'obs.source'; appId: string; source: string; path: string | null }
   /** A guest feed slot (docs/API.md §18, v1.17). */
-  | { type: 'guest.feed'; slot: string; name: string };
+  | { type: 'guest.feed'; slot: string; name: string }
+  /** Relay Pro's Studio, the overlays and shows (kind studio.down, v1.24): one per server, so no key. */
+  | { type: 'studio' };
 
 /** An open issue (GET /status → issues; issue.raised without `update`). */
 export interface ApiIssue {
@@ -114,7 +116,7 @@ const FEED_NAMES: Record<Feed, string> = { landscape: 'Landscape', vertical: 'Ve
 
 /**
  * What an issue affects, in plain words: "Landscape feed", "Destination Twitch main", "OBS output main",
- * "OBS source Club cam", "Extra feed MacBook", "The whole stream". Used by the dashboard and the exports.
+ * "OBS source Club cam", "Extra feed MacBook", "Overlays and shows", "The whole stream". Used by the dashboard and the exports.
  */
 export function issueAffects(subject: ApiIssueSubject): string {
   switch (subject.type) {
@@ -130,6 +132,8 @@ export function issueAffects(subject: ApiIssueSubject): string {
       return subject.source ? `OBS source ${subject.source}` : 'An OBS source';
     case 'guest.feed':
       return subject.name ? `Extra feed ${subject.name}` : 'An extra feed';
+    case 'studio':
+      return 'Overlays and shows';
     default:
       return 'Relay';
   }

@@ -45,6 +45,7 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
+import { createStudioHealth, studioHealthReporter } from './studio/health.js';
 import { bindObs, createObs, describeObs, OBS_STOP_TIMEOUT_MS, obsOf, serverObsFeedChanged, type Obs } from './studio/obs.js'; // Relay Max
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
@@ -651,6 +652,16 @@ export async function main(): Promise<void> {
     log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
     studio.start();
   }
+  // Its health is one of Relay's issues (studio.down, docs/API.md §17.2): raised in every profile once
+  // it has been down longer than a start or a restart takes, cleared when it runs again.
+  const studioHealth = studio
+    ? createStudioHealth({
+        status: () => studio.status(),
+        report: studioHealthReporter({ issues: apiEvents, notice: (level, message) => services.bus.emit('notice', { level, message }) }),
+        log: log.child({ mod: 'studio' }),
+      })
+    : null;
+  studioHealth?.start();
   // CTD OBS (when it is on) starts once Relay serves too, and restarts by itself if it exits.
   const obs = obsOf(services);
   if (obs) {
@@ -672,6 +683,7 @@ export async function main(): Promise<void> {
       process.exit(1);
     }, shutdownForceExitMs(obs));
     force.unref();
+    studioHealth?.close(); // before the Studio is stopped: stopped on purpose is not down
     await stopServices({
       services,
       studio,

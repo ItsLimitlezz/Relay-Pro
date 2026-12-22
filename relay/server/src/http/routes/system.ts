@@ -8,6 +8,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { TranscodeSettingsResponse } from '../../../../shared/api.js';
 import { MAX_WORKERS_LIMIT } from '../../../../shared/transcode.js';
+import type { StudioStatusResponse } from '../../../../shared/studio-status.js';
 import { transcodeCapabilitiesFor } from '../../media/transcode-capabilities.js';
 import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/transcode-settings.js';
 import type { AppServices } from '../../services.js';
@@ -84,7 +85,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   // disabled, its pid, restarts and last exit (docs/relay-pro/STUDIO.md).
   app.get('/api/system/studio', { preHandler: requireUser }, async (_req, reply) => {
     const studio = studioOf(services);
-    const status = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
+    const status: StudioStatusResponse = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
     return reply.header('cache-control', 'no-store').send(status);
   });
 
