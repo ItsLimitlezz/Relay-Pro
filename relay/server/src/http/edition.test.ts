@@ -192,6 +192,10 @@ describe('the icons', () => {
       expect(fs.readFileSync(path.join(dir, 'icon-maskable.svg'), 'utf8')).toBe(svg);
       expect(fs.readFileSync(path.join(dir, 'favicon.svg'), 'utf8').replace(' rx="228"', '')).toBe(svg);
     }
+    // T3 Code shows a project with the picture its t3.json names (before any it would find itself): Relay Pro's.
+    const root = path.resolve(WEB, '../..');
+    const t3 = JSON.parse(fs.readFileSync(path.join(root, 't3.json'), 'utf8')) as { iconPath: string };
+    expect(path.resolve(root, t3.iconPath)).toBe(path.join(PUBLIC, 'favicon.svg'));
   });
 
   it('every address a page or the manifest names is one of them', () => {

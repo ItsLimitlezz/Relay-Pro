@@ -5,7 +5,9 @@
 //
 // Relay Pro's go to web/public/, at the addresses the pages name; Relay Max's, with the same names,
 // to web/public/max/, which the server serves at those addresses in Relay Max (server/src/http/app.ts,
-// maxIcons). Also the README's (docs/images/icons/). Change a drawing, run this, commit all.
+// maxIcons). Also the README's (docs/images/icons/) and GitHub's social preview (docs/images/social-preview.png).
+// Change a drawing, run this, commit all.
+// T3 Code shows the repository with web/public/favicon.svg: t3.json at the root names it (no copy to keep).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +45,19 @@ export function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.png)]);
 }
 
+/** The page of GitHub's social preview (1280x640): the icon and the name on the drawing's dark blue. */
+export function social(round) {
+  const font = (file) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(RELAY, 'web/public/fonts', file)).toString('base64')})`;
+  const dark = /stop-color="(#[0-9a-f]{6})"/.exec(round)[1];
+  return `<style>
+@font-face{font-family:H;font-weight:700;src:${font('SpaceGrotesk-Bold.woff2')}}
+@font-face{font-family:H;font-weight:500;src:${font('SpaceGrotesk-Medium.woff2')}}
+*{margin:0}body{width:1280px;height:640px;background:${dark};color:#fff;font-family:H,sans-serif;display:flex;align-items:center;justify-content:center;gap:72px}
+svg{width:300px;height:300px;flex:none}h1{font-size:132px;line-height:1;font-weight:700;letter-spacing:-3px}
+p{margin-top:28px;max-width:640px;font-size:34px;line-height:1.3;font-weight:500;color:#b9c6f5}
+</style>${round}<div><h1>Relay Pro</h1><p>Stream everywhere, read one chat and run your show's graphics, from one server you own.</p></div>`;
+}
+
 async function main() {
   const browser = await chromium.launch();
   try {
@@ -66,6 +81,13 @@ async function main() {
       write('icon-maskable.svg', square);
       write('apple-touch-icon.png', await draw(square, 180));
       fs.writeFileSync(path.join(RELAY, '../docs/images/icons', `${drawing}.png`), await draw(round, 256));
+      if (drawing === 'relay-pro') {
+        // Uploaded by hand: the repository's Settings, General, Social preview.
+        await page.setViewportSize({ width: 1280, height: 640 });
+        await page.setContent(social(round));
+        await page.evaluate(() => document.fonts.ready);
+        fs.writeFileSync(path.join(RELAY, '../docs/images/social-preview.png'), await page.screenshot());
+      }
     }
   } finally {
     await browser.close();
