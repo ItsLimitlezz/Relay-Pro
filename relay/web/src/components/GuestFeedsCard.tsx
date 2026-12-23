@@ -3,7 +3,7 @@ import { GUEST_NAME_MAX, guestOrientation, type GuestFeed, type GuestFeedList } 
 import { api } from '../api';
 import { errorMessage } from '../state/errors';
 import { applyGuestFeed, bitrateWarning, guestFeedState, guestMediaLine, guestSource, guestStatus, ingestText } from '../state/guest-feeds';
-import { useApi } from '../state/hooks';
+import { useApi, type ApiResource } from '../state/hooks';
 import { useLiveEvent } from '../state/live';
 import { Badge } from './Badge';
 import { Button } from './Button';
@@ -20,22 +20,38 @@ import { copyText } from './utils';
 import { SWITCHER } from '@shared/words';
 import { IS_MAX } from '../edition';
 
-/**
- * Guest feeds (docs/GUEST-FEEDS.md): remote guests send video to Relay, CTD OBS pulls it in as a
- * "CTD Relay Feed" source. Everyone sees the slots, thumbnails and Watch; admins add, rename and
- * remove slots, copy a slot's ingest details and rotate or revoke its key.
- */
-export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAdmin: boolean }) {
+/** A profile's extra feeds, kept up to date by the live socket. */
+export function useGuestFeeds(profileId: string): ApiResource<GuestFeedList> {
   const list = useApi(() => api.guestFeeds(profileId), [profileId]);
-  const [watching, setWatching] = useState<GuestFeed | null>(null);
-  const [showHelp, setShowHelp] = useState(false);
-
   useLiveEvent('guest-feed', (msg) => {
     if (msg.profileId === profileId) list.setData((l) => applyGuestFeed(l ?? null, msg.guestFeed) ?? l);
   });
   useLiveEvent('guest-feeds-changed', (msg) => {
     if (msg.profileId === profileId) list.reload();
   });
+  return list;
+}
+
+/** "Copy ingest details" of one extra feed (admins): puts them on the clipboard and says what happened. */
+export async function copyGuestIngest(profileId: string, g: Pick<GuestFeed, 'slot' | 'name'>): Promise<void> {
+  const text = ingestText(g.name, await api.guestIngest(profileId, g.slot));
+  if (!text) {
+    toast.warn('This slot has no key. Rotate it to make a new one.');
+    return;
+  }
+  if (await copyText(text)) toast.success('Ingest details copied. Send them only to whoever sends this feed: the key works like a password.');
+  else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
+}
+
+/**
+ * Guest feeds (docs/GUEST-FEEDS.md): remote guests send video to Relay, CTD OBS pulls it in as a
+ * "CTD Relay Feed" source. Everyone sees the slots, thumbnails and Watch; admins add, rename and
+ * remove slots, copy a slot's ingest details and rotate or revoke its key.
+ */
+export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAdmin: boolean }) {
+  const list = useGuestFeeds(profileId);
+  const [watching, setWatching] = useState<GuestFeed | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
 
   const data = list.data;
   if (data && data.maxSlots === 0) return null; // turned off on this server (GUEST_FEEDS_MAX=0)
@@ -147,16 +163,7 @@ function GuestRow({
     }
   };
 
-  const copyIngest = () =>
-    run('copy', async () => {
-      const text = ingestText(g.name, await api.guestIngest(profileId, g.slot));
-      if (!text) {
-        toast.warn('This slot has no key. Rotate it to make a new one.');
-        return;
-      }
-      if (await copyText(text)) toast.success('Ingest details copied. Send them only to whoever sends this feed: the key works like a password.');
-      else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
-    });
+  const copyIngest = () => run('copy', () => copyGuestIngest(profileId, g));
 
   const saveName = (e: FormEvent) => {
     e.preventDefault();

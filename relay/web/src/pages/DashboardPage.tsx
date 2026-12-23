@@ -98,7 +98,7 @@ export function blockedLabel(block: DestinationBlock): string {
   if (block.reason === 'feed-video-codec') return `Blocked: ${codecLabel(block.codec ?? 'unknown')} feed`;
   return 'Blocked: no AAC audio';
 }
-const BANDWIDTH_TEST_TITLE =
+export const BANDWIDTH_TEST_TITLE =
   'This destination has "Bandwidth test" on: Twitch receives the video but nobody sees it and the channel stays offline. Turn it off in Destinations for a real stream.';
 // Every phase except these counts towards "N of M": 'idle' and 'waiting-for-feed' are enabled
 // destinations that are not sending yet, 'disabled' is off or skipped by test mode.
@@ -167,7 +167,7 @@ export default function DashboardPage() {
  * Platform info (test-mode support) and, for admins, accounts (Facebook Page vs profile), loaded only
  * while test mode is on.
  */
-function useTestModeInfo(enabled: boolean, isAdmin: boolean, profileId: string): Pick<TestModeContext, 'platforms' | 'accounts'> {
+export function useTestModeInfo(enabled: boolean, isAdmin: boolean, profileId: string): Pick<TestModeContext, 'platforms' | 'accounts'> {
   const accountsVersion = useAccountsVersion();
   const platforms = useApi(() => (enabled ? api.platforms() : Promise.resolve(null)), [enabled]);
   const accounts = useApi(
