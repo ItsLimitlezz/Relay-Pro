@@ -14,7 +14,7 @@ import { DestinationStep } from '../components/start/DestinationStep';
 import '../components/start/first-start.css';
 import { GUIDE_START, guideReducer, STEP_LABEL, STEPS, summary, type Guide, type Step } from '../components/start/guide';
 import { TemplateStep } from '../components/start/TemplateStep';
-import { cx } from '../components/utils';
+import { browserTimeZone, cx } from '../components/utils';
 import { PRODUCT_NAME } from '../edition';
 import { errorMessage } from '../state/errors';
 import { useSession } from '../state/live';
@@ -67,7 +67,7 @@ export default function FirstStartPage({ onDone }: { onDone?: () => void }) {
     dispatch({ type });
   };
   const skipAll = () => run('skip', () => api.setFirstStart('skipped'));
-  const finish = () => run('finish', () => api.finishFirstStart({ profileId, camera: chosen.camera?.slot ?? null, template: chosen.template?.id ?? null }));
+  const finish = () => run('finish', () => api.finishFirstStart({ profileId, camera: chosen.camera?.slot ?? null, template: chosen.template?.id ?? null, timeZone: browserTimeZone() }));
   const goOnWithout = () => run('skip', () => api.setFirstStart('done'));
 
   return (

@@ -11,7 +11,7 @@ import { Field } from '../../Field';
 import { LayersIcon } from '../../icons';
 import { Modal } from '../../Modal';
 import { TextInput } from '../../TextInput';
-import { cx } from '../../utils';
+import { browserTimeZone, cx } from '../../utils';
 import { LoadProblem, Loading } from './parts';
 
 export interface NewOverlayDialogProps {
@@ -55,7 +55,7 @@ function NewOverlay({ taken, scene, onClose, onMade, busy, setBusy }: Omit<NewOv
     setBusy(true);
     setError(null);
     try {
-      onMade(await api.createVideoOverlay({ template: template.id, name }));
+      onMade(await api.createVideoOverlay({ template: template.id, name, timeZone: browserTimeZone() }));
     } catch (err) {
       setError(errorMessage(err));
       if (isApiError(err, 409)) nameInput.current?.select();

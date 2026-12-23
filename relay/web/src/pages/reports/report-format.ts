@@ -125,11 +125,3 @@ export function defaultRange(now = new Date()): { from: string; to: string } {
   from.setDate(from.getDate() - 29);
   return { from: dayInput(from), to: dayInput(now) };
 }
-
-export function browserTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}

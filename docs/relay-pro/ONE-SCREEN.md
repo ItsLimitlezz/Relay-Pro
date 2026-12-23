@@ -61,7 +61,8 @@ Nobody copies an address to show an overlay. Nobody reads a source's internal na
 After the one-time setup, a short guide instead of an empty page: choose a template pack, add a
 camera (the ingest details to copy, and it waits until the camera arrives), choose where the show
 goes (can be skipped), and you are in the Studio with a scene that already has the camera and one
-overlay in it. It can be skipped at every step and opened again from Settings.
+overlay in it. A clock starts as the time of day where the person is, so there is something to see. It
+can be skipped at every step and opened again from Settings.
 
 ## Who builds what (four branches into `studio`)
 

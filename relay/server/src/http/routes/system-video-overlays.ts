@@ -68,7 +68,7 @@ const noControls = (s: string): boolean => !/[\u0000-\u001f\u007f]/.test(s);
 const addBody = z.strictObject({ scene: z.string().min(1).max(256).refine(noControls).optional() });
 /** Show and hide take nothing: an address, a size or a setting sent along is refused, not ignored. */
 const emptyBody = z.strictObject({});
-const createBody = z.strictObject({ template: z.string().min(1).max(200), name: z.string().min(1).max(200) });
+const createBody = z.strictObject({ template: z.string().min(1).max(200), name: z.string().min(1).max(200), timeZone: z.string().max(64).optional() });
 
 /** Whether this person may use OBS (the roles its page is for: admins and operators). False: answered 403. */
 async function mayUseSwitcher(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
@@ -164,7 +164,7 @@ export function registerVideoOverlayRoutes(app: FastifyInstance, services: AppSe
     const caller = studioCallerFor(studio, req);
     let made: VideoOverlayCreateResponse['overlay'];
     try {
-      made = await createStudioOverlay(studio, caller, parsed.data.template, name);
+      made = await createStudioOverlay(studio, caller, parsed.data.template, name, parsed.data.timeZone);
     } catch (err) {
       if (err instanceof OverlayNotMade) {
         const [status, code] = { 'name-taken': [409, 'name_taken'], 'template-gone': [404, 'template_not_found'], forbidden: [403, 'forbidden'], refused: [502, 'overlay_not_made'] }[err.reason] as [number, string];

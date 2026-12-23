@@ -7,6 +7,17 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: a new clock shows the time.** No API revision, no database schema change. Relay Pro is
+unchanged.
+
+### Fixed
+- **A clock made in the first-start guide, or in the Studio with "Overlay from a template", shows the
+  time of day where you are.** It was a countdown to a time nobody had set: on air, with nothing on it.
+  A clock made on the Overlays page still starts with the template's own settings, which are filled in
+  there.
+- **"Overlay from a template" describes the templates in Relay Max's own words,** as the guide does.
+- **The guide shows each template's whole picture.** A wide one was cut off at both sides.
+
 **Relay Max: its own pages, by their names.** No API revision, no database schema change. Relay Pro is
 unchanged.
 

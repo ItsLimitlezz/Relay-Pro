@@ -88,6 +88,8 @@ export interface VideoOverlayTemplatesResponse {
 export interface VideoOverlayCreateRequest {
   template: string;
   name: string;
+  /** The browser's time zone ("America/New_York"): what a clock starts with. */
+  timeZone?: string;
 }
 
 export interface VideoOverlayCreateResponse {
