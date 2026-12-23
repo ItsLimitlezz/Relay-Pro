@@ -23,6 +23,7 @@ import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
 import { maxLogText } from '../../max-words.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
+import { registerNdiRoutes } from './system-ndi.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
 import { registerVideoOverlayRoutes } from './system-video-overlays.js';
 import { registerDeskRoutes } from './system-desk.js';
@@ -114,6 +115,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
 
   // Relay Max, Settings › Video: the engine's own settings, through Relay (system-video.ts).
   registerVideoSettingsRoutes(app, services);
+  // Relay Max, Settings › Video › NDI: the engine's NDI, through Relay (system-ndi.ts).
+  registerNdiRoutes(app, services);
   // Relay Max, the Recordings page: the engine's recordings, listed, downloaded and deleted through Relay.
   registerRecordingsRoutes(app, services);
   // Relay Max, "Add to OBS": the Studio's overlays as browser sources in the engine's scenes.
