@@ -35,11 +35,11 @@ describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
     expect(out).not.toContain('class="sections'); // the Studio is no page of the Library or of Settings
   });
 
-  it('Relay Pro: its own menu, the status chip leads to the dashboard, and no frame of sections', async () => {
+  it('Relay Pro: its own menu, the status chip leads to the dashboard, and no frame of sections around the dashboard', async () => {
     edition(false);
     const { default: App } = await import('./App');
     const out = html(<App />);
-    expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account']);
+    expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Dashboard', 'Chat', 'Assets', 'Reports', 'Settings']); // the Studio counts as off here
     expect((await import('./components/AppShell')).STATUS_PILL_TO).toBe('/');
     // Two rows: the top bar, and the menu under it.
     expect(headerParts(out)).toEqual(['brand', 'profile-switcher', 'spacer', 'live-pill', 'user-menu', 'nav']);

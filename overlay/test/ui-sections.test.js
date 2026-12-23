@@ -1,7 +1,7 @@
 // Relay Max in the admin UI (docs/relay-pro/ONE-SCREEN.md): the menu of five, the Library's tabs
 // and the sections of the one Settings beside the overlay pages that are part of them
 // (src/ui/sections.js), the old addresses, and the page that says there is nothing at an address.
-// And that Relay Pro has none of it. In a real browser, behind a stand-in for Relay at /studio/.
+// Relay Pro has the same with its own lists (seven items, no recordings, "OBS" for "Picture"). In a real browser, behind a stand-in for Relay at /studio/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,12 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { currentItem, currentOf, readShell, sameShell } from '../src/ui/pro-shell.js';
 import { sectionsAt } from '../src/ui/sections.js';
 import { browserSkip, launchBrowser } from './cdp.js';
-import { MAX_SETTINGS, maxShell } from './relay-max-shell.js';
+import { MAX_SETTINGS, PRO_SETTINGS, maxShell, proShell } from './relay-max-shell.js';
 import { ADMIN, OPERATOR, PREFIX, relayPro } from './relay-stand-in.js';
 
 const opts = { skip: browserSkip, timeout: 180000 };
 const AT = `${PREFIX}/`;
 const SECTIONS = Object.values(MAX_SETTINGS).flat().length;
+const PRO_SECTIONS = Object.values(PRO_SETTINGS).flat().length;
 const PRO = { brand: 'Relay Pro', edition: 'pro', user: { username: 'juan', role: 'admin' }, nav: [{ id: 'settings', label: 'Settings', href: '/settings' }], account: [], live: { path: '/api/pro/status', home: '/' } };
 
 test('Relay Max\'s answer is read with its sections, the addresses each item is marked on and where OBS is; Relay Pro\'s as it always was', () => {
@@ -34,10 +35,16 @@ test('Relay Max\'s answer is read with its sections, the addresses each item is 
   assert.equal(Object.hasOwn(bad, 'video'), false);
   assert.deepEqual([bad.settings, bad.files], [[{ id: 'b', label: 'B', href: '/b', covers: ['/c'] }], []]);
 
-  // Relay Pro's says none of it, whatever it carries.
+  // Relay Pro's says nothing of the Switcher, whatever it carries; its Library and its sections are read as Relay Max's are.
   const pro = readShell({ ...maxShell(PRO), edition: 'pro' });
   for (const field of ['video', 'edition']) assert.equal(Object.hasOwn(pro, field), false, field);
-  for (const item of [...pro.nav, ...pro.settings, ...pro.files]) assert.deepEqual(Object.keys(item), ['id', 'label', 'href']);
+  const own = readShell(proShell(PRO));
+  assert.deepEqual(own.nav.map((item) => item.label), ['Dashboard', 'Live', 'Chat', 'Shows', 'Library', 'Reports', 'Settings']);
+  assert.deepEqual(own.files.map((item) => item.label), ['Overlays', 'Templates', 'Media', 'Assets']);
+  assert.deepEqual([...new Set(own.settings.map((item) => item.group))], ['Streaming', 'OBS', 'Overlays', 'Server', 'You']);
+  assert.equal(sectionsAt(own, '/media', AT)?.current?.label, 'Media');
+  assert.equal(sectionsAt(own, '/connections/new/twitch', AT)?.current?.label, 'Connections');
+  assert.equal(sectionsAt(own, '/live', AT), undefined);
 });
 
 test('every page here belongs to one of the five, and to one tab or section; Relay Pro\'s are where they were', () => {
@@ -219,16 +226,43 @@ test('Relay Max: the frame is whole from the first paint, the sections in it, an
   assert.deepEqual((await seen(page)).nav.top, early.nav.top);
 });
 
-test('Relay Pro has none of it: no tabs or sections beside a page, its own Settings page with its tabs, and an unknown address opens Live', opts, async (t) => {
-  const relay = await relayPro(t, ADMIN, { header: true });
+test('Relay Pro has the same, with its own lists: seven items, the Library\'s tabs and Settings\' sections beside their pages; an unknown address opens Live', opts, async (t) => {
+  const relay = await relayPro(t, ADMIN, { header: true, routes: relaysPages });
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}${PREFIX}/#/overlays`, { width: 1280, height: 900 });
   await page.waitFor(drawn, 20000);
   const at = await seen(page);
-  assert.deepEqual([at.menu.length, at.item, at.list], [12, ['Overlays'], []]);
-  assert.equal(await page.eval('document.querySelectorAll(".sections, .sections-page").length'), 0);
+  assert.deepEqual([at.menu, at.item], [['Dashboard', 'Live', 'Chat', 'Shows', 'Library', 'Reports', 'Settings'], ['Library']]);
+  assert.deepEqual([at.list, at.section, at.h1], [['Overlays', 'Templates', 'Media', 'Assets'], ['Overlays'], ['Overlays']]);
+  assert.ok(at.nav.bottom <= at.page.top, 'the tabs are above the page');
+  // The Library goes to its first tab, a page of this app; Live and Shows are items of their own.
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".pro-nav-link")].map((a) => a.getAttribute("href"))'), ['/', '#/live', '/chat', '#/shows', '#/overlays', '/reports', '/settings']);
+  const media = await go(page, '/media');
+  assert.deepEqual([media.item, media.section, media.h1], [['Library'], ['Media'], ['Media']]);
+  assert.equal(await page.eval('document.querySelectorAll(".sections-page nav.tabs").length'), 0, 'no second row of tabs on the page itself');
+
+  // Settings: the sections at the left in their groups, "OBS" where Relay Max has "Picture".
   const settings = await go(page, '/settings/about');
-  assert.deepEqual([settings.h1, settings.list, settings.item], [['Settings'], [], ['Settings']]);
-  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] nav.tabs a")].map((a) => a.textContent)'), ['General', 'Overlays', 'Connections', 'API'], 'Relay Pro\'s one row of tabs');
+  assert.deepEqual([settings.item, settings.section, settings.h1], [['Settings'], ['Overlays'], ['Overlays']]);
+  assert.equal(settings.list.length, PRO_SECTIONS);
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".sections-group-name")].map((el) => el.textContent)'), ['Streaming', 'OBS', 'Overlays', 'Server', 'You']);
+  assert.ok(settings.nav.left < settings.page.left, 'the sections are at the left of the page');
+  assert.equal(await page.eval('document.querySelectorAll(".sections-page nav.tabs").length'), 0);
+  assert.deepEqual((await go(page, '/connections')).section, ['Connections']);
+  // Live is no page of either. Relay Pro says nothing of an address with no page: it opens Live.
+  const live = await go(page, '/live');
+  assert.deepEqual([live.item, live.list], [['Live'], []]);
+  assert.equal(await page.eval('document.querySelectorAll(".sections, .sections-page").length'), 0);
   assert.equal((await go(page, '/nope', '/live')).h1[0], 'Live');
+});
+
+test('Relay Pro, someone who is not an admin: the same menu, and in Settings the overlays\' two and their own account', opts, async (t) => {
+  const relay = await relayPro(t, OPERATOR, { header: true, routes: relaysPages });
+  const browser = await launchBrowser(t);
+  const page = await browser.open(`${relay.url}${PREFIX}/#/settings`, { width: 1280, height: 900 });
+  await page.waitFor(drawn, 20000);
+  const at = await seen(page);
+  assert.deepEqual([at.menu.length, at.item, at.list, at.section], [7, ['Settings'], ['Overlays', 'Connections', 'My account'], ['Overlays']]);
+  // Settings in the menu goes straight to their first section, a page of this app.
+  assert.equal(await page.eval('document.querySelector(".pro-nav-link[data-pro-item=settings]").getAttribute("href")'), '#/settings');
 });

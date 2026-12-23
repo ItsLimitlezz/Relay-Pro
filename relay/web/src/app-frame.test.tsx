@@ -54,10 +54,11 @@ describe('the frame while the session is being read', () => {
     expect(firstDraw({ [PERSON_STORAGE_KEY]: person('alex', 'admin'), [BUILD_STORAGE_KEY]: build.replace('null', '"<b>x</b>"') })).not.toContain('<footer');
   });
 
-  it('is an operator\'s menu for an operator: no admin page in it', () => {
+  it('is the same menu for an operator: what is for admins is not an item of it', () => {
     const out = firstDraw({ [PERSON_STORAGE_KEY]: person('sam', 'operator') });
     expect(navLabels(out)).toEqual(shellNav('operator', false).map((item) => item.label));
-    for (const label of ['Destinations', 'Accounts', 'Settings']) expect(navLabels(out)).not.toContain(label);
+    for (const label of ['Destinations', 'Accounts', 'My account']) expect(navLabels(out)).not.toContain(label);
+    expect(navLabels(out)).toContain('Settings'); // their own account, and the overlays' settings, are in it
     expect(out).toContain('aria-label="Account menu for sam"');
   });
 

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { ASSET_KINDS, type AssetItem, type AssetKind, type AssetsResponse } from '@shared/api';
-import { SHELL_ASSETS_ID } from '@shared/shell';
 import type { ProfileSummary } from '@shared/types';
-import { api } from '../api';
 import { IS_MAX } from '../edition';
+import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { FileTabs } from '../components/FileTabs';
 import { Field } from '../components/Field';
 import { PlusIcon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -32,7 +30,6 @@ import {
 } from '../state/assets';
 import { errorMessage } from '../state/errors';
 import { useProfileContext } from '../state/profile';
-import { useStudioEnabled } from '../state/shell';
 import './settings/admin.css';
 import './assets.css';
 
@@ -55,7 +52,6 @@ let nextKey = 1;
 export default function AssetsPage() {
   const { isAdmin } = useAuth();
   const { profiles } = useProfileContext();
-  const studio = useStudioEnabled();
   const [data, setData] = useState<AssetsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -89,7 +85,6 @@ export default function AssetsPage() {
       loadError={loadError}
       onReload={() => void load()}
       onDelete={remove}
-      studio={studio && !IS_MAX}
     />
   );
 }
@@ -102,8 +97,6 @@ export interface AssetsViewProps {
   loadError: string | null;
   onReload: () => void;
   onDelete: (a: AssetItem) => Promise<void>;
-  /** The Studio is on: this is a tab of Media, beside the overlays' own files. (Relay Max: a tab of the Library, whose tabs are above the page already.) */
-  studio?: boolean;
 }
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
@@ -112,19 +105,18 @@ export const ASSETS_INTRO = IS_MAX
   ? 'Files your scenes use, kept on this server: colour LUTs, fonts, pictures, video and sound.'
   : 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
 
-export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
+export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete }: AssetsViewProps) {
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>{studio ? 'Media' : 'Assets'}</h1>
+          <h1>Assets</h1>
           <p>
             {ASSETS_INTRO}{' '}
             {isAdmin ? 'Upload a file, name it and choose which profile it is for.' : 'Only admins can upload or delete files.'}
           </p>
         </div>
       </div>
-      {studio && <FileTabs current={SHELL_ASSETS_ID} />}
 
       {isAdmin && <UploadCard profiles={profiles} onUploaded={onReload} />}
 
