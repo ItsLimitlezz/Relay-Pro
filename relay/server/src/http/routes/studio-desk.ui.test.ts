@@ -1,12 +1,17 @@
-// Relay Max: the Studio's page in Chromium (web/src/pages/StudioDeskPage.tsx), at a desktop and a
-// phone width, over Relay's own routes and an engine played by FakeObs (studio/desk-test-helpers.ts).
-// A show is made ready and run with nothing but this page: a scene, a camera in it, a take, the
-// sound, something someone else changed. What it holds on the way: nothing scrolls sideways, a
-// finger can press everything on a phone (44 px), the keyboard's focus is never lost, the engine is
-// not named, and the page throws no error.
+// Relay Max: the Studio's page in Chromium (web/src/pages/StudioDeskPage.tsx), over Relay's own
+// routes, its real /obs/ proxy, an engine played by FakeObs (studio/desk-test-helpers.ts) and a small
+// page in the place of the Switcher's own.
+// The full Switcher: it fills the window under the slim bar, nothing scrolls, it has no header of its
+// own whether its build knows ?embed=1 or not, its links leave the frame, the dock beside it takes
+// room and never covers it, and what a person chose is remembered for them.
+// The simple view: a show is made ready and run with nothing but this page. What it holds on the
+// way: nothing scrolls sideways, a finger can press everything on a phone (44 px), the keyboard's
+// focus is never lost, the engine is not named, and the page throws no error.
 // DESK_SHOTS_DIR=<folder> saves screenshots. Skipped with CI_NO_BROWSER=1.
 
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -21,14 +26,22 @@ import type { AppServices } from '../../services.js';
 import { FakeEngine } from '../../studio/desk-test-helpers.js';
 import { bindObs } from '../../studio/obs.js';
 import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
-import { freePort } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
 import { bundleWebUi } from './web-ui-test-helpers.js';
 
 const SHOTS = process.env.DESK_SHOTS_DIR ?? '';
 /** The page reads the state once a second. */
 const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 8000 });
-const ROOT = path.resolve(import.meta.dirname, '../../../..');
+
+/** The Switcher's page as its server sends it (headers and the names of its parts are the real ones'). An older build draws Relay's header whatever it is asked. */
+function switcherPage(knowsEmbed: boolean, url: string): string {
+  const embedded = knowsEmbed && new URL(url, 'http://x').searchParams.get('embed') === '1';
+  const header = embedded ? '' : '<header class="pro-topbar">Relay Max menu</header>';
+  const footer = embedded ? '' : '<footer class="pro-app-footer">version</footer>';
+  return `<!doctype html><html class="supervised relay-shell"><head><meta charset="utf-8"><title>Switcher</title><link rel="stylesheet" href="look.css"></head><body>${header}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
+}
+const LOOK = `body{margin:0;background:#123;color:#fff}html{--pro-topbar-h:0px}html.relay-shell{--pro-topbar-h:96px}.pro-topbar{height:var(--pro-topbar-h)}.pro-app-footer{height:60px}.app{height:calc(100dvh - var(--pro-topbar-h));background:#1d5c63}`;
+const SCRIPT = `document.getElementById('make').onclick = () => location.assign('/recordings'); document.documentElement.dataset.hash = location.hash;`;
 
 describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)', () => {
   let dir: string;
@@ -43,17 +56,21 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   let page: Page;
   let errors: string[];
   let token: string;
+  let userId: string;
+  let web: http.Server;
+  let knowsEmbed = true;
 
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-desk-ui-'));
     const webDir = path.join(dir, 'web');
-    // The menu's branch gives the Studio its address, `/`; where that is not merged yet, it stands in for the dashboard here.
-    await bundleWebUi(webDir, [
-      {
-        name: 'the-studio-at-home',
-        setup: (b) => b.onResolve({ filter: /^\.\/pages\/DashboardPage$/ }, (args) => (args.importer.endsWith('App.tsx') ? { path: path.join(ROOT, 'web/src/pages/StudioDeskPage.tsx') } : null)),
-      },
-    ]);
+    await bundleWebUi(webDir);
+    web = http.createServer((req, res) => {
+      const at = new URL(req.url!, 'http://x').pathname;
+      const [type, body] = at === '/look.css' ? ['text/css', LOOK] : at === '/page.js' ? ['text/javascript', SCRIPT] : ['text/html; charset=utf-8', switcherPage(knowsEmbed, req.url!)];
+      res.writeHead(200, { 'content-type': type, 'content-security-policy': "default-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'self'" });
+      res.end(body);
+    });
+    await new Promise<void>((r) => web.listen(0, '127.0.0.1', r));
     fake = new FakeObs('engine', null);
     await fake.ready();
     vi.stubEnv('WEB_DIR', webDir);
@@ -62,13 +79,14 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     const dataDir = path.join(dir, 'data');
     services = await createServices(loadConfig({ DATA_DIR: dataDir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
     await services.orchestrators.init();
-    child = await startTestObs({ dataDir, webPort: await freePort(), wsPort: fake.port, users: () => services.repos.users.list(), restartMs: 6000 });
+    child = await startTestObs({ dataDir, webPort: (web.address() as AddressInfo).port, wsPort: fake.port, users: () => services.repos.users.list(), restartMs: 6000 });
     bindObs(services, child.obs);
     fake.password = child.obs.wsPassword();
     app = await buildApp(services, null);
     base = await app.listen({ host: '127.0.0.1', port: 0 });
     slot = (await guestFeedsOf(services)!.create('default', 'Stage camera')).slot;
     const user = services.repos.users.create({ username: 'desk-admin', passwordHash: 'x', role: 'admin' });
+    userId = user.id;
     token = services.repos.authSessions.create(user.id, { ip: null, userAgent: null }).token;
     browser = await chromium.launch();
     if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -79,24 +97,28 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     await browser?.close();
     await app?.close();
     await child?.obs.stop();
+    web?.closeAllConnections();
+    web?.close();
     await fake?.close();
     await services?.orchestrators.shutdown();
     if (services) closeAppDatabase(services);
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
-  }, 60_000);
+  }, 120_000);
 
   beforeEach(() => {
     engine = new FakeEngine(fake);
+    knowsEmbed = true;
     errors = [];
   });
   afterEach(async () => {
     await page?.context().close();
   });
 
-  async function open(viewport: { width: number; height: number }): Promise<void> {
+  async function open(viewport: { width: number; height: number }, prefs: Record<string, unknown> | null = null): Promise<void> {
     // A picture a person can tell from black in the screenshots.
     const context = await browser.newContext({ viewport, colorScheme: 'dark', hasTouch: viewport.width < 600 });
     await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+    if (prefs) await context.addInitScript(`localStorage.getItem('relaypro.desk.${userId}') ?? localStorage.setItem('relaypro.desk.${userId}', ${JSON.stringify(JSON.stringify(prefs))})`);
     page = await context.newPage();
     page.on('pageerror', (err) => errors.push(err.message));
     if (!engine.picture.includes('real')) {
@@ -119,8 +141,183 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   const scenes = () => page.getByRole('list', { name: 'Scenes' }).locator('.desk-row-name').allInnerTexts();
   const focused = () => page.evaluate<string>(`document.activeElement === document.body ? 'nothing' : document.activeElement.getAttribute('aria-label') || document.activeElement.textContent`);
 
+  /** Where things are, in px of the window. */
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  /** The part of the room under the bar that `area` px² are. */
+  const share = async (area: number): Promise<number> => {
+    const bar = await box('.desk-bar');
+    const { width, height } = page.viewportSize()!;
+    return area / (width * (height - bar.y - bar.height));
+  };
+  const scrolls = () => page.evaluate<boolean[]>(`(() => { const d = document.documentElement; return [d.scrollWidth > innerWidth, d.scrollHeight > innerHeight]; })()`);
+  const framed = () => page.frameLocator('.desk-switcher-frame');
+  const switcherShown = () => page.locator('[data-testid="desk-switcher"][data-holds="switcher"]').waitFor();
+  const SIZES = [
+    { width: 1288, height: 962 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ];
+
+  it('the full Switcher is what opens: it has the window under one slim bar, without a header or a scrollbar of its own', async () => {
+    for (const [i, size] of SIZES.entries()) {
+      knowsEmbed = i !== 0; // an older build, which draws its header, looks the same
+      await open(size);
+      await switcherShown();
+      const where = `full-${size.width}`;
+      const bar = await box('.desk-bar');
+      const frame = await box('.desk-switcher-frame');
+      expect([where, bar.y, bar.height <= 48]).toEqual([where, 96, true]);
+      expect([where, frame.x, Math.round(frame.y - bar.y - bar.height)]).toEqual([where, 0, 0]);
+      // The dock starts where the frame ends: open from 1600 px, else a thin rail.
+      const dock = await box('.desk-dock');
+      expect([where, dock.x, dock.width]).toEqual([where, frame.x + frame.width, size.width >= 1600 ? 288 : 34]);
+      // The dock is meant to be there from 1600 px; with it the Switcher has the rest, closed all but its rail.
+      expect([where, (await share((frame.width + (await box('.desk-dock')).width) * frame.height)) >= 0.95]).toEqual([where, true]);
+      if (size.width >= 1600) {
+        expect([where, (await share(frame.width * frame.height)) >= 0.82]).toEqual([where, true]);
+        await at(`${where}-dock`);
+        await button('Overlays, chat, destinations and cameras').click();
+        await soon(async () => (await box('.desk-dock')).width).toBe(34);
+      }
+      const now = await box('.desk-switcher-frame');
+      expect([where, (await share(now.width * now.height)) >= 0.85]).toEqual([where, true]);
+      expect([where, await scrolls()]).toEqual([where, [false, false]]);
+      expect([where, await framed().locator('.pro-topbar').isVisible().catch(() => false), await framed().locator('.pro-app-footer').isVisible().catch(() => false)]).toEqual([where, false, false]);
+      const app = (await framed().locator('.app').boundingBox())!;
+      expect([where, app.y, app.height, app.width]).toEqual([where, now.y, now.height, now.width]);
+      expect(await page.locator('.app-footer').innerText()).toContain('licences and source');
+      await at(where);
+      await page.context().close();
+    }
+  }, 120_000);
+
+  it('the slim bar is one row while a show runs and is recorded too, with everything in it to be seen', async () => {
+    await open(SIZES[0]!);
+    // This engine says nothing about recording: here it says it records.
+    await page.route('**/api/system/obs', async (route) => {
+      const answer = await route.fetch();
+      const status = (await answer.json()) as { health: Record<string, unknown> | null };
+      if (status.health) status.health.record = { active: true, paused: false, timecode: '00:12:34.000' };
+      await route.fulfill({ response: answer, json: status });
+    });
+    await page.getByRole('switch', { name: 'Test mode' }).click();
+    await soon(() => page.getByRole('switch', { name: 'Test mode' }).getAttribute('aria-checked')).toBe('true');
+    await button('Go live').click();
+    await page.locator('.status-card:not(.is-offline)').waitFor();
+    await page.locator('[data-testid="record-control"][data-state="recording"]').waitFor({ timeout: 15_000 });
+    for (const width of [1920, 1440, 1288, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect([width, (await box('.desk-bar')).height <= 48]).toEqual([width, true]);
+      // One after the other, none over the next, and all inside the window.
+      const parts = await page.evaluate<[number, number][]>(`[...document.querySelectorAll('.desk-bar :is(.status-label, .test-switch, .status-actions > .btn, .status-record-state, .status-record-actions > *, .desk-views)')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; })`);
+      expect([width, parts.length >= 6, parts.every(([left, right], i) => left >= (parts[i - 1]?.[1] ?? 0) && right <= width)]).toEqual([width, true, true]);
+      if (width === 1288) await at('full-live-and-recording');
+    }
+    await page.locator('.status-actions .btn').click();
+    await page.locator('.status-actions .btn').click();
+    await page.locator('.status-card.is-offline').waitFor({ timeout: 15_000 });
+    await page.getByRole('switch', { name: 'Test mode' }).click();
+    expect(errors).toEqual([]);
+  }, 120_000);
+
+  it('what leaves the Switcher takes the whole window; its own pages stay in the frame', async () => {
+    await open(SIZES[0]!);
+    await switcherShown();
+    await framed().getByRole('link', { name: 'Mixer' }).click();
+    await soon(() => framed().locator('html').evaluate((e) => e.ownerDocument.location.hash)).toBe('#mixer');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await framed().getByRole('link', { name: 'Library' }).click();
+    await page.waitForURL('**/library');
+    await page.goBack();
+    await switcherShown();
+    await framed().getByRole('button', { name: 'Make an overlay' }).click(); // a script's location.assign
+    await page.waitForURL('**/recordings');
+    // An overlay to put in a scene is handed on to the Switcher.
+    await page.goto(`${base}/#add-overlay=abc123`);
+    await switcherShown();
+    expect(await framed().locator('html').getAttribute('data-hash')).toBe('#add-overlay=abc123');
+    await soon(() => new URL(page.url()).hash).toBe('');
+    expect(errors).toEqual([]);
+    // Its own address still is its own page, header and all.
+    await page.goto(`${base}/obs/`);
+    expect(await page.locator('.pro-topbar').isVisible()).toBe(true);
+  }, 120_000);
+
+  it('the dock: opened, made wider by dragging and with the keys, closed; and the view: all remembered for this person', async () => {
+    await open(SIZES[1]!);
+    await switcherShown();
+    const dock = button('Overlays, chat, destinations and cameras');
+    expect(await dock.getAttribute('aria-expanded')).toBe('false');
+    expect(await page.getByTestId('desk-side').count()).toBe(0); // never opened: it asks for nothing
+    await dock.click();
+    await page.getByTestId('desk-side').waitFor();
+    const edge = page.getByRole('separator', { name: 'Width of the dock' });
+    const drag = async (by: number) => {
+      const b = (await edge.boundingBox())!;
+      await page.mouse.move(b.x + 3, b.y + 300);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 3 + by / 2, b.y + 300, { steps: 4 });
+      await page.mouse.move(b.x + 3 + by, b.y + 300, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(-100); // over the frame, which must not take the pointer
+    expect((await box('.desk-dock')).width).toBe(388);
+    await drag(60);
+    expect((await box('.desk-dock')).width).toBe(328);
+    await edge.focus();
+    await page.keyboard.press('ArrowLeft');
+    expect((await box('.desk-dock')).width).toBe(344);
+    const frame = await box('.desk-switcher-frame');
+    expect([frame.width, await scrolls()]).toEqual([1440 - 344, [false, false]]);
+    await at('full-dock-open');
+    await page.reload();
+    await switcherShown();
+    expect((await box('.desk-dock')).width).toBe(344);
+    await dock.click();
+    expect(await page.getByTestId('desk-side').isVisible()).toBe(false);
+    await button('Simple view').click();
+    await page.locator('[data-view="simple"]').waitFor();
+    await page.reload();
+    await page.locator('[data-view="simple"]').waitFor();
+    expect(await dock.getAttribute('aria-expanded')).toBe('false');
+    // Someone else at this computer has their own.
+    expect(await page.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('relaypro.desk.'))`)).toEqual([`relaypro.desk.${userId}`]);
+    await button('Full Switcher').click();
+    await switcherShown();
+  }, 120_000);
+
+  it('the simple view: the two screens as wide as the window, the docks under them down to its bottom', async () => {
+    const wide = engine.addScene('Wide');
+    engine.addScene('Interview');
+    engine.put(wide, engine.addInput('Stage camera', 'ctd_relay_feed_source', { feed: `guest/${slot}` }));
+    for (const size of [...SIZES, { width: 1024, height: 768 }, { width: 1288, height: 640 }]) {
+      await open(size, { view: 'simple' });
+      await soon(scenes).toEqual(['Wide', 'Interview']);
+      const where = `simple-${size.width}x${size.height}`;
+      const work = await box('.desk-work');
+      const [preview, program] = [await box('.is-preview .desk-frame'), await box('.is-program .desk-frame')];
+      expect([where, (preview.width / preview.height).toFixed(2), await scrolls()]).toEqual([where, '1.78', [false, false]]);
+      if (size.width < 1100) {
+        expect([where, program.y > preview.y + preview.height, preview.width / work.width > 0.95]).toEqual([where, true, true]);
+      } else {
+        expect([where, program.y]).toEqual([where, preview.y]);
+        // Nothing left over: the pictures have the width (or, in a low window, the height that is there), and the docks the rest.
+        if (size.height > 800) {
+          expect([where, (preview.width + program.width) / work.width > 0.94]).toEqual([where, true]);
+          const docks = await Promise.all((await page.locator('.desk-columns .desk-panel').all()).map(async (d) => (await d.boundingBox())!));
+          expect([where, docks.length, docks.every((d) => d.y + d.height > work.y + work.height - 12)]).toEqual([where, 3, true]);
+          expect([where, (await share(work.width * work.height)) >= (size.width >= 1600 ? 0.82 : 0.85)]).toEqual([where, true]);
+        }
+      }
+      // Nothing is narrower than what is in it.
+      expect([where, await page.evaluate(`[...document.querySelectorAll('.desk-columns .desk-panel, .desk-screen, .desk-bar')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className)`)]).toEqual([where, []]);
+      await at(where);
+      await page.context().close();
+    }
+  }, 120_000);
+
   it('desktop: from nothing to a show on Program, with the keyboard kept in its place', async () => {
-    await open({ width: 1280, height: 900 });
+    await open({ width: 1280, height: 900 }, { view: 'simple' });
     // No scene: one thing to do.
     await button('Make a scene').click();
     await page.getByRole('dialog').getByLabel('Name').fill('Wide');
@@ -192,13 +389,14 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     await soon(focused).not.toBe('nothing');
     expect(await button('Remove').first().getAttribute('aria-disabled')).toBe('true'); // what is left on Preview is on Program
     await at('desktop-4-end');
-  }, 60_000);
+  }, 120_000);
 
   it('phone: the screens on top, the columns as tabs under them, and a finger can press everything', async () => {
     const wide = engine.addScene('Wide');
     engine.addScene('Interview with a guest whose name is long');
     engine.put(wide, engine.addInput('Stage camera', 'ctd_relay_feed_source', { feed: `guest/${slot}` }));
     await open({ width: 390, height: 844 });
+    expect(await page.getByTestId('studio-desk').getAttribute('data-view')).toBe('simple'); // the full one has no room here
     await soon(scenes).toEqual(['Wide', 'Interview with a guest whose name is long']);
     /** Every control on screen and in the page's own part: at least 44 px high and wide, counting the larger area some have around them. */
     const small = () =>
@@ -220,24 +418,45 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     expect(await small()).toEqual([]);
     await at('phone-2-sound');
     await page.getByRole('tab', { name: 'Overlays, chat' }).click();
-    expect(await page.getByRole('tabpanel').count()).toBe(1);
+    expect(await page.locator('.desk-columns > [role="tabpanel"]:visible').count()).toBe(1); // (what is in it has tabs of its own)
     await page.getByRole('tab', { name: 'Scenes' }).click();
     await button('Add…').click();
     await page.getByRole('tab', { name: 'Other' }).click();
     await at('phone-3-add');
-  }, 60_000);
+    // The full one can be had.
+    await page.keyboard.press('Escape');
+    await button('Full Switcher').click();
+    await switcherShown();
+    expect(await scrolls()).toEqual([false, false]);
+    expect((await box('.desk-switcher-frame')).width).toBe(390);
+    expect(await small()).toEqual([]);
+    await at('phone-4-full');
+  }, 120_000);
 
   it('video stops: it is said with a way out, the rest of the page stays, and the scenes come back by themselves', async () => {
     engine.addScene('Wide');
-    await open({ width: 1280, height: 900 });
+    await open({ width: 1280, height: 900 }, { view: 'simple' });
     await soon(scenes).toEqual(['Wide']);
     await child.crash();
     const notice = page.getByTestId('desk-notice');
     await notice.waitFor({ timeout: 15_000 });
     await at('desktop-5-video-gone');
-    expect(await page.getByTestId('desk-side').count()).toBe(1);
+    expect(await button('Overlays, chat, destinations and cameras').count()).toBe(1);
     expect(await button('Go live').count()).toBe(1);
     await notice.waitFor({ state: 'detached', timeout: 20_000 });
     await soon(scenes).toEqual(['Wide']);
-  }, 60_000);
+  }, 120_000);
+
+  it('video stops under the full Switcher: the same words in its place, and it comes back by itself', async () => {
+    await open(SIZES[0]!);
+    await switcherShown();
+    await child.crash();
+    const notice = page.getByTestId('desk-notice');
+    await notice.waitFor({ timeout: 15_000 });
+    expect(await page.locator('iframe').count()).toBe(0);
+    expect(await scrolls()).toEqual([false, false]);
+    await at('full-video-gone');
+    await notice.waitFor({ state: 'detached', timeout: 20_000 });
+    await switcherShown();
+  }, 120_000);
 });

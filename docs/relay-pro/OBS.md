@@ -330,9 +330,28 @@ the real Overlay as the Studio, a pretend engine behind `api/obs-fake`), `shell.
 `relay/server/src/api/obs-builtin.test.ts`, and for the Studio's side
 `overlay/test/ui-switcher-add.test.js` (Chromium) and `overlay/test/relay-max-share.test.js`.
 
+## The full Switcher in the Studio
+
+Relay Max's page `/` ([ONE-SCREEN.md](ONE-SCREEN.md)) shows the engine's own page in a frame of the
+same origin (`relay/web/src/components/desk/DeskSwitcher.tsx`), at `/obs/?embed=1`: the page then
+draws no header, banner or footer and fills its window. `/obs/` without it is the same page on its
+own address, as before.
+
+- **A build that doesn't know `?embed=1`** draws its header as ever. Relay takes it away from
+  outside: the frame is of its own origin, so the Studio adds a few style rules to the page
+  (`switcher-embed.ts`). A browser without constructed style sheets shows the header twice; nothing
+  else differs.
+- **Who may frame what.** The engine's page says `frame-ancestors 'self'` and has no
+  `X-Frame-Options`; the proxy passes both on. Relay's own pages can't be framed, but for the one
+  Relay answers at `/obs/` while video is away. A browser that says it loads a frame
+  (`Sec-Fetch-Dest: iframe`) gets JSON there, and the Studio around it says what is wrong.
+- **What leaves the Switcher** (a link to the Library, "Make or edit overlays…") takes the whole
+  window. `/#add-overlay=<id>` is handed on to the page, as `/obs/#add-overlay=<id>` is on its own.
+- **The pairing banner and the licence line** are the Studio's, as the framed page has neither.
+
 ## The Studio's scenes, screens and sound
 
-Relay Max's page `/` ([ONE-SCREEN.md](ONE-SCREEN.md)) works the engine through Relay's own routes
+The Studio's simple view works the engine through Relay's own routes
 under `/api/system/desk` (shapes and list: `relay/shared/desk.ts`), for admins and operators; a Relay
 without the engine answers 404. The browser never speaks to the engine for it.
 

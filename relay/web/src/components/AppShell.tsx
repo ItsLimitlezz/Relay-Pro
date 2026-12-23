@@ -3,6 +3,7 @@ import type { VersionResponse } from '@shared/api';
 import { REPO_URL, SHELL_ASSETS_ID, SHELL_MEDIA_ID, SHELL_NAV, shellAccountLinks, shellCurrent, shellNav, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
 import { EDITION, IS_MAX, PRODUCT_NAME } from '../edition';
 import type { Role, SessionStatus } from '@shared/types';
+import { VIDEO } from '@shared/words';
 import { api } from '../api';
 import { isServerPage, Link, useRoute } from '../router';
 import { useAuth } from '../state/auth';
@@ -183,6 +184,9 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
   );
 }
 
+/** Relay Max: where the Switcher's licences and source are. */
+const SWITCHER_SOURCE_URL = 'https://github.com/ItsLimitlezz/ctd-obs';
+
 const ASSETS_PATH = SHELL_NAV.find((i) => i.id === SHELL_ASSETS_ID)?.href;
 
 /** "v0.1.0 · build d6b0c9e (Oct 17, 01:30)" — which server build is running, so tests name it. */
@@ -203,6 +207,7 @@ export function versionLabel(v: VersionResponse): { version: string; build: stri
  * page load; the server's answer takes its place.
  */
 function AppFooter() {
+  const onStudio = useRoute().name === 'studio'; // Relay Max
   const [info, setInfo] = useState<VersionResponse | null>(() => readBuild());
   const connected = useLiveStatus();
   // Re-read after the live connection comes back: that's when an updated server restarted.
@@ -234,6 +239,15 @@ function AppFooter() {
         label.build
       )}{' '}
       · API {info.apiRevision}
+      {/* The Switcher's page has this line itself; framed in the Studio it has no footer (the GPL asks for it wherever it is offered). */}
+      {IS_MAX && onStudio && (
+        <>
+          {' '}· The {VIDEO} engine is free software (GNU GPL):{' '}
+          <a href={SWITCHER_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+            licences and source
+          </a>
+        </>
+      )}
     </footer>
   );
 }
