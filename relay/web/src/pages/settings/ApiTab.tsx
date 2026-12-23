@@ -7,6 +7,7 @@ import type {
   ObsRelayTestResult,
   UpdateObsRelayRequest,
 } from '@shared/api';
+import type { InputSource } from '@shared/obs-local';
 import { REPO_URL } from '@shared/shell';
 import { SWITCHER, VIDEO } from '@shared/words';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
@@ -948,9 +949,15 @@ export function ConnectedAppsCard({
   );
 }
 
+/** The app id of the OBS that runs on the server (server/src/api/obs-local.ts). */
+const OWN_OBS: InputSource = 'ctd-obs-server';
+
 function AppRow({ app: a, profiles, now, onRemove }: { app: ConnectedApp; profiles: Profiles; now: number; onRemove: (a: ConnectedApp) => Promise<void> }) {
   const groups = groupResources(a.resources, profiles);
   const link = safeHttpUrl(a.baseUrl);
+  // Relay Max's own OBS is a part of it: the names it has in the API say nothing to anyone, and once
+  // removed it would be back by itself.
+  const own = IS_MAX && a.id === OWN_OBS;
   return (
     <li className="item-row">
       <div className="item-main is-top">
@@ -963,13 +970,13 @@ function AppRow({ app: a, profiles, now, onRemove }: { app: ConnectedApp; profil
             <Badge tone={a.online ? 'success' : 'neutral'} dot>
               {a.online ? 'Online' : 'Offline'}
             </Badge>
-            {a.kind && <Badge>{a.kind}</Badge>}
-            {a.version && <span className="faint small">v{a.version}</span>}
+            {a.kind && !own && <Badge>{a.kind}</Badge>}
+            {a.version && !own && <span className="faint small">v{a.version}</span>}
           </div>
           <div className="item-sub">
             <TokenProfile profileId={a.profileId} profiles={profiles} />
             {!a.online && <span>{appStatusText(a, now)}</span>}
-            <code className="small">{a.id}</code>
+            {!own && <code className="small">{a.id}</code>}
             {link && (
               <a href={link} target="_blank" rel="noopener noreferrer">
                 Open app
@@ -989,17 +996,19 @@ function AppRow({ app: a, profiles, now, onRemove }: { app: ConnectedApp; profil
           )}
         </div>
       </div>
-      <div className="item-actions">
-        <ConfirmButton
-          size="sm"
-          variant="ghost"
-          confirmLabel="Remove? It can register again"
-          title="Unregister the app. To disconnect it for good, revoke its token."
-          onConfirm={() => onRemove(a)}
-        >
-          Remove
-        </ConfirmButton>
-      </div>
+      {!own && (
+        <div className="item-actions">
+          <ConfirmButton
+            size="sm"
+            variant="ghost"
+            confirmLabel="Remove? It can register again"
+            title="Unregister the app. To disconnect it for good, revoke its token."
+            onConfirm={() => onRemove(a)}
+          >
+            Remove
+          </ConfirmButton>
+        </div>
+      )}
     </li>
   );
 }

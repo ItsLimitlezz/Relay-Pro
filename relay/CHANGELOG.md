@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: its own parts, without the names they have inside.** No API revision, no database schema
+change. Relay Pro is unchanged.
+
+### Fixed
+- **The audit log says "system" for what the server did by itself to overlays and shows,** as it does for
+  the rest. It said "relay-pro".
+- **Settings › API lists Relay Max's own OBS as "OBS",** and no longer with "ctd-obs-plugin",
+  "ctd-obs-server", a version that is not OBS's, and a Remove button that had no lasting effect.
+
 **Relay Max: more picture, and overlays that fit it.** No API revision, no database schema change.
 Relay Pro's header and pages are unchanged.
 
