@@ -16,5 +16,5 @@
     "outDir": "dist"
   },
   "include": ["server/src", "shared"],
-  "exclude": ["**/*.test.ts", "**/test-helpers.ts", "**/test-utils.ts", "node_modules", "dist", "web"]
+  "exclude": ["**/*.test.ts", "**/test-helpers.ts", "**/*-test-helpers.ts", "**/test-utils.ts", "node_modules", "dist", "web"]
 }
