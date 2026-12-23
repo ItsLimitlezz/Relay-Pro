@@ -124,6 +124,10 @@ export function reportSchemas(): Record<string, unknown> {
         endedAt: n('string'),
         endedByRestart: { type: 'boolean' },
         testMode: { type: 'boolean' },
+        show: {
+          oneOf: [{ type: 'object', required: ['id', 'name'], properties: { id: { type: 'string' }, name: { type: 'string' } } }, { type: 'null' }],
+          description: 'The show the stream was for, by the name it had then; null = none, or not known',
+        },
         title: { type: 'string' },
         lastTitle: { type: 'string' },
         platforms: { type: 'array', items: { type: 'string', enum: PLATFORM_IDS } },

@@ -24,6 +24,7 @@ restart is a new report.
 | What | How often | Notes |
 |---|---|---|
 | Title | every change, with the time | |
+| Show | at the start, then every minute | the show it was for, by its name then (below) |
 | Test mode | once | Test-mode streams are left out of date-range totals and leaderboards unless you include them |
 | Destinations | once per destination | platform, name, canvas (landscape/vertical), Twitch Dual Format mode |
 | Live periods | each start and end | a recovery (the platform ended the live and Relay made a fresh one) starts a new period |
@@ -42,6 +43,20 @@ database writes are queued and written together in one transaction right after (
 people every 30 s with the viewer sample), so a busy chat costs no database work while messages are
 passed on. If Relay stops abruptly, up to the last 30 s of chat counts can be missing from that
 report.
+
+## The show
+
+A report names the show its stream was for. Relay asks its own overlay half for the shows and takes
+the one that profile feeds **on the night the stream started** (`server/src/reports/show.ts`):
+
+1. a show that found this stream by itself (its `foundStream`);
+2. else the one whose go-live is nearest to the stream's start: on the show's own night (which runs to
+   its day boundary, normally noon the next day), or within 90 minutes of its go-live;
+3. of two as near, the one that is running. Still two: no show, rather than a guess.
+
+It is asked again every minute, so a show made or renamed during the stream counts. Once known it
+stays, whatever happens to the show later. With the overlays off, or not answering, a report has no
+show; recording and streaming never wait for the answer.
 
 ## Audience
 
@@ -134,7 +149,7 @@ frozen header row and column widths; dates are real Excel dates, durations real 
 
 | Sheet | One row per |
 |---|---|
-| Summary | stream (+ "All streams" for a range) |
+| Summary | stream, its show in the last column (+ "All streams" for a range) |
 | Per platform | stream and platform, plus Total |
 | Viewers | 30 s sample: a column per platform + Total; a line chart beside it (one stream) |
 | Chat per minute | minute and platform |
@@ -153,7 +168,8 @@ spreadsheet formula (`=`, `+`, `-`, `@`) are prefixed with `'` so a spreadsheet 
 Reports live in `app.db` (DATA_DIR) in tables named `report_*` and `audience_*`, with their own
 schema version in `reports_meta`. The main schema (`PRAGMA user_version`) stays at **v4**, so
 rolling back to 0.2.40 or earlier still starts: older versions ignore these tables. Updating again
-continues where it left off. Back them up with `app.db` as usual.
+continues where it left off. A version that has stream reports but older tables than these (r2 added
+the show) starts too, with reports off until the newer one runs again. Back them up with `app.db` as usual.
 
 Size, measured on a simulated 90-minute stream on 6 destinations (`npx tsx scripts/report-sample.ts`):
 about 470 KiB in `app.db`, most of it viewer samples. Plan on **about 25–30 KiB per destination

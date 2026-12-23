@@ -18,6 +18,7 @@ import { unzip } from './zip.js';
 /** SHA-256 of each shipped report migration step. A shipped step must never change. */
 const SHIPPED_REPORT_STEPS = [
   '45ac820555b7790081dd9870d0173d3fe43a043052643b8c4a81cb1dcfd66816', // r1: sessions, samples, chat, feeds, audience
+  'd88ba42bafc4dda39ff2c114e5cbd4d0fe227c9b691ec47710e01a0ada036a02', // r2: the show a stream was for
 ];
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -39,6 +40,14 @@ describe('report tables (schema.ts)', () => {
     expect(tables).toEqual(expect.arrayContaining(['report_sessions', 'report_viewer_samples', 'report_chat_minutes', 'audience_users', 'audience_stream']));
     migrateReports(db); // idempotent
     expect(reportSchemaVersion(db)).toBe(REPORT_MIGRATIONS.length);
+  });
+
+  it('r1 tables with streams in them become r2: the streams stay, with no show', () => {
+    const db = openDatabase(':memory:');
+    migrateReports(db, REPORT_MIGRATIONS.slice(0, 1));
+    db.prepare("INSERT INTO report_sessions (id, profile_id, started_at, ended_at, last_seen_at) VALUES ('old', 'default', ?, ?, ?)").run(iso(T0), iso(T0 + MIN), iso(T0 + MIN));
+    const rig = createRig({ db });
+    expect(listSessions(rig.reports.context(), {}).map((s) => [s.id, s.show])).toEqual([['old', null]]);
   });
 
   it('shipped steps never change', () => {

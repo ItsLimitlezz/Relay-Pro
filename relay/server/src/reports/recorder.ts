@@ -12,6 +12,7 @@
 //   each destination's live periods, recoveries, errors, retries and blocked states;
 // - viewers of every destination every 30 s and whenever the count changes (unknown = null);
 // - chat per platform per minute (messages, events, joins, distinct chatters) and per session;
+// - the show it is for, when there is one (show.ts), asked at the start and every minute;
 // - each feed's codec, resolution, fps, bitrate and keyframe interval per minute, online or not;
 // - with audience tracking on: per user per stream, messages, joins, other events, first/last
 //   message time, and presence where a platform reports it (presence.ts). Never message text.
@@ -22,10 +23,13 @@ import { DEFAULT_REPORT_SETTINGS, type ReportEvent, type ReportSettings } from '
 import { apiUserId } from '../api/chat-map.js';
 import type { EventBus } from '../events.js';
 import { redactSecretsInText } from '../media/redact.js';
+import type { ShowProvider } from './show.js';
 import type { AudienceActivity, AudienceIdentity, ChatDelta, ReportStore } from './store.js';
 
 export const VIEWER_SAMPLE_MS = 30_000;
 export const PRESENCE_SAMPLE_MS = 5 * 60_000;
+/** The show can be made, renamed or found by the stream after it started. */
+export const SHOW_SAMPLE_MS = 60_000;
 export const RETENTION_CHECK_MS = 6 * 3600_000;
 /** Retention deletes this many streams per transaction, and works for at most this long before yielding. */
 export const RETENTION_BATCH = 20;
@@ -53,6 +57,7 @@ export interface RecorderOptions {
   /** Current session snapshots, read at start() (sessions already running). */
   sessions?: () => SessionState[];
   presence?: PresenceProvider | null;
+  show?: ShowProvider | null;
   now?: () => number;
   /** false in tests: call tick() / presenceTick() / retention() by hand. */
   timers?: boolean;
@@ -86,9 +91,12 @@ interface FeedAcc {
 interface Active {
   id: string;
   profileId: string;
+  startedAt: string;
   title: string;
   testMode: boolean;
   audienceMarked: boolean;
+  show: { id: string; name: string } | null;
+  askingShow: boolean;
   dests: Map<string, DestTrack>;
   chat: Map<PlatformId, ChatAcc>;
   feeds: Map<Feed, FeedAcc>;
@@ -140,6 +148,7 @@ export class ReportRecorder {
   private readonly active = new Map<string, Active>(); // by profile id
   private readonly offs: (() => void)[] = [];
   private readonly timers: ReturnType<typeof setInterval>[] = [];
+  /** Ends what is being asked (presence, the show) at close. */
   private readonly presenceCtl = new AbortController();
   private presenceRunning = false;
   private readonly now: () => number;
@@ -181,6 +190,7 @@ export class ReportRecorder {
       };
       every(VIEWER_SAMPLE_MS, () => this.tick());
       every(PRESENCE_SAMPLE_MS, () => void this.presenceTick());
+      every(SHOW_SAMPLE_MS, () => void this.showTick());
       every(RETENTION_CHECK_MS, () => this.retention());
     }
   }
@@ -265,6 +275,28 @@ export class ReportRecorder {
       });
     }
     this.drain();
+  }
+
+  /** Every minute: which show each stream is for. */
+  async showTick(): Promise<void> {
+    await Promise.all([...this.active.values()].map((a) => this.askShow(a)));
+  }
+
+  /** Never throws. A stream keeps the last show it was known to be for (one deleted since, or nobody to ask). */
+  private async askShow(a: Active): Promise<void> {
+    const provider = this.o.show;
+    if (!provider || a.askingShow) return;
+    a.askingShow = true;
+    try {
+      const show = await provider(a.profileId, Date.parse(a.startedAt), this.presenceCtl.signal);
+      if (!show || this.closed || (a.show?.id === show.id && a.show.name === show.name)) return;
+      a.show = show;
+      this.write(() => this.o.store.setShow(a.id, show));
+    } catch (err) {
+      this.o.log.debug({ sessionId: a.id, error: err instanceof Error ? err.message : String(err) }, 'reports: the show of this stream could not be asked for');
+    } finally {
+      a.askingShow = false;
+    }
   }
 
   /** Every 5 min: ask platforms that can tell who is present (Twitch chatters list). */
@@ -397,9 +429,12 @@ export class ReportRecorder {
     const a: Active = {
       id: s.sessionId as string,
       profileId,
+      startedAt,
       title: s.title,
       testMode: s.testMode === true,
       audienceMarked: false,
+      show: null,
+      askingShow: false,
       dests: new Map(),
       chat: new Map(),
       feeds: new Map(),
@@ -414,6 +449,7 @@ export class ReportRecorder {
     this.event(a, { kind: 'session.start', destinationId: null, platform: null, detail: a.testMode ? 'test mode' : null }, startedAt);
     if (audience) this.markAudience(a);
     this.active.set(profileId, a);
+    void this.askShow(a);
     this.o.log.info({ sessionId: a.id, profileId }, 'reports: recording this session');
     return a;
   }

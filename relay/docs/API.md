@@ -2189,6 +2189,9 @@ minutes, **not** unique viewers), `viewersKnownMinutes`, `chatMessages`, `chatEv
 `anonymousJoins` (Instagram "and N others joined"), `uniqueChatters`, `chatPer1kViewerMinutes`,
 `recoveries`, `errors`. Numbers Relay could not know are `null`.
 
+Each stream (`ReportSessionSummary`) has `show`: `{ id, name }` of the show it was for, by the name it
+had then, or `null` (no show, an older report, or not known).
+
 Leaderboard rows: `id`, `platform`, `displayName`, `login`, `firstSeenAt`, `lastSeenAt`,
 `messages`, `streams` (attended: chatted, joined or present), `joins`, `watchSec` (`null` unless
 the person's platform reports presence: today Twitch's chatters list).

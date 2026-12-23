@@ -11,6 +11,7 @@ import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
 import { createReportsService, type ReportsService } from './index.js';
 import type { PresenceProvider } from './recorder.js';
+import type { ShowProvider } from './show.js';
 
 export const T0 = Date.parse('2026-11-19T20:00:00.000Z');
 
@@ -29,7 +30,7 @@ export interface Rig {
   chat(platform: PlatformId, destinationId: string, author: { name: string; id?: string }, extra?: Partial<ChatMessage>): void;
 }
 
-export function createRig(opts: { presence?: PresenceProvider | null; db?: Db } = {}): Rig {
+export function createRig(opts: { presence?: PresenceProvider | null; show?: ShowProvider | null; db?: Db } = {}): Rig {
   const db = opts.db ?? openDatabase(':memory:');
   const repos = createRepos(db, createSecretBox(crypto.randomBytes(32)));
   const bus = new EventBus();
@@ -51,7 +52,7 @@ export function createRig(opts: { presence?: PresenceProvider | null; db?: Db } 
       throw new Error('no driver context in tests');
     },
   } as unknown as Pick<AppServices, 'bus' | 'log' | 'repos' | 'orchestrators' | 'driverContext'>;
-  const reports = createReportsService(services, db, { presence: opts.presence ?? null, now: () => clock.now, timers: false });
+  const reports = createReportsService(services, db, { presence: opts.presence ?? null, show: opts.show ?? null, now: () => clock.now, timers: false });
   /** The recorder writes after the event-loop turn; tests read right away, so write now. */
   const emit = <K extends 'session' | 'destination' | 'feed' | 'chat'>(type: K, ...args: AppEvents[K]) => {
     bus.emit(type, ...args);
