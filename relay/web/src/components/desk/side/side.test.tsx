@@ -37,8 +37,8 @@ describe('Overlays', () => {
     expect(overlayRow({ onProgram: 'absent', problem })).toMatchObject({ badge: { label: "Can't draw" }, action: null, text: problem });
     expect(overlayRow({ onProgram: 'on-air', problem })).toMatchObject({ badge: { label: "Can't draw" }, action: 'hide', text: problem });
     const byHand = overlayRow({ onProgram: 'not-drawing', problem: null });
-    expect(byHand).toMatchObject({ badge: { label: 'Not drawing' }, action: 'show', disabled: false });
-    expect(byHand.text).toContain('Show puts it in properly.');
+    expect(byHand).toMatchObject({ badge: { label: 'Added by hand' }, action: 'show', disabled: false });
+    expect(byHand.text).toMatch(/may not draw here\. Show puts it in properly\.$/);
     expect(overlays({ data: list([overlay('old', { problem })]) })).toContain(problem);
   });
 

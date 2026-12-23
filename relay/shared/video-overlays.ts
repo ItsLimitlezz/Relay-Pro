@@ -29,7 +29,7 @@ export const VIDEO_OVERLAY_MARK = 'relay_overlay_id';
  * - `absent`: it is not in it;
  * - `not-drawing`: it is in it and visible, but only as a source somebody made by hand at another
  *   address than the overlay half's own on this machine. The engine's browser can't be relied on to
- *   draw that one. Showing the overlay puts one there that draws.
+ *   draw that one (it may: nobody can tell). Showing the overlay puts one in its place that draws.
  */
 export type VideoOverlayOnProgram = 'on-air' | 'hidden' | 'absent' | 'not-drawing';
 

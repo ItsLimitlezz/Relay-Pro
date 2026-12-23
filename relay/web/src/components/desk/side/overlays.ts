@@ -19,14 +19,15 @@ export interface OverlayRowUi {
   text: string | null;
 }
 
-const BY_HAND = "This scene has it as a source that can't be relied on to draw here, such as one made by hand from the overlay's public address. Show puts it in properly.";
+/** It may well draw: Relay can't know. */
+const BY_HAND = 'Somebody added it to this scene by hand, from its public address, and it may not draw here. Show puts it in properly.';
 
 export function overlayRow(o: Pick<VideoOverlay, 'onProgram' | 'problem'>): OverlayRowUi {
   const onAir = o.onProgram === 'on-air';
   // It draws nothing wherever it is: it can be taken off air, not put on.
   if (o.problem) return { badge: { label: "Can't draw", tone: 'danger', pulse: false }, action: onAir ? 'hide' : null, disabled: false, text: o.problem };
   if (onAir) return { badge: { label: 'On air', tone: 'live', pulse: false }, action: 'hide', disabled: false, text: null };
-  if (o.onProgram === 'not-drawing') return { badge: { label: 'Not drawing', tone: 'warn', pulse: false }, action: 'show', disabled: false, text: BY_HAND };
+  if (o.onProgram === 'not-drawing') return { badge: { label: 'Added by hand', tone: 'warn', pulse: false }, action: 'show', disabled: false, text: BY_HAND };
   return { badge: null, action: 'show', disabled: o.onProgram === null, text: null };
 }
 

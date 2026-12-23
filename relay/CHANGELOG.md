@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: an overlay that somebody had added to OBS by hand.** An install from before the Overlay
+source has its overlays in OBS as browser sources with a copied address. No API revision, no database
+schema change. Relay Pro is unchanged.
+
+### Fixed
+- **"Show" keeps its place.** The Studio's Show puts the overlay in properly and hides the one added by
+  hand. It now goes where that one was: as large, as high in the stack, cropped and locked the same. It
+  went to its usual place at its usual size, on top of everything.
+- **Its badge says "Added by hand".** It said "Not drawing", also of one that draws.
+
 **Relay Max: its own parts, without the names they have inside.** No API revision, no database schema
 change. Relay Pro is unchanged.
 

@@ -265,7 +265,7 @@ Pro; `403` for a role that is neither admin nor operator):
 
 In the list, `onProgram` is `on-air`, `hidden` (in the scene, not visible), `absent`, `not-drawing`
 (only as a source made by hand from the overlay's public address, which can't be relied on to draw
-in the engine; showing it puts Relay's own in and hides that one), or `null` when video could not be
+in the engine, though it may; showing it puts Relay's own in its place and hides that one), or `null` when video could not be
 asked: then `videoProblem` says why, and the list answers all the same. `scene` is the scene that is
 on air. `problem` is why the overlay can't draw (its template is missing or can't be used), else
 `null`. An overlay inside a group or a nested scene is not seen as being in the scene.
@@ -302,6 +302,11 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   is fitted into the picture, in the middle where the shape differs, and the overlay keeps its place in
   it: a whole-frame one covers the picture, a chat column keeps its share of it. Such a source is made
   hidden and shown once it is in its place. One that is in the scene already is never moved.
+- **In the place of one a person made by hand** from the overlay's public address (`not-drawing`):
+  **Show** puts Relay's own where that one is, with its size, its crop and its lock, right above it, and
+  hides that one, whose settings stay as they are. So the picture stays the same. This holds when that
+  source's page is as large as the overlay's canvas. A page of another size shows another part of the
+  overlay, so there Relay's own goes to its usual place, on top.
 - **The list is read over one connection that is kept** (`obs-kept.ts`) while somebody has the page
   open, and closed 20 seconds after the last read: the engine writes two lines in its log for every
   connection, and the list is asked every few seconds. Changes use a connection of their own.
