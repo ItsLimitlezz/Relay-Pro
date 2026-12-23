@@ -198,7 +198,7 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
 </head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to ${escapeHtml(BRAND)}</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
 `;
   return {
-    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'" },
+    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'self'" },
     body,
   };
 }
@@ -252,6 +252,12 @@ export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean
   // have (its content policy among them) are already on the response and stay.
   const own = asPage && ownPage && OWN_PAGE_CODES.has(a.code) ? ownPage() : null;
   if (own !== null) {
+    // Relay's pages can't be framed. At this one address they can, by Relay itself: the Studio has
+    // OBS in a frame, and video can go away under it. (A browser that says it is loading a
+    // frame gets JSON instead, which the Studio reads; an older one gets this page.)
+    const policy = res.getHeader('content-security-policy');
+    if (typeof policy === 'string') res.setHeader('content-security-policy', policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+    if (res.hasHeader('x-frame-options')) res.setHeader('x-frame-options', 'SAMEORIGIN');
     const unread = res.req && !res.req.complete;
     res.writeHead(a.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...a.headers, 'content-length': Buffer.byteLength(own), ...(unread ? { connection: 'close' } : {}) });
     res.end(own);

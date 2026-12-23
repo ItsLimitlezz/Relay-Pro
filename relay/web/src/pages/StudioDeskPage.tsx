@@ -1,10 +1,13 @@
-// Relay Max: the Studio, the one screen that runs a show (docs/relay-pro/ONE-SCREEN.md): the scenes
-// and what is in them (left), Preview, Program and the sound (middle), and overlays, chat, where the
-// show goes and the cameras (right: components/desk/DeskSide.tsx). Over them, Test mode, Record and
-// Go live: the dashboard's own row, with its flow and its questions.
+// Relay Max: the Studio, the one screen that runs a show (docs/relay-pro/ONE-SCREEN.md). It is the
+// full Switcher (the page at /obs/, in a frame: components/desk/DeskSwitcher.tsx) with Relay's own
+// controls around it: one slim bar over it (the show's state, Test mode, Go live, Record) and a dock
+// beside it (overlays, chat, where the show goes, the cameras: DeskDock.tsx). The page is as high as
+// the window and never scrolls.
 //
-// On a phone the screens stay on top and the columns are tabs under them. A tab that is not chosen
-// is hidden, not taken away: the chat keeps its place and what was typed.
+// The other view, "Simple view", is Relay's own: Preview, Program, the scenes, what is in them and
+// the sound, for someone who only runs the show, and on a phone, where the full Switcher has no room.
+// There the screens stay on top and the rest are tabs under them; a tab that is not chosen is
+// hidden, not taken away: the chat keeps its place and what was typed.
 //
 // Never reached in Relay Pro, which keeps its dashboard.
 
@@ -15,16 +18,20 @@ import { SWITCHER } from '@shared/words';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { AddToScene, type AddTab } from '../components/desk/AddToScene';
+import { DeskDock } from '../components/desk/DeskDock';
 import { DeskItems, DeskScenes } from '../components/desk/DeskScenes';
 import { DeskScreens } from '../components/desk/DeskScreens';
 import { DeskSide } from '../components/desk/DeskSide';
 import { DeskSound } from '../components/desk/DeskSound';
+import { DeskSwitcher } from '../components/desk/DeskSwitcher';
 import { DeskVideoNotice } from '../components/desk/DeskVideoNotice';
 import { useDesk, type Desk } from '../components/desk/use-desk';
 import { IssuesStrip } from '../components/Issues';
 import { restartServerObs, useFedStatus, useProfileName } from '../components/ServerObsCard';
 import { panelId, tabId, Tabs } from '../components/Tabs';
+import { cx } from '../components/utils';
 import { useAuth } from '../state/auth';
+import { DOCK_OPEN_FROM_PX, DOCK_WIDTH, useDeskPrefs, type DeskView } from '../state/desk-view';
 import { useLiveActions, useOpenIssues, useSession } from '../state/live';
 import { useProfileContext, useProfileId } from '../state/profile';
 import { refreshServerObs, SERVER_OBS_POLL_MS, useServerObs } from '../state/server-obs';
@@ -33,6 +40,7 @@ import { switcherWait } from './SwitcherPage';
 import '../components/desk/desk.css';
 
 const PHONE = '(max-width: 759.98px)';
+const ROOM_FOR_DOCK = `(min-width: ${DOCK_OPEN_FROM_PX}px)`;
 export type DeskTab = 'scenes' | 'sound' | 'side';
 const TABS: readonly { id: DeskTab; label: string }[] = [
   { id: 'scenes', label: 'Scenes' },
@@ -40,17 +48,17 @@ const TABS: readonly { id: DeskTab; label: string }[] = [
   { id: 'side', label: 'Overlays, chat' },
 ];
 
-function usePhone(): boolean {
-  const read = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches;
-  const [phone, setPhone] = useState(read);
+function useMedia(media: string): boolean {
+  const read = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(media).matches;
+  const [matches, setMatches] = useState(read);
   useEffect(() => {
-    const query = window.matchMedia(PHONE);
-    const update = () => setPhone(query.matches);
+    const query = window.matchMedia(media);
+    const update = () => setMatches(query.matches);
     query.addEventListener('change', update);
     update();
     return () => query.removeEventListener('change', update);
-  }, []);
-  return phone;
+  }, [media]);
+  return matches;
 }
 
 export default function StudioDeskPage() {
@@ -61,8 +69,13 @@ export default function StudioDeskPage() {
   const issues = useOpenIssues();
   const snap = useServerObs();
   const wait = switcherWait(snap);
-  const desk = useDesk(wait === 'back');
-  const phone = usePhone();
+  const phone = useMedia(PHONE);
+  const roomForDock = useMedia(ROOM_FOR_DOCK);
+  const [prefs, setPrefs] = useDeskPrefs();
+  const view: DeskView = phone ? (prefs.phoneView ?? 'simple') : (prefs.view ?? 'full');
+  const simple = view === 'simple';
+  // The full Switcher reads its scenes itself.
+  const desk = useDesk(simple && wait === 'back');
   const fedStatus = useFedStatus(snap.data?.enabled ? (snap.data.profileId ?? null) : null);
 
   // As on the dashboard: the session over REST until the socket has said it.
@@ -85,22 +98,39 @@ export default function StudioDeskPage() {
     if (desk.error) void refreshServerObs();
   }, [desk.error]);
 
+  const works = wait === 'back' && (!simple || desk.state !== null);
+  const notice = works ? null : <DeskVideoNotice wait={wait} snap={snap} error={desk.error} isAdmin={isAdmin} fedStatus={fedStatus} onRestart={() => void restartServerObs()} />;
   return (
-    <div className="desk" data-testid="studio-desk">
+    <div className={cx('desk', phone ? 'is-phone' : 'is-wide', simple ? 'is-simple' : 'is-full')} data-testid="studio-desk" data-view={view}>
       <h1 className="sr-only">Studio</h1>
-      <div className="desk-top">
+      <div className="desk-bar">
         <StatusCard session={session} bar />
+        <DeskViewSwitch view={view} onView={(v) => setPrefs(phone ? { phoneView: v } : { view: v })} />
+      </div>
+      <div className="desk-notes">
         <OtherProfile video={snap.data} />
         <IssuesStrip issues={issues} compact />
       </div>
-      <DeskColumns
-        desk={desk}
-        phone={phone}
-        session={session}
-        fed={snap.data?.enabled === true && snap.data.profileId === profileId}
-        profileId={profileId}
-        notice={wait === 'back' && desk.state ? null : <DeskVideoNotice wait={wait} snap={snap} error={desk.error} isAdmin={isAdmin} fedStatus={fedStatus} onRestart={() => void restartServerObs()} />}
-      />
+      <div className="desk-room">
+        <div className="desk-work">
+          {simple ? <DeskColumns desk={desk} phone={phone} session={session} fed={snap.data?.enabled === true && snap.data.profileId === profileId} profileId={profileId} notice={notice} /> : (notice ?? <DeskSwitcher />)}
+        </div>
+        {!phone && <DeskDock open={prefs.dockOpen ?? roomForDock} width={prefs.dockWidth ?? DOCK_WIDTH.start} onOpen={(dockOpen) => setPrefs({ dockOpen })} onWidth={(dockWidth) => setPrefs({ dockWidth })} />}
+      </div>
+    </div>
+  );
+}
+
+/** The two ways to work here. */
+export function DeskViewSwitch({ view, onView }: { view: DeskView; onView: (view: DeskView) => void }) {
+  return (
+    <div className="desk-views" role="group" aria-label="View">
+      <button type="button" aria-pressed={view === 'full'} title={`${SWITCHER} with everything it can do`} onClick={() => onView('full')}>
+        Full {SWITCHER}
+      </button>
+      <button type="button" aria-pressed={view === 'simple'} title="Preview, Program, scenes and sound" onClick={() => onView('simple')}>
+        Simple view
+      </button>
     </div>
   );
 }
@@ -137,7 +167,7 @@ export interface DeskColumnsProps {
   notice: React.ReactNode;
 }
 
-/** The three columns, or on a phone the screens with the tabs under them. */
+/** The simple view: the two screens with the docks in a row under them, or on a phone tabs. */
 export function DeskColumns({ desk, phone, session, fed, profileId, notice }: DeskColumnsProps) {
   const [tab, setTab] = useState<DeskTab>('scenes');
   const [adding, setAdding] = useState<AddTab | null>(null);
@@ -163,11 +193,6 @@ export function DeskColumns({ desk, phone, session, fed, profileId, notice }: De
           <div className="desk-left" {...panel('scenes', 'Scenes')}>
             <DeskScenes desk={desk} state={state} />
             <DeskItems desk={desk} state={state} onAdd={setAdding} />
-            <p className="desk-advanced small">
-              <a href="/obs/" title={`${SWITCHER}'s own page: to move, resize and crop what is in a scene, filters and more`}>
-                Advanced
-              </a>
-            </p>
           </div>
         )}
         {works && (
@@ -175,9 +200,12 @@ export function DeskColumns({ desk, phone, session, fed, profileId, notice }: De
             <DeskSound desk={desk} state={state} />
           </div>
         )}
-        <div className="desk-right" {...panel('side', 'Overlays, chat, destinations and cameras')} {...(phone && !works ? { hidden: false } : {})}>
-          <DeskSide />
-        </div>
+        {/* On a wide window it is the dock beside this view. */}
+        {phone && (
+          <div className="desk-right" {...panel('side', 'Overlays, chat, destinations and cameras')} {...(!works ? { hidden: false } : {})}>
+            <DeskSide />
+          </div>
+        )}
       </div>
       <AddToScene desk={desk} scene={works ? scene : null} onAir={!!state && state.preview === state.program && !state.changesWait} tab={adding} onTab={setAdding} onClose={() => setAdding(null)} />
     </>

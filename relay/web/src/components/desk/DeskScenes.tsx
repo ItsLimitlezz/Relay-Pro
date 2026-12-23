@@ -11,6 +11,7 @@ import { Button } from '../Button';
 import { ConfirmButton } from '../ConfirmButton';
 import { ConfirmDialogButton } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
+import { focusIsLost } from '../focus';
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon } from '../icons';
 import { Toggle } from '../Toggle';
 import { cx } from '../utils';
@@ -19,10 +20,11 @@ import { ToolButton } from './ToolButton';
 import type { AddTab } from './AddToScene';
 import type { Desk } from './use-desk';
 
-/** What was pressed is gone with what it removed: the focus goes to `next`, not to the top of the page. */
-function keepFocus(next: { current: HTMLElement | null }): void {
+/** What was pressed goes with what it removed: the focus then goes to `next`, not to the top of the page. On a busy computer that takes more than a frame. */
+function keepFocus(next: { current: HTMLElement | null }, until = performance.now() + 1000): void {
   requestAnimationFrame(() => {
-    if (!document.activeElement || document.activeElement === document.body) next.current?.focus();
+    if (focusIsLost()) next.current?.focus();
+    else if (performance.now() < until) keepFocus(next, until);
   });
 }
 

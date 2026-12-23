@@ -342,7 +342,7 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
 
   if (!session) {
     return (
-      <Card>
+      <Card className={bar ? 'status-card is-bar' : undefined}>
         <div className="row muted">
           <Spinner size="sm" /> Loading stream status…
         </div>
@@ -384,7 +384,7 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
               {live && <span className="status-elapsed">{formatDuration(elapsedSeconds(session.startedAt, now))}</span>}
               {testMode && running && <span className="status-test">Test</span>}
             </div>
-            <p className="status-sub">
+            <p className="status-sub" title={bar ? statusSubtitle(session) : undefined}>
               {statusSubtitle(session)}
               {viewers !== null && (
                 <span className="status-viewers" title="Viewers across platforms that report them">
@@ -417,8 +417,8 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
           {session.status === 'offline' ? (
             <Button
               variant="hot"
-              size="lg"
-              icon={<BroadcastIcon width={18} height={18} />}
+              size={bar ? 'sm' : 'lg'}
+              icon={<BroadcastIcon width={bar ? 15 : 18} height={bar ? 15 : 18} />}
               loading={busy === 'start'}
               onClick={() => void run('start', () => api.startSession(profileId))}
             >
@@ -427,7 +427,7 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
           ) : (
             <ConfirmButton
               variant="danger"
-              size="lg"
+              size={bar ? 'sm' : 'lg'}
               confirmLabel="Tap again to end"
               disabled={session.status === 'stopping'}
               loading={busy === 'stop'}

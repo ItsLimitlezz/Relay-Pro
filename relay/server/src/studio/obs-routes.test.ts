@@ -191,7 +191,7 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
   app.get('/api/own', async () => ({ relay: true }));
   // As a page of Relay always carries them (helmet, in http/app.ts): they must still be there on Relay's own page at /obs/.
   app.addHook('onRequest', async (_req, reply) => {
-    reply.raw.setHeader('content-security-policy', "default-src 'self'");
+    reply.raw.setHeader('content-security-policy', "default-src 'self';frame-ancestors 'none'");
     reply.raw.setHeader('x-frame-options', 'DENY');
   });
   await app.register(obsRoutes, { services, webPage: opts.webPage } as never);
@@ -966,8 +966,12 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
       expect([page.status, page.body]).toEqual([503, WEB]);
       expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
       expect(page.headers['cache-control']).toBe('no-store');
-      expect(page.headers['content-security-policy']).toBe("default-src 'self'"); // the web UI's own policy, not the bare page's
-      expect(page.headers['x-frame-options']).toBe('DENY');
+      expect(page.headers['content-security-policy']).toBe("default-src 'self';frame-ancestors 'self'"); // the web UI's own policy, not the bare page's; Relay itself may frame it here (the Studio)
+      expect(page.headers['x-frame-options']).toBe('SAMEORIGIN');
+      // The Studio's frame, in a browser that says so: an answer the page around it reads, not Relay's page inside Relay's page.
+      const framed = await raw(off.url, '/obs/?embed=1', { headers: { cookie: as(OWNER), accept: 'text/html', 'sec-fetch-dest': 'iframe' } });
+      expect([framed.status, JSON.parse(framed.body).code]).toEqual([503, 'obs_disabled']);
+      expect((await raw(off.url, '/api/own', {})).headers['x-frame-options']).toBe('DENY'); // nowhere else
       // Any page under /obs/ (a bookmark of OBS's own page) is the same.
       expect((await raw(off.url, '/obs/scenes?x=1', { headers: { cookie: as(OWNER), accept: 'text/html' } })).body).toBe(WEB);
       const api = await raw(off.url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
@@ -992,7 +996,7 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
     try {
       const page = await raw(down.url, '/obs/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
       expect([page.status, page.body, page.headers['retry-after']]).toEqual([502, WEB, '5']);
-      expect(page.headers['content-security-policy']).toBe("default-src 'self'");
+      expect(page.headers['content-security-policy']).toBe("default-src 'self';frame-ancestors 'self'");
       const api = await raw(down.url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
       expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_unavailable' });
       expect(api.headers['content-type']).toContain('application/json');

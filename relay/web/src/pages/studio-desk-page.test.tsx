@@ -1,23 +1,31 @@
 // Relay Max: the Studio (pages/StudioDeskPage.tsx and components/desk/). The views with fixed
 // states: what a person reads and can press when there is no scene, an empty one, a camera that is
 // offline, one scene on both screens; what is said while video can't be worked; and that the row on
-// top is the dashboard's own. What pressing does is in the browser test (studio-desk.ui.test.ts).
+// top is the dashboard's own; the view and the dock as a person left them, and what the frame with the
+// full Switcher makes of what is in it. What pressing does, and what fits, is in the browser test
+// (studio-desk.ui.test.ts).
 
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { DeskSources, DeskState } from '@shared/desk';
 import type { ServerObsHealth, ServerObsStatus } from '@shared/server-obs';
 import type { SessionState } from '@shared/types';
+import { SWITCHER } from '@shared/words';
 import { AddListView, typedAddress, type AddListViewProps } from '../components/desk/AddToScene';
 import { itemNote } from '../components/desk/DeskScenes';
 import { TransitionBar, whyNoTake } from '../components/desk/DeskScreens';
 import { levelText, meterFill, SoundRow } from '../components/desk/DeskSound';
 import { DeskVideoNotice } from '../components/desk/DeskVideoNotice';
+import { DeskDock } from '../components/desk/DeskDock';
+import { DeskSwitcher } from '../components/desk/DeskSwitcher';
+import { frameHolds, leavesFrame } from '../components/desk/switcher-embed';
 import { DeskOrder, type Desk } from '../components/desk/use-desk';
 import { AuthProvider } from '../state/auth';
+import { clampDockWidth, DESK_STORAGE_PREFIX, DOCK_WIDTH, readDeskPrefs, storeDeskPrefs } from '../state/desk-view';
 import { LiveProvider } from '../state/live';
 import { StatusCard } from './DashboardPage';
-import { DeskColumns } from './StudioDeskPage';
+import { DeskColumns, DeskViewSwitch } from './StudioDeskPage';
 import { switcherWait } from './SwitcherPage';
 
 // The right column reads what it needs itself, and has its own tests (components/desk/side/).
@@ -49,8 +57,10 @@ const base: DeskState = {
   changesWait: false,
 };
 const session: SessionState = { status: 'offline', autoGoLive: false, testMode: false, startedAt: null, feeds: [], destinations: [] } as unknown as SessionState;
+/** The parts that ask who is signed in, and what is live. */
+const inApp = (page: ReactNode) => renderToStaticMarkup(<AuthProvider><LiveProvider>{page}</LiveProvider></AuthProvider>);
 const columns = (state: DeskState | null, over: Partial<Parameters<typeof DeskColumns>[0]> = {}) =>
-  renderToStaticMarkup(<DeskColumns desk={desk(state)} phone={false} session={session} fed profileId="default" notice={null} {...over} />);
+  inApp(<DeskColumns desk={desk(state)} phone={false} session={session} fed profileId="default" notice={null} {...over} />);
 /** The buttons of a page, by what a screen reader calls them, with whether they can be used. */
 const buttons = (html: string): string[] =>
   [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, attrs, inside]) => `${/aria-label="([^"]*)"/.exec(attrs!)?.[1] ?? inside!.replace(/<[^>]+>/g, '')}${/aria-disabled="true"|disabled=""/.test(attrs!) ? ' (off)' : ''}`.replace(/&quot;/g, '"'));
@@ -77,9 +87,9 @@ describe('the scenes and what is in the one on Preview', () => {
     expect(onAir).toContain('on Program: a change shows at once');
     expect(columns({ ...base, preview: 's1', changesWait: true })).not.toContain('a change shows at once');
   });
-  it('the engine and a source\'s own name are nowhere; its page is one small link', () => {
-    expect(html).not.toMatch(/CTD|the OBS|_source/);
-    expect(html).toMatch(/<a href="\/obs\/"[^>]*>Advanced<\/a>/);
+  it('the engine and a source\'s own name are nowhere, and no link to the full Switcher is hidden in a corner', () => {
+    expect(html).not.toMatch(/CTD|_source/);
+    expect(html).not.toMatch(/Advanced|href="\/obs/);
   });
 });
 
@@ -187,8 +197,8 @@ describe('video can\'t be worked', () => {
   it('it runs, and the scenes can\'t be read yet: what Relay says', () => {
     expect(view({}, true, 'Video is starting. Try again in a moment.')).toContain('Video is starting. Try again in a moment.');
   });
-  it('the right column stays: the chat and the destinations work without video', () => {
-    const html = columns(null, { notice: <p>the notice</p> });
+  it('on a phone the last tab stays: the chat and the destinations work without video (on a wide window they are the dock\'s)', () => {
+    const html = columns(null, { phone: true, notice: <p>the notice</p> });
     expect(html).toContain('the notice');
     expect(html).toContain('data-testid="desk-side"');
     expect(html).not.toContain('desk-left');
@@ -198,7 +208,7 @@ describe('video can\'t be worked', () => {
 describe('on a phone', () => {
   const html = columns(base, { phone: true });
   it('three tabs under the screens; the others are hidden, not gone', () => {
-    expect([...html.matchAll(/role="tab"[^>]*aria-selected="(\w+)"[^>]*>([^<]*)/g)].map((m) => [m[2], m[1]])).toEqual([['Scenes', 'true'], ['Sound', 'false'], ['Overlays, chat', 'false']]);
+    expect([...html.slice(0, html.indexOf('role="tabpanel"')).matchAll(/role="tab"[^>]*aria-selected="(\w+)"[^>]*>([^<]*)/g)].map((m) => [m[2], m[1]])).toEqual([['Scenes', 'true'], ['Sound', 'false'], ['Overlays, chat', 'false']]);
     expect(html).toMatch(/class="desk-right"[^>]*role="tabpanel"[^>]*hidden=""/);
     expect(html).toMatch(/class="desk-sound-area desk-panel"[^>]*role="tabpanel"[^>]*hidden=""/);
     expect(html.indexOf('desk-screens-area')).toBeLessThan(html.indexOf('role="tablist"'));
@@ -232,5 +242,63 @@ describe('which answer is shown', () => {
     expect(first.done()).toBe(false);
     expect(during()).toBe(false);
     expect(order.read()()).toBe(true);
+  });
+});
+
+describe('the full Switcher and the simple view', () => {
+  it('two buttons, the chosen one pressed', () => {
+    const html = renderToStaticMarkup(<DeskViewSwitch view="full" onView={noop} />);
+    expect([...html.matchAll(/aria-pressed="(\w+)"[^>]*>([^<]*)/g)].map((m) => [m[2], m[1]])).toEqual([[`Full ${SWITCHER}`, 'true'], ['Simple view', 'false']]);
+  });
+  it('the frame asks for the page without its header, has a name, and says it is opening', () => {
+    const html = renderToStaticMarkup(<DeskSwitcher />);
+    expect(html).toMatch(new RegExp(`<iframe[^>]*src="/obs/\\?embed=1"[^>]*title="${SWITCHER}"`));
+    expect(html).toContain(`Opening ${SWITCHER}…`);
+  });
+  it('what the frame holds: the page, an answer that is none, or a page that can\'t be shown in it', () => {
+    const at = 'https://relay.example.com';
+    const holds = (URL: string, contentType = 'text/html') => frameHolds({ URL, contentType }, at);
+    expect(holds(`${at}/obs/?embed=1`)).toBe('switcher');
+    expect(holds(`${at}/obs/?embed=1`, 'application/json')).toBe('answer');
+    expect(holds('about:blank')).toBe('nothing');
+    expect([frameHolds(null, at), holds(`${at}/login`), holds('chrome-error://chromewebdata/'), holds('https://overlay.example.com/obs/')]).toEqual(['elsewhere', 'elsewhere', 'elsewhere', 'elsewhere']);
+  });
+  it('what leaves the frame: every page of Relay but the Switcher\'s own, and other sites', () => {
+    const base = 'https://relay.example.com/obs/?embed=1';
+    expect([leavesFrame('#mixer', base), leavesFrame('/obs/scenes', base), leavesFrame('blob:https://relay.example.com/1', base)]).toEqual([null, null, null]);
+    expect(leavesFrame('/studio/#/overlays', base)).toBe('https://relay.example.com/studio/#/overlays');
+    expect(leavesFrame('/obstacle', base)).toBe('https://relay.example.com/obstacle');
+    expect(leavesFrame('https://overlay.example.com/obs/', base)).toBe('https://overlay.example.com/obs/');
+  });
+});
+
+describe('the dock', () => {
+  it('open: its content, and an edge that says how wide it is; closed: one button that says what is in it', () => {
+    const at = (open: boolean) => inApp(<DeskDock open={open} width={300} onOpen={noop} onWidth={noop} />);
+    expect(at(true)).toMatch(/role="separator"[^>]*aria-valuenow="300"[^>]*tabindex="0"/);
+    expect(at(true)).toContain('data-testid="desk-side"');
+    expect(at(false)).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Overlays, chat, destinations and cameras"/);
+    expect(at(false)).not.toMatch(/desk-side"|role="separator"/); // never opened: it asks the server for nothing
+  });
+});
+
+describe('what is remembered for a person', () => {
+  const store = (first: Record<string, string> = {}) => {
+    const held = new Map(Object.entries(first));
+    return { held, getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) };
+  };
+  it('each account has its own; nothing chosen is nothing remembered', () => {
+    const s = store();
+    storeDeskPrefs('u1', { view: 'simple', dockOpen: false, dockWidth: 340 }, s);
+    expect(readDeskPrefs('u1', s)).toEqual({ view: 'simple', dockOpen: false, dockWidth: 340 });
+    expect(readDeskPrefs('u2', s)).toEqual({});
+  });
+  it('what is read back is checked, and a storage that is blocked is no error', () => {
+    expect(readDeskPrefs('u', store({ [`${DESK_STORAGE_PREFIX}u`]: '{"view":"x","phoneView":"full","dockOpen":"yes","dockWidth":9999}' }))).toEqual({ phoneView: 'full', dockWidth: DOCK_WIDTH.max });
+    expect(readDeskPrefs('u', store({ [`${DESK_STORAGE_PREFIX}u`]: '{' }))).toEqual({});
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect(readDeskPrefs('u', blocked)).toEqual({});
+    expect(() => storeDeskPrefs('u', { view: 'full' }, blocked)).not.toThrow();
+    expect([clampDockWidth(1), clampDockWidth(300.4), clampDockWidth(9999)]).toEqual([DOCK_WIDTH.min, 300, DOCK_WIDTH.max]);
   });
 });
