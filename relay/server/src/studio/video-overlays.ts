@@ -402,6 +402,9 @@ interface OverlayInput {
   url: string;
   /** The canvas an Overlay source is set to; '' for the first landscape one, and for a browser source. */
   canvas: string;
+  /** How large a browser source's page is; null where its settings don't say (the engine's default), and for an Overlay source. */
+  width: number | null;
+  height: number | null;
 }
 
 /** Whether this engine has an Overlay source of its own. One from before it says no by not listing it. */
@@ -441,6 +444,8 @@ async function overlayInputs(ask: ObsAsk, only?: ReadonlySet<string>): Promise<O
       mark: typeof mark === 'string' && OVERLAY_ID_RE.test(mark) ? mark : null,
       url: !own && typeof s.url === 'string' ? s.url : '',
       canvas: own && typeof s.canvas === 'string' ? s.canvas : '',
+      width: own ? null : size(s.width),
+      height: own ? null : size(s.height),
     });
   }
   return out;
@@ -487,12 +492,31 @@ function oneAtATime<T>(obs: Obs, work: () => Promise<T>): Promise<T> {
 /** The change that is running or waiting last, for each engine; it never rejects. */
 const changing = new WeakMap<Obs, Promise<void>>();
 
+interface SceneItem {
+  id: number | null;
+  source: string;
+  enabled: boolean;
+  locked: boolean;
+  /** Where it is and how large, as another item can be given it; null when the engine didn't say. */
+  place: Record<string, unknown> | null;
+}
+
 interface OpenScene {
   name: string;
   /** How the engine is told which scene: by its id where its list gave one. */
   inScene: { sceneUuid: string } | { sceneName: string };
   /** Bottom first, as the engine lists them. */
-  items: { id: number | null; source: string; enabled: boolean }[];
+  items: SceneItem[];
+}
+
+const PLACE = ['positionX', 'positionY', 'alignment', 'rotation', 'scaleX', 'scaleY', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom', 'cropToBounds'];
+const BOUNDS = ['boundsType', 'boundsAlignment', 'boundsWidth', 'boundsHeight'];
+
+/** What of an item's place the engine takes back as it gave it. Bounds only where it has some: the engine says 0 by 0 for none, and refuses that. */
+function placeOf(transform: unknown): Record<string, unknown> | null {
+  if (!isObject(transform)) return null;
+  const keys = typeof transform.boundsType === 'string' && transform.boundsType !== 'OBS_BOUNDS_NONE' ? [...PLACE, ...BOUNDS] : PLACE;
+  return Object.fromEntries(keys.filter((k) => k in transform).map((k) => [k, transform[k]]));
 }
 
 /** One of the engine's landscape scenes with what is in it: `scene`, or the one on Program. */
@@ -508,7 +532,13 @@ async function openScene(ask: ObsAsk, scene?: string): Promise<OpenScene> {
   const itemList = (await ask('GetSceneItemList', inScene)).sceneItems;
   const items = (Array.isArray(itemList) ? itemList : [])
     .filter(isObject)
-    .map((i) => ({ id: typeof i.sceneItemId === 'number' ? i.sceneItemId : null, source: typeof i.sourceName === 'string' ? i.sourceName : '', enabled: i.sceneItemEnabled !== false }));
+    .map((i) => ({
+      id: typeof i.sceneItemId === 'number' ? i.sceneItemId : null,
+      source: typeof i.sourceName === 'string' ? i.sourceName : '',
+      enabled: i.sceneItemEnabled !== false,
+      locked: i.sceneItemLocked === true,
+      place: placeOf(i.sceneItemTransform),
+    }));
   return { name: found.sceneName, inScene, items };
 }
 
@@ -552,8 +582,10 @@ function tolerate(err: unknown): void {
 /**
  * The overlay into this open scene, unless a source for it or `instead` (a person's own browser
  * source) is there. `own`: the engine has an Overlay source of its own, and a new one is of that kind.
+ * `replaces`: an item of the scene this one is there for from now on. It goes where that one is:
+ * as large, right above it, and locked if that one is.
  */
-async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverlay, canvas: OverlayCanvas, open: OpenScene, inputs: readonly OverlayInput[], own: boolean, instead: string | null): Promise<AddedToScene> {
+async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverlay, canvas: OverlayCanvas, open: OpenScene, inputs: readonly OverlayInput[], own: boolean, instead: string | null, replaces: SceneItem | null = null): Promise<AddedToScene> {
   const url = loopbackUrl(studioPort, canvas.target);
   const { name: sceneName, inScene, items } = open;
   // The source for it that is here already, else one from another scene. An Overlay source somebody
@@ -572,7 +604,7 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
   // A template that names no size: a browser source for it is made as large as the picture.
   const sized = canvas.width !== null && canvas.height !== null;
   const { width, height } = sized ? canvas : picture;
-  const place = sized || (mine?.own ?? own) ? overlayPlace(canvas, picture) : null;
+  const place = replaces?.place ?? (sized || (mine?.own ?? own) ? overlayPlace(canvas, picture) : null);
   // One that has to be put in its place is seen once it is there: the scene may be on air.
   const sceneItemEnabled = place === null;
 
@@ -600,7 +632,9 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
   if (place) await ask('SetSceneItemTransform', { ...item, sceneItemTransform: place }).catch(tolerate);
   // On top: above everything the scene had. The engine puts a new source there by itself; this
   // makes sure of it.
-  if (items.length > 0) await ask('SetSceneItemIndex', { ...item, sceneItemIndex: items.length }).catch(tolerate);
+  const above = replaces ? items.indexOf(replaces) + 1 : items.length;
+  if (items.length > 0) await ask('SetSceneItemIndex', { ...item, sceneItemIndex: above }).catch(tolerate);
+  if (replaces?.locked) await ask('SetSceneItemLocked', { ...item, sceneItemLocked: true }).catch(tolerate);
   if (!sceneItemEnabled) await ask('SetSceneItemEnabled', { ...item, sceneItemEnabled: true });
   return { result: 'added', scene: sceneName, source };
 }
@@ -628,7 +662,7 @@ function pageOf(url: string, studioPort: number): { name: string; local: boolean
  * The items of an open scene that show this overlay, bottom first. `draws` is false for a person's
  * own source at any other address, and for an Overlay source in an engine that has no such kind (`own`).
  */
-function itemsOf(open: OpenScene, inputs: readonly OverlayInput[], studioPort: number, overlay: Wanted, own: boolean): (OpenScene['items'][number] & { draws: boolean })[] {
+function itemsOf(open: OpenScene, inputs: readonly OverlayInput[], studioPort: number, overlay: Wanted, own: boolean): (SceneItem & { draws: boolean })[] {
   const by = new Map(inputs.map((i) => [i.name, i]));
   return open.items.flatMap((item) => {
     const input = by.get(item.source);
@@ -659,8 +693,8 @@ export function overlaysOnProgram<T extends ListedOverlay>(obs: Obs, studioPort:
 /**
  * Puts the overlay on air: visible in the scene that is on Program. In it and hidden, it is shown
  * where it is; not in it, it is added (as addOverlayToScene does). A person's own source for it at
- * an address that can't be relied on to draw here doesn't count: Relay's own is added, and that one
- * is hidden, so the overlay is there once. Its settings are not touched.
+ * an address that can't be relied on to draw here doesn't count: Relay's own is added where that one
+ * is, and that one is hidden, so the overlay is there once. Its settings are not touched.
  */
 export function showOverlayOnProgram(obs: Obs, studioPort: number, overlay: StudioOverlay): Promise<VideoOverlayShowResponse> {
   return oneAtATime(obs, () =>
@@ -683,7 +717,12 @@ export function showOverlayOnProgram(obs: Obs, studioPort: number, overlay: Stud
         if (input && target && input.url !== loopbackUrl(studioPort, target)) await ask('SetInputSettings', { inputName: input.name, inputSettings: { url: loopbackUrl(studioPort, target) }, overlay: true });
         await ask('SetSceneItemEnabled', { ...open.inScene, sceneItemId: top.id, sceneItemEnabled: true });
         done = { result: 'shown', scene: open.name, source: top.source };
-      } else done = await putInScene(ask, studioPort, overlay, canvas, open, inputs, own, null);
+      } else {
+        // Where a person put their own, if its page is as large as the overlay: the picture stays the same.
+        const asLarge = items.filter((i) => inputs.some((n) => n.name === i.source && n.width !== null && n.width === canvas.width && n.height === canvas.height));
+        const replaces = asLarge.findLast((i) => i.enabled) ?? asLarge.at(-1);
+        done = await putInScene(ask, studioPort, overlay, canvas, open, inputs, own, null, open.items.find((i) => i.id === replaces?.id) ?? null);
+      }
       for (const i of items) if (!i.draws && i.enabled) await ask('SetSceneItemEnabled', { ...open.inScene, sceneItemId: i.id, sceneItemEnabled: false });
       return done;
     }),

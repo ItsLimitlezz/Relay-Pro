@@ -226,6 +226,60 @@ describe('Relay Max: an engine with an Overlay source of its own', () => {
     expect(engine.inputs.get(SOURCE)!.kind).toBe('browser_source');
   });
 
+  describe('a person put it there by hand, from its public address', () => {
+    /** Between the camera and a frame, as somebody placed it. */
+    const placed = { positionX: 1200, positionY: 40, rotation: 0, scaleX: 0.35, scaleY: 0.35, cropLeft: 12 };
+    const byHand = (settings: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+      put('Live', 'My names', 'browser_source', { url: `https://relay.example.com/o/${NAME}?key=${KEY}`, ...settings });
+      Object.assign(engine.named('Live').items.at(-1)!, { transform: placed, sceneItemLocked: true, ...more });
+      put('Live', 'Frame', 'image_source', {});
+    };
+    const own = () => engine.named('Live').items.find((i) => i.sourceName === SOURCE)!;
+
+    it('Show puts the engine\'s own where that one is: as large, right above it, locked as it is; seen only once it is there', async () => {
+      byHand({ width: 1920, height: 1080 });
+      expect(await state()).toBe('not-drawing');
+      expect((await act('show')).json()).toEqual({ result: 'added', scene: 'Live', source: SOURCE });
+      expect(names('Live')).toEqual([['Camera', true], ['My names', false], [SOURCE, true], ['Frame', true]]);
+      expect(own()).toMatchObject({ transform: placed, sceneItemLocked: true });
+      const changes = fake.frames.map((f) => (JSON.parse(f) as { d: { requestType?: string } }).d.requestType ?? '').filter((t) => /^(Create|Set)/.test(t));
+      expect(changes).toEqual(['CreateInput', 'SetSceneItemTransform', 'SetSceneItemIndex', 'SetSceneItemLocked', 'SetSceneItemEnabled', 'SetSceneItemEnabled']);
+      expect(sent('CreateInput')[0]).toMatchObject({ sceneItemEnabled: false });
+      // The person's own is hidden, and is as they made it.
+      expect(engine.inputs.get('My names')!.settings).toEqual({ url: `https://relay.example.com/o/${NAME}?key=${KEY}`, width: 1920, height: 1080 });
+      expect(await state()).toBe('on-air');
+    });
+
+    it('taken off air first, then shown: there too', async () => {
+      byHand({ width: 1920, height: 1080 }, { sceneItemLocked: false });
+      expect((await act('hide')).json()).toEqual({ result: 'hidden', scene: 'Live', source: 'My names' });
+      await act('show');
+      expect(names('Live')).toEqual([['Camera', true], ['My names', false], [SOURCE, true], ['Frame', true]]);
+      expect(own().transform).toMatchObject(placed);
+      expect(own().sceneItemLocked).toBeUndefined();
+    });
+
+    it('fitted into bounds: into the same ones', async () => {
+      const bounds = { boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: 640, boundsHeight: 360 };
+      byHand({ width: 1920, height: 1080 }, { transform: { ...placed, ...bounds } });
+      await act('show');
+      expect(own().transform).toMatchObject({ ...placed, ...bounds });
+    });
+
+    it('a page of another size, or of a size nobody set, shows another part of the overlay: Relay\'s own goes to its usual place, on top', async () => {
+      engine.picture = { width: 1280, height: 720 };
+      for (const settings of [{ width: 1280, height: 720 }, {}]) {
+        engine.named('Live').items.length = 1;
+        engine.inputs.delete(SOURCE);
+        byHand(settings);
+        await act('show');
+        expect(names('Live')).toEqual([['Camera', true], ['My names', false], ['Frame', true], [SOURCE, true]]);
+        expect(own().transform).toEqual({ positionX: 0, positionY: 0, scaleX: expect.closeTo(2 / 3, 10) as number, scaleY: expect.closeTo(2 / 3, 10) as number });
+        expect(own().sceneItemLocked).toBeUndefined();
+      }
+    });
+  });
+
   it('several people at once: it is there once', async () => {
     const res = await Promise.all([act('show'), act('add'), act('show')]);
     expect(res.map((r) => r.json().result).sort()).toEqual(['added', 'already', 'already']);
