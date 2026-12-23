@@ -57,7 +57,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
   let n = 0;
 
   const SLUG = 'lower-third';
-  const SOURCE = `Overlay: ${SLUG}`;
+  const SOURCE = SLUG; // an overlay's source is called what the overlay is called
 
   /** The Studio's API through Relay, as an app with a Relay token calls it: how the test makes and changes an overlay. */
   async function studioApi(method: string, p: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
@@ -312,12 +312,12 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
   it('a name another source has already: the next free one is taken', async () => {
     const other = await studioApi('POST', '/overlays', { slug: 'scores', template: (await studioApi('GET', `/overlays/${SLUG}`)).json.template });
     expect(other.status, other.text).toBe(201);
-    engine.inputs.set('Overlay: scores', { kind: 'image_source', settings: {} });
+    engine.inputs.set('scores', { kind: 'image_source', settings: {} });
     const res = await add(login('operator').headers, String(other.json.id), { scene: 'Guests' });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({ result: 'added', scene: 'Guests', source: 'Overlay: scores 2' });
-    expect(engine.inputs.get('Overlay: scores 2')!.settings[VIDEO_OVERLAY_MARK]).toBe(other.json.id);
-    expect(engine.named('Guests').items.map((i) => i.sourceName)).toEqual(['My overlay', 'Overlay: scores 2']);
+    expect(res.json()).toEqual({ result: 'added', scene: 'Guests', source: 'scores (overlay)' });
+    expect(engine.inputs.get('scores (overlay)')!.settings[VIDEO_OVERLAY_MARK]).toBe(other.json.id);
+    expect(engine.named('Guests').items.map((i) => i.sourceName)).toEqual(['My overlay', 'scores (overlay)']);
   });
 
   it('added by several people at the same moment: it is there once, and the others are told it is there already', async () => {
@@ -330,9 +330,9 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     const res = await Promise.all(people.map((headers) => add(headers, id, { scene: 'Guests' })));
     expect(res.map((r) => r.statusCode)).toEqual([200, 200, 200]);
     expect(res.map((r) => r.json().result).sort()).toEqual(['added', 'already', 'already']);
-    expect([...engine.inputs.keys()].filter((n) => !sources.has(n))).toEqual(['Overlay: together']);
+    expect([...engine.inputs.keys()].filter((n) => !sources.has(n))).toEqual(['together']);
     expect(engine.named('Guests').items).toHaveLength(items + 1);
-    engine.inputs.delete('Overlay: together');
+    engine.inputs.delete('together');
     engine.named('Guests').items.pop();
   });
 
@@ -487,9 +487,9 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     const id = String(made.json.id);
     const res = await Promise.all([login('admin'), login('operator'), login('operator')].map(({ headers }) => show(headers, id)));
     expect(res.map((r) => r.json().result).sort()).toEqual(['added', 'already', 'already']);
-    expect(engine.named('Live').items.filter((i) => i.sourceName === 'Overlay: at-once')).toHaveLength(1);
-    engine.named('Live').items = engine.named('Live').items.filter((i) => i.sourceName !== 'Overlay: at-once');
-    engine.inputs.delete('Overlay: at-once');
+    expect(engine.named('Live').items.filter((i) => i.sourceName === 'at-once')).toHaveLength(1);
+    engine.named('Live').items = engine.named('Live').items.filter((i) => i.sourceName !== 'at-once');
+    engine.inputs.delete('at-once');
     expect((await studioApi('DELETE', '/overlays/at-once')).status).toBe(200);
   });
 
@@ -560,9 +560,9 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     const res = await make(headers, { template: template.id, name: '  Résumé of the Night! ' });
     expect(res.statusCode, res.body).toBe(201);
     const body = res.json<VideoOverlayCreateResponse>();
-    expect(body).toEqual({ overlay: { id: expect.stringMatching(/^ovl_/), name: 'resume-of-the-night' }, shown: { result: 'added', scene: 'Live', source: 'Overlay: resume-of-the-night' }, problem: null });
+    expect(body).toEqual({ overlay: { id: expect.stringMatching(/^ovl_/), name: 'resume-of-the-night' }, shown: { result: 'added', scene: 'Live', source: 'resume-of-the-night' }, problem: null });
     expect(res.body).not.toMatch(/key=|\/o\/|127\.0\.0\.1|http/);
-    expect(engine.named('Live').items.at(-1)!.sourceName).toBe('Overlay: resume-of-the-night');
+    expect(engine.named('Live').items.at(-1)!.sourceName).toBe('resume-of-the-night');
     expect(await onProgram(body.overlay.id)).toBe('on-air');
     const audits = services.repos.audit.list({ limit: 5 }).filter((e) => e.action === 'obs.overlay' && e.username === user.username).map((e) => e.detail);
     expect(audits).toContain(`"resume-of-the-night" made from template "${template.id}"`);
@@ -587,8 +587,8 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
 
     // Deleted while it is on air: it can still be taken off, by Relay's own mark.
     expect((await studioApi('DELETE', '/overlays/resume-of-the-night')).status).toBe(200);
-    expect((await hide(headers, body.overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Live', source: 'Overlay: resume-of-the-night' });
-    engine.inputs.delete('Overlay: resume-of-the-night');
+    expect((await hide(headers, body.overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Live', source: 'resume-of-the-night' });
+    engine.inputs.delete('resume-of-the-night');
     engine.named('Live').items.pop();
   });
 
@@ -604,7 +604,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
       expect(res.statusCode, res.body).toBe(201);
       expect(await settings(name)).toEqual(kept);
       expect((await studioApi('DELETE', `/overlays/${name}`)).status).toBe(200);
-      engine.inputs.delete(`Overlay: ${name}`);
+      engine.inputs.delete(name);
       engine.named('Live').items.pop();
     }
     expect((await make(headers, { template: 'com.ctd.text-clock', name: 'x', timeZone: 'A'.repeat(65) })).json()).toMatchObject({ code: 'invalid' });
@@ -680,7 +680,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     expect(res.json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
     expect(res.headers['cache-control']).toBe('no-store');
     expect(fake.requests.length).toBe(before);
-    expect(engine.inputs.has('Overlay: clock')).toBe(false);
+    expect(engine.inputs.has('clock')).toBe(false);
     // The list still answers: it is the Studio's, and the page can say what is wrong on the click.
     const listed = (await list(login('operator').headers)).json<VideoOverlaysResponse>();
     expect(listed).toMatchObject({ scene: null, videoProblem: 'Video is not running.' });

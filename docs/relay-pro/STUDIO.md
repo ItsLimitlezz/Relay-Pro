@@ -320,6 +320,7 @@ header.topbar                       sticky; two rows on wide screens (--topbar-h
                                     a.menu-item … the shell's `account` links (not an admin, the Studio on),
                                     button.menu-item.is-danger "Log out"
   nav#main-nav.nav[aria-label="Main"]   the menu row (--nav-h, 40px); .is-open = the drop-down at 1100px and below
+                                    (Relay Max: in div.topbar-inner, after a.brand; below)
     div.nav-inner
       a.nav-link …                  one per item, in order; aria-current="page" on the current one
       div.nav-mobile-footer         in the drop-down only: "Signed in as <name> (<role>)" + Log out
@@ -336,6 +337,18 @@ The menu has its own row because thirteen items do not fit beside the brand, the
 and the user menu in a 1280 px window. From 1101 to 1240 px the items are a little tighter; at
 1100 px and below the row is gone (`--nav-h: 0px`) and the menu opens under the top bar from the
 menu button; at 760 px and below the brand is its mark alone.
+
+**Relay Max has one row.** Its five items do fit, so on a window wider than 1100 px `nav.nav` stands in
+`div.topbar-inner`, after the brand, and the header is 48 px high instead of 96 (`--nav-h: 0px`,
+`--bar-h: 48px`): in the Studio that height is the picture's. The bar is as wide as the window. The
+profile switcher, the chips and the account stand together at its right end, so the brand and the menu
+never move, whatever comes or changes there. The document has the parts in that same order: the Tab key
+goes from left to right. When the row gets crowded the chips say less first (the names of the other
+profiles on air below 1800 px, "Running" below 1440 px, the second word of each below 1280 px, and there
+the Video chip steps back while all is well), then the profile's name and the person's are cut, and only
+then the menu scrolls. At 1100 px and below it is Relay Pro's drop-down. The styles know by where the
+menu is (`.topbar-inner > .nav`) and, for the height, by `data-edition="max"` on the page's root: set by
+`relay/web/src/edition.ts`, and in the Studio by `app.js` and, before the first paint, `first-paint.js`.
 
 **Log out** signs out of Relay, from either half, the way Relay's web UI does it
 (`relay/web/src/api.ts`): `GET /api/auth/me` gives the session's `csrfToken`; `POST

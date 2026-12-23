@@ -69,7 +69,7 @@ describe('Overlays', () => {
     expect(next.overlays.map((o) => o.onProgram)).toEqual(['on-air', 'absent']);
     expect(withOverlay(undefined, 'x', 'on-air', 'Main')).toBeUndefined();
     const made = { id: 'i', name: 'clock' };
-    expect(madeText({ overlay: made, shown: { result: 'added', scene: 'Main', source: 'Overlay: clock' }, problem: null })).toEqual({ ok: true, text: '"clock" is made, and on air in "Main".' });
+    expect(madeText({ overlay: made, shown: { result: 'added', scene: 'Main', source: 'clock' }, problem: null })).toEqual({ ok: true, text: '"clock" is made, and on air in "Main".' });
     expect(madeText({ overlay: made, shown: null, problem: 'Video is not running.' })).toEqual({ ok: false, text: '"clock" is made, but it is not on air. Video is not running.' });
   });
 

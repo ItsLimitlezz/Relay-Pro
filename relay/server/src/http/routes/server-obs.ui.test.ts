@@ -773,6 +773,79 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     }
   }, 120_000);
 
+  it('a wide window: the header is one row of 48 px with the whole menu in it, whatever else is in the bar, and the Tab key goes through it from left to right', async () => {
+    services.repos.profiles.update('default', { name: 'Friday Night Showcase' });
+    services.orchestrators.get('default').setTestMode(true);
+    try {
+      const t = await signedIn('admin', { width: 1440, height: 900 });
+      await dashboard(t);
+      await t.page.locator('.live-pill.is-test').waitFor({ timeout: 20_000 });
+      const measure = () =>
+        t.js<{ height: number; overlaps: string[]; outside: string[]; backwards: string[]; gaps: string[]; menu: string[]; cut: boolean; profile: number; names: string[]; edges: number[] }>(`(() => {
+          const items = [...document.querySelectorAll('.topbar-inner > *')]
+            .map((el) => ({ b: (el.querySelector('.profile-button') ?? el).getBoundingClientRect(), name: String(el.className).split(' ').slice(0, 2).join('.') }))
+            .filter((x) => x.b.width > 0);
+          const overlaps = [], backwards = [], gaps = [];
+          for (let i = 1; i < items.length; i++) {
+            if (items[i].b.left < items[i - 1].b.right - 0.5) overlaps.push(items[i - 1].name + ' over ' + items[i].name);
+            if (items[i].b.left < items[i - 1].b.left) backwards.push(items[i].name);
+            // One free space, after the menu: what is right of it stands together.
+            if (i > 2 && items[i].b.left > items[i - 1].b.right + 8.5) gaps.push(items[i - 1].name + ' and ' + items[i].name);
+          }
+          const row = document.querySelector('#main-nav .nav-inner');
+          const edge = row.getBoundingClientRect();
+          return {
+            height: document.querySelector('.topbar').getBoundingClientRect().height,
+            overlaps, backwards, gaps,
+            outside: items.filter((x) => x.b.right > innerWidth + 0.5 || x.b.left < -0.5 || x.b.top < 0 || x.b.bottom > 48.5).map((x) => x.name),
+            menu: [...row.querySelectorAll('a.nav-link')].filter((a) => { const b = a.getBoundingClientRect(); return b.left >= edge.left - 0.5 && b.right <= edge.right + 0.5; }).map((a) => a.textContent),
+            cut: row.scrollWidth > row.clientWidth,
+            profile: document.querySelector('.profile-button').getBoundingClientRect().width,
+            names: items.map((x) => x.name),
+            edges: [items[0].b.left, items.at(-1).b.right].map(Math.round),
+          };
+        })()`);
+      const labels = shellNav('admin', studioOn(), 'max').map((i) => i.label);
+      const widths = [1101, 1180, 1279, 1280, 1366, 1439, 1440, 1512, 1728, 1799, 1800, 1920, 2560];
+      // As it is (offline, in test mode), and with all there can be: on air with the clock running, another
+      // profile on air too, video starting again, a long user name.
+      for (const state of ['offline', 'everything'] as const) {
+        if (state === 'everything') {
+          await t.js(`(() => {
+            const pill = [...document.querySelectorAll('.topbar-inner > .live-pill')].find((el) => !el.classList.contains('is-test') && !el.classList.contains('video-chip'));
+            if (!document.querySelector('.video-chip')) pill.insertAdjacentHTML('beforebegin', '<a class="live-pill video-chip"><span class="dot"></span><span class="video-chip-name">Video</span><span class="video-chip-state"></span></a>');
+            document.querySelector('.video-chip').classList.replace('is-quiet', 'is-warn');
+            document.querySelector('.video-chip-state').textContent = 'Restarting';
+            pill.classList.add('is-live');
+            pill.lastChild.textContent = 'LIVE';
+            pill.insertAdjacentHTML('beforeend', '<span class="live-elapsed">01:23:45</span>');
+            document.querySelector('.topbar-inner > .spacer').insertAdjacentHTML('afterend', '<a href="/profiles" class="live-pill is-live live-summary"><span class="dot"></span><span class="live-summary-short">2<span class="live-summary-word"> live</span></span><span class="live-summary-long truncate">2 live: Friday Night Showcase · Miami or Bust</span></a>');
+            document.querySelector('.user-name').textContent = 'the-friday-night-operator';
+          })()`);
+        }
+        for (const width of widths) {
+          await t.page.setViewportSize({ width, height: 900 });
+          const bar = await measure();
+          const where = `${width}px, ${state}`;
+          expect({ where, height: bar.height, overlaps: bar.overlaps, outside: bar.outside, backwards: bar.backwards, gaps: bar.gaps, menu: bar.menu, cut: bar.cut }).toEqual({ where, height: 48, overlaps: [], outside: [], backwards: [], gaps: [], menu: labels, cut: false });
+          // The brand and the menu first; the profile keeps its arrow and the start of its name.
+          expect(bar.names.slice(0, 3), where).toEqual(['brand', 'nav', 'profile-switcher']);
+          expect(bar.profile, where).toBeGreaterThanOrEqual(64);
+          // As wide as the window, as the Studio is.
+          expect(bar.edges, where).toEqual([16, width - 16]);
+        }
+        if (state === 'everything') await shot(t.page, 'max-header-everything');
+      }
+      // One pixel less and it is the menu button's: the bar alone, as on a phone.
+      await t.page.setViewportSize({ width: 1100, height: 900 });
+      expect(await t.js(`({ height: document.querySelector('.topbar').getBoundingClientRect().height, menu: getComputedStyle(document.querySelector('#main-nav')).display, button: getComputedStyle(document.querySelector('.nav-toggle')).display })`)).toEqual({ height: 56, menu: 'none', button: 'flex' });
+      expect(t.errors).toEqual([]);
+    } finally {
+      services.orchestrators.get('default').setTestMode(false);
+      services.repos.profiles.update('default', { name: 'Main' });
+    }
+  }, 60_000);
+
   // docs/relay-pro/ONE-APP.md, build step 5: what a person needs of the engine's settings is in Relay.
   it('Settings › Video: the engine\'s settings are read and saved in Relay; a change that needs the show stopped is refused in words and nothing is stopped; the vertical switch asks first under a show', async () => {
     const outputs = () => obs.status().health?.outputs;
