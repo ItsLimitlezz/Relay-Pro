@@ -455,7 +455,7 @@ test('a plan has a lineup of its own: planned, changed (If-Match), made the show
   const past = addDays(date, -7);
   const read = await call('GET', `/shows/${id}`);
   assert.equal((await call('PATCH', `/shows/${id}`, { date: past }, { 'if-match': read.etag })).status, 200);
-  await page.eval('location.reload()');
+  await page.reload();
   await page.waitFor('document.querySelector("[data-view] .notice")?.innerText.includes("has passed")', 15000);
   assert.equal(await sideways(page), false);
   // Changed on another device meanwhile: moving it is refused (If-Match), and the tab open (the

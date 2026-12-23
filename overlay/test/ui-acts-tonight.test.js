@@ -40,7 +40,8 @@ async function start(t) {
     changes.push({ method: r.method, path: new URL(r.url).pathname, ifMatch: r.headers['If-Match'] || r.headers['if-match'], body: r.postData ? JSON.parse(r.postData) : undefined });
   });
   t.after(off);
-  const problems = () => page.problems.slice(before).filter((p) => !p.startsWith('network:'));
+  // Less the one the testbed causes on purpose: a preview of it says so once it has come that far (sdk-browser.test.js).
+  const problems = () => page.problems.slice(before).filter((p) => !p.startsWith('network:') && !/\[skp\] failed to load \/o\/[^/]+\/t\/[0-9a-f]+\/template\.css$/.test(p));
   return { platform, api, page, changes, problems };
 }
 
@@ -109,7 +110,7 @@ test('Acts tonight on a TAKEOVER overlay\'s page: in no show, saving makes one w
   // In the show: a B2B set on the show's page stays; one act removed, one added; If-Match sent.
   const withB2b = await api('PATCH', `/shows/${show.id}`, { lineup: [{ time: '22:00', name: 'Opener', b2b: 'Friend' }, { time: '01:00', name: 'Headliner' }] });
   assert.equal(withB2b.status, 200);
-  await page.eval('location.reload()');
+  await page.reload();
   await page.waitFor(`document.querySelectorAll("${ACTS} .act-row").length === 2`, 15000);
   await click(page, `${ACTS} button`, 'Remove act 2, Headliner');
   await click(page, `${ACTS} button`, 'Add act');
@@ -133,7 +134,7 @@ test('Acts tonight on a TAKEOVER overlay\'s page: in no show, saving makes one w
   assert.equal(await page.eval('!!document.querySelector("[data-view] .needs-show")'), false);
   // On a phone, nothing scrolls sideways: the time box short, the act's name taking the rest.
   await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
-  await page.eval('location.reload()');
+  await page.reload();
   await page.waitFor(`document.querySelectorAll("${ACTS} .act-row").length === 2`, 15000);
   assert.equal(await page.eval('document.documentElement.scrollWidth <= innerWidth'), true);
   assert.equal(await page.eval(`[...document.querySelectorAll("${ACTS} .act-row input, ${ACTS} .act-row button")].every((el) => el.getBoundingClientRect().right <= innerWidth)`), true);
