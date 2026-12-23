@@ -15,6 +15,9 @@ change. Relay Pro is unchanged.
   the rest. It said "relay-pro".
 - **Settings › API lists Relay Max's own OBS as "OBS",** and no longer with "ctd-obs-plugin",
   "ctd-obs-server", a version that is not OBS's, and a Remove button that had no lasting effect.
+- **Sentences that called OBS "video" where that reads badly** say it plainly now: "What OBS draws and
+  sends. Saved in OBS itself." in Settings › Video, "Recordings are made on this server" under Library ›
+  Recordings, and the frame rate's, the logs' and the stuck recording's words.
 
 **Relay Max: more picture, and overlays that fit it.** No API revision, no database schema change.
 Relay Pro's header and pages are unchanged.

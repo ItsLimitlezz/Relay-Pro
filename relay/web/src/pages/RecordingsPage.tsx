@@ -189,7 +189,7 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
         )}
       </Card>
       <p className="small muted">
-        Recordings are made by {VIDEO} on this server and stay here until an administrator deletes them.
+        Recordings are made on this server and stay here until an administrator deletes them.
       </p>
     </div>
   );

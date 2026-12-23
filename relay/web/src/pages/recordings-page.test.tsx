@@ -53,6 +53,7 @@ describe('the page', () => {
     expect(said).toContain('Señal principal #1 (final).mp4');
     expect(said).toContain('Date unknown');
     expect(said).toContain('1.5 KB');
+    expect(said).toContain('Recordings are made on this server and stay here until an administrator deletes them.');
     expect(out).toContain('href="/api/system/recordings/2026-12-18%2004-00-00.mkv"');
     expect(out).toContain('download="2026-12-18 04-00-00.mkv"');
     expect(out.match(/>Download</g)).toHaveLength(2);

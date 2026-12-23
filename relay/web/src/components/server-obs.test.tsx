@@ -911,7 +911,7 @@ describe('dashboard card: Video draws fewer frames than it sends', () => {
   it('26.3 drawn against 30 sent: both numbers in the Frame rate row, and the line that says about 1 frame in 8 is a repeat', () => {
     const out = at(26.3, 30);
     expect(out).toContain('26.3 fps drawn, 30 fps sent');
-    expect(out).toContain('Video draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.');
+    expect(out).toContain('OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.');
     expect(out).toContain('server-obs-repeats');
   });
 
@@ -934,7 +934,7 @@ describe('dashboard card: Video draws fewer frames than it sends', () => {
     expect(repeatedFrames(15, 30)?.oneIn).toBe(2);
     const slow = repeatedFrames(8.4, 30)!;
     expect(slow.oneIn).toBeNull();
-    expect(repeatedFramesText(slow)).toContain('Video draws 8.4 frames a second but sends 30: more than half of the frames are repeats.');
+    expect(repeatedFramesText(slow)).toContain('OBS draws 8.4 frames a second but sends 30: more than half of the frames are repeats.');
     expect(repeatedFramesValue(slow)).toBe('8.4 fps drawn, 30 fps sent');
     expect(repeatedFrames(29.2, 30)).toBeNull(); // within 3 %: measuring noise
     expect(repeatedFrames(29, 30)?.oneIn).toBe(30);

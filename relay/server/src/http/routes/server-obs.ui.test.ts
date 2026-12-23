@@ -696,7 +696,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const repeats = card(t.page).locator('.server-obs-repeats');
     await repeats.waitFor({ timeout: 20_000 });
     expect(await repeats.textContent()).toBe(
-      'Video draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.',
+      'OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat. Relay counts the frames sent, so the frame rates on its feed and destination cards still read 30.',
     );
     expect(await card(t.page).locator('.server-obs-stats').textContent()).toContain('26.3 fps drawn, 30 fps sent');
     expect(await fit()).toEqual({ sideways: false, outside: [], cut: false });

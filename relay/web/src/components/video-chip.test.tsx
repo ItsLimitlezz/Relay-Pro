@@ -111,7 +111,7 @@ describe('the log view', () => {
 
   it('Relay\'s lines or the video engine\'s, one at a time, in a box that scrolls and can be reached by keyboard', () => {
     const relay = view();
-    expect(relay).toContain(LOGS_MASKED_NOTE);
+    expect(relay).toContain(`own log and of the video log. ${LOGS_MASKED_NOTE}`);
     expect(relay).toContain('<pre class="log-view" tabindex="0" aria-label="Relay log">2026-12-18T02:00:00.000Z INFO started\n2026-12-18T02:00:01.000Z WARN [obs] push to rtmp://[address] failed</pre>');
     expect(relay).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Relay</);
     const video = view({ source: 'video' });
@@ -164,7 +164,7 @@ describe('the frames-drawn warning on the landscape feed card', () => {
   it('is on the card where the frame rate is read, with the full sentence behind it', () => {
     const drawn = drawnFrames(st({ health: { ...health, fps: 26.3, fpsTarget: 30 } }), null, NOW)!;
     const out = renderToStaticMarkup(<FeedCard feed="landscape" state={feed} loading={false} drawn={drawn} />);
-    expect(out).toMatch(/<dt>Frame rate<\/dt><dd class="text-warn" title="Video draws 26\.3 frames a second but sends 30:[^"]*" data-testid="feed-drawn-landscape">26\.3 fps drawn, 30 fps sent<\/dd>/);
+    expect(out).toMatch(/<dt>Frame rate<\/dt><dd class="text-warn" title="OBS draws 26\.3 frames a second but sends 30:[^"]*" data-testid="feed-drawn-landscape">26\.3 fps drawn, 30 fps sent<\/dd>/);
     const plain = renderToStaticMarkup(<FeedCard feed="landscape" state={feed} loading={false} />);
     expect(plain).toContain('<dt>Frame rate</dt><dd>30 fps</dd>');
     expect(plain).not.toContain('feed-drawn');

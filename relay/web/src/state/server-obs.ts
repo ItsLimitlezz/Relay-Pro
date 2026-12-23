@@ -544,7 +544,7 @@ export function repeatedFramesValue(r: RepeatedFrames): string {
 /** The card's line while frames are repeated. */
 export function repeatedFramesText(r: RepeatedFrames): string {
   const share = r.oneIn === null ? 'more than half of the frames are repeats' : `about 1 frame in ${r.oneIn} is a repeat`;
-  return `${VIDEO_CAP} draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
+  return `${SWITCHER} draws ${fpsNumber(r.drawn)} frames a second but sends ${fpsNumber(r.sent)}: ${share}. Relay counts the frames sent, so the frame rates on its feed and destination cards still read ${fpsNumber(r.sent)}.`;
 }
 
 const FEED_WORD: Record<Feed, string> = { landscape: 'landscape', vertical: 'vertical' };
