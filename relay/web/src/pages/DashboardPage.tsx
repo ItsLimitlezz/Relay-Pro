@@ -90,7 +90,9 @@ const FEED_LABEL: Record<Feed, string> = { landscape: 'Landscape', vertical: 'Ve
 export function feedBadge(dest: Pick<Destination, 'platform' | 'feed' | 'options'>): { text: string; title?: string } {
   const dual = dest.platform === 'twitch' ? dest.options?.dualFormat : undefined;
   if (dual === 'relay-multitrack') return { text: 'Dual Format', title: 'Landscape + vertical: Relay encodes both feeds for Twitch' };
-  if (dual === 'obs-direct') return { text: 'Dual Format (OBS)', title: 'OBS sends Dual Format to Twitch itself' };
+  if (dual === 'obs-direct') {
+    return IS_MAX ? { text: 'Dual Format (direct)', title: 'Another program sends Dual Format to Twitch itself' } : { text: 'Dual Format (OBS)', title: 'OBS sends Dual Format to Twitch itself' };
+  }
   return { text: FEED_LABEL[dest.feed] };
 }
 /** Badge of a destination held back by the codec guard: "Blocked: HEVC feed", "Blocked: no AAC audio". */
@@ -528,10 +530,12 @@ function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; 
 }
 
 const KEYFRAME_HINT = 'Platforms expect a keyframe every 2 s (Kick reports anything else as misconfigured).';
-const KEYFRAME_FIX: Record<Feed, string> = {
+const KEYFRAME_FIX_MAX = 'Set the keyframe interval to 2 s in whatever sends this feed, then start it again.';
+const KEYFRAME_FIX_PRO: Record<Feed, string> = {
   landscape: 'In OBS: Settings → Output → Streaming (Advanced mode) → Keyframe Interval: 2 s, then restart the stream.',
   vertical: 'In the Aitum Vertical dock: settings → Keyframe Interval: 2 s, then restart the vertical stream.',
 };
+const KEYFRAME_FIX: Record<Feed, string> = IS_MAX ? { landscape: KEYFRAME_FIX_MAX, vertical: KEYFRAME_FIX_MAX } : KEYFRAME_FIX_PRO;
 
 /** The guest feed routed into this input right now (its name), or null. */
 export function routedFrom(routes: ProfileGuestRoutes | null, feed: Feed): string | null {

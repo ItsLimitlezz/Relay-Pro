@@ -15,7 +15,7 @@ import { needsWords } from '../action-needs.js';
 import { ago, badge, confirm, copy, copyField, dialog, EMPTY_ICONS, emptyState, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
 import { actsCard } from '../acts-tonight.js';
-import { anObsWord, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, relayName, settingsName, thisPlatform } from '../names.js';
+import { anObsWord, farBrowserSource, farProgram, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, relayName, settingsName, switcherName, thisPlatform } from '../names.js';
 import { addCard } from '../switcher.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { ofProfile, onProfileChange, profileBar } from '../profile.js';
@@ -595,7 +595,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       const label = canvasLabel(c, i);
       const shape = label.split(' · ')[0];
       const input = h('input', { type: 'text', readonly: true, onfocus: (e) => e.target.select() });
-      const button = h('button.btn', { type: 'button', onclick: () => copy(input.value, `${shape} URL for ${sceneName(pick.value)} copied: paste it into an OBS browser source.`) }, 'Copy');
+      const button = h('button.btn', { type: 'button', onclick: () => copy(input.value, `${shape} URL for ${sceneName(pick.value)} copied: paste it into ${farBrowserSource()}.`) }, 'Copy');
       return { c, label, input, button, el: h('div', h('h4', label), h('div.copy-field', input, button)) };
     });
     function fill() {
@@ -610,31 +610,31 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
       h('summary', 'A URL for one scene'),
       h('div.group-body.stack',
         h('p.small', overlay.show
-          ? `It always shows this scene, whatever "${overlay.show}" or Live takes, so OBS can have a source per scene. Chat, alerts, viewers, the lineup and buttons stay live.`
-          : 'It always shows this scene, whatever this overlay is set to, so OBS can have a source per scene. Chat, alerts, viewers and buttons stay live.'),
+          ? `It always shows this scene, whatever "${overlay.show}" or Live takes, so ${farProgram()} can have a source per scene. Chat, alerts, viewers, the lineup and buttons stay live.`
+          : `It always shows this scene, whatever this overlay is set to, so ${farProgram()} can have a source per scene. Chat, alerts, viewers and buttons stay live.`),
         field('Scene', pick),
         rows.map((r) => r.el),
         h('p.small.muted', 'A button shows only on the scenes its template draws it on. Scenes that end by themselves aren\'t listed: they would never end.')));
   }
-  // What a person copies into an OBS of their own. In Relay Max that is only for an OBS on another
+  // What a person copies into an OBS of their own. In Relay Max that is only for a program on another
   // computer: there the card is "Add to the Switcher" (switcher.js), and this is kept below it.
   const manualUrls = [
     data.urls.error
       ? notice(`The URL could not be read: ${data.urls.error.message}`, 'danger')
       : canvases.length ? canvases.map((c, i) => {
         const label = canvasLabel(c, i);
-        const copier = copyField(c.url, { label: 'Copy', copied: `${label.split(' · ')[0]} URL copied: paste it into an OBS browser source.` });
+        const copier = copyField(c.url, { label: 'Copy', copied: `${label.split(' · ')[0]} URL copied: paste it into ${farBrowserSource()}.` });
         copier.querySelector('input')?.setAttribute('aria-label', `${label} URL`);
         copier.querySelector('button')?.setAttribute('aria-label', `Copy the ${label} URL`);
         return h('div',
           h('h3', label),
           copier,
-          h('p.small.muted', c.width ? `In OBS, add a Browser source with this URL and set Width ${c.width}, Height ${c.height}.` : 'In OBS, add a Browser source with this URL, at your canvas size.'));
+          h('p.small.muted', `${switcherName() ? 'There, add' : 'In OBS, add'} a Browser source with this URL${c.width ? ` and set Width ${c.width}, Height ${c.height}` : ', at your canvas size'}.`));
       }) : h('p.muted', 'This overlay has no URL yet.'),
     sceneUrls,
     h('p.small', 'This URL never changes when you change the settings, the theme or the template version. It changes only if you rename the overlay or make a new key.'),
     h('p.small.muted', overlay.keyRequired
-      ? 'The URL carries the overlay\'s key: anyone who has it can show this overlay. Paste it only into OBS.'
+      ? `The URL carries the overlay's key: anyone who has it can show this overlay. Paste it only into ${switcherName() ? 'your own programs' : 'OBS'}.`
       : `This URL works without its key: anyone who can reach ${thisPlatform()} and knows the overlay's name can open it.`),
   ];
   const urlCard = addCard(overlay, manualUrls);

@@ -24,7 +24,7 @@
 // another server is folded away under "Connect another server".
 import * as api from '../api.js';
 import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, linkTabs, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { connectionName, obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
+import { connectionName, farProgram, inMaxWords, obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
@@ -67,8 +67,7 @@ const pairs = (def) => def?.auth === 'pairing';
 // pairing, and its connection settings (address, token, certificate, profile) aren't shown.
 const BUILTIN_LOCKED = ['baseUrl', 'token', 'tlsFingerprint256', 'profile'];
 // A setting's help, a guide and a warning come from the server, which writes them for every
-// edition: where one names the CTD OBS plugin, Relay Max has the Switcher in its place.
-const inMaxWords = (text) => (switcherName() && typeof text === 'string' ? text.replace(/\b([Tt]he) (?:CTD )?OBS plugin\b/g, (_, the) => `${the} ${switcherName()}`) : text);
+// edition: where one names the CTD OBS plugin, Relay Max has the Switcher in its place (names.js).
 const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k)).map(([k, v]) => [k, v?.description ? { ...v, description: inMaxWords(v.description) } : v])) } : schema);
 // Connect, or Connect again once it has a token (a refused one, or another profile).
 const connectLabel = (c) => (c.secretFields?.length ? 'Connect again' : 'Connect');
@@ -127,7 +126,7 @@ function addressLine(a) {
   const one = (kind, label) => (a[kind] ? [`${label}: `, h('code', a[kind]), a.default === kind ? ' (default for apps)' : ''] : null);
   const parts = [one('local', 'Local network'), one('public', 'Public (internet)')].filter(Boolean);
   return h('p.small.muted', parts.flatMap((p, i) => (i ? [' · ', ...p] : p)),
-    a.public ? '' : '. No public address: set SKP_PUBLIC_URL for OBS outside your network.');
+    a.public ? '' : `. No public address: set SKP_PUBLIC_URL for ${farProgram()} outside your network.`);
 }
 
 // A settings schema with the choices the running connection offers (x-skp-choices: a profile to
@@ -203,7 +202,7 @@ function statusLine(c) {
 async function showTest(out, name) {
   await dialog({
     title: out.ok ? `${name} works` : `${name} has a problem`,
-    body: h('ul.list', (out.checks || []).map((c) => h('li', statusDot(c.ok ? 'ok' : 'danger', c.ok ? 'Fine' : 'Problem'), h('div.grow', h('strong', c.name), c.detail ? h('div.small.muted', c.detail) : null)))),
+    body: h('ul.list', (out.checks || []).map((c) => h('li', statusDot(c.ok ? 'ok' : 'danger', c.ok ? 'Fine' : 'Problem'), h('div.grow', h('strong', c.name), c.detail ? h('div.small.muted', inMaxWords(c.detail)) : null)))),
   });
 }
 
@@ -374,7 +373,7 @@ async function operatorList(view, ctx) {
       ? h('ul.list', list.map((c) => {
         const [kind, label] = statusOf(c);
         const profiles = Array.isArray(c.profiles) ? c.profiles : [];
-        return h('li', statusDot(kind, label), h('div.grow', h('strong', connectionName(c.name)), h('div.small.muted', [label, c.detail].filter(Boolean).join(' · ')),
+        return h('li', statusDot(kind, label), h('div.grow', h('strong', connectionName(c.name)), h('div.small.muted', [label, inMaxWords(c.detail)].filter(Boolean).join(' · ')),
           profiles.length ? h('div.chips', { role: 'list', 'aria-label': `${relayName()} profiles` }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
         Number.isFinite(c.viewers) ? h('span', `${c.viewers.toLocaleString()} viewers`) : null);
       }))
@@ -585,7 +584,7 @@ export async function detail(view, ctx) {
       return;
     }
     if (a && a.status !== 'pending' && a.flow === 'pairing') {
-      parts.push(notice(a.status === 'done' ? `Connected: ${def.name} approved it.` : a.detail || 'Connecting didn\'t work.', a.status === 'done' ? 'ok' : 'danger'));
+      parts.push(notice(a.status === 'done' ? `Connected: ${def.name} approved it.` : inMaxWords(a.detail) || 'Connecting didn\'t work.', a.status === 'done' ? 'ok' : 'danger'));
     }
     const p = c.info?.profile;
     const up = c.health?.status === 'connected' || c.health?.status === 'degraded';
@@ -622,7 +621,7 @@ export async function detail(view, ctx) {
         canWrite ? h('div.row', h('button.btn', { type: 'button', onclick: (e) => cancel(e.currentTarget) }, 'Cancel')) : null);
     } else {
       if (a && a.status !== 'pending') {
-        parts.push(notice(a.status === 'done' ? 'Signed in.' : a.detail || (a.status === 'expired' ? 'The code expired before it was used.' : 'Signing in didn\'t work.'), a.status === 'done' ? 'ok' : 'danger'));
+        parts.push(notice(a.status === 'done' ? 'Signed in.' : inMaxWords(a.detail) || (a.status === 'expired' ? 'The code expired before it was used.' : 'Signing in didn\'t work.'), a.status === 'done' ? 'ok' : 'danger'));
       }
       if (canWrite) {
         const go = h('button.btn.primary', { type: 'button', onclick: () => authorize(go) }, c.signedIn ? 'Re-authorize' : 'Authorize');

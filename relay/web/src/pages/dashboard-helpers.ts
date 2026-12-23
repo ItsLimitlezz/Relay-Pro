@@ -3,6 +3,7 @@
 import type { Account, Destination, DestinationState, PlatformId, PlatformInfo } from '@shared/types';
 import { plural } from '../components/format';
 import { platformName } from '../components/PlatformBadge';
+import { IS_MAX } from '../edition';
 
 // ---------------------------------------------------------------------------
 // Test mode
@@ -108,6 +109,7 @@ export function testModeText(
     case 'unknown':
       return 'Checking…';
     case 'external':
+      if (IS_MAX) return `NOT private — another program sends this to ${name} itself. Turn off its ${name} output for a private test.`;
       return `NOT private — OBS sends this to ${name} itself ("OBS sends Dual Format directly"). Turn off the ${name} output in OBS / Aitum Vertical for a private test.`;
   }
 }
@@ -117,7 +119,7 @@ export const TEST_MODE_BADGE: Readonly<Record<TestModeAction, { label: string; t
   skip: { label: 'Skipped', tone: 'neutral' },
   depends: { label: 'Depends on account', tone: 'info' },
   unknown: { label: '…', tone: 'neutral' },
-  external: { label: 'Public — OBS direct', tone: 'warn' },
+  external: { label: IS_MAX ? 'Public — sent directly' : 'Public — OBS direct', tone: 'warn' },
 };
 
 export interface TestModeEntry {
@@ -150,7 +152,7 @@ export function testModeSummary(plan: readonly TestModeEntry[]): string {
   if (n('unknown') === plan.length) return 'Checking what each platform supports…';
   if (external) {
     const rest = testModeSummary(plan.filter((e) => e.action !== 'external'));
-    const warn = `${plural(external, 'destination')} ${external === 1 ? 'is' : 'are'} NOT private (OBS streams ${external === 1 ? 'it' : 'them'} directly).`;
+    const warn = `${plural(external, 'destination')} ${external === 1 ? 'is' : 'are'} NOT private (${IS_MAX ? 'another program' : 'OBS'} streams ${external === 1 ? 'it' : 'them'} directly).`;
     return plan.length === external ? warn : `${warn} ${rest}`;
   }
   if (skip === plan.length) return 'None of the enabled platforms has a test mode: every destination is skipped, so nothing will be streamed.';

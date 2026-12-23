@@ -18,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
+import { SWITCHER } from '../../../../shared/words.js';
 import { guestFeedsOf } from '../../api/guest-feeds.js';
 import { FakeObs } from '../../api/obs-fake/test-helpers.js';
 import { loadConfig } from '../../config.js';
@@ -27,7 +28,7 @@ import { FakeEngine } from '../../studio/desk-test-helpers.js';
 import { bindObs } from '../../studio/obs.js';
 import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
 import { buildApp } from '../app.js';
-import { bundleWebUi } from './web-ui-test-helpers.js';
+import { bundleWebUi, forbiddenOn } from './web-ui-test-helpers.js';
 
 const SHOTS = process.env.DESK_SHOTS_DIR ?? '';
 /** The page reads the state once a second. */
@@ -38,7 +39,7 @@ function switcherPage(knowsEmbed: boolean, url: string): string {
   const embedded = knowsEmbed && new URL(url, 'http://x').searchParams.get('embed') === '1';
   const header = embedded ? '' : '<header class="pro-topbar">Relay Max menu</header>';
   const footer = embedded ? '' : '<footer class="pro-app-footer">version</footer>';
-  return `<!doctype html><html class="supervised relay-shell"><head><meta charset="utf-8"><title>Switcher</title><link rel="stylesheet" href="look.css"></head><body>${header}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
+  return `<!doctype html><html class="supervised relay-shell"><head><meta charset="utf-8"><title>${SWITCHER}</title><link rel="stylesheet" href="look.css"></head><body>${header}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
 }
 const LOOK = `body{margin:0;background:#123;color:#fff}html{--pro-topbar-h:0px}html.relay-shell{--pro-topbar-h:96px}.pro-topbar{height:var(--pro-topbar-h)}.pro-app-footer{height:60px}.app{height:calc(100dvh - var(--pro-topbar-h));background:#1d5c63}`;
 const SCRIPT = `document.getElementById('make').onclick = () => location.assign('/recordings'); document.documentElement.dataset.hash = location.hash;`;
@@ -133,7 +134,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   async function at(where: string): Promise<void> {
     expect([where, errors]).toEqual([where, []]);
     expect([where, await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')]).toEqual([where, true]);
-    expect([where, (await page.locator('body').innerText()).match(/CTD OBS|_source/)?.[0] ?? null]).toEqual([where, null]);
+    expect([where, await forbiddenOn(page)]).toEqual([where, []]);
+    expect([where, (await page.locator('body').innerText()).match(/_source/)?.[0] ?? null]).toEqual([where, null]);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `desk-${where}.png`), fullPage: true });
   }
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -282,7 +284,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     expect(await dock.getAttribute('aria-expanded')).toBe('false');
     // Someone else at this computer has their own.
     expect(await page.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('relaypro.desk.'))`)).toEqual([`relaypro.desk.${userId}`]);
-    await button('Full Switcher').click();
+    await button(`Full ${SWITCHER}`).click();
     await switcherShown();
   }, 120_000);
 
@@ -418,20 +420,32 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     expect(await small()).toEqual([]);
     await at('phone-2-sound');
     await page.getByRole('tab', { name: 'Overlays, chat' }).click();
-    expect(await page.locator('.desk-columns > [role="tabpanel"]:visible').count()).toBe(1); // (what is in it has tabs of its own)
+    expect(await page.locator('.desk-columns > [role=tabpanel]:visible').count()).toBe(1); // the column has tabs of its own
     await page.getByRole('tab', { name: 'Scenes' }).click();
     await button('Add…').click();
     await page.getByRole('tab', { name: 'Other' }).click();
     await at('phone-3-add');
     // The full one can be had.
     await page.keyboard.press('Escape');
-    await button('Full Switcher').click();
+    await button(`Full ${SWITCHER}`).click();
     await switcherShown();
     expect(await scrolls()).toEqual([false, false]);
     expect((await box('.desk-switcher-frame')).width).toBe(390);
     expect(await small()).toEqual([]);
     await at('phone-4-full');
   }, 120_000);
+
+  it('a camera goes into the scene on Preview from the list of cameras', async () => {
+    engine.addScene('Wide');
+    await open({ width: 1280, height: 900 }, { view: 'simple', dockOpen: true });
+    await button('Add Stage camera to the scene').click();
+    await soon(() => engine.inScene('Wide')).toEqual(['Stage camera']);
+    await page.getByRole('list', { name: 'In "Wide", from front to back' }).getByText('Stage camera').waitFor();
+    await button('Add Stage camera to the scene').click();
+    await page.getByText('"Stage camera" was in "Wide" already.').waitFor();
+    expect(engine.inScene('Wide')).toEqual(['Stage camera']);
+    await at('desktop-6-camera');
+  }, 60_000);
 
   it('video stops: it is said with a way out, the rest of the page stays, and the scenes come back by themselves', async () => {
     engine.addScene('Wide');

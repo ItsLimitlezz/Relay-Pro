@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { REPO_URL } from '@shared/shell';
 import type { TranscodeCapabilities } from '@shared/api';
 import type { StudioStatusResponse } from '@shared/studio-status';
-import { PRODUCT_NAME } from '../../edition';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Card } from '../../components/Card';
@@ -14,7 +14,7 @@ import { STUDIO_STATUS_POLL_MS, studioStatusLine, studioStatusSettling } from '.
 export const DOC_LINKS: { path: string; label: string }[] = [
   { path: 'README.md', label: 'Overview and quick start' },
   { path: 'relay/docs/INSTALL-TRUENAS.md', label: 'Installing on TrueNAS' },
-  { path: 'relay/docs/OBS-SETUP.md', label: 'OBS setup (landscape + Aitum Vertical)' },
+  ...(IS_MAX ? [] : [{ path: 'relay/docs/OBS-SETUP.md', label: 'OBS setup (landscape + Aitum Vertical)' }]),
   { path: 'relay/docs/PLATFORMS.md', label: 'Platform notes and developer apps' },
   { path: 'relay/docs/SECURITY.md', label: 'Security, HTTPS and port forwarding' },
   { path: 'relay/docs/ARCHITECTURE.md', label: 'How it works' },
@@ -25,7 +25,7 @@ const PROBING_POLL_MS = 3000;
 
 export function AboutTab({ version }: { version: string | null }) {
   return (
-    <Card title={PRODUCT_NAME} subtitle="Self-hosted multistreaming, overlays and shows: one OBS, every platform.">
+    <Card title={PRODUCT_NAME} subtitle={`Self-hosted multistreaming, overlays and shows: one ${IS_MAX ? 'screen' : 'OBS'}, every platform.`}>
       <div className="stack">
         <dl className="kv kv-start">
           <dt>Version</dt>

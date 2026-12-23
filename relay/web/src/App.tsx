@@ -19,6 +19,7 @@ import SetupPage from './pages/SetupPage';
 import { navigate, nextFromQuery, useRoute, type RouteName } from './router';
 import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/auth';
 import { reloadingImport } from './state/chunk-reload';
+import { useFirstStart } from './state/first-start'; // Relay Max
 import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
 import { useStudioEnabled } from './state/shell';
@@ -54,15 +55,6 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   notfound: NotFoundPage, // Relay Max: an address with no page
 };
 
-/**
- * FIRST START (Relay Max): whether the first-start guide (pages/FirstStartPage.tsx) takes the
- * Studio's place. This is the one place that decides it, and it says no until the guide is built.
- * The rest of the app stays reachable meanwhile: the guide is shown at `/` only, inside the header.
- */
-function firstStartDue(): boolean {
-  return false;
-}
-
 export default function App() {
   return (
     <ToastProvider>
@@ -93,7 +85,9 @@ function Root() {
   const studioOn = useStudioEnabled();
   // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
   const [remembered] = useState(() => readPerson());
-  const [firstStartDone, setFirstStartDone] = useState(false);
+  // Relay Max: whether the first-start guide takes the Studio's place. At `/` only, inside the
+  // header: the rest of the app stays reachable meanwhile. In Relay Pro it is never asked or shown.
+  const guide = useFirstStart();
 
   // Keep the URL in line with the auth state.
   useEffect(() => {
@@ -162,11 +156,10 @@ function Root() {
   if (route.name === 'login' || route.name === 'setup') return <FullPageSpinner />;
 
   const Page = PAGES[route.name];
-  const firstStart = IS_MAX && route.name === 'studio' && !firstStartDone && firstStartDue();
   // Keyed by profile too: switching profile starts the page fresh (no data from the other one).
   const page = (
     <ErrorBoundary key={`${route.name}:${profile.profileId}`}>
-      {early ? (
+      {early || !guide.known ? (
         <FullPageSpinner />
       ) : !profile.ready ? (
         <FullPageSpinner label="Loading profiles…" />
@@ -174,7 +167,7 @@ function Root() {
         <AdminsOnly />
       ) : (
         <Suspense fallback={<FullPageSpinner />}>
-          {firstStart ? <FirstStartPage onDone={() => setFirstStartDone(true)} /> : <Page />}
+          {guide.show ? <FirstStartPage onDone={guide.done} /> : <Page />}
         </Suspense>
       )}
     </ErrorBoundary>

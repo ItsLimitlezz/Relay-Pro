@@ -659,9 +659,10 @@ it by hand: delete the file and restart CTD OBS in Settings.
 **The token.** Name "Relay Max video (built in)", every profile, these scopes and no others:
 
 `status:read` `chat:read` `ingest:read` `apps:read` `apps:write` `obs:write` `show:read`
-`show:write` `show:secrets` `feeds:watch`
+`show:write` `show:secrets` `feeds:watch` `overlays:render`
 
-That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview.
+That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview and
+`overlays:render`, which no other token can have ([OBS.md](OBS.md) → The engine's own Overlay source).
 It has no `obs:control`, `reports:read` or `system:admin`. It cannot turn auto go-live on, start
 or stop a show, mark inputs or reach `/obs/`: no token can. The list is fixed: `POST
 /pairing/upgrade` answers 403 `denied` for it, and at every start of the child its scopes are set

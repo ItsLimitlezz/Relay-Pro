@@ -319,11 +319,28 @@ export function GuestHelp() {
       </p>
       <ul>
         <li>
-          <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
+          {IS_MAX ? (
+            <>
+              <strong>A streaming program on a computer:</strong> a custom stream service, with Server
+            </>
+          ) : (
+            <>
+              <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server
+            </>
+          )} <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
           Key <code>&lt;slot&gt;?key=&lt;key&gt;</code>. Output: x264 or hardware H.264, CBR, 2500–6000 kbps, keyframe interval 2 s, AAC 160 kbps.
         </li>
         <li>
-          <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server = the <em>SRT</em> address from the ingest
+          {IS_MAX ? (
+            <>
+              <strong>The same over SRT (lower delay):</strong> Server
+            </>
+          ) : (
+            <>
+              <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server
+            </>
+          )}{' '}
+          = the <em>SRT</em> address from the ingest
           details (<code>srt://&lt;relay host&gt;:&lt;SRT port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;&amp;latency=500000&amp;passphrase=…</code>;
           the passphrase is there while SRT encryption is on), Stream Key empty. <code>latency=500000</code> (500 ms) suits the internet and can go
           lower on a good link; the server's SRT UDP port must be forwarded.
@@ -344,7 +361,7 @@ export function GuestHelp() {
       </ul>
       <p className="small muted">
         A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for
-        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with OBS's own feeds. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
+        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with {IS_MAX ? "this server's own video" : "OBS's own feeds"}. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
         {IS_MAX ? `In the ${SWITCHER}, an extra feed is added as a source.` : (
           <>
             CTD OBS adds an extra feed with the <em>CTD Relay Feed</em> source.

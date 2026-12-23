@@ -32,6 +32,7 @@ import {
 import { PlatformPicker } from './destinations/PlatformPicker';
 import { transcodeListLine } from './destinations/transcode-form';
 import './settings/admin.css';
+import { IS_MAX } from '../edition';
 
 type ModalState = { kind: 'add'; info: PlatformInfo | null } | { kind: 'edit'; dest: Destination } | null;
 
@@ -97,7 +98,7 @@ export default function DestinationsPage() {
         <EmptyState
           icon={<BroadcastIcon />}
           title="No destinations yet"
-          description="A destination sends one OBS feed (landscape or vertical) to one platform. Add Twitch, YouTube, Kick or any other platform you stream to."
+          description={`A destination sends one ${IS_MAX ? 'picture' : 'OBS feed'} (landscape or vertical) to one platform. Add Twitch, YouTube, Kick or any other platform you stream to.`}
           action={addButton}
         />
       </Card>
@@ -127,7 +128,7 @@ export default function DestinationsPage() {
       <div className="page-header">
         <div>
           <h1>Destinations</h1>
-          <p>Each destination sends one OBS feed of this profile to one platform. Turn them on or off at any time.</p>
+          <p>Each destination sends one {IS_MAX ? 'picture' : 'OBS feed'} of this profile to one platform. Turn them on or off at any time.</p>
           <ProfileTag className="page-profile" />
         </div>
         {dests.data && dests.data.length > 0 && addButton}

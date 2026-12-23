@@ -19,7 +19,7 @@ import { MAX_PROFILE_ID } from '../validation.js';
 import { builtinTokenId, shownInternalTokenName } from '../../studio/internal-link.js';
 import { brandOf } from '../../edition.js';
 import { localObsTokenId } from '../../api/obs-local.js'; // Relay Max
-import { SWITCHER, VIDEO } from '../../../../shared/words.js';
+import { SWITCHER, VIDEO, wordsAreMax } from '../../../../shared/words.js';
 
 export const MAX_API_TOKENS = 100;
 export const TOKEN_NAME_MAX = 60;
@@ -214,7 +214,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     await relay.configure({ host, port, ...(password !== undefined ? { password } : {}) });
     // Never log or audit the password itself.
     const pw = password === undefined ? '' : password ? ', password changed' : ', password removed';
-    audit(services, req, 'obs_relay.update', `OBS at ${host ?? 'the address OBS streams from'}:${port}${pw}`);
+    audit(services, req, 'obs_relay.update', `${wordsAreMax() ? `Video program at ${host ?? 'the address it streams from'}` : `OBS at ${host ?? 'the address OBS streams from'}`}:${port}${pw}`);
     return reply.header('cache-control', 'no-store').send(await relay.status());
   });
 
@@ -230,7 +230,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     // Relay Pro §3: the built-in Studio token links Relay to its own Overlay; revoking it would cut
     // the overlays off from CTD OBS. To rotate it: delete DATA_DIR/overlay-config/relay-internal.token and restart.
     if (token.id === builtinTokenId(repos.settings)) {
-      return sendError(reply, 409, `This token links ${brandOf(services.config)}'s Studio (the built-in overlays) to Relay, so it can't be revoked. To replace it, delete the token file and restart ${brandOf(services.config)}.`, 'builtin_token');
+      return sendError(reply, 409, `This token links ${brandOf(services.config)}'s ${wordsAreMax() ? 'overlays' : 'Studio (the built-in overlays)'} to Relay, so it can't be revoked. To replace it, delete the token file and restart ${brandOf(services.config)}.`, 'builtin_token');
     }
     // Relay Max: the built-in token of the CTD OBS on this server. Revoking it would cut CTD OBS
     // off from Relay in the middle of whatever it does. It goes by itself when CTD OBS is switched

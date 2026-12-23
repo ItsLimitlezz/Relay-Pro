@@ -9,6 +9,7 @@ import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { errorMessage, isApiError } from '../../state/errors';
 import {
+  EXAMPLE_LAN_HOST,
   fieldForMessage,
   generalChanges,
   generalDraft,
@@ -112,14 +113,14 @@ export function GeneralTab({ data, onSaved }: { data: SettingsResponse; onSaved:
         <Field
           label="Ingest host"
           error={errors.ingestHost}
-          help={`${INGEST_HOST_WHO} Set it to this server's LAN IP (e.g. 192.168.1.20) if you open this page through your public address. Leave empty to use the address in your browser's address bar.`}
+          help={`${INGEST_HOST_WHO} Set it to this server's LAN IP (e.g. ${EXAMPLE_LAN_HOST}) if you open this page through your public address. Leave empty to use the address in your browser's address bar.`}
         >
           <TextInput
             mono
             autoComplete="off"
             spellCheck={false}
             autoCapitalize="off"
-            placeholder="192.168.1.20"
+            placeholder={EXAMPLE_LAN_HOST}
             value={draft.ingestHost}
             onValueChange={(ingestHost) => set({ ingestHost })}
             disabled={busy}

@@ -18,7 +18,7 @@
 import * as api from '../api.js';
 import { ago, badge, bytes, closeButton, confirm, dialog, empty, emptyState, field, focusBack, h, EMPTY_ICONS, menu, mount, notice, pageHead, preview, run, tabs, toast } from '../dom.js';
 import { CONNECT_ROUTE, problemNotice, repoOf, repoTest, tagPrefixOf } from '../github.js';
-import { obsName, obsNameCap, obsWord, ownName, productName, settingsName, switcherName, thePlatform, thisPlatform } from '../names.js';
+import { inMaxWords, obsName, obsNameCap, obsWord, ownName, productName, settingsName, switcherName, thePlatform, thisPlatform } from '../names.js';
 import { opensRelaySettings, RELAY_ACCOUNTS, relaySettings, throughRelay } from '../through-relay.js';
 import { compareVersions, versionOfTag } from '../versions.js';
 
@@ -252,7 +252,7 @@ export async function list(view, ctx) {
       h('div',
         h('h2', h('a', { href: pageOf(t.id) }, name)),
         h('p.muted.small', [author ? `By ${author}` : null, categoryLabel(t.category)].filter(Boolean).join(' · '))),
-      t.description ? h('p', t.description) : null,
+      t.description ? h('p', inMaxWords(t.description)) : null,
       h('div.row',
         canvases.length ? badge(canvases.map((c) => ratio(c.width, c.height)).join(' · ')) : null,
         t.latest ? badge(`Version ${t.latest}`) : null,
@@ -905,7 +905,7 @@ export async function detail(view, ctx) {
   mount(view,
     pageHead(name, { crumbs: [{ label: 'Templates', href: '#/templates' }], actions: headActions }),
     h('div.stack',
-      t.description || m.description ? h('p', t.description || m.description) : null,
+      t.description || m.description ? h('p', inMaxWords(t.description || m.description)) : null,
       t.hidden ? notice(['Hidden: Overlays → New overlay doesn\'t offer it. It stays installed, the overlays on it keep working, and Use template still makes one. ', canWrite ? h('a', { href: '#/settings/templates' }, `${settingsName()} → Templates`) : null].filter(Boolean)) : null,
       outside ? notice(`This template was installed${where}, from outside ${thePlatform()}. Templates are code: this one runs in ${obsName()} and in the previews on this page.`, 'warn') : null,
       previewCard,

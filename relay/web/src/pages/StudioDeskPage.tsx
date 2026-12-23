@@ -125,7 +125,7 @@ export default function StudioDeskPage() {
 export function DeskViewSwitch({ view, onView }: { view: DeskView; onView: (view: DeskView) => void }) {
   return (
     <div className="desk-views" role="group" aria-label="View">
-      <button type="button" aria-pressed={view === 'full'} title={`The ${SWITCHER} with everything it can do`} onClick={() => onView('full')}>
+      <button type="button" aria-pressed={view === 'full'} title={`${SWITCHER} with everything it can do`} onClick={() => onView('full')}>
         Full {SWITCHER}
       </button>
       <button type="button" aria-pressed={view === 'simple'} title="Preview, Program, scenes and sound" onClick={() => onView('simple')}>

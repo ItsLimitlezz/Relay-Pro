@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LayersIcon } from '../components/icons';
 import { GoTo, useSections } from '../components/SectionFrame';
 import { Spinner } from '../components/Spinner';
+import { FirstStartLink } from '../components/start/FirstStartLink';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
 import { isServerPage, Link, setQuery, useQuery } from '../router';
 import { useAuth } from '../state/auth';
@@ -155,7 +156,16 @@ function SettingsTabsPage() {
 function TabContent({ tab, settings }: { tab: SettingsTabId; settings: ApiResource<SettingsResponse> }) {
   switch (tab) {
     case 'general':
-      return withSettings(settings, (data) => <GeneralTab data={data} onSaved={(res) => settings.setData(res)} />);
+      return (
+        <>
+          {withSettings(settings, (data) => <GeneralTab data={data} onSaved={(res) => settings.setData(res)} />)}
+          {IS_MAX && (
+            <Card title="Set-up guide" subtitle="The first steps once more: a look, a camera, where the show goes.">
+              <FirstStartLink />
+            </Card>
+          )}
+        </>
+      );
     case 'remote':
       return <RemoteAccessTab />;
     case 'https':

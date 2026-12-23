@@ -20,11 +20,13 @@ import { installErrorHandler } from '../validation.js';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '../../../../shared/words.js';
 import { SYSTEM_LOGS_MAX_TAIL, SYSTEM_LOGS_TAIL, type SystemLogsResponse } from '../../../../shared/server-obs.js';
 import { LOG_LINE_MAX, logBufferOf, maskLogText } from '../../log-view.js';
+import { maxLogText } from '../../max-words.js';
 import { obsCall, obsCallError } from '../../studio/obs-call.js';
 import { registerVideoSettingsRoutes } from './system-video.js';
 import { registerRecordingsRoutes } from './system-recordings.js';
 import { registerVideoOverlayRoutes } from './system-video-overlays.js';
 import { registerDeskRoutes } from './system-desk.js';
+import { registerFirstStartRoutes } from './system-first-start.js';
 
 /** What the engine's routes answer on a server that has none (Relay Pro: http/app.ts never asks). */
 const NO_ENGINE = 'This server has no video engine';
@@ -104,8 +106,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const problem = answer.status === 404 ? `This version of ${VIDEO} has no log to read here.` : obsCallError(answer);
     const body: SystemLogsResponse = {
       relay: buffer.tail(tail),
-      video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maskLogText(line).slice(0, LOG_LINE_MAX)),
-      videoError: problem ? maskLogText(problem) : null,
+      video: problem ? null : answer.body.split('\n').filter((line) => line.trim() !== '').slice(-tail).map((line) => maxLogText(maskLogText(line)).slice(0, LOG_LINE_MAX)),
+      videoError: problem ? maxLogText(maskLogText(problem)) : null,
     };
     return reply.header('cache-control', 'no-store').send(body);
   });
@@ -118,6 +120,8 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   registerVideoOverlayRoutes(app, services);
   // Relay Max, the Studio: scenes, sources, transitions and sound (docs/relay-pro/ONE-SCREEN.md).
   registerDeskRoutes(app, services);
+  // Relay Max, the first-start guide: whether to show it, and the first scene it ends with.
+  registerFirstStartRoutes(app, services);
 
   // Relay Max: CTD OBS run by Relay (docs/relay-pro/OBS.md). 404 when this Relay has none.
   app.get('/api/system/obs', { preHandler: requireUser }, async (_req, reply) => {

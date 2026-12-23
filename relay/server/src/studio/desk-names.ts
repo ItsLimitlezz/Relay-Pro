@@ -1,12 +1,14 @@
 // Relay Max: what a source of the video engine is called on the Studio's page. A person gave a
 // camera, an overlay and a file their names; the engine has names and kinds of its own ("… (Relay)",
-// "ctd_relay_feed_source") that nobody should read.
+// "ctd_relay_feed_source") that nobody should read. The words are shared/source-names.ts's; here is
+// what a source's settings add to them.
 
 import type { DeskItemKind } from '../../../shared/desk.js';
-import { VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
+import { plainSourceName, RELAY_CAMERA_KIND, sourceGroup, sourceKindLabel } from '../../../shared/source-names.js';
+import { OVERLAY_SOURCE_KIND, VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
 
 /** The engine's source for a feed of Relay's. Its `feed` setting says which. */
-export const FEED_SOURCE = 'ctd_relay_feed_source';
+export const FEED_SOURCE = RELAY_CAMERA_KIND;
 export const BROWSER_SOURCE = 'browser_source';
 export const IMAGE_SOURCE = 'image_source';
 export const MEDIA_SOURCE = 'ffmpeg_source';
@@ -51,42 +53,29 @@ export function isOverlayPage(url: unknown): boolean {
   }
 }
 
-/** A source's own name, unless it is one the engine made up: then `fallback`. */
-function ownName(name: string, fallback: string): string {
-  const said = name.replace(/\s*\(Relay\)$/i, '').trim();
-  return !said || /^ctd\b|\bctd_|relay feed|_source\b/i.test(said) ? fallback : said;
-}
-
-const TYPES: Record<string, { kind: DeskItemKind; type: string }> = {
-  [FEED_SOURCE]: { kind: 'camera', type: 'Camera' },
-  ctd_live_source: { kind: 'camera', type: 'Camera' },
-  v4l2_input: { kind: 'camera', type: 'Camera on the server' },
-  [IMAGE_SOURCE]: { kind: 'media', type: 'Picture' },
-  slideshow: { kind: 'media', type: 'Pictures' },
-  [MEDIA_SOURCE]: { kind: 'media', type: 'Clip or music' },
-  [BROWSER_SOURCE]: { kind: 'other', type: 'Web page' },
-  text_ft2_source: { kind: 'other', type: 'Text' },
-  color_source: { kind: 'other', type: 'Colour' },
-  ctd_live_audio_source: { kind: 'other', type: 'Sound' },
-  alsa_input_capture: { kind: 'other', type: 'Sound' },
-  pulse_input_capture: { kind: 'other', type: 'Sound' },
-  pulse_output_capture: { kind: 'other', type: 'Sound' },
-  xshm_input: { kind: 'other', type: 'Screen' },
-};
-
 /** `cameraName`: the name a person gave the Extra feed with this slot, or null when it is gone. */
 export function describeSource(source: EngineSource, cameraName: (slot: string) => string | null): Described {
-  if (source.kind === null) return { name: source.name, kind: 'other', type: 'Scene or group', slot: null };
-  const { kind, type } = TYPES[source.kind] ?? TYPES[source.kind.replace(/_v\d+$/, '')] ?? { kind: 'other' as const, type: 'Other' };
-  if (source.kind === FEED_SOURCE) {
-    const slot = slotOfFeed(source.settings);
-    const label = typeof source.settings.feed_label === 'string' ? source.settings.feed_label.trim() : '';
-    return { name: (slot && cameraName(slot)) || label || ownName(source.name, 'Camera'), kind, type, slot };
+  const { kind, name, settings } = source;
+  if (kind === null) return { name, kind: 'other', type: 'Scene or group', slot: null };
+  // The engine's own Overlay source (docs/relay-pro/OBS.md): an overlay by its kind alone.
+  if (kind === OVERLAY_SOURCE_KIND) {
+    const said = name.replace(/^Overlay:\s*/, '').trim();
+    // A name the engine made up (its kind, with or without a number) is not one a person chose.
+    const made = !said || /^ctd\b|\bctd_|_source\b/i.test(said);
+    return { name: made ? 'Overlay' : said, kind: 'overlay', type: 'Overlay', slot: null };
   }
-  if (source.kind === BROWSER_SOURCE && (typeof source.settings[VIDEO_OVERLAY_MARK] === 'string' || isOverlayPage(source.settings.url))) {
-    return { name: ownName(source.name.replace(/^Overlay:\s*/, ''), 'Overlay'), kind: 'overlay', type: 'Overlay', slot: null };
+  if (kind === BROWSER_SOURCE && (typeof settings[VIDEO_OVERLAY_MARK] === 'string' || isOverlayPage(settings.url))) {
+    const said = plainSourceName({ name, kind });
+    const type = sourceKindLabel(kind, true);
+    return { name: said === sourceKindLabel(kind) ? type : said, kind: 'overlay', type, slot: null };
+  }
+  const is = { kind: sourceGroup(kind), type: sourceKindLabel(kind) };
+  if (kind === FEED_SOURCE) {
+    const slot = slotOfFeed(settings);
+    const label = typeof settings.feed_label === 'string' ? settings.feed_label : '';
+    return { name: plainSourceName({ name, kind, feedName: (slot && cameraName(slot)) || label }), ...is, slot };
   }
   // A file Relay added is called what the person called it in the Library, whatever that is.
-  if (typeof source.settings[DESK_ASSET_MARK] === 'string') return { name: source.name, kind, type, slot: null };
-  return { name: ownName(source.name, type), kind, type, slot: null };
+  if (typeof settings[DESK_ASSET_MARK] === 'string') return { name, ...is, slot: null };
+  return { name: plainSourceName({ name, kind }), ...is, slot: null };
 }

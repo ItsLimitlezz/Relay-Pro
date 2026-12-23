@@ -2,6 +2,8 @@
 
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export const TOTP_ISSUER = 'CTD Relay';
 const STEP_SECONDS = 30;
@@ -115,7 +117,7 @@ export function forgetTotpUser(userId: string): void {
 }
 
 export function otpauthUrl(username: string, secretB32: string): string {
-  const issuer = encodeURIComponent(TOTP_ISSUER);
+  const issuer = encodeURIComponent(wordsAreMax() ? PRODUCT_NAMES.max : TOTP_ISSUER);
   return `otpauth://totp/${issuer}:${encodeURIComponent(username)}?secret=${secretB32}&issuer=${issuer}`;
 }
 

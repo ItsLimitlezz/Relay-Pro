@@ -28,6 +28,7 @@ import {
   type FeedVideo,
   type TranscodeContext,
 } from './transcode-form';
+import { IS_MAX } from '../../edition';
 
 export interface TranscodeSectionProps {
   info: PlatformInfo;
@@ -83,12 +84,12 @@ export function TranscodeSection({ info, feed, value, onChange, context, feedVid
       ) : blocked ? (
         <p className="small item-warn">
           {blocked}{' '}
-          {on && 'Until then this destination gets the feed as OBS sends it. '}
+          {on && (IS_MAX ? 'Until then this destination gets the feed as it is. ' : 'Until then this destination gets the feed as OBS sends it. ')}
           <Link to="/settings?tab=transcoding">Open Transcoding settings</Link>
         </p>
       ) : !on ? (
         <p className="muted small">
-          Off: {info.name} gets the feed exactly as OBS sends it. Turn this on to send one high-quality feed from OBS and let this server make a
+          Off: {info.name} gets the feed exactly as {IS_MAX ? 'it is' : 'OBS sends it'}. Turn this on to send one high-quality feed{IS_MAX ? '' : ' from OBS'} and let this server make a
           version {info.name} accepts (up to {limits.maxLongEdge}×{limits.maxShortEdge}, {limits.maxFps} fps,{' '}
           {limits.codecs.map((c) => CODEC_LABELS[c]).join(' / ')}).
         </p>

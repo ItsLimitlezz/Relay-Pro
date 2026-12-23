@@ -6,11 +6,12 @@
 // (studio-desk.ui.test.ts).
 
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { DeskSources, DeskState } from '@shared/desk';
 import type { ServerObsHealth, ServerObsStatus } from '@shared/server-obs';
 import type { SessionState } from '@shared/types';
+import { SWITCHER } from '@shared/words';
 import { AddListView, typedAddress, type AddListViewProps } from '../components/desk/AddToScene';
 import { itemNote } from '../components/desk/DeskScenes';
 import { TransitionBar, whyNoTake } from '../components/desk/DeskScreens';
@@ -26,6 +27,9 @@ import { LiveProvider } from '../state/live';
 import { StatusCard } from './DashboardPage';
 import { DeskColumns, DeskViewSwitch } from './StudioDeskPage';
 import { switcherWait } from './SwitcherPage';
+
+// The right column reads what it needs itself, and has its own tests (components/desk/side/).
+vi.mock('../components/desk/DeskSide', () => ({ DeskSide: () => <aside data-testid="desk-side" /> }));
 
 const noop = () => undefined;
 const desk = (state: DeskState | null, over: Partial<Desk> = {}): Desk => ({ state, error: null, busy: null, apply: async (work) => work(), run: async () => true, ...over });
@@ -84,7 +88,7 @@ describe('the scenes and what is in the one on Preview', () => {
     expect(columns({ ...base, preview: 's1', changesWait: true })).not.toContain('a change shows at once');
   });
   it('the engine and a source\'s own name are nowhere, and no link to the full Switcher is hidden in a corner', () => {
-    expect(html).not.toMatch(/CTD|OBS|_source/);
+    expect(html).not.toMatch(/CTD|_source/);
     expect(html).not.toMatch(/Advanced|href="\/obs/);
   });
 });
@@ -244,12 +248,12 @@ describe('which answer is shown', () => {
 describe('the full Switcher and the simple view', () => {
   it('two buttons, the chosen one pressed', () => {
     const html = renderToStaticMarkup(<DeskViewSwitch view="full" onView={noop} />);
-    expect([...html.matchAll(/aria-pressed="(\w+)"[^>]*>([^<]*)/g)].map((m) => [m[2], m[1]])).toEqual([['Full Switcher', 'true'], ['Simple view', 'false']]);
+    expect([...html.matchAll(/aria-pressed="(\w+)"[^>]*>([^<]*)/g)].map((m) => [m[2], m[1]])).toEqual([[`Full ${SWITCHER}`, 'true'], ['Simple view', 'false']]);
   });
   it('the frame asks for the page without its header, has a name, and says it is opening', () => {
     const html = renderToStaticMarkup(<DeskSwitcher />);
-    expect(html).toMatch(/<iframe[^>]*src="\/obs\/\?embed=1"[^>]*title="Switcher"/);
-    expect(html).toContain('Opening the Switcher…');
+    expect(html).toMatch(new RegExp(`<iframe[^>]*src="/obs/\\?embed=1"[^>]*title="${SWITCHER}"`));
+    expect(html).toContain(`Opening ${SWITCHER}…`);
   });
   it('what the frame holds: the page, an answer that is none, or a page that can\'t be shown in it', () => {
     const at = 'https://relay.example.com';

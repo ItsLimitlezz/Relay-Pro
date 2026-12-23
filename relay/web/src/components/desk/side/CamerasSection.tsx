@@ -9,30 +9,35 @@ import { useAuth } from '../../../state/auth';
 import { errorMessage } from '../../../state/errors';
 import { guestMediaLine, guestStatus } from '../../../state/guest-feeds';
 import { useProfileId } from '../../../state/profile';
+import { useServerObs } from '../../../state/server-obs';
 import { Badge } from '../../Badge';
 import { Button, buttonClass } from '../../Button';
 import { copyGuestIngest, useGuestFeeds } from '../../GuestFeedsCard';
 import { PlusIcon } from '../../icons';
 import { TextInput } from '../../TextInput';
 import { toast } from '../../Toast';
+import { addCameraToScene } from './add-camera';
 import { LoadProblem, Loading } from './parts';
 
 export function CamerasSection() {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
   const list = useGuestFeeds(profileId);
-  return <CamerasView profileId={profileId} isAdmin={isAdmin} list={list.data} error={list.error} onReload={list.reload} />;
+  const video = useServerObs().data;
+  return <CamerasView profileId={profileId} isAdmin={isAdmin} scenes={video?.enabled === true && video.profileId === profileId} list={list.data} error={list.error} onReload={list.reload} />;
 }
 
 export interface CamerasViewProps {
   profileId: string;
   isAdmin: boolean;
+  /** The scenes on this page are this profile's: its cameras can be put into them. */
+  scenes: boolean;
   list: GuestFeedList | undefined;
   error: string | null;
   onReload: () => void;
 }
 
-export function CamerasView({ profileId, isAdmin, list, error, onReload }: CamerasViewProps) {
+export function CamerasView({ profileId, isAdmin, scenes, list, error, onReload }: CamerasViewProps) {
   if (list && list.maxSlots === 0) return null; // turned off on this server (GUEST_FEEDS_MAX=0)
   return (
     <section className="card desk-side-card" aria-labelledby="desk-side-cameras">
@@ -59,7 +64,7 @@ export function CamerasView({ profileId, isAdmin, list, error, onReload }: Camer
           {list.guestFeeds.length > 0 && (
             <ul className="desk-side-list" aria-label="Cameras">
               {list.guestFeeds.map((g) => (
-                <CameraRow key={g.slot} profileId={profileId} g={g} isAdmin={isAdmin} />
+                <CameraRow key={g.slot} profileId={profileId} g={g} isAdmin={isAdmin} scenes={scenes} />
               ))}
             </ul>
           )}
@@ -70,8 +75,9 @@ export function CamerasView({ profileId, isAdmin, list, error, onReload }: Camer
   );
 }
 
-function CameraRow({ profileId, g, isAdmin }: { profileId: string; g: GuestFeed; isAdmin: boolean }) {
+function CameraRow({ profileId, g, isAdmin, scenes }: { profileId: string; g: GuestFeed; isAdmin: boolean; scenes: boolean }) {
   const [copying, setCopying] = useState(false);
+  const [adding, setAdding] = useState(false);
   const status = guestStatus(g);
   const media = guestMediaLine(g);
   const copy = async () => {
@@ -84,6 +90,19 @@ function CameraRow({ profileId, g, isAdmin }: { profileId: string; g: GuestFeed;
       setCopying(false);
     }
   };
+  const add = async () => {
+    setAdding(true);
+    try {
+      const { result, text } = await addCameraToScene(g);
+      if (result === 'already') toast.info(text);
+      else toast.success(text);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setAdding(false);
+    }
+  };
+  const copies = isAdmin && g.key !== 'revoked';
   return (
     <li className="desk-side-row">
       <div className="desk-side-row-head">
@@ -97,11 +116,18 @@ function CameraRow({ profileId, g, isAdmin }: { profileId: string; g: GuestFeed;
       {media && <p className="desk-side-note">{media}</p>}
       {g.problem && <p className="desk-side-note is-problem">{g.problem.message}</p>}
       {g.key === 'revoked' && <p className="desk-side-note">Nobody can send it until it has a new key: Manage has it.</p>}
-      {isAdmin && g.key !== 'revoked' && (
+      {(scenes || copies) && (
         <div className="desk-side-row-state">
-          <Button size="sm" variant="ghost" loading={copying} aria-label={`Copy ingest details of ${g.name}`} onClick={() => void copy()}>
-            Copy ingest details
-          </Button>
+          {scenes && (
+            <Button size="sm" loading={adding} aria-label={`Add ${g.name} to the scene`} title="Into the scene on Preview" onClick={() => void add()}>
+              Add to scene
+            </Button>
+          )}
+          {copies && (
+            <Button size="sm" variant="ghost" loading={copying} aria-label={`Copy ingest details of ${g.name}`} onClick={() => void copy()}>
+              Copy ingest details
+            </Button>
+          )}
         </div>
       )}
     </li>

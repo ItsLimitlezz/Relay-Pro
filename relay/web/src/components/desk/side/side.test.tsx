@@ -1,9 +1,11 @@
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { DeskState } from '@shared/desk';
 import type { GuestFeed, GuestFeedList } from '@shared/guest-feeds';
 import type { Destination, DestinationState } from '@shared/types';
 import type { VideoOverlay, VideoOverlaysResponse } from '@shared/video-overlays';
+import { addCameraToScene } from './add-camera';
 import { CamerasView } from './CamerasSection';
 import { goingTo } from './going-to';
 import { GoingToView } from './GoingToTab';
@@ -130,7 +132,7 @@ const feed = (over: Partial<GuestFeed>): GuestFeed => ({ slot: 'g1', name: 'Stag
 const feeds = (guestFeeds: GuestFeed[], maxSlots = 4): GuestFeedList => ({ profileId: 'default', maxSlots, maxViewers: 2, warnAboveKbps: 0, maxKbps: 0, guestFeeds });
 
 describe('Cameras', () => {
-  const view = (l: GuestFeedList | undefined, isAdmin = true, error: string | null = null) => html(<CamerasView profileId="default" isAdmin={isAdmin} list={l} error={error} onReload={none} />);
+  const view = (l: GuestFeedList | undefined, isAdmin = true, error: string | null = null, scenes = false) => html(<CamerasView profileId="default" isAdmin={isAdmin} scenes={scenes} list={l} error={error} onReload={none} />);
 
   it('each by the name the person gave it, with whether it is sending', () => {
     const out = view(feeds([feed({ slot: 'g1' }), feed({ slot: 'g2', name: 'Phone', online: true })]));
@@ -140,6 +142,25 @@ describe('Cameras', () => {
     expect(out).toContain('aria-label="Copy ingest details of Phone"');
     expect(out).toContain('aria-label="Add a camera"');
     expect(out).not.toContain('g1');
+    expect(out).toMatch(/<a href="\/status"[^>]*aria-label="Manage cameras"/);
+  });
+
+  it('Add to scene, for an operator too; not where the scenes are another profile\'s', () => {
+    expect(view(feeds([feed({ key: 'revoked' })]), false, null, true)).toContain('aria-label="Add Stage left to the scene"');
+    expect(view(feeds([feed({})]))).not.toContain('Add to scene');
+  });
+
+  it('it goes into the scene on Preview, or on Program while there is none on Preview, and what happened is said', async () => {
+    const state = (over: Partial<DeskState>): DeskState => ({ scenes: [{ id: 's1', name: 'Wide' }, { id: 's2', name: 'Break' }], program: 's1', preview: 's2', items: [], transitions: [], sound: [], changesWait: false, ...over });
+    const run = async (over: Partial<DeskState>, result: 'added' | 'already' = 'added') => {
+      const add = vi.fn(async () => ({ result, name: 'Stage left', state: state({}) }));
+      const { text } = await addCameraToScene({ slot: 'g1', name: 'Stage left' }, { state: async () => state(over), add });
+      return [add.mock.calls, text];
+    };
+    expect(await run({})).toEqual([[['s2', { kind: 'camera', slot: 'g1' }]], '"Stage left" is in "Break".']);
+    expect(await run({ preview: null })).toEqual([[['s1', { kind: 'camera', slot: 'g1' }]], '"Stage left" is in "Wide", which is on Program.']);
+    expect(await run({}, 'already')).toEqual([expect.anything(), '"Stage left" was in "Break" already.']);
+    await expect(run({ scenes: [], program: null, preview: null })).rejects.toThrow('There is no scene yet');
   });
 
   it('an operator sees them, and can neither add one nor copy its key', () => {

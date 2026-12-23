@@ -12,6 +12,10 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **In Relay Max the pages say only Relay Max's words.** A template's description, a setting's help and
+  an error message are written once for every edition; Relay Max reads them with its own names (the
+  Switcher, Relay Max), and leaves out references to this project's specification. Links for another
+  computer are under **For another computer**. Relay Pro and CTD Overlay on its own are unchanged.
 - **Inside Relay Max, these pages are part of the Library and of the one Settings.** Overlays,
   Templates and Media have the Library's tabs above them; Overlays and Connections are sections of
   Settings, in a list beside the page. An address with no page says so. Inside Relay Pro and on its

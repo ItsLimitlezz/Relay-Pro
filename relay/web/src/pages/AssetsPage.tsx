@@ -108,7 +108,9 @@ export interface AssetsViewProps {
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
 /** What goes here: the files of the OBS set-ups CTD OBS saves per profile (shared/api.ts: Assets). */
-export const ASSETS_INTRO = 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
+export const ASSETS_INTRO = IS_MAX
+  ? 'Files your scenes use, kept on this server: colour LUTs, fonts, pictures, video and sound.'
+  : 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
 
 export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
   return (

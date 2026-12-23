@@ -20,6 +20,7 @@ import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { parseWholeNumber } from './settings-helpers';
+import { IS_MAX, PRODUCT_NAME } from '../../edition';
 
 const WHO_OPTIONS: { value: SongRequestWho; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },
@@ -103,7 +104,7 @@ function AppSetup({ status, profileId, onStatus }: SectionProps) {
           </a>{' '}
           and click <strong>Create app</strong>.
         </li>
-        <li>Name and description: anything, e.g. "CTD Relay".</li>
+        <li>Name and description: anything, e.g. "{IS_MAX ? PRODUCT_NAME : 'CTD Relay'}".</li>
         <li>
           <strong>Redirect URI</strong>: add the address below exactly, then click <strong>Add</strong>.
         </li>

@@ -55,8 +55,7 @@ describe('dock routes', () => {
     expect((await t.app.inject({ method: 'GET', url: '/dock/dock.js' })).body).toBe(DOCK_JS);
     expect(DOCK_JS).toContain('Cannot reach Relay Pro; retrying…');
     const max = dockHtml('Relay Max');
-    expect(max).toContain('<title>Relay Max dock</title>');
-    expect(max).toContain('<h1>Relay Max dock</h1>');
+    expect(max).toContain('<title>Relay Max live panel</title>');
     expect(max).toContain('Open Relay Max in your browser');
     const script = dockJs('Relay Max');
     expect(() => new vm.Script(script)).not.toThrow();
@@ -64,9 +63,14 @@ describe('dock routes', () => {
     expect(script).toContain('Cannot reach Relay Max; retrying…');
     for (const text of [DOCK_HTML, DOCK_JS, max, script]) expect(text).not.toContain('CTD Relay');
     for (const text of [max, script]) expect(text).not.toContain('Relay Pro');
-    // The page is otherwise the same: the same steps for an OBS on the person's own computer.
-    expect(max.replaceAll('Relay Max', 'Relay Pro')).toBe(DOCK_HTML);
-    expect(script.replaceAll('Relay Max', 'Relay Pro')).toBe(DOCK_JS);
+    // Relay Max calls it the live panel and names no video program (docs/relay-pro/ONE-APP.md).
+    expect(max).toContain('<h1>Relay Max live panel</h1>');
+    expect(max).toContain('Click <b>Live panel</b>');
+    for (const text of [max, script]) expect(text.replace(/\/\/.*$/gm, '')).not.toMatch(/\bOBS\b/);
+    // Relay Pro's page keeps its words, and the panel is otherwise the same page.
+    expect(DOCK_HTML).toContain('<li>In OBS: <b>Docks → Custom Browser Docks</b>, paste it as the URL.</li>');
+    expect(max.slice(max.indexOf('<main'))).toBe(DOCK_HTML.slice(DOCK_HTML.indexOf('<main')));
+    expect(script.replaceAll('Relay Max', 'Relay Pro').replaceAll('panel', 'dock')).toBe(DOCK_JS.replaceAll('panel', 'dock'));
   });
 
   it('script is valid JS and never parses text as HTML', () => {

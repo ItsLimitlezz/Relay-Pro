@@ -22,6 +22,7 @@
 // Setting the scenes up is the admin's job, in CTD OBS Web under /obs/ (a signed-in admin, not a token).
 
 import { SWITCHER } from '../../../shared/words.js';
+import { LOCAL_FRAME_UNREADABLE_TEXT } from './obs-reasons.js';
 
 /** obs-websocket 5 opcodes a client sends once identified. */
 const OP = { reidentify: 3, request: 6, requestResponse: 7, requestBatch: 8, requestBatchResponse: 9 } as const;
@@ -30,7 +31,7 @@ const OP = { reidentify: 3, request: 6, requestResponse: 7, requestBatch: 8, req
 export const LOCAL_REQUEST_REFUSED_CODE = 703;
 /** Close code for a frame Relay cannot screen (obs-websocket's own MessageDecodeError). */
 export const LOCAL_FRAME_UNREADABLE_CODE = 4002;
-export const LOCAL_FRAME_UNREADABLE_TEXT = 'Relay could not read that message. The CTD OBS on the server takes obs-websocket JSON only.';
+export { LOCAL_FRAME_UNREADABLE_TEXT };
 /** A batch is one message; OBS has no cap of its own that Relay could rely on. */
 export const LOCAL_BATCH_MAX = 100;
 

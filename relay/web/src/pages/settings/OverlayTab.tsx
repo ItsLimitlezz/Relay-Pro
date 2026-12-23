@@ -14,6 +14,7 @@ import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { useStudioEnabled } from '../../state/shell';
 import { OVERLAY_DEFAULT_MAX, OVERLAY_FADE_MAX, OVERLAY_MAX_LIMIT, overlayUrlWithParams, parseWholeNumber } from './settings-helpers';
+import { IS_MAX } from '../../edition';
 
 /** The Studio's Templates page (a full page load): where the designed chat overlays are. */
 export const STUDIO_TEMPLATES_HREF = '/studio/#/templates';
@@ -45,7 +46,7 @@ export function OverlayTab() {
   const rotate = async () => {
     // Asked in a dialog first, and a failure is shown there (ConfirmDialogButton).
     overlay.setData(await api.rotateOverlay(profileId));
-    toast.warn('New overlay URL. Update the browser source in OBS; the old URL stopped working.');
+    toast.warn(`New overlay URL. Update ${IS_MAX ? 'every web page source that has it' : 'the browser source in OBS'}; the old URL stopped working.`);
   };
 
   if (!overlay.data) {
@@ -79,7 +80,7 @@ export function OverlayTab() {
     <>
       <Card
         title={current ? `Basic chat overlay for ${current.name}` : 'Basic chat overlay'}
-        subtitle="Combined chat from every platform of this profile as a transparent OBS browser source."
+        subtitle={`Combined chat from every platform of this profile as a transparent ${IS_MAX ? 'web page to put in a scene' : 'OBS browser source'}.`}
         actions={<ProfileTag />}
       >
         <div className="stack">
@@ -114,7 +115,7 @@ export function OverlayTab() {
               size="sm"
               variant="ghost"
               question="Rotate the overlay URL?"
-              consequence="The URL in use now stops working for good, so the chat disappears from every OBS browser source that has it until you paste the new URL in."
+              consequence={`The URL in use now stops working for good, so the chat disappears from every ${IS_MAX ? 'web page source' : 'OBS browser source'} that has it until you paste the new URL in.`}
               confirmLabel="Rotate URL"
               onConfirm={rotate}
             >
@@ -123,10 +124,18 @@ export function OverlayTab() {
           </div>
         </div>
       </Card>
-      <Card title="Add it to OBS">
+      <Card title={IS_MAX ? 'Add it to a scene' : 'Add it to OBS'}>
         <ol className="steps">
           <li>
-            In OBS, add a source: <strong>+</strong> → <strong>Browser</strong>.
+            {IS_MAX ? (
+              <>
+                In the Studio, choose <strong>+ Add…</strong> → <strong>Web page</strong>.
+              </>
+            ) : (
+              <>
+                In OBS, add a source: <strong>+</strong> → <strong>Browser</strong>.
+              </>
+            )}
           </li>
           <li>Paste the overlay URL above into the URL field.</li>
           <li>

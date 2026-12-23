@@ -58,6 +58,7 @@ export type ApiEventType =
   | 'guest.feed.status'
   | 'guest.feeds.changed'
   | 'feed.timing'
+  | 'video.overlays.changed'
   | 'system.reset';
 
 /** Scope each event type needs. system.reset is a control frame every stream may get. */
@@ -102,10 +103,16 @@ export const EVENT_SCOPES: Record<ApiEventType, ApiScope | null> = {
   'guest.feed.status': 'status:read',
   'guest.feeds.changed': 'status:read',
   'feed.timing': 'status:read',
+  'video.overlays.changed': 'overlays:render',
   'system.reset': null,
 };
 
-export const EVENT_TYPES = Object.keys(EVENT_SCOPES) as ApiEventType[];
+/**
+ * Relay Max: events only a program Relay runs itself can get (their scope is one of
+ * BUILTIN_ONLY_SCOPES). They are not among EVENT_TYPES: for every other token there is no such type.
+ */
+export const INTERNAL_EVENT_TYPES: readonly ApiEventType[] = ['video.overlays.changed'];
+export const EVENT_TYPES = (Object.keys(EVENT_SCOPES) as ApiEventType[]).filter((t) => !INTERNAL_EVENT_TYPES.includes(t));
 
 /**
  * Event types a stream gets only when its `types` names them exactly (not by default, not through a

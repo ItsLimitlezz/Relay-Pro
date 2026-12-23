@@ -105,7 +105,7 @@ describe('the built-in token', () => {
     const token = builtin(r)!;
     expect(token).toMatchObject({ name: 'Relay Max video (built in)', profileId: null, createdBy: null });
     // What pairing gives the CTD OBS plugin (status, chat, ingest, the hub, OBS events, show profiles) plus its dock's live preview.
-    expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'show:read', 'show:secrets', 'show:write', 'status:read']);
+    expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'overlays:render', 'show:read', 'show:secrets', 'show:write', 'status:read']);
     expect([...OBS_LINK_SCOPES].sort()).toEqual([...token.scopes].sort());
     for (const required of ['status:read', 'feeds:watch', 'ingest:read', 'apps:read', 'apps:write', 'obs:write'] as const) expect(token.scopes).toContain(required);
     for (const never of ['obs:control', 'system:admin', 'reports:read'] as const) expect(token.scopes).not.toContain(never);
@@ -183,7 +183,7 @@ describe('the built-in token', () => {
     // The Studio's built-in token, in Relay Max: the message names this product.
     const kept = await r.app.inject({ method: 'DELETE', url: `/api/tokens/${builtinTokenId(r.services.repos.settings)}`, headers: admin });
     expect(kept.statusCode).toBe(409);
-    expect(kept.json<{ error: string }>().error).toBe("This token links Relay Max's Studio (the built-in overlays) to Relay, so it can't be revoked. To replace it, delete the token file and restart Relay Max.");
+    expect(kept.json<{ error: string }>().error).toBe("This token links Relay Max's overlays to Relay, so it can't be revoked. To replace it, delete the token file and restart Relay Max.");
     expect(r.services.repos.apiTokens.verify(r.secret())?.id).toBe(shown.id);
     // An ordinary token is revoked as ever, and is not shown as built in.
     const other = r.services.repos.apiTokens.create({ name: 'other', scopes: ['status:read'], createdBy: 'admin' });
@@ -236,7 +236,7 @@ describe('the reserved app id `ctd-obs-server`', () => {
     const elsewhere = await r.internal('PUT', '/apps/ctd-obs-plugin-studio', r.secret(), registration);
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.json()).toMatchObject({ code: 'app_owned' });
-    expect((elsewhere.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own, for the CTD OBS it runs/);
+    expect((elsewhere.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own, for its Switcher: it registers "ctd-obs-server" and no other app id/);
   });
 
   it('after a rotation the new built-in token takes the id over; a paired CTD OBS can never supersede it', async () => {

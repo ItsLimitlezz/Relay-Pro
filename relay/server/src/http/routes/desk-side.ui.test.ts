@@ -125,6 +125,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)("the Studio's right column (Chromiu
     if (p === '/api/system/video/overlays') return { body: state };
     if (p === '/api/destinations') return { body: [dest('d1', { name: 'Twitch main' }), dest('d2', { name: 'Second', enabled: false })] };
     if (p === '/api/destinations/d2/enabled') return { body: dest('d2', { name: 'Second', enabled: true }) };
+    if (p === '/api/system/obs') return { body: { enabled: true, profileId: 'default', state: 'running', pid: 1, uptimeSec: 60, restarts: 0, lastError: null, health: null } };
+    if (p === '/api/system/desk') return { body: { scenes: [{ id: 's1', name: 'Main' }, { id: 's2', name: 'Break' }], program: 's1', preview: 's2', items: [], transitions: [], sound: [], changesWait: false } };
+    if (p === '/api/system/desk/scenes/s2/items') return { body: { result: 'added', name: 'Stage left', state: null } };
     if (p.endsWith('/guest-feeds'))
       return { body: { profileId: 'default', maxSlots: 4, maxViewers: 2, warnAboveKbps: 0, maxKbps: 0, guestFeeds: [{ slot: 'g1', name: 'Stage left', key: 'active', online: true, since: null, video: null, audio: null, bitrateKbps: 4200, bitrateWarning: false, problem: null, limitedAt: null }] } };
     return { body: [] };
@@ -197,6 +200,15 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)("the Studio's right column (Chromiu
     await dialog.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Hide my-chat' }).waitFor();
     expect(page.url()).toBe(`${BASE}/`);
+  }, 60_000);
+
+  it('a camera goes into the scene on Preview with one click, and Manage leads to /status', async () => {
+    await open(300);
+    await page.getByRole('button', { name: 'Add Stage left to the scene' }).click();
+    await page.getByText('"Stage left" is in "Break".').waitFor();
+    expect(calls).toEqual(['POST /api/system/desk/scenes/s2/items']);
+    expect(await fits()).toBe(true);
+    expect(await page.getByRole('link', { name: 'Manage cameras' }).getAttribute('href')).toBe('/status');
   }, 60_000);
 
   it('the tabs work from the keyboard, and everything fits in 300 px', async () => {

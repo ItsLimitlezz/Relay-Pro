@@ -25,6 +25,7 @@ import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
 import { PROBLEM_TYPE } from '../api/http.js';
 import { studioUnavailablePage, type StudioUnavailable } from './unavailable-page.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
 export const CLIENT_SKP_HEADERS: ReadonlySet<string> = new Set(['x-skp-csrf', 'x-skp-filename']);
@@ -243,14 +244,21 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
   // `api`: a request on Relay's own API (a Relay token), whose errors are problem documents.
   const unavailable = (res: http.ServerResponse, page: boolean, api = false): void => {
     const status = opts.status();
+    const max = wordsAreMax();
+    const off = max ? 'Overlays are turned off on this server (STUDIO=off).' : 'The Studio is turned off on this server (STUDIO=off).';
+    // Why it can't be reached goes in brackets, when there is something to say.
+    const down = (why = ''): string =>
+      max
+        ? `Overlays can't be reached right now${why}. Streaming is not affected; they restart by themselves, so try again shortly.`
+        : `The Studio can't be reached right now${why}. Streaming is not affected; it restarts by itself, so try again shortly.`;
     if (api) {
-      const detail = status ? "The Studio can't be reached right now. Streaming is not affected; it restarts by itself, so try again shortly." : 'The Studio is turned off on this server (STUDIO=off).';
+      const detail = status ? down() : off;
       sendRaw(res, 503, { type: PROBLEM_TYPE, title: 'Temporarily unavailable', status: 503, code: 'unavailable', detail }, { 'content-type': 'application/problem+json', ...(status ? { 'retry-after': '5' } : {}), 'access-control-allow-origin': '*' });
       return;
     }
     if (!status) {
       if (page) sendUnavailablePage(res, 503, 'off', opts.brand);
-      else sendRaw(res, 503, { error: 'The Studio is turned off on this server (STUDIO=off).', code: 'studio_disabled' });
+      else sendRaw(res, 503, { error: off, code: 'studio_disabled' });
       return;
     }
     if (page) {
@@ -259,7 +267,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
     }
     const state = status.state === 'running' ? 'not answering' : status.state;
     sendRaw(res, 502, {
-      error: `The Studio can't be reached right now (${state}). Streaming is not affected; it restarts by itself, so try again shortly.`,
+      error: down(` (${state})`),
       code: 'studio_unavailable',
       studio: { state: status.state, restarts: status.restarts },
     });

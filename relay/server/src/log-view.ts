@@ -19,6 +19,7 @@
 
 import type { DestinationStream } from 'pino';
 import { API_TOKEN_PREFIX } from './db/api-tokens-repo.js';
+import { maxLogText } from './max-words.js';
 
 export const MASKED_ADDRESS = '[address]';
 export const MASKED_SECRET = '[redacted]';
@@ -96,7 +97,7 @@ export interface LogBuffer {
   tail(n: number): string[];
 }
 
-/** The last `max` lines of the log, masked as they come in (nothing unmasked is ever kept). */
+/** The last `max` lines of the log, masked as they come in (nothing unmasked is ever kept), in Relay Max's words. */
 export function createLogBuffer(max = 2000): LogBuffer {
   const lines: string[] = [];
   return {
@@ -106,7 +107,7 @@ export function createLogBuffer(max = 2000): LogBuffer {
           if (!raw) continue;
           const line = formatLogLine(raw);
           if (line === null) continue;
-          lines.push(line);
+          lines.push(maxLogText(line));
           if (lines.length > max) lines.splice(0, lines.length - max);
         }
       },

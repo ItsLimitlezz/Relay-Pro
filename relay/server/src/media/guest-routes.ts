@@ -170,7 +170,9 @@ export class GuestRoutes {
     if (!run || !run.active) return;
     const profile = this.opts.profiles.get(profileId)?.name ?? profileId;
     this.log.info({ route: run.row.id, profileId, feed }, 'OBS started sending to a routed input; stopping the route');
-    void this.halt(run, 'blocked', `OBS started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces OBS's own feed). Start it again once OBS stops.`);
+    void this.halt(run, 'blocked', wordsAreMax()
+        ? `Another source started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces a feed that comes in by itself). Start it again once that source stops.`
+        : `OBS started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces OBS's own feed). Start it again once OBS stops.`);
   }
 
   /** Is this profile input fed by a guest route right now? (the orchestrator ignores it for auto go-live) */
@@ -415,7 +417,7 @@ export class GuestRoutes {
     const verb = what === 'start' ? 'start' : what === 'stop' ? 'stop' : 'remove';
     return {
       code: 'session_live',
-      message: `"${profile}" is live: Relay can't ${verb} a route into its ${feedLabel(run.row.targetFeed ?? 'landscape')} input without a cut on every destination. End the live first, or ${what === 'start' ? 'send the guest from OBS' : 'stop the guest sending'}.`,
+      message: `"${profile}" is live: Relay can't ${verb} a route into its ${feedLabel(run.row.targetFeed ?? 'landscape')} input without a cut on every destination. End the live first, or ${what === 'start' ? wordsAreMax() ? `show the guest in the ${SWITCHER}` : 'send the guest from OBS' : 'stop the guest sending'}.`,
     };
   }
 

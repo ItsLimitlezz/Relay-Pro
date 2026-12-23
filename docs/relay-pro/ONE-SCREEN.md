@@ -24,15 +24,15 @@ is one click from the header's status chip, at `/status`.
 
 ## The Studio screen
 
-The full Switcher **is** the Studio (the owner, on the first build: "Advanced mode should be the
+OBS **is** the Studio (the owner, on the first build: "Advanced mode should be the
 default. This software is not for the faint of heart"). Relay's own controls are docks around it.
 
 ```
 [Relay Max] Studio Shows Library Reports Settings                       [Video running] [Offline]
-[Offline]            [Test mode] [Go live] [Record] [Recordings]     [Full Switcher | Simple view]
+[Offline]            [Test mode] [Go live] [Record] [Recordings]          [Full OBS | Simple view]
 +-------------------------------------------------------------------+-----------------------------+
 |                                                                   | Overlays | Chat | Going to  |
-|   THE SWITCHER: big picture, scenes, sources, mixer, transitions, |  Lower third       ON AIR   |
+|   OBS: big picture, scenes, sources, mixer, transitions,          |  Lower third       ON AIR   |
 |   transform, filters, hotkeys, vertical canvas                    |  Scoreboard        Show     |
 |                                                                   | CAMERAS   Stage camera ●    |
 +-------------------------------------------------------------------+-----------------------------+
@@ -42,16 +42,16 @@ default. This software is not for the faint of heart"). Relay's own controls are
 - **As high as the window**, edge to edge, and the page never scrolls.
 - **One slim bar** (at most 48 px on a wide window): how the show is, Test mode, Go live or End,
   Record with its time, and the view.
-- **The Switcher** fills the rest: the engine's own page in a frame ([OBS.md](OBS.md), "The full
-  Switcher in the Studio"). While video is off, starting or not answering, that is said in its place.
-- **The dock on the right**: Overlays, Chat, Going to and the cameras. It takes its room from the
-  Switcher and never covers it. Open by itself from 1600 px; below, a thin rail. Its edge is dragged
+- **OBS** fills the rest: the engine's own page in a frame ([OBS.md](OBS.md), "The full OBS page in
+  the Studio"). While video is off, starting or not answering, that is said in its place.
+- **The dock on the right**: Overlays, Chat, Going to and the cameras. It takes its room from
+  OBS and never covers it. Open by itself from 1600 px; below, a thin rail. Its edge is dragged
   (or moved with the arrow keys). Open or closed, how wide, and which view: remembered per person, in
   their browser.
 - **Simple view**, for someone who only runs the show: Preview and Program as large as the window
   lets them (side by side from 1100 px, one over the other below), and under them the scenes, what is
   in the chosen one (**+ Add…**: camera, overlay, media, other) and the sound. On a phone it is what
-  opens, with tabs under the pictures; the full Switcher is one tap away.
+  opens, with tabs under the pictures; the full OBS page is one tap away.
 
 Nobody copies an address to show an overlay. Nobody reads a source's internal name: a camera is
 "Stage camera", never "Ctd Relay Feed Source".
@@ -68,6 +68,6 @@ overlay in it. It can be skipped at every step and opened again from Settings.
 | Part | Owns |
 |---|---|
 | **shell** | The five-item menu and header on every page (Relay's and the overlay pages), `/library`, the one Settings, `/status`, old addresses |
-| **desk** | `relay/web/src/pages/StudioDeskPage.tsx`: the full Switcher's frame, the slim bar, the dock around DeskSide and the simple view; the server routes they need |
+| **desk** | `relay/web/src/pages/StudioDeskPage.tsx`: the frame with OBS, the slim bar, the dock around DeskSide and the simple view; the server routes they need |
 | **side** | `relay/web/src/components/desk/DeskSide.tsx`: the right column; the server routes it needs |
 | **start** | `relay/web/src/pages/FirstStartPage.tsx`: the first-start guide; plain names for sources; the words sweep |

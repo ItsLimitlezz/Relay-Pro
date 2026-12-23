@@ -10,7 +10,7 @@ import type { ConnectPoll, ConnectStart } from '../../../../shared/api.js';
 import type { Account, PlatformInfo } from '../../../../shared/types.js';
 import { requireLoggedIn } from '../../browser/helpers.js';
 import { DriverError, type DriverContext, type PlatformDriver, type PreparedLive } from '../types.js';
-import { DEFAULT_CHAT_TIMINGS, instagramChat, TEST_COMMENT, type ChatTimings } from './chat.js';
+import { DEFAULT_CHAT_TIMINGS, instagramChat, TEST_COMMENT, TEST_COMMENT_MAX, type ChatTimings } from './chat.js';
 import { newChatMemory } from './chat-scan.js';
 import {
   checkpointError,
@@ -48,6 +48,7 @@ import {
   shortError,
   type InstagramOptions,
 } from './util.js';
+import { wordsAreMax } from '../../../../shared/words.js';
 
 export const instagramInfo: PlatformInfo = {
   id: 'instagram',
@@ -261,7 +262,7 @@ export function createInstagramDriver(opts: InstagramDriverOptions = {}): Platfo
     const { page, account, details, options, username, link, isCurrent, release, ctx, log, testMode } = parts;
     const marks: LiveMarks = { liveAt: null, sawLive: false };
     // Practice test lives: one test comment per live (only the account sees it), once the reader runs.
-    const chatTest = { comment: testMode && options.audience === 'practice' ? TEST_COMMENT : null, posted: false };
+    const chatTest = { comment: testMode && options.audience === 'practice' ? (wordsAreMax() ? TEST_COMMENT_MAX : TEST_COMMENT) : null, posted: false };
     // What the comments reader remembers for this live, kept across restarts of the chat source.
     // When the live started is set in confirm(): until then it counts as unknown (no grace).
     const chatMemory = newChatMemory();

@@ -65,9 +65,10 @@ async function add(id) {
 
 // The card that puts an overlay on stream, on its own page and on Live: the button in Relay Max;
 // the URLs to copy in Relay Pro and on its own. In Relay Max while there is no button (video is
-// off, or it isn't this person's to do) the URLs are there, for the only OBS they are for.
+// off, or it isn't this person's to do) the URLs are there, for the only program they are for: one on
+// another computer.
 export const addCard = (overlay, manual) => (place ? switcherCard(overlay, manual)
-  : h('section.card.stack', h('h2', switcherName() ? 'For OBS on another computer' : 'Add to OBS'), manual));
+  : h('section.card.stack', h('h2', switcherName() ? 'For another computer' : 'Add to OBS'), manual));
 
 // The card with the button: the button, what happened, and a way to pick another scene.
 // manual: what the page shows for OBS on another computer (the URLs to copy), kept below, closed.
@@ -88,8 +89,8 @@ function switcherCard(overlay, manual) {
     h('div.inline-form', button, page ? h('a', { href: `${page}#add-overlay=${encodeURIComponent(overlay.id)}` }, `Choose a scene in the ${name}`) : null),
     said,
     h('details.group',
-      h('summary', 'For OBS on another computer'),
+      h('summary', 'For another computer'),
       h('div.group-body.stack',
-        h('p.small.muted', `Only for an OBS that runs somewhere else. The ${name} needs none of this.`),
+        h('p.small.muted', `Only for a video program that runs somewhere else. The ${name} needs none of this.`),
         manual)));
 }

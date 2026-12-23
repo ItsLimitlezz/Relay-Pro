@@ -18,6 +18,7 @@ import { randomBytes } from 'node:crypto';
 import type { Logger } from 'pino';
 import { isValidSrtPassphrase, SRT_PASSPHRASE_LENGTH } from '../../../shared/srt.js';
 import type { ScopedSecrets, SettingsRepo } from '../services.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export const SRT_SECRET_SCOPE = 'srt';
 export const SRT_PASSPHRASE_SECRET = 'passphrase';
@@ -49,7 +50,7 @@ export class SrtFeedsLiveError extends Error {
   readonly code = 'feeds_live';
   constructor(readonly live: number) {
     super(
-      `${live === 1 ? 'A feed is' : `${live} feeds are`} coming in right now. Changing SRT encryption reloads the media server, which drops every incoming feed for a moment (RTMP too; OBS reconnects by itself). Stop the feeds first, or apply it anyway.`,
+      `${live === 1 ? 'A feed is' : `${live} feeds are`} coming in right now. Changing SRT encryption reloads the media server, which drops every incoming feed for a moment (RTMP too; ${wordsAreMax() ? 'what sends them' : 'OBS'} reconnects by itself). Stop the feeds first, or apply it anyway.`,
     );
     this.name = 'SrtFeedsLiveError';
   }

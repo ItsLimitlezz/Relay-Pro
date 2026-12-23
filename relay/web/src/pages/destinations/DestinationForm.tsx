@@ -33,6 +33,7 @@ import {
   type DestinationDraft,
 } from './destination-form';
 import { TranscodeSection } from './TranscodeSection';
+import { IS_MAX } from '../../edition';
 
 export interface DestinationFormProps {
   info: PlatformInfo;
@@ -128,7 +129,7 @@ export function DestinationForm({ info, accounts, existing, onSaved, onCancel, o
         />
       </Field>
 
-      <Field label="Feed" error={errors.feed} help={feedRestriction(info) ?? 'Which OBS output this destination receives.'}>
+      <Field label="Feed" error={errors.feed} help={feedRestriction(info) ?? (IS_MAX ? 'Which picture this destination receives.' : 'Which OBS output this destination receives.')}>
         <Select
           options={feeds}
           value={draft.feed}

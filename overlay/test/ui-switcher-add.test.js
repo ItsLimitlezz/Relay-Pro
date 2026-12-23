@@ -104,11 +104,11 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
   assert.deepEqual(first.links, [['Choose a scene in the Switcher', `/obs/#add-overlay=${id}`]]);
   assert.deepEqual([first.said.text, first.said.live], ['', 'polite']);
   // The URLs to copy are still there, for an OBS somewhere else: closed, and named for what they are.
-  assert.equal(first.more.summary, 'For OBS on another computer');
+  assert.equal(first.more.summary, 'For another computer');
   assert.deepEqual([first.more.open, first.more.shown], [false, false]);
   assert.ok(first.more.urls.length > 0 && first.more.urls.every((u) => u.includes(`/o/chat?key=${key}`)), JSON.stringify(first.more.urls));
   // The words are Relay Max's: its Switcher, never a plugin or another product.
-  const outside = first.text.slice(0, first.text.indexOf('For OBS on another computer'));
+  const outside = first.text.slice(0, first.text.indexOf('For another computer'));
   assert.doesNotMatch(outside, /OBS|CTD|plugin|URL|SKP_/);
   assert.deepEqual(state.asked, [], 'nothing is asked of Relay until the button is pressed');
 
@@ -164,7 +164,7 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
 test('Relay Max while video or the Studio is off there (Relay offers no adding), and Relay Pro: the URLs to copy are in the open, and Relay is asked nothing', opts, async (t) => {
   const browser = await launchBrowser(t);
   for (const [name, more] of [['Relay Max, not offered', { env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(false) }], ['Relay Pro', { env: { SKP_RELAY_EDITION: 'pro' } }], ['Relay Pro, with what only Relay Max says', { shell: (shell) => ({ ...shell, videoOverlays: { path: ADD } }) }]]) {
-    const heading = name.startsWith('Relay Max') ? 'For OBS on another computer' : 'Add to OBS';
+    const heading = name.startsWith('Relay Max') ? 'For another computer' : 'Add to OBS';
     const state = { asked: [], answer: { status: 200, body: { result: 'added', scene: 'Live', source: 'x' } } };
     const relay = await relayPro(t, ADMIN, { header: true, ...more, routes: relayRoutes(state) });
     relay.platform.overlays.create({ slug: 'chat', template: CHAT, settings: {} });
@@ -185,7 +185,7 @@ test('Relay Max while video or the Studio is off there (Relay offers no adding),
     assert.ok(seen.children, `${name}: the "${heading}" card`);
     assert.equal(seen.children[0], 'H2', name);
     assert.ok(seen.urls.length > 0 && seen.urls.every(([u, shown]) => u.includes(`/o/chat?key=${key}`) && shown), `${name}: ${JSON.stringify(seen.urls)}`);
-    assert.doesNotMatch(seen.text, heading === 'Add to OBS' ? /Add to the Switcher|For OBS on another computer/ : /Add to the Switcher|Add to OBS/, name);
+    assert.doesNotMatch(seen.text, heading === 'Add to OBS' ? /Add to the Switcher|For another computer/ : /Add to the Switcher|Add to OBS/, name);
     assert.deepEqual(state.asked, [], name);
     assert.deepEqual(problems(page), [], name);
     await page.close();
@@ -218,7 +218,7 @@ test('with no address on the local network: Relay Max shares the overlays with i
   const max = await withRelayConnection(t, browser, { env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(true) });
   assert.match(max.connection, /Shared with the Switcher: 1 overlay \(2 canvases\)\./);
   assert.doesNotMatch(max.connection, /sees no overlay URLs|SKP_HOSTS|[Ss]hared with the OBS plugin/);
-  assert.match(max.about, /Overlays on your network\s+Not set\. Only OBS on another computer needs it\./);
+  assert.match(max.about, /Overlays on your network\s+Not set\. Only a video program on another computer needs it\./);
   assert.doesNotMatch(max.about, /SKP_HOSTS/);
 
   const pro = await withRelayConnection(t, browser, { env: { SKP_RELAY_EDITION: 'pro' } });

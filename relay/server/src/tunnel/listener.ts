@@ -8,6 +8,8 @@ import type { Duplex } from 'node:stream';
 import type { Logger } from 'pino';
 import type { LanHandler } from '../services.js';
 import { markTunnelRequest } from './trust.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export interface TunnelListener {
   /** Resolves with the bound port. */
@@ -25,7 +27,7 @@ export function createTunnelListener(opts: {
 }): TunnelListener {
   const unavailable = (res: http.ServerResponse) => {
     res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '5' });
-    res.end('CTD Relay is starting');
+    res.end(`${wordsAreMax() ? PRODUCT_NAMES.max : 'CTD Relay'} is starting`);
   };
   const server = http.createServer(
     // Like the app's own server; cloudflared keeps connections open (keep-alive pool).

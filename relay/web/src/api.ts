@@ -3,6 +3,7 @@
 // Profile-scoped calls take an optional `profileId` and send it as `?profile=` (the server's
 // default profile when omitted); creates carry it in the body (`profileId`).
 
+import { FIRST_START_PATH, type FirstStartFinishRequest, type FirstStartFinishResponse, type FirstStartResponse, type FirstStartTemplatesResponse } from '@shared/first-start';
 import type { CreateGuestFeedResponse, GuestFeed, GuestFeedList, GuestIngestInfo } from '@shared/guest-feeds';
 import type { IssueHistoryResponse, OpenIssuesResponse } from '@shared/issues';
 import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Relay Pro §3
@@ -386,6 +387,11 @@ export const api = {
   /** Relay Pro's Studio (overlays and shows): whether it runs (Settings › About). */
   studioStatus: () => get<StudioStatusResponse>('/api/system/studio'),
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
+  // the first-start guide (shared/first-start.ts)
+  firstStart: () => get<FirstStartResponse>(FIRST_START_PATH),
+  setFirstStart: (state: 'done' | 'skipped') => put<FirstStartResponse>(FIRST_START_PATH, { state }),
+  firstStartTemplates: () => get<FirstStartTemplatesResponse>(`${FIRST_START_PATH}/templates`),
+  finishFirstStart: (body: FirstStartFinishRequest) => post<FirstStartFinishResponse>(`${FIRST_START_PATH}/finish`, body),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
   // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).

@@ -22,6 +22,7 @@ import { brandOf } from '../edition.js';
 import { sendProblem, type ConcurrencyLimiter } from './http.js';
 import { STUDIO_API_PREFIX, STUDIO_HIDDEN } from './openapi-studio.js';
 import type { V1Context } from './v1.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 /** How often an open event stream re-checks that its token still holds. */
 const TOKEN_RECHECK_MS = 30_000;
@@ -60,7 +61,7 @@ export function studioUpstreamPath(rawUrl: string, apiPrefix: string): string | 
 export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, cors: Record<string, string>, streams: ConcurrencyLimiter): void {
   const { services, requireToken, authOf } = ctx;
   const studio = studioOf(services);
-  const off = 'The Studio is turned off on this server (STUDIO=off).';
+  const off = wordsAreMax() ? 'Overlays are turned off on this server (STUDIO=off).' : 'The Studio is turned off on this server (STUDIO=off).';
   const proxy = studio
     ? createStudioProxy({
         target: { host: '127.0.0.1', port: studio.config.port },
@@ -86,7 +87,7 @@ export function registerStudioApiRoutes(app: FastifyInstance, ctx: V1Context, co
     }
     // Such a token can't be made (ADMIN_ONLY_SCOPES); one that is there all the same goes no further.
     if ((token.profileId ?? null) !== null) {
-      void sendProblem(reply, 403, 'profile_forbidden', "The Studio isn't divided by profile: a token limited to one profile can't use it.");
+      void sendProblem(reply, 403, 'profile_forbidden', `${wordsAreMax() ? 'Overlays aren\'t' : "The Studio isn't"} divided by profile: a token limited to one profile can't use ${wordsAreMax() ? 'them' : 'it'}.`);
       return undefined;
     }
     return level;

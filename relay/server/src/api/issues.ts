@@ -75,7 +75,9 @@ const STUDIO_MESSAGE: Record<StudioDownReason, string> = {
 
 /** studio.down in words, for the issue and for the notice that goes with it (studio/health.ts). */
 export function studioDownText(reason: StudioDownReason): { title: string; message: string } {
-  return { title: STUDIO_TITLE, message: STUDIO_MESSAGE[reason] };
+  // In Relay Max there is one place they are shown in: the picture.
+  const message = STUDIO_MESSAGE[reason];
+  return { title: STUDIO_TITLE, message: wordsAreMax() ? message.replace('Overlays in OBS stay', 'Overlays in the picture stay') : message };
 }
 
 /** The one id of record.stuck (one video engine per server, one recording at a time). */
@@ -356,7 +358,7 @@ export class IssueTracker {
       rule: null,
       severity: st.running ? 'critical' : 'warning',
       title: STUDIO_TITLE,
-      message: STUDIO_MESSAGE[down],
+      message: studioDownText(down).message,
       subject: { type: 'studio' },
       onProgram: null,
       scene: null,
@@ -496,12 +498,16 @@ export class IssueTracker {
     const watched = st.obsApps.size > 0;
     let severity: IssueSeverity = 'critical';
     let message: string;
-    if (rec) message = `OBS is reconnecting to Relay${rec.error ? `: ${rec.error}` : '.'}`;
-    else if (other) message = `OBS stopped sending the ${feed} feed; the ${other} feed is still live.`;
-    else if (watched) message = 'OBS stopped sending without stopping its stream: check OBS and its network.';
+    // Relay Max: the feed may come from the Switcher or from a program on another computer.
+    const max = wordsAreMax();
+    if (rec) message = `${max ? VIDEO_CAP : 'OBS'} is reconnecting to Relay${rec.error ? `: ${rec.error}` : '.'}`;
+    else if (other) message = max ? `The ${feed} feed stopped coming in; the ${other} feed is still live.` : `OBS stopped sending the ${feed} feed; the ${other} feed is still live.`;
+    else if (watched) message = max ? 'The feed stopped coming in without its stream being stopped: check what sends it, and its network.' : 'OBS stopped sending without stopping its stream: check OBS and its network.';
     else {
       severity = 'warning';
-      message = "OBS stopped sending to Relay. If that wasn't on purpose, check OBS: the session ends soon unless the feed returns.";
+      message = max
+        ? "The feed stopped coming in. If that wasn't on purpose, check what sends it: the session ends soon unless it returns."
+        : "OBS stopped sending to Relay. If that wasn't on purpose, check OBS: the session ends soon unless the feed returns.";
     }
     return {
       id: `feed.offline|${feed}`,
@@ -622,12 +628,13 @@ export class IssueTracker {
     // OBS streams this to Relay, Relay is live and lost that feed: feed.offline already tells it (and says
     // "reconnecting"). A feed that never came this session raises no feed.offline, so the output is the alert.
     if (!st.open.has(id) && rec.feed && st.running && st.feeds.get(rec.feed) !== true && (this.hasIssue(st, `feed.offline|${rec.feed}`) || st.lostAt.has(rec.feed))) return null;
+    const name = wordsAreMax() ? VIDEO_CAP : 'OBS';
     return {
       id,
       kind: 'obs.output.down',
       rule: null,
       severity: 'warning',
-      title: text(rec.feed ? `OBS ${rec.feed} stream reconnecting` : `OBS output "${rec.output}" reconnecting`, TITLE_MAX) ?? 'OBS output reconnecting',
+      title: text(rec.feed ? `${name} ${rec.feed} stream reconnecting` : `${name} output "${rec.output}" reconnecting`, TITLE_MAX) ?? `${name} output reconnecting`,
       message: rec.error,
       subject: { type: 'obs.output', appId: rec.appId, output: rec.output, canvas: rec.feed },
       onProgram: null,
@@ -653,12 +660,13 @@ export class IssueTracker {
     const now = this.deps.now();
     const firstSeen = typeof data.firstSeen === 'number' && Number.isFinite(data.firstSeen) && data.firstSeen <= now + FIRST_SEEN_AHEAD_MS && data.firstSeen >= now - FIRST_SEEN_MAX_AGE_MS ? data.firstSeen : undefined;
     const onProgram = typeof data.onProgram === 'boolean' ? data.onProgram : null;
+    const unnamed = wordsAreMax() ? 'Problem in the picture' : 'OBS issue';
     const draft: IssueDraft = {
       id,
       kind: 'obs.issue',
       rule,
       severity: severityOf(data.severity),
-      title: text(data.title, TITLE_MAX) ?? text(source ? `${rule}: ${source}` : (rule ?? 'OBS issue'), TITLE_MAX) ?? 'OBS issue',
+      title: text(data.title, TITLE_MAX) ?? text(source ? `${rule}: ${source}` : (rule ?? unnamed), TITLE_MAX) ?? unnamed,
       message: text(data.cause, MESSAGE_MAX),
       subject: { type: 'obs.source', appId, source, path },
       onProgram,

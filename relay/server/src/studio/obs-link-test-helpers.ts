@@ -54,7 +54,7 @@ export async function linkRelay(env: Record<string, string> = {}): Promise<LinkR
   // (PUT /api/system/obs), which is what these tests work with. Relay Max runs it always otherwise.
   for (const [name, value] of Object.entries({ RELAY_PRO_OBS: '0', ...env })) vi.stubEnv(name, value);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-obs-link-'));
-  const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: 'fatal', RELAY_EDITION: 'max' }));
+  const services = await createServices(loadConfig({ DATA_DIR: dir, TLS_MODE: 'off', LOG_LEVEL: env.LOG_LEVEL ?? 'fatal', RELAY_EDITION: 'max' }));
   const app = await buildApp(services, null);
   await app.ready();
   const internalLink = await startInternalLink(services, app, { port: 0 });

@@ -20,7 +20,7 @@
 // a note; nothing in a schema makes it throw (H17).
 import { dialog, field, h, mount, notice } from './dom.js';
 import { formatTime, timeError, timeInput, twelveHour } from './time-field.js';
-import { obsWord } from './names.js';
+import { inMaxWords, obsWord } from './names.js';
 
 // What a settings schema may use (04 §4.3; settings.js KEYWORDS); x-skp-* extensions besides.
 // writeOnly marks a secret (a connection's password or token, 06 §6.1): a password field that
@@ -442,7 +442,7 @@ function create({ schema, definitions, values, resolved, onChange, mediaList, sa
   function groupNode(s, path, key, depth) {
     const inner = container(s, path, depth);
     const label = labelOf(s, key);
-    const el = h('fieldset', h('legend', label), typeof s.description === 'string' && s.description ? h('p.muted.small', s.description) : null, inner.body);
+    const el = h('fieldset', h('legend', label), typeof s.description === 'string' && s.description ? h('p.muted.small', inMaxWords(s.description)) : null, inner.body);
     css(el, { minWidth: '0' });
     registry.set(pointer(path), { label, el });
     return {
@@ -465,7 +465,7 @@ function create({ schema, definitions, values, resolved, onChange, mediaList, sa
     const here = pointer(path);
     const axis = sch['x-skp-axis'] === 'y' ? 'top' : sch['x-skp-axis'] === 'x' ? 'left' : '';
     const hint = [
-      typeof sch.description === 'string' ? sch.description : '',
+      typeof sch.description === 'string' ? inMaxWords(sch.description) : '',
       !why && sch['x-skp-widget'] === 'position' && axis ? `Pixels from the ${axis} edge.` : '',
     ].filter(Boolean).join(' ');
 
@@ -611,7 +611,7 @@ function create({ schema, definitions, values, resolved, onChange, mediaList, sa
       min !== undefined ? `At least ${min} ${min === 1 ? 'item' : 'items'}.` : '',
       max !== undefined ? `Up to ${max} ${max === 1 ? 'item' : 'items'}.` : '',
     ].filter(Boolean).join(' ');
-    const hint = [typeof s.description === 'string' ? s.description : '', limits].filter(Boolean).join(' ');
+    const hint = [typeof s.description === 'string' ? inMaxWords(s.description) : '', limits].filter(Boolean).join(' ');
     const box = h('div.field',
       hint ? h('span.hint', hint) : null,
       bind ? h('span.hint', bindNote(bind)) : null,

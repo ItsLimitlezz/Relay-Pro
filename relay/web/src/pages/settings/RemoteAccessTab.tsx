@@ -78,7 +78,7 @@ export function RemoteAccessView({ data, onSaved }: { data: RemoteAccessResponse
           <p>
             The usual way in from outside is to forward TCP 443 and 80 to Relay, which gets its own Let's Encrypt certificate
             (Settings → HTTPS). A tunnel is the alternative, for example behind CGNAT: Relay connects out to Cloudflare, and Cloudflare
-            brings you back to it, so the web UI, CTD Live on your phone and CTD OBS away from home use your tunnel's{' '}
+            brings you back to it, so {IS_MAX ? 'these pages and CTD Live on your phone' : 'the web UI, CTD Live on your phone and CTD OBS away from home'} use your tunnel's{' '}
             <code>https://</code> address. It needs a domain on Cloudflare. Off until you paste a token.
           </p>
           <TunnelStatusView data={data} />
@@ -286,7 +286,7 @@ function PublicAddressCard({ data, onSaved }: { data: RemoteAccessResponse; onSa
           error={error}
           help={
             <>
-              Used for the phone's QR code, OBS away from home, overlay and chat overlay links and sign-in redirects. Leave it empty to
+              Used for the phone's QR code, {IS_MAX ? '' : 'OBS away from home, '}overlay and chat overlay links and sign-in redirects. Leave it empty to
               use the tunnel's public hostname by itself (now <span className="mono">{data.effectivePublicAddress}</span>). The same
               setting as Settings → General → Public base URL.
             </>
@@ -336,15 +336,15 @@ function Checklist({ data }: { data: RemoteAccessResponse }) {
           them. <strong>Never forward 1935.</strong>
         </li>
         <li>
-          Video from OBS outside your network can't use the tunnel: forward only UDP 8890 (SRT), and UDP 5000 for SRTLA, with SRT encryption on
-          (Settings → OBS setup).
+          {IS_MAX ? 'Video from cameras' : 'Video from OBS'} outside your network can't use the tunnel: forward only UDP 8890 (SRT), and UDP 5000 for SRTLA, with SRT encryption on
+          {IS_MAX ? '' : ' (Settings → OBS setup)'}.
         </li>
       </ol>
       <p className="field-help">
         <a href={REMOTE_ACCESS_DOCS_URL} target="_blank" rel="noreferrer">
           Step-by-step guide
         </a>{' '}
-        (also: what a tunnel can't carry, and how remote OBS video gets in over encrypted SRT instead).
+        (also: what a tunnel can't carry, and how {IS_MAX ? 'video from outside' : 'remote OBS video'} gets in over encrypted SRT instead).
       </p>
     </Card>
   );

@@ -84,7 +84,7 @@ export function DeskSwitcher() {
         <div className="desk-switcher-wait" role="status">
           {holds === 'refused' ? (
             <>
-              <p>The {SWITCHER} can’t be shown here.</p>
+              <p>{SWITCHER} can’t be shown here.</p>
               <div className="row">
                 <Button onClick={again}>Try again</Button>
                 <a className="btn btn-secondary" href={SHELL_OBS_PATH}>
@@ -95,7 +95,7 @@ export function DeskSwitcher() {
           ) : (
             <>
               <Spinner size="lg" label={null} />
-              <p className="muted">Opening the {SWITCHER}…</p>
+              <p className="muted">Opening {SWITCHER}…</p>
             </>
           )}
         </div>
