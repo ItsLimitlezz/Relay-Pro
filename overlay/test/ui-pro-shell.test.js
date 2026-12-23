@@ -1621,7 +1621,8 @@ const WATCH = `(() => {
   requestAnimationFrame(tick);
 })()`;
 const watch = (page) => page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
-const frames = (page) => page.eval('window.__frames');
+// Read after the next frame: what a test has just waited for may be in the document and in no frame yet.
+const frames = (page) => page.eval('new Promise((done) => requestAnimationFrame(() => done(window.__frames)))');
 const remembered = (page) => page.eval(`[localStorage.getItem(${JSON.stringify(BRAND_KEY)}), localStorage.getItem(${JSON.stringify(FRAME_KEY)})]`);
 const LABELS = NAV.map((item) => item.label);
 const tops = (rows) => [...new Set(rows.map((r) => r.top))];
