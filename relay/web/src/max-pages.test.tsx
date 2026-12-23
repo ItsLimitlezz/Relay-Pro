@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
+import type { ConnectedApp } from '@shared/types';
 import { PERSON_STORAGE_KEY } from './state/frame';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -62,5 +63,37 @@ describe('the pages that are only said', () => {
     vi.resetModules();
     edition(true);
     expect(html((await import('./pages/AdminsOnly')).AdminsOnly())).toMatch(/<a href="\/"[^>]*>Back to the Studio<\/a>/);
+  });
+});
+
+describe('its own parts, where the lists of Settings have them', () => {
+  const app = (id: string, name: string): ConnectedApp => ({
+    id, name, kind: 'ctd-obs-plugin', version: '0.1.0', baseUrl: null, capabilities: [], resources: [], tokenId: `t-${id}`, profileId: null,
+    registeredAt: '2026-12-23T16:00:00Z', lastSeenAt: '2026-12-23T16:00:00Z', online: true,
+  });
+  const drawn = async (a: ConnectedApp) => {
+    const { ConnectedAppsCard } = await import('./pages/settings/ApiTab');
+    const out = html(<ConnectedAppsCard apps={[a]} profiles={[]} now={Date.parse('2026-12-23T16:00:10Z')} onRemove={() => Promise.resolve()} />);
+    return out.slice(out.indexOf('<li class="item-row"'));
+  };
+  const who = async (actor: string) => (await import('./pages/settings/audit-merge')).studioAuditRow({ id: 'aud_1', at: '2026-12-23T16:00:00Z', action: 'user.create', actor }).who;
+
+  it('Relay Max: the server\'s OBS is "OBS" and nothing to remove, another one is listed as before; what the server did itself is by nobody', async () => {
+    edition(true);
+    const own = await drawn(app('ctd-obs-server', 'OBS'));
+    expect(own).toContain('<span>OBS</span>');
+    expect(own).toContain('Online');
+    expect(own).not.toMatch(/ctd-obs|0\.1\.0|Remove/);
+    const other = await drawn(app('ctd-obs-plugin-studio-pc', 'OBS on the studio PC'));
+    for (const text of ['ctd-obs-plugin-studio-pc', 'v0.1.0', '>Remove<']) expect(other).toContain(text);
+    expect(await who('relay-pro')).toBeNull();
+    expect(await who('alex')).toBe('alex');
+  });
+
+  it('Relay Pro: both lists say what they always said', async () => {
+    edition(false);
+    const own = await drawn(app('ctd-obs-server', 'CTD OBS (server)'));
+    for (const text of ['>ctd-obs-plugin<', 'v0.1.0', 'ctd-obs-server', '>Remove<']) expect(own).toContain(text);
+    expect(await who('relay-pro')).toBe('relay-pro');
   });
 });

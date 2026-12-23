@@ -9,6 +9,7 @@
 // row is passed over.
 
 import type { AuditEntry } from '@shared/types';
+import { IS_MAX } from '../../edition';
 
 export type AuditSource = 'relay' | 'studio';
 export type AuditFilter = 'all' | AuditSource;
@@ -156,6 +157,9 @@ export function parseStudioAuditPage(body: unknown): StudioAuditPage | null {
   return cursor ? { items: out, next: cursor } : { items: out };
 }
 
+/** Whose doing the Studio's log says it was when the server did it by itself. Relay's own log names nobody then: "system". */
+const ITS_OWN = 'relay-pro';
+
 /** A Studio entry as a line of the list, in the words its own tab uses. */
 export function studioAuditRow(e: StudioAuditEntry): AuditRow {
   const words = own(STUDIO_ACTIONS, e.action);
@@ -167,7 +171,7 @@ export function studioAuditRow(e: StudioAuditEntry): AuditRow {
     key: `studio:${e.id}`,
     source: 'studio',
     ts: e.at,
-    who: e.actor ?? null,
+    who: IS_MAX && e.actor === ITS_OWN ? null : (e.actor ?? null),
     action: words ?? e.action,
     plain: words !== undefined,
     detail: [what ? `on ${what}` : undefined, reason].filter((s) => s !== undefined).join(' · '),
