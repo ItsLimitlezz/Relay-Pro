@@ -163,6 +163,7 @@ function ListView({ profile, all }: { profile: string; all: boolean }) {
                             </Badge>
                           </>
                         )}
+                        {s.show && <span className="muted small"> · Show: {s.show.name}</span>}
                         {all && s.profileName && <span className="muted small"> · {s.profileName}</span>}
                       </td>
                       <td data-label="Platforms">
@@ -221,6 +222,7 @@ function SessionView({ id, profile }: { id: string; profile: string }) {
           <h1 className="report-title">{d.title || 'Untitled stream'}</h1>
           <p>
             {formatWhen(d.startedAt)} · {formatLongDuration(d.durationSec)}
+            {d.show ? ` · Show: ${d.show.name}` : ''}
             {d.profileName && profile === '*' ? ` · ${d.profileName}` : ''}
             {d.testMode && (
               <>

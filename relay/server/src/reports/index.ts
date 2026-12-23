@@ -5,10 +5,12 @@ import type { ReportSettings } from '../../../shared/reports.js';
 import { issueHistoryFor } from '../api/issue-history.js';
 import type { Db } from '../db/database.js';
 import type { AppServices } from '../services.js';
+import { studioOf } from '../studio/index.js';
 import { createPresenceProvider } from './presence.js';
 import { ReportRecorder, reportSettingsFrom, type PresenceProvider } from './recorder.js';
 import { warmSession, type ReportContext } from './report.js';
 import { migrateReports } from './schema.js';
+import { createShowProvider, type ShowProvider } from './show.js';
 import { createReportStore, type ReportStore } from './store.js';
 
 export const REPORT_SETTINGS_KEY = 'reports';
@@ -38,7 +40,7 @@ export function bindReportsDatabase(services: AppServices, db: Db): void {
 export function createReportsService(
   services: Pick<AppServices, 'bus' | 'log' | 'repos' | 'orchestrators' | 'driverContext'>,
   db: Db,
-  opts: { presence?: PresenceProvider | null; now?: () => number; timers?: boolean; issues?: ReportContext['issues'] } = {},
+  opts: { presence?: PresenceProvider | null; show?: ShowProvider | null; now?: () => number; timers?: boolean; issues?: ReportContext['issues'] } = {},
 ): ReportsService {
   const log = services.log.child({ mod: 'reports' });
   let available = true;
@@ -64,6 +66,7 @@ export function createReportsService(
       }
     },
     presence: opts.presence === undefined ? createPresenceProvider(services) : opts.presence,
+    show: opts.show ?? null,
     now: opts.now,
     timers: opts.timers,
   });
@@ -135,7 +138,7 @@ export function reportsFor(services: AppServices): ReportsService {
     const db = databases.get(services);
     if (!db) throw new Error('reports: no database bound (bindReportsDatabase)');
     // A stream's issues come from the 7-day issue history (api/issue-history.ts), by its time range.
-    r = createReportsService(services, db, { issues: (profileId, from, to) => issueHistoryFor(services)?.between(profileId, from, to) ?? [] });
+    r = createReportsService(services, db, { show: createShowProvider(() => studioOf(services)), issues: (profileId, from, to) => issueHistoryFor(services)?.between(profileId, from, to) ?? [] });
     instances.set(services, r);
   }
   return r;

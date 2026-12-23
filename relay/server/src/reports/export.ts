@@ -177,6 +177,7 @@ export function tables(b: ExportBundle): Sheet[] {
       C.text('Platforms', 28),
       ...statCols(),
       C.text('Session id', 38),
+      C.text('Show', 28),
     ],
     rows: b.sessions.map((d) => {
       const total = d.stats[d.stats.length - 1]!;
@@ -190,12 +191,13 @@ export function tables(b: ExportBundle): Sheet[] {
         d.platforms.map(platformLabel).join(', '),
         ...statVals(total),
         d.id,
+        d.show?.name ?? null,
       ];
     }),
   };
   if (b.rangeStats) {
     const total = b.rangeStats[b.rangeStats.length - 1]!;
-    summary.rows.push([null, `All ${b.sessions.length} streams`, null, null, null, null, null, ...statVals(total), null]);
+    summary.rows.push([null, `All ${b.sessions.length} streams`, null, null, null, null, null, ...statVals(total), null, null]);
   }
 
   const perPlatform: Sheet = {

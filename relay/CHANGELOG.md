@@ -56,6 +56,20 @@ item, `group` on a section of Settings).
   two sections and their own account.
 - **Every old address still opens its page,** with Library or Settings marked in the menu.
 
+**Reports say which show it was.** No API revision: a stream in
+`GET /reports/…` has one more field, `show`. The report tables go to **r2** (two columns more, made at
+the first start); the main database schema stays at v4.
+
+### Added
+- **A stream's report names the show it was for,** in the list, on the report and in the exports (a last
+  column, "Show", in the Summary sheet; `show` in the JSON). It is that night's show of the stream's
+  profile, by the name it had then. Streams from before this have none, and so has a stream with no
+  show, or with two that fit equally well.
+
+### Going back
+- An earlier version that has reports starts as usual on this database, but its Reports page says
+  reports are not available, and it records none, until this version runs again. What was recorded is kept.
+
 **Relay Max: a new clock shows the time.** No API revision, no database schema change. Relay Pro is
 unchanged.
 

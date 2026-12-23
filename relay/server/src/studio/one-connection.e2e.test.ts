@@ -14,6 +14,9 @@ import { obsWebhooksFor } from '../api/obs-webhook.js';
 import { createTestApi, silentLog, type TestApi } from '../api/test-helpers.js';
 import { studioChildEnv } from './config.js';
 import { studioHostsEnv } from './hosts.js';
+import { createShowProvider } from '../reports/show.js';
+import { createStudioIdentity, IDENTITY_FILE_ENV, identitySecretFile } from './identity.js';
+import type { Studio } from './index.js';
 import { internalLinkEnv, startInternalLink } from './internal-link.js';
 
 const OVERLAY = path.resolve(import.meta.dirname, '../../../../overlay');
@@ -122,5 +125,32 @@ describe.skipIf(!hasOverlay)('one connection for CTD OBS and the phone (Relay + 
     expect(app.resources[0]).toMatchObject({ type: 'overlay' });
     expect(JSON.stringify(app.resources[0])).toContain('http://192.168.1.50:');
     expect(JSON.stringify(builtIn())).not.toContain('set SKP_HOSTS');
+  });
+
+  it("a stream's report asks Overlay for tonight's show, with nobody signed in", { timeout: 60_000 }, async () => {
+    link = await startInternalLink({ repos: t.repos, config: { dataDir: path.join(root, 'relay') }, log: silentLog }, t.app, { port: 0 });
+    const configDir = path.join(root, 'overlay', 'config');
+    fs.mkdirSync(configDir, { recursive: true });
+    const identity = createStudioIdentity({ file: identitySecretFile(configDir), users: () => [] });
+    identity.ensure();
+    const studio = { dataDir: path.join(root, 'overlay', 'data'), configDir, port: 4848 };
+    const env = studioChildEnv(studio, { ffmpegBin: 'ffmpeg', logLevel: 'error' }, { SKP_HOST: '127.0.0.1' }, [() => ({ [IDENTITY_FILE_ENV]: identity.file }), () => ({ ...internalLinkEnv() })]);
+    const { loadConfig } = await load('src/config.js');
+    const { startPlatform } = await load('src/app.js');
+    const { createLogger } = await load('src/log.js');
+    platform = await startPlatform(loadConfig({ argv: ['--port', '0'], env }), { log: createLogger({ level: 'error', write: () => {} }), templateDirs: [path.join(OVERLAY, 'test', 'fixtures', 'templates')] });
+    const builtIn = () => (platform.connectors.list() as Loose[]).find((c) => c.builtIn === true);
+    await until(() => ['connected', 'degraded'].includes(builtIn()?.health?.status), 15_000, 'the built-in connection');
+
+    const startedAt = Date.parse('2026-11-20T02:35:00Z'); // 21:35 on the 19th in New York
+    for (const [name, date] of [['Next month', '2026-12-19'], ['Tonight', '2026-11-19']] as const) {
+      const slug = name.toLowerCase().replace(' ', '-');
+      platform.overlays.create({ slug, template: { id: 'dev.skp.testbed', version: '1.0.0' }, settings: {}, connections: [`${builtIn().id}/${DEFAULT_PROFILE_ID}`] });
+      platform.shows.create({ name, date, timezone: 'America/New_York', goLive: '21:30', overlays: [slug] }, { actor: 'test' });
+    }
+    const provider = createShowProvider(() => ({ config: { enabled: true, port: platform.port }, status: () => ({ state: 'running' }), identity }) as unknown as Studio);
+    const ask = (profile: string) => provider(profile, startedAt, new AbortController().signal);
+    await expect.poll(() => ask(DEFAULT_PROFILE_ID), { timeout: 10_000 }).toMatchObject({ name: 'Tonight' });
+    expect(await ask('another')).toBeNull();
   });
 });

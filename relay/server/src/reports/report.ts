@@ -271,6 +271,7 @@ function summaryOf(ctx: ReportContext, titles: { first: string; last: string }, 
     endedAt: s.endedAt,
     endedByRestart: s.endedByRestart,
     testMode: s.testMode,
+    show: s.show,
     title: titles.first,
     lastTitle: titles.last,
     platforms: c.platforms,
@@ -309,7 +310,7 @@ const calcCaches = new WeakMap<ReportStore, { generation: number; byId: Map<stri
 export const CALC_CACHE_MAX = 5000;
 
 function cachedCalc(ctx: ReportContext, s: SessionRow): { c: SessionCalc; stats: ReportStats[]; title: string; lastTitle: string } {
-  const key = `${s.endedAt ?? ''}|${s.audience ? 1 : 0}|${s.testMode ? 1 : 0}`;
+  const key = `${s.endedAt ?? ''}|${s.audience ? 1 : 0}|${s.testMode ? 1 : 0}|${JSON.stringify(s.show)}`;
   let cache = calcCaches.get(ctx.store);
   if (!cache || cache.generation !== ctx.store.generation()) {
     cache = { generation: ctx.store.generation(), byId: new Map() };

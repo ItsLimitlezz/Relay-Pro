@@ -142,6 +142,11 @@ export const REPORT_MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX audience_stream_user ON audience_stream(user_id);
   `,
+  // r2: the show a stream was for (show.ts), under the name it had then; NULL = none, or not known.
+  `
+  ALTER TABLE report_sessions ADD COLUMN show_id TEXT;
+  ALTER TABLE report_sessions ADD COLUMN show_name TEXT;
+  `,
 ];
 
 export function reportSchemaVersion(db: Db): number {

@@ -29,6 +29,8 @@ export interface SessionRow {
   endedByRestart: boolean;
   testMode: boolean;
   audience: boolean;
+  /** The show it was for (show.ts), or null. */
+  show: { id: string; name: string } | null;
 }
 
 export interface DestinationRow {
@@ -144,6 +146,7 @@ function toSession(row: Row): SessionRow {
     endedByRestart: n(row, 'ended_by_restart') !== 0,
     testMode: n(row, 'test_mode') !== 0,
     audience: n(row, 'audience') !== 0,
+    show: sn(row, 'show_id') === null ? null : { id: s(row, 'show_id'), name: s(row, 'show_name') },
   };
 }
 
@@ -191,6 +194,10 @@ export function createReportStore(db: Db) {
 
     touchSession(id: string, ts: string): void {
       stmt('UPDATE report_sessions SET last_seen_at = ? WHERE id = ? AND last_seen_at < ?').run(ts, id, ts);
+    },
+
+    setShow(id: string, show: { id: string; name: string }): void {
+      stmt('UPDATE report_sessions SET show_id = ?, show_name = ? WHERE id = ?').run(show.id, show.name, id);
     },
 
     markAudience(id: string): void {

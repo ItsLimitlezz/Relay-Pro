@@ -1828,6 +1828,7 @@ test('a remembered menu is never someone else\'s to use: at the session\'s answe
   assert.deepEqual(await remembered(page), ['Relay Pro', null], 'the owner\'s frame is no longer remembered');
   await drawn(page);
   await page.waitFor('document.querySelector("header[data-pro-shell] .pro-user-button")', 10000);
+  await page.waitFor('window.__frames.at(-1).user === "alex"', 10000); // written down once a frame
   const other = afterHeld(await frames(page));
   const operatorLabels = OPERATOR_SHELL.nav.map((item) => item.label);
   // In order: what was remembered (until the session answered), the frame alone, their own menu.
@@ -1857,6 +1858,8 @@ test('a remembered menu is never someone else\'s to use: at the session\'s answe
   relay.slow = (at) => (at === '/api/pro/shell' ? 500 : 0);
   await page.goto(`${relay.url}/studio/?next`);
   await drawn(page);
+  // The frame alone counts as drawn: Relay's answer, and the frame it is written down in, come after.
+  await page.waitFor('window.__frames.at(-1).user === "juan"', 10000);
   const next = afterHeld(await frames(page));
   assert.deepEqual([next[0].header, next[0].shown, next[0].links.length, next[0].user, next[0].title, next[0].height], ['bare', true, 0, null, 'Live · Relay Pro', 96]);
   assert.deepEqual([next.at(-1).header, next.at(-1).links.length, next.at(-1).user], ['pro', LABELS.length, 'juan']);

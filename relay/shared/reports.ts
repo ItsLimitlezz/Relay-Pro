@@ -77,6 +77,8 @@ export interface ReportSessionSummary {
   /** The session ended because Relay restarted (end = the last time Relay recorded it). */
   endedByRestart: boolean;
   testMode: boolean;
+  /** The show it was for, by the name it had then; null = none, or Relay could not tell. */
+  show: { id: string; name: string } | null;
   /** Title at the start, and the last one. */
   title: string;
   lastTitle: string;
