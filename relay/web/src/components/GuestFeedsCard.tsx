@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { GUEST_NAME_MAX, guestOrientation, type GuestFeed, type GuestFeedList } from '@shared/guest-feeds';
+import { guestShowsInObs } from '@shared/feed-codec';
 import { api } from '../api';
 import { errorMessage } from '../state/errors';
-import { applyGuestFeed, bitrateWarning, guestFeedState, guestMediaLine, guestSource, guestStatus, ingestText } from '../state/guest-feeds';
+import { applyGuestFeed, bitrateWarning, guestFeedState, guestMediaLine, guestSource, guestStatus, ingestText, moblinHint } from '../state/guest-feeds';
 import { useApi, type ApiResource } from '../state/hooks';
 import { useLiveEvent } from '../state/live';
 import { Badge } from './Badge';
@@ -34,9 +35,10 @@ export function useGuestFeeds(profileId: string): ApiResource<GuestFeedList> {
 
 /** "Copy ingest details" of one extra feed (admins): puts them on the clipboard and says what happened. */
 export async function copyGuestIngest(profileId: string, g: Pick<GuestFeed, 'slot' | 'name'>): Promise<void> {
-  const text = ingestText(g.name, await api.guestIngest(profileId, g.slot));
+  const info = await api.guestIngest(profileId, g.slot);
+  const text = ingestText(g.name, info);
   if (!text) {
-    toast.warn('This slot has no key. Rotate it to make a new one.');
+    toast.warn(info.streamKey ? 'SRT is off on this server, so nothing can be sent to this feed.' : 'This slot has no key. Rotate it to make a new one.');
     return;
   }
   if (await copyText(text)) toast.success('Ingest details copied. Send them only to whoever sends this feed: the key works like a password.');
@@ -202,7 +204,7 @@ function GuestRow({
               {status.label}
             </Badge>
             {g.problem && (
-              <Badge tone={g.problem.blocking ? 'danger' : 'warn'} title={g.problem.message}>
+              <Badge tone={guestShowsInObs(g.problem) ? 'warn' : 'danger'} title={g.problem.message}>
                 {g.problem.label} ⚠
               </Badge>
             )}
@@ -309,59 +311,75 @@ function AddGuest({ profileId, list, onAdded }: { profileId: string; list: Guest
   );
 }
 
+const BONDED = (
+  <li>
+    <strong>BELABOX or Moblin, bonded (SRTLA):</strong> when the ingest details have an <em>SRTLA</em> line, Moblin takes the{' '}
+    <code>srtla://&lt;relay host&gt;:&lt;SRTLA port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;</code> URL; BELABOX takes the address, the
+    SRTLA port, the streamid and the SRT passphrase. The server's SRTLA UDP port (default 5000) must be forwarded. See docs/SRTLA.md.
+  </li>
+);
+
 /** "How to send video to an extra feed": OBS, Larix, other apps. Placeholders only, never a real address. */
 export function GuestHelp() {
   return (
     <div className="alert guest-help">
       <p>
         <strong>How to send video to an extra feed.</strong> Add a slot, press <em>Copy ingest details</em> and use them in the sending app, or send
-        them to your guest (privately: the key works like a password). It needs H.264 video and AAC audio, a keyframe every 2 s, and a steady upload of about 1.5× its bitrate.
+        them to your guest (privately: the key works like a password). {IS_MAX ? 'Best is' : 'It needs'} H.264 video and AAC audio, a keyframe every 2 s, and a steady upload of about 1.5× its bitrate.
       </p>
-      <ul>
-        <li>
-          {IS_MAX ? (
-            <>
-              <strong>A streaming program on a computer:</strong> a custom stream service, with Server
-            </>
-          ) : (
-            <>
-              <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server
-            </>
-          )} <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
-          Key <code>&lt;slot&gt;?key=&lt;key&gt;</code>. Output: x264 or hardware H.264, CBR, 2500–6000 kbps, keyframe interval 2 s, AAC 160 kbps.
-        </li>
-        <li>
-          {IS_MAX ? (
-            <>
-              <strong>The same over SRT (lower delay):</strong> Server
-            </>
-          ) : (
-            <>
-              <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server
-            </>
-          )}{' '}
-          = the <em>SRT</em> address from the ingest
-          details (<code>srt://&lt;relay host&gt;:&lt;SRT port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;&amp;latency=500000&amp;passphrase=…</code>;
-          the passphrase is there while SRT encryption is on), Stream Key empty. <code>latency=500000</code> (500 ms) suits the internet and can go
-          lower on a good link; the server's SRT UDP port must be forwarded.
-        </li>
-        <li>
-          <strong>BELABOX or Moblin, bonded (SRTLA):</strong> when the ingest details have an <em>SRTLA</em> line, Moblin takes the{' '}
-          <code>srtla://&lt;relay host&gt;:&lt;SRTLA port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;</code> URL; BELABOX takes the address, the
-          SRTLA port, the streamid and the SRT passphrase. The server's SRTLA UDP port (default 5000) must be forwarded. See docs/SRTLA.md.
-        </li>
-        <li>
-          <strong>Larix Broadcaster (phone):</strong> Settings → Connections → New: paste the <em>Full URL</em>{' '}
-          <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest/&lt;slot&gt;?key=&lt;key&gt;</code>. Video codec H.264, audio AAC.
-        </li>
-        <li>
-          <strong>Other apps</strong> (vMix, Wirecast, Streamlabs, an encoder box): any custom RTMP output with the server and stream key above, or the
-          full URL.
-        </li>
-      </ul>
+      {IS_MAX ? (
+        // Its RTMP port is never published (relay-max docs/GUIDE.md): from outside there is SRT, and SRTLA.
+        <ul>
+          <li>
+            <strong>Moblin, and other apps with one field for the address:</strong> paste the <em>address in one line</em>,{' '}
+            <code>srt://&lt;relay host&gt;:&lt;SRT port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;&amp;passphrase=…</code> (the passphrase is there
+            while SRT encryption is on). {moblinHint(true)}
+          </li>
+          <li>
+            <strong>Larix Broadcaster, and other apps with a field for each part:</strong> Settings → Connections → New, with the <em>server</em> as the URL,
+            the <em>stream ID</em> and the <em>passphrase</em>.
+          </li>
+          <li>
+            <strong>A streaming program on a computer:</strong> a custom stream service, with the address in one line and{' '}
+            <code>&amp;latency=500000</code> at its end as the Server, and the Stream Key empty. CBR, 2500–6000 kbps, AAC 160 kbps.
+          </li>
+          {BONDED}
+          <li>
+            <strong>The latency</strong> is how long the picture waits for what got lost on the way: 500 ms suits the internet and can go lower on a good link,
+            150 ms is enough on the same network. An app's own setting counts in milliseconds, the end of an address on a computer in microseconds.
+          </li>
+          <li>
+            <strong>A device that can only send RTMP</strong> can't send here: this server takes video from other devices over SRT and SRTLA only.
+          </li>
+        </ul>
+      ) : (
+        <ul>
+          <li>
+            <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
+            Key <code>&lt;slot&gt;?key=&lt;key&gt;</code>. Output: x264 or hardware H.264, CBR, 2500–6000 kbps, keyframe interval 2 s, AAC 160 kbps.
+          </li>
+          <li>
+            <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server = the <em>SRT</em> address from the ingest
+            details (<code>srt://&lt;relay host&gt;:&lt;SRT port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;&amp;latency=500000&amp;passphrase=…</code>;
+            the passphrase is there while SRT encryption is on), Stream Key empty. <code>latency=500000</code> (500 ms) suits the internet and can go
+            lower on a good link; the server's SRT UDP port must be forwarded.
+          </li>
+          {BONDED}
+          <li>
+            <strong>Larix Broadcaster (phone):</strong> Settings → Connections → New: paste the <em>Full URL</em>{' '}
+            <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest/&lt;slot&gt;?key=&lt;key&gt;</code>. Video codec H.264, audio AAC.
+          </li>
+          <li>
+            <strong>Other apps</strong> (vMix, Wirecast, Streamlabs, an encoder box): any custom RTMP output with the server and stream key above, or the
+            full URL.
+          </li>
+        </ul>
+      )}
       <p className="small muted">
-        A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for
-        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with {IS_MAX ? "this server's own video" : "OBS's own feeds"}. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
+        {IS_MAX
+          ? 'A sender outside your network: forward only UDP 8890 (and 5000 for SRTLA) to this server.'
+          : "A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for SRTLA). Never forward Relay's RTMP port to the internet: it is shared with OBS's own feeds."}{' '}
+        Rotate or revoke a key any time; the sender is disconnected at once.{' '}
         {IS_MAX ? `In ${SWITCHER}, an extra feed is added as a source.` : (
           <>
             CTD OBS adds an extra feed with the <em>CTD Relay Feed</em> source.

@@ -58,9 +58,17 @@ from **Copy ingest details**.
 - **Anything else** with a custom RTMP output (vMix, Wirecast, Streamlabs, a hardware encoder): the
   server and stream key, or the full URL.
 
+**In Relay Max there is no RTMP from outside the server** (its RTMP port is never published), so the
+guide, the help and **Copy ingest details** give the SRT address only: in one line for an app with one
+field (Moblin), and as server, stream ID and passphrase for an app with a field for each (Larix
+Broadcaster). The line has no `latency=`: a phone's app counts it in milliseconds and has a setting for
+it ([SRT.md](SRT.md#latency)). Moblin needs a setting changed ([SRTLA.md](SRTLA.md#moblin)).
+
 **H.264 + AAC only** (the 0.2.40 codec guard): an HEVC or AV1 guest shows "HEVC ⚠" and can't be
 watched (`guest.feed.codec` alert); Opus audio plays but may have no sound in players. Nothing is
-transcoded.
+transcoded. Relay Max's own OBS reads an extra feed over RTSP and shows H.265 too, so there the message
+says that only the browser can't. Such a camera can take up to about 40 s to come back after it was away:
+CTD OBS tries HLS in between, and waits 30 s after that answer.
 
 ### A guest on the internet: SRT, never RTMP
 

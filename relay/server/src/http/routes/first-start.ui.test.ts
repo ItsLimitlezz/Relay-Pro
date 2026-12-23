@@ -14,11 +14,13 @@ import type { FastifyInstance } from 'fastify';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
+import { srtStatusOn } from '../../../../shared/srt.js';
 import type { Role } from '../../../../shared/types.js';
 import { FakeObs } from '../../api/obs-fake/test-helpers.js';
 import { guestFeedsOf } from '../../api/guest-feeds.js';
 import { loadConfig } from '../../config.js';
 import { closeAppDatabase, createServices } from '../../main.js';
+import { srtEncryptionOf } from '../../media/srt-encryption.js';
 import type { AppServices } from '../../services.js';
 import { studioOf } from '../../studio/index.js';
 import { bindObs } from '../../studio/obs.js';
@@ -61,6 +63,9 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
     bindObs(services, child.obs);
     fake.password = child.obs.wsPassword();
     await services.orchestrators.init();
+    // No media server runs here: its SRT is said to be on, encrypted as it is by default.
+    services.media.srtStatus = () => srtStatusOn(8890, true);
+    await srtEncryptionOf(services)!.load();
     app = await buildApp(services, null);
     base = await app.listen({ host: '127.0.0.1', port: 0 });
     const studio = studioOf(services)!;
@@ -111,10 +116,10 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
   const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
   const focused = (page: Page) => page.evaluate('document.activeElement.textContent') as Promise<string>;
   /** The camera sends, as the media server's list of paths says it. */
-  const arrives = (slot: string) => {
+  const arrives = (slot: string, codec = 'H264') => {
     const name = `guest/${slot}`;
     guestFeedsOf(services)!.apply(
-      new Map([[name, { name, online: true, onlineTime: new Date().toISOString(), inboundBytes: 0, tracks2: [{ codec: 'H264', codecProps: { width: 1920, height: 1080 } }, { codec: 'MPEG-4 Audio', codecProps: {} }] }]]),
+      new Map([[name, { name, online: true, onlineTime: new Date().toISOString(), inboundBytes: 0, tracks2: [{ codec, codecProps: { width: 1920, height: 1080 } }, { codec: 'MPEG-4 Audio', codecProps: {} }] }]]),
       Date.now(),
     );
   };
@@ -140,13 +145,19 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
       const status = page.getByRole('status').filter({ hasText: 'camera' });
       await status.filter({ hasText: 'Waiting for the camera…' }).waitFor();
       const slot = guestFeedsOf(services)!.list('default').guestFeeds.find((g) => g.name === camera)!.slot;
-      const key = page.getByLabel('Stream key');
-      await key.waitFor();
-      expect(await key.inputValue()).toMatch(/^•+$/);
-      expect(await page.getByLabel('Server', { exact: true }).inputValue()).toMatch(/^rtmp:\/\/.+\/guest$/);
+      const id = page.getByLabel('Stream ID', { exact: true });
+      await id.waitFor();
+      for (const secret of [id, page.getByLabel('Passphrase', { exact: true })]) expect(await secret.inputValue()).toMatch(/^•+$/);
+      expect(await page.getByLabel('Server', { exact: true }).inputValue()).toMatch(/^srt:\/\/[^/?]+:8890$/);
+      expect(await page.getByRole('main').innerText()).not.toMatch(/rtmp/i); // a port Relay Max opens to nobody
       await shot(page, `${name}-2-camera`);
+      // A phone's app that starts with H.265: OBS shows it, and it says what H.264 is better for. Then with H.264.
+      const connected = status.and(page.locator('.alert-success')).filter({ hasText: 'Camera connected' });
+      arrives(slot, 'H265');
+      await connected.filter({ hasText: 'H.264 works in both' }).waitFor();
+      await shot(page, `${name}-2-camera-h265`);
       arrives(slot);
-      await status.filter({ hasText: 'Camera connected' }).waitFor();
+      await connected.filter({ hasNotText: 'H.265' }).waitFor();
 
       // Back and forward again: what was chosen is still chosen.
       await button(page, 'Back').click();

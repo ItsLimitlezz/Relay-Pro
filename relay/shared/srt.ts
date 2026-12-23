@@ -147,6 +147,29 @@ export function srtPublishUrlFromStreamKey(
   return srtUrl(host, port, 'publish', `${app}/${streamKeyField.slice(0, q)}`, key, latencyMs, passphrase);
 }
 
+/** An SRT address as a camera's app takes it: in one line, or its parts for an app with a field for each. */
+export interface SrtForApp {
+  url: string;
+  /** `srt://<host>:<port>` */
+  server: string;
+  streamId: string;
+  /** Null while SRT encryption is off. */
+  passphrase: string | null;
+}
+
+/**
+ * The address for a phone's camera app (Moblin, Larix). Without `latency=`: FFmpeg and OBS read it in
+ * microseconds, an app hands it to SRT, which counts in milliseconds, so `latency=500000` would be a
+ * buffer of 500 s there. The apps have a setting for it. Null when it is not an SRT address of ours.
+ */
+export function srtForApp(srtAddress: string): SrtForApp | null {
+  const url = srtAddress.replace(/&latency=\d+/, '');
+  const [server, query] = url.split('?');
+  const q = new URLSearchParams(query);
+  const streamId = q.get('streamid');
+  return server?.startsWith('srt://') && streamId ? { url, server, streamId, passphrase: q.get('passphrase') } : null;
+}
+
 /** The same link with the latency swapped (e.g. the internet suggestion). */
 export function withSrtLatency(url: string, latencyMs: number): string {
   return url.replace(/([?&])latency=\d+/, `$1${srtLatencyParam(latencyMs)}`);

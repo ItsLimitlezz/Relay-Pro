@@ -16,6 +16,7 @@ import {
   maskSrtUrl,
   SRT_LATENCY_INTERNET_MS,
   SRT_LATENCY_LAN_MS,
+  srtForApp,
   srtLatencyParam,
   srtPublishUrlFromStreamKey,
   srtStatusOff,
@@ -96,6 +97,24 @@ describe('SRT links', () => {
     expect(maskSrtUrl(url)).not.toContain('SECRETKEY');
     expect(maskSrtUrl(url)).toContain('latency=500000');
   });
+  it('the same address for a camera\'s app: without latency= (it would count it in ms), whole and in its parts', () => {
+    const url = srtPublishUrlFromStreamKey('relay.example.com', 8890, 'guest', 'q7m2x9k4tb?key=abc', undefined, 'a b&c=d+e/f')!;
+    expect(url).toContain('latency=500000');
+    const app = srtForApp(url)!;
+    expect(app.url).toBe(url.replace('&latency=500000', ''));
+    expect(app.url).not.toContain('latency');
+    expect(app).toMatchObject({ server: 'srt://relay.example.com:8890', streamId: 'publish:guest/q7m2x9k4tb:key=abc', passphrase: 'a b&c=d+e/f' });
+    // Encryption off: no passphrase to type in.
+    expect(srtForApp(srtPublishUrlFromStreamKey('relay.example.com', 8890, 'guest', 'q7m2x9k4tb?key=abc')!)).toEqual({
+      url: 'srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc',
+      server: 'srt://relay.example.com:8890',
+      streamId: 'publish:guest/q7m2x9k4tb:key=abc',
+      passphrase: null,
+    });
+    expect(srtForApp('rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=abc')).toBeNull();
+    expect(srtForApp('srt://relay.example.com:8890')).toBeNull();
+  });
+
   it('guest ingest details carry the SRT address only while SRT is on and the key is valid', () => {
     const on = guestIngestInfo('relay.example.com', 1935, 'default', SLOT, GUEST, srtStatusOn(8890));
     expect(on.srtUrl).toBe(`srt://relay.example.com:8890?streamid=publish:guest/${SLOT}:key=${GUEST}&latency=500000`);
@@ -236,12 +255,12 @@ describe('media server: SRT on, or off when its UDP port is taken', () => {
     await fs.rm(tmp, { recursive: true, force: true });
   });
 
-  const start = async (srtPort: number, free: boolean) => {
+  const start = async (srtPort: number, free: boolean, edition?: 'max') => {
     const bin = path.join(tmp, 'bin', 'mediamtx');
     await fs.mkdir(path.dirname(bin), { recursive: true });
     await fs.writeFile(bin, '');
     await fs.chmod(bin, 0o755);
-    const config = { dataDir: tmp, rtmpPort: 1935, srtPort, mediamtxApiPort: 9997, mediamtxBin: bin } as AppConfig;
+    const config = { dataDir: tmp, rtmpPort: 1935, srtPort, mediamtxApiPort: 9997, mediamtxBin: bin, edition } as AppConfig;
     const repos = createRepos(openDatabase(':memory:'), createSecretBox(crypto.randomBytes(32)));
     const sp = fakeSpawn();
     const server = createMediaServer(
@@ -267,7 +286,12 @@ describe('media server: SRT on, or off when its UDP port is taken', () => {
     expect(r.yml).toContain('rtmp: true');
     expect(r.spawned).toBe(1);
     expect(r.status.enabled).toBe(false);
-    expect(r.status.reason).toMatch(/UDP port 8890 is already in use/);
+    expect(r.status.reason).toBe('UDP port 8890 is already in use on this machine, so SRT is off (RTMP works as usual). Free the port or set SRT_PORT to another one, then restart.');
+  });
+
+  it('port taken, Relay Max: no word of RTMP, which it opens to nobody', async () => {
+    const r = await start(8890, false, 'max');
+    expect(r.status.reason).toBe('UDP port 8890 is already in use on this machine, so SRT is off. Free the port or set SRT_PORT to another one, then restart.');
   });
 
   it('SRT_PORT=0: off, and says so', async () => {

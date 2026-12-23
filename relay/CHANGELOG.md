@@ -7,6 +7,24 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: a camera gets addresses that work.** Relay Max never opens its RTMP port to anybody, but the
+set-up guide, "Copy ingest details", the help for extra feeds and the pull links gave the RTMP address
+first. No API revision, no database schema change. Relay Pro is unchanged.
+
+### Fixed
+- **Only SRT and SRTLA are offered**, in the shape a camera's app asks for: the address in one line
+  (Moblin), or server, stream ID and passphrase (Larix Broadcaster). The line carries no `latency=`: an
+  app counts it in milliseconds, so our 500000 would have been a buffer of 500 seconds.
+- **It says what to change in Moblin**, whose new streams use an SRT without encryption, which this
+  server refuses, and send H.265: SRT(LA) → Implementation to "Official", and the video codec to H.264/AVC.
+- **An H.265 camera is no longer called useless.** The message said that a camera needs H.264. Relay Max's
+  own OBS plays H.265 too; only the browser can't. It now says that, and what H.264 is better for. A camera
+  with another codec (AV1) is no success in the set-up guide any more: it said "Camera connected", in green.
+- **With SRT off nothing "works as usual".** The pages said so of RTMP; they now say that no video from
+  another device can come in, and why SRT is off.
+- **Settings › HTTPS names the ports for cameras outside the network** (UDP 8890, and 5000 for SRTLA)
+  instead of a warning about 1935, and Settings › Remote access says where each app takes the passphrase.
+
 **Relay Max: an overlay that somebody had added to OBS by hand.** An install from before the Overlay
 source has its overlays in OBS as browser sources with a copied address. No API revision, no database
 schema change. Relay Pro is unchanged.

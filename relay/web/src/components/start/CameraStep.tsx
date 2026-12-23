@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { guestShowsInObs } from '@shared/feed-codec';
 import { GUEST_NAME_MAX, type GuestFeedList, type GuestIngestInfo } from '@shared/guest-feeds';
+import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtForApp } from '@shared/srt';
 import { api } from '../../api';
 import { errorMessage } from '../../state/errors';
-import { applyGuestFeed, guestMediaLine, guestStatus, ingestText } from '../../state/guest-feeds';
+import { applyGuestFeed, guestMediaLine, guestStatus, ingestText, moblinHint } from '../../state/guest-feeds';
 import { useApi } from '../../state/hooks';
 import { useLiveEvent } from '../../state/live';
 import { toast } from '../../state/toast';
@@ -11,6 +13,7 @@ import { Button } from '../Button';
 import { CopyField } from '../CopyField';
 import { Field } from '../Field';
 import { Spinner } from '../Spinner';
+import { SrtUnavailable } from '../SrtInfo';
 import { TextInput } from '../TextInput';
 import { copyText } from '../utils';
 import { cameraName, cameraRoom, cameraWait, nextCameraName, type CameraWait, type Chosen } from './guide';
@@ -147,6 +150,7 @@ export function CameraWaiting({ profileId, list, camera, onChange }: { profileId
   const wait = cameraWait(list, camera.slot);
   const feed = list.guestFeeds.find((g) => g.slot === camera.slot);
   const media = feed ? guestMediaLine(feed) : null;
+  const unusable = wait === 'connected' && !guestShowsInObs(feed?.problem);
   return (
     <div className="stack-lg">
       <div className="row-between">
@@ -155,10 +159,10 @@ export function CameraWaiting({ profileId, list, camera, onChange }: { profileId
           Choose another camera
         </Button>
       </div>
-      <div className={wait === 'connected' ? 'alert alert-success' : wait === 'waiting' ? 'alert' : 'alert alert-warn'} role="status">
+      <div className={wait === 'connected' && !unusable ? 'alert alert-success' : wait === 'waiting' ? 'alert' : 'alert alert-warn'} role="status">
         <span className="row">
           {wait === 'waiting' && <Spinner size="sm" label={null} />}
-          <strong>{WAIT_TEXT[wait]}</strong>
+          <strong>{unusable ? "Camera connected, but its video isn't supported" : WAIT_TEXT[wait]}</strong>
           {wait === 'connected' && media && <span className="small">{media}</span>}
         </span>
         {wait === 'connected' && feed?.problem && <p className="small">{feed.problem.message}</p>}
@@ -189,19 +193,30 @@ function CameraDetails({ profileId, camera }: { profileId: string; camera: { slo
 }
 
 export function CameraDetailsView({ name, info }: { name: string; info: GuestIngestInfo }) {
+  if (!info.streamKey) return null;
+  // A camera comes in over SRT, or SRTLA: the RTMP port of a Relay Max is never published.
+  const srt = info.srtUrl ? srtForApp(info.srtUrl) : null;
   const all = ingestText(name, info);
-  if (!all || !info.fullUrl || !info.streamKey) return null;
+  if (!srt || !all) return <SrtUnavailable srt={info.srt} />;
   const copyAll = async () => {
     if (await copyText(all)) toast.success('Copied. Send it only to whoever runs this camera: the key works like a password.');
     else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
   };
   return (
     <div className="stack">
-      <p className="muted">Put these into the camera, its app on a phone, or an encoder, then start it. It needs H.264 video and AAC audio, with a keyframe every 2 seconds.</p>
-      <CopyField label="Address in one line (most phone apps)" value={info.fullUrl} secret />
-      <CopyField label="Server" value={info.serverUrl} />
-      <CopyField label="Stream key" value={info.streamKey} secret />
-      {info.srtUrl && <CopyField label="From another network (SRT, encrypted)" value={info.srtUrl} secret />}
+      <p className="muted">
+        Put these into the camera's app on a phone, or an encoder, then start it. It has to send over SRT, best with H.264 video, AAC audio and a keyframe every
+        2 seconds.
+      </p>
+      <CopyField label="Address in one line" value={srt.url} secret help={`For an app with one field for it, like Moblin. ${moblinHint(srt.passphrase !== null)}`} />
+      <p className="small muted">For an app with a field for each part, like Larix Broadcaster:</p>
+      <CopyField label="Server" value={srt.server} />
+      <CopyField label="Stream ID" value={srt.streamId} secret />
+      {srt.passphrase && <CopyField label="Passphrase" value={srt.passphrase} secret />}
+      <p className="small muted">
+        Latency, in the app's settings: {info.srt?.latencyMs ?? SRT_LATENCY_DEFAULT_MS} ms suits the internet, {info.srt?.lanLatencyMs ?? SRT_LATENCY_LAN_MS} ms is
+        enough on the same network. More is steadier, and later.
+      </p>
       {info.srtla && <CopyField label="Several mobile networks at once (SRTLA)" value={info.srtla.url} secret />}
       <div>
         <Button onClick={() => void copyAll()}>Copy all the details</Button>
