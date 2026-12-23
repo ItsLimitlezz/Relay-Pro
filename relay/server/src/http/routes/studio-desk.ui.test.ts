@@ -168,7 +168,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
       const where = `full-${size.width}`;
       const bar = await box('.desk-bar');
       const frame = await box('.desk-switcher-frame');
-      expect([where, bar.y, bar.height <= 48]).toEqual([where, 96, true]);
+      expect([where, bar.y, bar.height <= 48]).toEqual([where, 48, true]);
       expect([where, frame.x, Math.round(frame.y - bar.y - bar.height)]).toEqual([where, 0, 0]);
       // The dock starts where the frame ends: open from 1600 px, else a thin rail.
       const dock = await box('.desk-dock');

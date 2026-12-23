@@ -908,7 +908,8 @@ dialog.has-close .dialog-body > h2:first-child {
   --pro-radius: 4px;
   --pro-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --pro-font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
-  /* The top bar and, on wide screens, the menu row under it; --pro-topbar-h is the whole header. */
+  /* The top bar and, on wide screens, the menu row under it; --pro-topbar-h is the whole header.
+     Relay Max has them in one row (further down). */
   --pro-bar-h: 56px;
   --pro-nav-h: 40px;
   --pro-topbar-h: calc(var(--pro-bar-h) + var(--pro-nav-h));
@@ -1575,6 +1576,55 @@ dialog.has-close .dialog-body > h2:first-child {
   }
   .pro-brand { margin-right: 0; }
   .pro-user-name { display: none; }
+}
+
+/* Relay Max: one row, as on Relay's pages (relay/web/src/styles.css has the why). Its five items
+   stand in the top bar itself, after the brand; the profile is at the right, beside the chips that
+   speak of it. On a small window it is the drop-down above. */
+:root[data-edition="max"] { --pro-nav-h: 0px; }
+@media (min-width: 1101px) {
+  :root[data-edition="max"] { --pro-bar-h: 48px; }
+  :root[data-edition="max"] .pro-topbar-inner { max-width: none; }
+  .pro-topbar-inner > .pro-nav {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 100%;
+    border-top: 0;
+  }
+  .pro-topbar-inner > .pro-nav > .pro-nav-inner {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .pro-topbar-inner > .pro-nav ~ .pro-spacer { display: none; }
+  /* Too much for the row: the names give all they have before the menu gives a pixel; after that it
+     scrolls. */
+  .pro-topbar-inner > .pro-nav ~ .pro-profile-switcher {
+    flex-shrink: 9999;
+    min-width: 64px;
+    max-width: 220px;
+    margin-left: auto;
+  }
+  .pro-topbar-inner > .pro-nav ~ .pro-profile-switcher > .pro-profile-button { max-width: 100%; }
+  .pro-topbar-inner > .pro-nav ~ .pro-user-menu {
+    flex: 0 5000 auto;
+    min-width: 44px;
+  }
+  .pro-topbar-inner > .pro-nav ~ .pro-user-menu > .pro-user-button { max-width: 100%; }
+}
+/* The chips say less the narrower it is. */
+@media (min-width: 1440px) and (max-width: 1799px) {
+  .pro-topbar-inner > .pro-nav ~ .pro-live-summary .pro-live-summary-short { display: inline; }
+  .pro-topbar-inner > .pro-nav ~ .pro-live-summary .pro-live-summary-long { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1439px) {
+  .pro-topbar-inner > .pro-nav ~ .pro-video-chip.is-quiet .pro-video-state { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .pro-topbar-inner > .pro-nav ~ .pro-video-chip.is-quiet,
+  .pro-topbar-inner > .pro-nav ~ .pro-video-chip .pro-video-state,
+  .pro-topbar-inner > .pro-nav ~ .pro-live-summary .pro-live-summary-word,
+  .pro-topbar-inner > .pro-nav ~ .is-test .pro-test-pill-long { display: none; }
 }
 
 /* Narrower still: the brand is its mark alone; phones hide it. */

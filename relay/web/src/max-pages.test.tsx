@@ -17,6 +17,9 @@ beforeEach(() => {
 
 const edition = (max: boolean) => vi.doMock('./edition', () => ({ EDITION: max ? 'max' : 'pro', IS_MAX: max, PRODUCT_NAME: max ? 'Relay Max' : 'Relay Pro' }));
 
+/** The parts of the header in the order of the document, which is the Tab key's. */
+const headerParts = (out: string) => [...out.slice(out.indexOf('<header'), out.indexOf('</header>')).matchAll(/class="(brand|nav|profile-switcher|spacer|live-pill|user-menu)[ "]/g)].map((m) => m[1]);
+
 describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
   it('Relay Max: its menu of five (the overlay page with the overlays on), and the status chip leads to /status', async () => {
     edition(true);
@@ -26,6 +29,9 @@ describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
     // Without a browser, as here, the Studio counts as off (state/shell.ts): four of the five.
     expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Studio', 'Library', 'Reports', 'Settings']);
     expect((await import('./components/AppShell')).STATUS_PILL_TO).toBe('/status');
+    // One row: the menu stands in the top bar, after the brand, and nothing is under the bar.
+    expect(headerParts(out)).toEqual(['brand', 'nav', 'profile-switcher', 'spacer', 'live-pill', 'user-menu']);
+    expect(out).toContain('</div></header>');
     expect(out).not.toContain('class="sections'); // the Studio is no page of the Library or of Settings
   });
 
@@ -35,6 +41,9 @@ describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
     const out = html(<App />);
     expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account']);
     expect((await import('./components/AppShell')).STATUS_PILL_TO).toBe('/');
+    // Two rows: the top bar, and the menu under it.
+    expect(headerParts(out)).toEqual(['brand', 'profile-switcher', 'spacer', 'live-pill', 'user-menu', 'nav']);
+    expect(out).toContain('</nav></header>');
     expect(out).not.toContain('class="sections');
   });
 });

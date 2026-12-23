@@ -98,7 +98,7 @@
   --font-heading: 'Space Grotesk', system-ui, sans-serif;
   --font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
   /* The header: the top bar and, on wide screens, the menu row under it. --topbar-h is the whole
-     header (what stays at the top of the page). */
+     header (what stays at the top of the page). Relay Max has them in one row (further down). */
   --bar-h: 56px;
   --nav-h: 40px;
   --topbar-h: calc(var(--bar-h) + var(--nav-h));
@@ -1199,7 +1199,8 @@ img {
    class with "pro-" before it (.pro-topbar, .pro-nav-link) and each token with "--pro-", in the
    block "RELAY PRO HEADER" of overlay/src/ui/styles.css. A change here is made there too, and to
    the profile switcher, .live-pill, .pairing-banner and .app-footer rules further down, which that
-   block mirrors as well. Two rows: the top bar, and the menu under it. */
+   block mirrors as well. Two rows: the top bar, and the menu under it. In Relay Max the menu is in
+   the bar: "Relay Max: one row", below. */
 .topbar {
   position: sticky;
   top: 0;
@@ -1636,6 +1637,79 @@ img {
     margin-right: 0;
   }
   .user-name {
+    display: none;
+  }
+}
+
+/* Relay Max: one row. Five items fit in the top bar itself, so the menu stands in it (AppShell.tsx),
+   after the brand, and the height of the second row goes to the page: in the Studio to the picture.
+   The brand and the menu never move; the profile is at the right, beside the chips that speak of
+   it. The document has them in the same order, so the Tab key goes from left to right. On a small
+   window it is the drop-down above, as in Relay Pro. */
+:root[data-edition='max'] {
+  --nav-h: 0px;
+}
+@media (min-width: 1101px) {
+  :root[data-edition='max'] {
+    --bar-h: 48px;
+  }
+  /* As wide as the window, like the Studio under it. */
+  :root[data-edition='max'] .topbar-inner {
+    max-width: none;
+  }
+  .topbar-inner > .nav {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 100%;
+    border-top: 0;
+  }
+  .topbar-inner > .nav > .nav-inner {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .topbar-inner > .nav ~ .spacer {
+    display: none;
+  }
+  /* Too much for the row (a show on air in test mode, long names): the names give all they have
+     before the menu gives a pixel; after that it scrolls. */
+  .topbar-inner > .nav ~ .profile-switcher {
+    flex-shrink: 9999;
+    min-width: 64px;
+    max-width: 220px;
+    margin-left: auto;
+  }
+  .topbar-inner > .nav ~ .profile-switcher > .profile-button {
+    max-width: 100%;
+  }
+  .topbar-inner > .nav ~ .user-menu {
+    flex: 0 5000 auto;
+    min-width: 44px;
+  }
+  .topbar-inner > .nav ~ .user-menu > .user-button {
+    max-width: 100%;
+  }
+}
+/* The chips say less the narrower it is, what the page or a chip's title says too: the names of the
+   other profiles on air, how video is while all is well, and in the end the second word of each. */
+@media (min-width: 1440px) and (max-width: 1799px) {
+  .topbar-inner > .nav ~ .live-summary .live-summary-short {
+    display: inline;
+  }
+  .topbar-inner > .nav ~ .live-summary .live-summary-long {
+    display: none;
+  }
+}
+@media (min-width: 1101px) and (max-width: 1439px) {
+  .topbar-inner > .nav ~ .video-chip.is-quiet .video-chip-state {
+    display: none;
+  }
+}
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .topbar-inner > .nav ~ .video-chip.is-quiet,
+  .topbar-inner > .nav ~ .video-chip .video-chip-state,
+  .topbar-inner > .nav ~ .live-summary .live-summary-word,
+  .topbar-inner > .nav ~ .is-test .test-pill-long {
     display: none;
   }
 }

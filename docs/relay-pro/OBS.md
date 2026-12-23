@@ -299,8 +299,11 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   open, and closed 20 seconds after the last read: the engine writes two lines in its log for every
   connection, and the list is asked every few seconds. Changes use a connection of their own.
 - **Relay marks each source it makes** with the overlay's id in the source's own settings:
-  `relay_overlay_id`. By that mark it finds the source again. The source is named
-  `Overlay: <the overlay's name>` (with ` 2`, ` 3` … when that name is taken).
+  `relay_overlay_id`. By that mark it finds the source again, never by its name. The source is called
+  what the overlay is called, `text-clock`, so that OBS's narrow lists say which one it is; where that
+  name is taken (the scenes' names count too) `text-clock (overlay)`, then `text-clock (overlay 2)` …
+  (`overlaySourceName`, `relay/shared/source-names.ts`). Until December 2026 the name was
+  `Overlay: text-clock`; a source that has it keeps it.
 - **Not twice.** A scene that has the overlay's source answers `already`. So does a scene with a
   browser source a person made by hand for the same overlay page; that source is left as it is.
   Asked for another scene, the source Relay made is used there too, not made a second time.
@@ -384,7 +387,7 @@ It never holds an address, and Relay never sends it one.
   Not listed, or the request is not known: an engine from before the kind, which gets the marked
   browser source of the section above.
 - Listed: a new source is `CreateInput { inputKind: "ctd_overlay_source", inputSettings: { overlay_id } }`,
-  on top of the scene, named `Overlay: <name>` as ever. No size: the source takes it from the canvas.
+  on top of the scene, named as above. No size: the source takes it from the canvas.
 - An overlay is found in a scene by the kind and `overlay_id`, whoever made the source and whatever it
   is called, or by the old mark. **A marked browser source still counts as its overlay**: it is shown,
   hidden, used in other scenes and repaired, never swapped and never made a second time.

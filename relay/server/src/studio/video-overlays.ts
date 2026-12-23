@@ -40,6 +40,7 @@ import {
   type VideoOverlayShowResponse,
   type VideoOverlayTemplate,
 } from '../../../shared/video-overlays.js';
+import { overlaySourceName } from '../../../shared/source-names.js';
 import { maxTemplateText } from '../max-words.js';
 import type { AppServices } from '../services.js';
 import { STUDIO_PREFIX } from './config.js';
@@ -561,7 +562,7 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
     const inputSettings = own ? { overlay_id: overlay.id } : { url, width, height, [VIDEO_OVERLAY_MARK]: overlay.id };
     // A name is one source's in the whole engine: taken by something else, the next one is tried.
     for (let n = 1; ; n++) {
-      source = n === 1 ? `Overlay: ${overlay.name}` : `Overlay: ${overlay.name} ${n}`;
+      source = overlaySourceName(overlay.name, n);
       try {
         sceneItemId = (await ask('CreateInput', { ...inScene, inputName: source, inputKind, inputSettings, sceneItemEnabled: true })).sceneItemId;
         break;

@@ -33,7 +33,7 @@ import { buildApp } from '../app.js';
 const ID = 'ovl_01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const NAME = 'lower-third';
 const KEY = 'the-key-of-the-lower-third';
-const SOURCE = `Overlay: ${NAME}`;
+const SOURCE = NAME;
 
 describe('Relay Max: an engine with an Overlay source of its own', () => {
   let dir: string;

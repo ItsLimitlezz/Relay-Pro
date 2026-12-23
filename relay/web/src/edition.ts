@@ -18,5 +18,8 @@ export const EDITION: Edition = readEdition();
 // Messages written in code both products share ask this (shared/words.ts).
 wordsFor(EDITION);
 export const IS_MAX = EDITION === 'max';
+// The styles ask as well (styles.css: Relay Max's header is one row on a wide window). On the root,
+// because the header's height is a token of the whole page; before the first render, so nothing moves.
+if (IS_MAX) document.documentElement.dataset.edition = 'max';
 /** The product's name wherever a person sees one: "Relay Pro" or "Relay Max". */
 export const PRODUCT_NAME = productName(EDITION);

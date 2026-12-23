@@ -237,9 +237,9 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
     const res = await finish({ camera: slot, template: clock.id, timeZone: 'America/New_York' });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json()).toEqual({ state: 'done', scene: 'Camera 1', camera: 'Stage camera', overlay: 'text-clock' });
-    expect(engine.items('Camera 1')).toEqual(['Stage camera', 'Overlay: text-clock']);
+    expect(engine.items('Camera 1')).toEqual(['Stage camera', 'text-clock']);
     expect(engine.inputs.get('Stage camera')).toEqual({ kind: CAMERA, settings: { profile: 'default', feed: `guest/${slot}`, feed_label: 'Stage camera' } });
-    const { url, [VIDEO_OVERLAY_MARK]: mark } = engine.inputs.get('Overlay: text-clock')!.settings as Record<string, string>;
+    const { url, [VIDEO_OVERLAY_MARK]: mark } = engine.inputs.get('text-clock')!.settings as Record<string, string>;
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/o\/text-clock\?/);
     expect(mark).toMatch(/^ovl_/);
     // There is something to see on it: the time of day, not a countdown to a time nobody set.

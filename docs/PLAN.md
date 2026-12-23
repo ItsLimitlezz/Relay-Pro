@@ -247,7 +247,8 @@ one app, so it looks and behaves like one.
   fonts), which does not fit beside the brand, the profile switcher, the live indicators and the
   user menu in a 1280 px window. So the top bar holds those, and the menu has its own full-width
   row under it, identically in both halves. Below 1100 px (the breakpoint Relay already had) the
-  menu is a drop-down behind the menu button.
+  menu is a drop-down behind the menu button. (Relay Max has five items since December 2026, and one
+  row: `docs/relay-pro/STUDIO.md` → One interface.)
 - **One source of truth.** The menu is defined once, in `relay/shared/shell.ts` (items, order,
   addresses, which are for admins, which are Studio pages). Relay's web UI renders it from there;
   Relay's server serves it to signed-in sessions:

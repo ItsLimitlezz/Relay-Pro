@@ -123,10 +123,21 @@ export function plainSourceName(source: NamedSource): string {
   if (overlay) return overlay;
   const feed = source.feedName?.trim();
   if (feed) return feed;
-  // What Relay ("Overlay: takeover") and the engine ("Stage camera (Relay)") add to a name.
+  // What Relay once added to an overlay's name ("Overlay: takeover") and the engine adds to a camera's ("Stage camera (Relay)").
   const added = /^Overlay:\s*(.+)$/.exec(source.name);
   if (added && unversionedKind(source.kind ?? 'browser_source') === 'browser_source') return added[1]!.trim();
   const group = sourceGroup(source.kind);
   const name = group === 'camera' ? source.name.replace(/\s*\((?:Relay|camera)(?: \d+)?\)$/i, '').trim() : source.name.trim();
   return isInternalName(name, source.kind) ? sourceKindLabel(source.kind) : name;
+}
+
+/**
+ * What an overlay's source is called in the engine: what the overlay is called, so that OBS's own
+ * lists, which are narrow, read "text-clock" and not "Overlay…". A name is one source's in the whole
+ * engine (the scenes' included): `attempt` 2 and up are the names to try when it is taken. Nothing
+ * finds a source by this name (studio/video-overlays.ts: by its mark), so a person may change it.
+ */
+export function overlaySourceName(overlayName: string, attempt = 1): string {
+  if (attempt <= 1) return overlayName;
+  return attempt === 2 ? `${overlayName} (overlay)` : `${overlayName} (overlay ${attempt - 1})`;
 }

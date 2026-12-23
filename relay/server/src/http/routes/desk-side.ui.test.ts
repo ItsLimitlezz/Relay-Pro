@@ -115,7 +115,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)("the Studio's right column (Chromiu
     if (act) {
       const o = state.overlays.find((x) => x.id === act[1])!;
       o.onProgram = act[2] === 'show' ? 'on-air' : 'hidden';
-      return { body: { result: act[2] === 'show' ? 'added' : 'hidden', scene: 'Main', source: `Overlay: ${o.name}` } };
+      return { body: { result: act[2] === 'show' ? 'added' : 'hidden', scene: 'Main', source: o.name } };
     }
     if (p === '/api/system/video/overlays/templates') return { body: { templates: [{ id: 'com.example.clock', name: 'Text clock', description: 'The time, in words.', preview: null }, { id: 'com.example.chat', name: 'Chat box', description: '', preview: null }] } };
     if (p === '/api/system/video/overlays' && method === 'POST') {

@@ -7,6 +7,19 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: more picture.** No API revision, no database schema change. Relay Pro is unchanged.
+
+### Changed
+- **The header is one row.** On a window wider than 1100 px the five items stand in the top bar itself,
+  after the name, and the bar is 48 px high instead of 96: every page has the difference, and in the
+  Studio the picture gets it. The bar is as wide as the window. The profile is at its right end now,
+  beside the chips that speak of it. When it gets crowded (a show on air in test mode, another profile on
+  air, long names) the chips say less and names are cut, and the menu stays whole. A small window and a
+  phone are as they were.
+- **An overlay is called by its own name in OBS**: "text-clock" in its lists, where the narrow ones showed
+  "Overlay…" for each of them. If something else has the name, "text-clock (overlay)". An overlay that is
+  in a scene already keeps the name it has there.
+
 **Relay Max: a new clock shows the time.** No API revision, no database schema change. Relay Pro is
 unchanged.
 

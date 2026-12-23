@@ -121,6 +121,13 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
     if (phone) await page.keyboard.press('Escape');
     return labels.map((l) => l.trim());
   };
+  /** The header: what the page says of its edition, how high it is, and whether the menu is in the top bar or under it. */
+  const header = (page: Page) =>
+    page.evaluate(`(() => {
+      const at = (selector) => { const b = document.querySelector(selector).getBoundingClientRect(); return b.width > 0 ? b : null; };
+      const nav = at('#main-nav');
+      return { edition: document.documentElement.dataset.edition ?? null, height: at('.topbar').height, menu: !nav ? 'closed' : nav.top >= at('.topbar-inner').bottom ? 'under the bar' : 'in the bar' };
+    })()`) as Promise<{ edition: string | null; height: number; menu: string }>;
   /** Every word a person can read on the page, and what a screen reader is told. */
   const words = (page: Page) =>
     page.evaluate(
@@ -148,6 +155,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Pro');
       expect(await t.page.title()).toMatch(/ · Relay Pro$/);
       expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(pro.services)?.config.enabled === true).map((i) => i.label));
+      expect(await header(t.page)).toEqual({ edition: null, height: phone ? 56 : 96, menu: phone ? 'closed' : 'under the bar' });
       expect(await t.page.locator('.server-obs-card').count()).toBe(0);
       expect(await t.page.locator('a[href^="/obs"]').count()).toBe(0);
       expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
@@ -239,6 +247,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
       expect(await t.page.title()).toMatch(/ · Relay Max$/);
       expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, 'max').map((i) => i.label));
+      expect(await header(t.page)).toEqual({ edition: 'max', height: phone ? 56 : 48, menu: phone ? 'closed' : 'in the bar' });
       expect(await words(t.page)).not.toMatch(/Relay Pro/);
       // The dashboard, from the header's status chip: the page it was, at an address of its own.
       await t.page.locator('.topbar a.live-pill[href^="/status"]').first().click();

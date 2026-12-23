@@ -294,6 +294,9 @@ function setShell(shell, { bare = false } = {}) {
   // styles.css: a control focused under the header stops below it, whichever header it is.
   if (shell) root.dataset.header = 'pro';
   else delete root.dataset.header;
+  // styles.css: Relay Max's header is one row, so everything under it starts higher.
+  if (pro.oneRow(shell)) root.dataset.edition = 'max';
+  else delete root.dataset.edition;
   delete root.dataset.frame; // first-paint.js held the frame's place until here
   useIcons(Boolean(shell));
   setRelayPro(Boolean(shell), shell?.brand, shell?.words); // names.js: the pages' own words name one product

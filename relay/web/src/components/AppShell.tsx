@@ -27,10 +27,13 @@ import { VideoChip } from './VideoChip';
 /**
  * Relay Pro's header and page frame. The header is two rows: the top bar (menu button on small
  * screens, brand, profile switcher, live indicators, user menu) and under it the menu
- * (shared/shell.ts), full width. The Studio (CTD Overlay's admin UI under /studio/) draws the same
- * frame (this header, the pairing banner, the footer) from GET /api/pro/shell and /api/pro/status:
- * the same structure, each class with "pro-" before it (.pro-topbar, .pro-nav-link) and each token
- * with "--pro-", in overlay/src/ui/pro-shell.js and the block "RELAY PRO HEADER" of
+ * (shared/shell.ts), full width. Relay Max's menu is short enough for the top bar, so there it
+ * stands in it, after the brand: one row, and the page has the other one's height.
+ *
+ * The Studio (CTD Overlay's admin UI under /studio/) draws the same frame (this header, the pairing
+ * banner, the footer) from GET /api/pro/shell and /api/pro/status: the same structure, each class
+ * with "pro-" before it (.pro-topbar, .pro-nav-link) and each token with "--pro-", in
+ * overlay/src/ui/pro-shell.js and the block "RELAY PRO HEADER" of
  * overlay/src/ui/styles.css. Keep them in step (docs/relay-pro/STUDIO.md → One interface);
  * overlay/test/ui-pro-shell.test.js compares the two part by part.
  *
@@ -94,6 +97,20 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
   // Nor before it is known who for: an admin's menu has items an operator's has not.
   const known = studio.known && who !== null;
   const items = known ? shellNav(who.role, studio.enabled, EDITION) : [];
+  const menu = (
+    <MainNav items={items} currentPath={route.path} open={navOpen} busy={!known}>
+      {who && (
+        <div className="nav-mobile-footer">
+          <span className="muted small truncate">
+            Signed in as <strong>{who.username}</strong> ({who.role})
+          </span>
+          <Button size="sm" onClick={() => void logout()}>
+            Log out
+          </Button>
+        </div>
+      )}
+    </MainNav>
+  );
 
   return (
     <div className={cx('app', accent && 'has-profile-color')} style={appStyle}>
@@ -124,6 +141,7 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
             <img src="/favicon.svg" alt="" width={26} height={26} />
             <span className="brand-text">{PRODUCT_NAME}</span>
           </Link>
+          {IS_MAX && menu}
           <ProfileSwitcher />
           <div className="spacer" />
           <LiveProfilesIndicator />
@@ -132,18 +150,7 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
           <LiveIndicator />
           {who && <UserMenu username={who.username} role={who.role} links={shellAccountLinks(who.role, studio.enabled, EDITION)} onLogout={() => void logout()} />}
         </div>
-        <MainNav items={items} currentPath={route.path} open={navOpen} busy={!known}>
-          {who && (
-            <div className="nav-mobile-footer">
-              <span className="muted small truncate">
-                Signed in as <strong>{who.username}</strong> ({who.role})
-              </span>
-              <Button size="sm" onClick={() => void logout()}>
-                Log out
-              </Button>
-            </div>
-          )}
-        </MainNav>
+        {!IS_MAX && menu}
       </header>
       <main className="main" id="main" tabIndex={-1} ref={main}>
         <PairingBanner />
@@ -156,7 +163,8 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
 }
 
 /**
- * The menu: one row under the top bar, a drop-down behind the menu button on small screens.
+ * The menu: one row under the top bar (in Relay Max a part of the bar), a drop-down behind the menu
+ * button on small screens.
  * Relay's own pages are in-app links; Studio pages (/studio/#/…) are full page loads.
  * `children` come after the items (the small-screen footer: who is signed in, Log out).
  */

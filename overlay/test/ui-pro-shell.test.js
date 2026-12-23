@@ -28,6 +28,9 @@ const CSRF = 'relay-csrf-token-for-this-session';
 const OWNER = { uid: '6f1c3a2e-0000-4000-8000-000000000001', name: 'juan', role: 'admin', owner: true };
 const opts = { skip: browserSkip, timeout: 180000 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The page's problems, less the one the testbed causes on purpose: its "broken" transition's file
+// isn't a video, and a preview of it says so once it has come that far (sdk-browser.test.js too).
+const problems = (page) => page.problems.filter((p) => !/\[skp\] failed to load \/o\/[^/]+\/t\/[0-9a-f]+\/template\.css$/.test(p));
 
 // The menu as Relay serves it to an admin with the Studio on (relay/shared/shell.ts).
 const NAV = [
@@ -588,7 +591,7 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   assert.deepEqual(await page.eval('[getComputedStyle(document.querySelector(".pro-nav")).display, document.activeElement === document.querySelector(".pro-nav-toggle")]'), ['none', true]);
 
-  assert.deepEqual(page.problems, [], 'no console error or CSP violation');
+  assert.deepEqual(problems(page), [], 'no console error or CSP violation');
   const outside = relay.requests.map((r) => r.path).filter((p) => !p.startsWith('/studio/') && !/^\/(o|sdk|media|fonts)\//.test(p) && !['/api/pro/shell', '/api/pro/status', '/favicon.svg', '/favicon.ico'].includes(p));
   assert.deepEqual(outside, [], 'of Relay, the UI asks only for the shell, the live side of its header, the mark and the fonts');
 });
@@ -618,7 +621,7 @@ test('a template\'s live preview through Relay Pro is asked for under /studio/, 
     assert.equal(await page.eval(`[...document.querySelectorAll("[data-view] .preview iframe")].every((f) => f.getAttribute("src").startsWith(${JSON.stringify(`/studio/o/${slug}?`)}))`), true);
   }
   // Nothing failed but the root address this test asked for itself.
-  assert.deepEqual(page.problems.filter((p) => !(p.includes('401') && p.includes(`${relay.url}/o/`))), []);
+  assert.deepEqual(problems(page).filter((p) => !(p.includes('401') && p.includes(`${relay.url}/o/`))), []);
 });
 
 test('an operator\'s menu is Relay\'s for them: no Settings item to mark, their Settings, with its two tabs, in the account menu', opts, async (t) => {
@@ -1089,7 +1092,7 @@ test('Log out in Relay Pro\'s header signs out of Relay and lands on its sign-in
   await answer('Leave');
   await page.waitFor('[...document.querySelectorAll(".toast span")].some((s) => s.textContent.startsWith("Relay Pro could not sign you out"))', 10000);
   assert.deepEqual([relay.signedIn, await page.eval('location.pathname'), await page.eval('document.querySelector("[data-pro-shell]").hidden')], [true, '/studio/', false]);
-  const failed = page.problems.length; // the 500 itself
+  const failed = problems(page).length; // the 500 itself
 
   // Log out: Relay's CSRF token read, the sign-out sent with it and the session cookie, then Relay's sign-in page.
   relay.logoutStatus = 200;
@@ -1102,7 +1105,7 @@ test('Log out in Relay Pro\'s header signs out of Relay and lands on its sign-in
   assert.equal(sent.headers['x-csrf-token'], CSRF);
   assert.equal(sent.headers.cookie, 'ctd_session=relay-session');
   assert.ok(relay.asked('/api/auth/me').length >= 1, 'the token asked of Relay');
-  assert.deepEqual(page.problems.slice(failed), []);
+  assert.deepEqual(problems(page).slice(failed), []);
   // Signed out of Relay is signed out of the Studio: its page goes to Relay's sign-in.
   await page.goto(`${relay.url}/studio/`);
   assert.equal(await page.eval('location.pathname + location.search'), '/login?next=%2Fstudio%2F');
@@ -1186,7 +1189,8 @@ test('the menu Relay serves is the menu it defines', { skip: existsSync(RELAY_SH
 // Relay's own page frame, as its web UI draws it (relay/web/src/components/AppShell.tsx,
 // ProfileSwitcher.tsx, PairingBanner.tsx: the same elements and classes): an admin's menu with the
 // Studio on, Live the page shown; two profiles on air, the one on screen (with a colour, in test
-// mode) and another; an app asking to pair; the footer. `open`: which menu is open.
+// mode) and another; an app asking to pair; the footer. `open`: which menu is open. `max`: Relay
+// Max's, whose menu of five stands in the top bar, after the brand, and which has the Video chip.
 const ICON_PATHS = {
   menu: ['M4 7h16M4 12h16M4 17h16'], chevron: ['m6 9 6 6 6-6'], check: ['m5 12.5 4.5 4.5L19 7.5'],
   flask: ['M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9'],
@@ -1194,30 +1198,34 @@ const ICON_PATHS = {
 };
 const svg = (name, size = 20, cls = '') => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"${cls ? ` class="${cls}"` : ''}>${ICON_PATHS[name].map((d) => `<path d="${d}"/>`).join('')}</svg>`;
 const LOOK_COLOR = '#E11D48';
-function relayHeaderPage(open = 'account') {
-  const links = NAV.map((item) => `<a class="nav-link" href="${item.href}"${item.id === 'live' ? ' aria-current="page"' : ''}>${item.label}</a>`).join('');
+function relayHeaderPage(open = 'account', max = false) {
+  const brand = max ? 'Relay Max' : 'Relay Pro';
+  const links = (max ? maxShell(SHELL).nav : NAV).map((item) => `<a class="nav-link" href="${item.href}"${item.id === (max ? 'obs' : 'live') ? ' aria-current="page"' : ''}>${item.label}</a>`).join('');
+  const nav = `<nav id="main-nav" class="nav" aria-label="Main"><div class="nav-inner">${links}<div class="nav-mobile-footer"><span class="muted small truncate">Signed in as <strong>juan</strong> (admin)</span><button type="button" class="btn btn-secondary btn-sm">Log out</button></div></div></nav>`;
   const liveStatus = '<span class="profile-menu-status tone-live"><span class="dot tone-live dot-pulse" aria-hidden="true"></span>LIVE</span>';
   const profileMenu = `<div class="menu profile-menu" role="menu" aria-label="Streaming profiles"><div class="menu-header"><div class="small muted">Streaming profile</div><div class="profile-menu-live">2 live: Main · Miami or Bust</div></div>
 <button type="button" role="menuitemradio" aria-checked="false" class="menu-item profile-menu-item"><span class="profile-dot is-empty" aria-hidden="true"></span><span class="profile-menu-name truncate">Main</span>${liveStatus}<span class="profile-menu-check"></span></button>
 <button type="button" role="menuitemradio" aria-checked="true" class="menu-item profile-menu-item is-current"><span class="profile-dot" style="background:${LOOK_COLOR}" aria-hidden="true"></span><span class="profile-menu-name truncate">Miami or Bust</span><span class="profile-menu-test" title="Test mode">${svg('flask', 14)}<span class="sr-only">test mode</span></span>${liveStatus}<span class="profile-menu-check">${svg('check', 16)}</span></button>
 <a class="menu-item profile-menu-manage" role="menuitem" href="/profiles">${svg('layers', 16)}Manage profiles</a></div>`;
   const accountMenu = '<div class="menu" role="menu"><div class="menu-header"><div class="truncate"><strong>juan</strong></div><div class="muted small">Administrator</div></div><a class="menu-item" role="menuitem" href="/profile">Account &amp; security</a><button type="button" class="menu-item is-danger" role="menuitem">Log out</button></div>';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Relay Pro</title>
+  return `<!doctype html><html lang="en"${max ? ' data-edition="max"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${brand}</title>
 <link rel="stylesheet" href="/styles.css"><link rel="icon" href="/favicon.svg"></head><body><div class="app has-profile-color" style="--profile-color:${LOOK_COLOR}">
 <header class="topbar"><div class="topbar-inner">
 <button type="button" class="icon-btn nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">${svg('menu')}</button>
-<a class="brand" href="/" aria-label="Relay Pro home"><img src="/favicon.svg" alt="" width="26" height="26"><span class="brand-text">Relay Pro</span></a>
+<a class="brand" href="/" aria-label="${brand} home"><img src="/favicon.svg" alt="" width="26" height="26"><span class="brand-text">${brand}</span></a>
+${max ? nav : ''}
 <div class="profile-switcher"><button type="button" class="profile-button" aria-haspopup="menu" aria-expanded="${open === 'profile'}"><span class="profile-dot" style="background:${LOOK_COLOR}" aria-hidden="true"></span><span class="profile-button-name truncate">Miami or Bust</span><span class="dot tone-live dot-pulse profile-button-live" aria-hidden="true"></span>${svg('chevron', 14, 'profile-button-chevron')}</button>${open === 'profile' ? profileMenu : ''}</div>
 <div class="spacer"></div>
 <a href="/profiles" class="live-pill is-live live-summary"><span class="dot tone-live dot-pulse" aria-hidden="true"></span><span class="live-summary-short">2<span class="live-summary-word"> live</span></span><span class="live-summary-long truncate">2 live: Main · Miami or Bust</span></a>
 <a href="/" class="live-pill is-test">${svg('flask', 14)}<span>TEST<span class="test-pill-long"> MODE</span></span></a>
+${max ? '<a href="/settings?tab=health" class="live-pill video-chip is-quiet"><span class="dot tone-success" aria-hidden="true"></span><span class="video-chip-name">Video</span><span class="video-chip-state">Running</span></a>' : ''}
 <a href="/" class="live-pill is-live" data-status><span class="dot tone-live dot-pulse" aria-hidden="true"></span>LIVE<span class="live-elapsed">01:15</span></a>
 <div class="user-menu"><button type="button" class="user-button" aria-haspopup="menu" aria-expanded="${open === 'account'}" aria-label="Account menu for juan"><span class="avatar" aria-hidden="true">j</span><span class="user-name truncate">juan</span></button>
 ${open === 'account' ? accountMenu : ''}</div>
 </div>
-<nav id="main-nav" class="nav" aria-label="Main"><div class="nav-inner">${links}<div class="nav-mobile-footer"><span class="muted small truncate">Signed in as <strong>juan</strong> (admin)</span><button type="button" class="btn btn-secondary btn-sm">Log out</button></div></div></nav>
-</header><main class="main" id="main"><div class="pairing-banner" role="status">${svg('plug', 18)}<span class="pairing-banner-text">CTD OBS plugin wants to connect to Relay Pro (code KQ7-2MX).</span><a class="btn btn-primary btn-sm" href="/settings?tab=api&amp;pair=p-1">Review</a></div><h1>Live</h1></main>
-<footer class="app-footer muted small">Relay Pro v0.2.120 · <a href="https://github.com/ItsLimitlezz/Relay-Pro/commit/d6b0c9e" target="_blank" rel="noreferrer">build d6b0c9e</a> · API 1.22</footer></div></body></html>`;
+${max ? '' : nav}
+</header><main class="main" id="main"><div class="pairing-banner" role="status">${svg('plug', 18)}<span class="pairing-banner-text">CTD OBS plugin wants to connect to ${brand} (code KQ7-2MX).</span><a class="btn btn-primary btn-sm" href="/settings?tab=api&amp;pair=p-1">Review</a></div><h1>Live</h1></main>
+<footer class="app-footer muted small">${brand} v0.2.120 · <a href="https://github.com/ItsLimitlezz/Relay-Pro/commit/d6b0c9e" target="_blank" rel="noreferrer">build d6b0c9e</a> · API 1.22</footer></div></body></html>`;
 }
 // The same on the Studio's side: what Relay serves for it.
 const LOOK_SHELL = { ...SHELL, version: { ...VERSION, buildDate: null } };
@@ -1240,6 +1248,8 @@ const PARTS = {
   banner: '.pairing-banner', bannerIcon: '.pairing-banner > svg', bannerText: '.pairing-banner-text', review: '.pairing-banner a',
   foot: '.app-footer', footLink: '.app-footer a',
 };
+// Relay Max only.
+const VIDEO_PARTS = { video: '.video-chip', videoDot: '.video-chip .dot', videoName: '.video-chip-name', videoState: '.video-chip-state' };
 // With one of the two menus open.
 const ACCOUNT_PARTS = { menu: '.user-menu .menu', menuHeader: '.user-menu .menu-header', menuName: '.user-menu .menu-header strong', menuRole: '.user-menu .menu-header .muted', menuLink: '.user-menu a.menu-item', menuLogOut: '.user-menu button.menu-item' };
 const PROFILE_PARTS = {
@@ -1248,7 +1258,10 @@ const PROFILE_PARTS = {
   chosen: '.profile-menu-item.is-current', chosenDot: '.profile-menu-item.is-current .profile-dot', chosenTest: '.profile-menu-test', chosenTestIcon: '.profile-menu-test svg', chosenCheck: '.profile-menu-item.is-current .profile-menu-check svg',
   manage: '.profile-menu-manage', manageIcon: '.profile-menu-manage svg',
 };
-const STUDIO_PARTS = { status: '.pro-live-pill[data-pro-status]', statusDot: '.pro-live-pill[data-pro-status] .pro-dot', review: '.pro-pairing-banner a' };
+const STUDIO_PARTS = {
+  status: '.pro-live-pill[data-pro-status]', statusDot: '.pro-live-pill[data-pro-status] .pro-dot', review: '.pro-pairing-banner a',
+  videoName: '.pro-video-name', videoState: '.pro-video-state',
+};
 const studioOf = (parts) => Object.fromEntries(Object.entries(parts).map(([name, selector]) => [name, STUDIO_PARTS[name] ?? selector.replace(/\.(?!is-)/g, '.pro-')]));
 const LOOK = ['display', 'position', 'zIndex', 'boxSizing', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderBottomStyle', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderTopLeftRadius', 'borderBottomRightRadius',
@@ -1274,12 +1287,15 @@ const lookOf = (page, parts) => page.eval(`(async () => {
   return out;
 })()`);
 
-test('the page frame has Relay\'s look: every part of the header, the banner and the footer the same box and the same computed style as Relay\'s own stylesheet gives it, Night and Paper, wide to phone', { ...opts, timeout: 300000, skip: browserSkip || (existsSync(RELAY_CSS) ? false : 'Relay\'s stylesheet is not beside overlay/ (not Relay Pro\'s checkout)') }, async (t) => {
+const LOOK_OPTS = { ...opts, timeout: 300000, skip: browserSkip || (existsSync(RELAY_CSS) ? false : 'Relay\'s stylesheet is not beside overlay/ (not Relay Pro\'s checkout)') };
+test('the page frame has Relay\'s look: every part of the header, the banner and the footer the same box and the same computed style as Relay\'s own stylesheet gives it, Night and Paper, wide to phone', LOOK_OPTS, (t) => sameLook(t, false));
+test('so has Relay Max\'s, with its menu in the top bar: one row, part by part, at every width where a part of it steps back', LOOK_OPTS, (t) => sameLook(t, true));
+async function sameLook(t, max) {
   // Relay's side: its stylesheet as it is in relay/, on the structure its web UI draws.
   const own = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://relay.invalid');
     const at = url.pathname;
-    if (at === '/') res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(relayHeaderPage(url.searchParams.get('open') ?? 'account'));
+    if (at === '/') res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(relayHeaderPage(url.searchParams.get('open') ?? 'account', max));
     else if (at === '/styles.css') res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }).end(readFileSync(RELAY_CSS));
     else if (at === '/favicon.svg') res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(MARK);
     else if (/^\/fonts\/[\w-]+\.woff2$/.test(at) && existsSync(path.join(FONTS, path.basename(at)))) res.writeHead(200, { 'content-type': 'font/woff2' }).end(readFileSync(path.join(FONTS, path.basename(at))));
@@ -1288,8 +1304,8 @@ test('the page frame has Relay\'s look: every part of the header, the banner and
   await new Promise((resolve) => own.listen(0, '127.0.0.1', resolve));
   defer(t, () => new Promise((resolve) => { own.close(resolve); own.closeAllConnections(); }));
   const relay = await relayPro(t);
-  relay.shell = LOOK_SHELL;
-  relay.status = lookStatus();
+  relay.shell = max ? maxShell(LOOK_SHELL) : LOOK_SHELL;
+  relay.status = { ...lookStatus(), ...(max ? { video: { label: 'Running', tone: 'success', pulse: false, quiet: true, href: '/settings?tab=health' } } : {}) };
   const browser = await launchBrowser(t);
   const theirs = await browser.open(`http://127.0.0.1:${own.address().port}/`, { width: 1440, height: 900 });
   const ours = await browser.open(`${relay.url}/studio/`, { width: 1440, height: 900 });
@@ -1323,15 +1339,17 @@ test('the page frame has Relay\'s look: every part of the header, the banner and
 
   // The account menu open on both sides, nothing focused (a focus ring is a shadow).
   await ours.eval('document.querySelector(".pro-user-button").click(); document.activeElement?.blur()');
-  for (const [width, height] of [[1600, 900], [1440, 900], [1280, 800], [1180, 800], [1000, 800], [700, 800], [390, 844]]) {
+  for (const [width, height] of [...(max ? [[1920, 1080]] : []), [1600, 900], [1440, 900], [1280, 800], [1180, 800], [1000, 800], [700, 800], [390, 844]]) {
     for (const page of [theirs, ours]) await page.resize(width, height);
     // Below the menu button's breakpoint: the menu open on both sides, as its button leaves it.
     const small = width <= 1100;
     await theirs.eval(`document.querySelector('.nav').classList.toggle('is-open', ${small})`);
     if (small !== await ours.eval('document.querySelector(".pro-nav").classList.contains("is-open")')) await ours.eval('document.querySelector(".pro-nav-toggle").click()');
     for (const value of ['dark', 'light']) {
-      const parts = { ...PARTS, ...ACCOUNT_PARTS };
-      same(await look(theirs, parts, value), await look(ours, studioOf(parts), value), parts, `at ${width}px, ${value}`);
+      const parts = { ...PARTS, ...(max ? VIDEO_PARTS : {}), ...ACCOUNT_PARTS };
+      const want = await look(theirs, parts, value);
+      assert.equal(want.header.box[3], small ? 56 : max ? 48 : 96, `the header's height at ${width}px`);
+      same(want, await look(ours, studioOf(parts), value), parts, `at ${width}px, ${value}`);
     }
   }
 
@@ -1347,7 +1365,7 @@ test('the page frame has Relay\'s look: every part of the header, the banner and
     }
   }
   assert.deepEqual(ours.problems, []);
-});
+}
 
 test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night or Paper as the system is, whatever theme was chosen here', opts, async (t) => {
   const relay = await relayPro(t);
@@ -1611,9 +1629,9 @@ const tops = (rows) => [...new Set(rows.map((r) => r.top))];
 // a task after that, so once in a while a frame comes in between: the frame's place held (the bar,
 // its height, Relay's colours: first-paint.js) and nothing in it yet. Those frames, checked (the
 // place is the header's, the page under it where it stays), and the frames after them.
-function afterHeld(rows) {
+function afterHeld(rows, height = 96) {
   const n = Math.max(rows.findIndex((r) => r.header !== 'held'), 0);
-  for (const r of rows.slice(0, n)) assert.deepEqual([r.height, r.top, r.own, /^Relay (Pro|Max)$/.test(r.title)], [96, 96, false, true], 'the frame\'s place, held');
+  for (const r of rows.slice(0, n)) assert.deepEqual([r.height, r.top, r.own, /^Relay (Pro|Max)$/.test(r.title)], [height, height, false, true], 'the frame\'s place, held');
   return rows.slice(n);
 }
 
@@ -1725,6 +1743,57 @@ test('back in the Studio from a page of Relay\'s, the header is there from the f
   const night = await frames(page);
   assert.deepEqual([...new Set(night.map((r) => r.page))], ['rgb(4, 7, 12)'], 'the frame\'s place too, when only that is drawn');
   assert.deepEqual(tops(night), [96]);
+});
+
+test('Relay Max\'s header is one row from the first frame on: its place, the frame alone and the header are 48 px high, the menu stays where it is, and a server changed over to Relay Pro has two rows again', opts, async (t) => {
+  const relay = await relayPro(t);
+  relay.shell = maxShell(SHELL);
+  relay.status = { ...STATUS, video: { label: 'Running', tone: 'success', pulse: false, quiet: true, href: '/settings?tab=health' } };
+  const browser = await launchBrowser(t);
+  const page = await browser.open('about:blank', { width: 1440, height: 900 });
+  await watch(page);
+  const menuAt = () => page.eval('Math.round(document.querySelector(".pro-topbar-inner > .pro-nav .pro-nav-link").getBoundingClientRect().left)');
+  const edition = () => page.eval('document.documentElement.dataset.edition ?? null');
+  const connected = () => page.waitFor('document.querySelector("[data-pro-status]") && !/Connecting/.test(document.querySelector("[data-pro-status]").textContent)', 10000);
+  await page.goto(`${relay.url}/studio/#/shows`);
+  await drawn(page, '/shows');
+  await connected();
+  assert.equal(await edition(), 'max');
+  assert.deepEqual(await page.eval('[...document.querySelector(".pro-topbar-inner").children].map((el) => el.className.split(" ").at(el.className.includes("pill") ? -1 : 0).replace("pro-", "")).filter((c) => c !== "icon-btn")'), ['brand', 'nav', 'profile-switcher', 'spacer', 'is-quiet', 'live-pill', 'user-menu'], 'in the order of the document, which is the Tab key\'s');
+  const at = await menuAt();
+
+  // Remembered, and every answer far away: the same from the first frame, and the profile and the
+  // chips that come later move neither the menu nor the page.
+  relay.slow = (path) => (['/studio/api/v1/auth/session', '/api/pro/shell', '/api/pro/status'].includes(path) ? 500 : 0);
+  await page.goto(`${relay.url}/studio/?again#/shows`);
+  await page.waitFor('document.querySelector(".pro-topbar-inner > .pro-nav .pro-nav-link")', 10000);
+  assert.equal(await menuAt(), at);
+  await drawn(page, '/shows');
+  await connected();
+  assert.equal(await menuAt(), at);
+  const rows = afterHeld(await frames(page), 48);
+  assert.deepEqual([[...new Set(rows.map((r) => r.height))], tops(rows)], [[48], [48]]);
+
+  // Only the product remembered (somebody signed out here): the frame alone has the same one row.
+  await page.eval(`localStorage.removeItem(${JSON.stringify(FRAME_KEY)})`);
+  await page.goto(`${relay.url}/studio/?bare#/shows`);
+  await page.waitFor('document.querySelector("[data-pro-frame=bare]")', 10000);
+  assert.deepEqual(await page.eval('[document.querySelector("[data-pro-frame=bare] .pro-topbar-inner > .pro-nav") !== null, document.documentElement.dataset.edition]'), [true, 'max']);
+  await drawn(page, '/shows');
+  await connected();
+  const bare = afterHeld(await frames(page), 48);
+  assert.ok(bare.some((r) => r.header === 'bare') && bare.at(-1).header === 'pro', 'the frame alone, then the header');
+  assert.deepEqual([[...new Set(bare.map((r) => r.height))], tops(bare)], [[48], [48]]);
+
+  // The server is Relay Pro now (changed over): its answer has the two rows, and nothing of the one is left.
+  relay.slow = undefined;
+  relay.shell = SHELL;
+  relay.status = STATUS;
+  await page.goto(`${relay.url}/studio/?pro#/shows`);
+  await page.waitFor('document.querySelector("[data-pro-shell] .pro-brand")?.textContent === "Relay Pro"', 10000);
+  await drawn(page, '/shows');
+  assert.deepEqual([await edition(), await page.eval('[document.querySelector(".pro-topbar").getBoundingClientRect().height, document.querySelector(".pro-topbar-inner > .pro-nav") === null]')], [null, [96, true]]);
+  assert.deepEqual(page.problems, []);
 });
 
 test('a remembered menu is never someone else\'s to use: at the session\'s answer it goes, the frame alone stays until Relay says what theirs is; signing out forgets it', opts, async (t) => {

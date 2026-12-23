@@ -4,9 +4,9 @@
 // Opened through Relay Pro before, in this browser (pro-shell.js: recall(); the product's name is
 // remembered under BRAND_KEY, by this app and by Relay's web UI)? Then the page is Relay Pro's from
 // its first paint: Relay's faces and its Night or Paper (data-header), the frame's place held so
-// nothing moves when app.js draws the header there (data-frame; styles.css), and the product's
-// name in the tab instead of "Loading…". app.js takes it from here, and takes it back if this
-// turns out not to be Relay Pro after all.
+// nothing moves when app.js draws the header there (data-frame, and data-edition for Relay Max's
+// one row; styles.css), and the product's name in the tab instead of "Loading…". app.js takes it
+// from here, and takes it back if this turns out not to be Relay Pro after all.
 //
 // Only under a path (Relay Pro serves the Studio at /studio/): at "/", the Studio's own port,
 // nothing is read and nothing changes. Nothing here is a person's: only which product this is.
@@ -18,6 +18,7 @@
     var root = document.documentElement;
     root.setAttribute('data-header', 'pro');
     root.setAttribute('data-frame', 'held');
+    if (brand === 'Relay Max') root.setAttribute('data-edition', 'max');
     document.title = brand;
     // The header's faces and its mark (styles.css, pro-shell.js: Relay's, at its origin's root), asked
     // for now instead of when the header is first drawn: there in the first frame, so its words
