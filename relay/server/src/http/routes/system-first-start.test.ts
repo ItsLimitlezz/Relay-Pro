@@ -154,6 +154,8 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
   const get = (headers: Record<string, string>, p = '') => app.inject({ method: 'GET', url: `${FIRST_START_PATH}${p}`, headers });
   const put = (headers: Record<string, string>, payload: object) => app.inject({ method: 'PUT', url: FIRST_START_PATH, headers, payload });
   const finish = (payload: object, headers = admin) => app.inject({ method: 'POST', url: `${FIRST_START_PATH}/finish`, headers, payload: { profileId: 'default', camera: null, template: null, ...payload } });
+  /** The overlay's settings, as the overlay half keeps them. */
+  const settingsOf = async (name: string): Promise<unknown> => (await app.inject({ method: 'GET', url: `/studio/api/v1/overlays/${name}`, headers: admin })).json<{ settings: unknown }>().settings;
   const overlays = async (): Promise<string[]> => (await app.inject({ method: 'GET', url: '/api/system/video/overlays', headers: admin })).json<{ overlays: { name: string }[] }>().overlays.map((o) => o.name);
 
   beforeAll(async () => {
@@ -232,7 +234,7 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
   it('a new engine: its camera gets the feed and the name, and one overlay from the template is on top', async () => {
     const { templates } = (await get(admin, '/templates')).json<FirstStartTemplatesResponse>();
     const clock = templates.find((t) => t.name === 'Text & Clock')!;
-    const res = await finish({ camera: slot, template: clock.id });
+    const res = await finish({ camera: slot, template: clock.id, timeZone: 'America/New_York' });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json()).toEqual({ state: 'done', scene: 'Camera 1', camera: 'Stage camera', overlay: 'text-clock' });
     expect(engine.items('Camera 1')).toEqual(['Stage camera', 'Overlay: text-clock']);
@@ -240,6 +242,8 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
     const { url, [VIDEO_OVERLAY_MARK]: mark } = engine.inputs.get('Overlay: text-clock')!.settings as Record<string, string>;
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/o\/text-clock\?/);
     expect(mark).toMatch(/^ovl_/);
+    // There is something to see on it: the time of day, not a countdown to a time nobody set.
+    expect(await settingsOf('text-clock')).toEqual({ mode: 'time', timezone: 'America/New_York' });
     expect((await get(admin)).json()).toEqual({ state: 'done', show: false });
 
     // The overlay's key is in no answer, no log line and no audit entry.
@@ -304,6 +308,16 @@ describe.skipIf(skip)('Relay Max: the first-start guide', () => {
     expect((await overlays()).filter((o) => !before.includes(o))).toEqual(['chat']);
     // Gone through again another day it makes another one.
     expect((await finish({ template: 'com.dprtmnt.chat' })).json()).toMatchObject({ overlay: 'chat-2' });
+  });
+
+  it("a browser that doesn't say its time zone, or says one there isn't: the clock shows this server's time; another template keeps its own settings", async () => {
+    expect((await finish({ template: 'com.ctd.text-clock' })).json()).toMatchObject({ overlay: 'text-clock-2' });
+    expect(await settingsOf('text-clock-2')).toEqual({ mode: 'time' });
+    expect((await finish({ template: 'com.ctd.text-clock', timeZone: 'Mars/Olympus' })).json()).toMatchObject({ overlay: 'text-clock-3' });
+    expect(await settingsOf('text-clock-3')).toEqual({ mode: 'time' });
+    expect((await finish({ template: 'dev.skp.viewers', timeZone: 'America/New_York' })).json()).toMatchObject({ overlay: 'viewers' });
+    expect(await settingsOf('viewers')).toEqual({});
+    for (const timeZone of [5, null, 'A'.repeat(65)]) expect((await finish({ timeZone })).statusCode).toBe(400);
   });
 
   it('video is not running: said so, and the guide is not finished', async () => {

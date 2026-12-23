@@ -40,6 +40,7 @@ import {
   type VideoOverlayShowResponse,
   type VideoOverlayTemplate,
 } from '../../../shared/video-overlays.js';
+import { maxTemplateText } from '../max-words.js';
 import type { AppServices } from '../services.js';
 import { STUDIO_PREFIX } from './config.js';
 import { IDENTITY_HEADER } from './identity.js';
@@ -47,6 +48,7 @@ import { studioOf, type Studio } from './index.js';
 import { obsOf, type Obs } from './obs.js';
 import { readObsWs } from './obs-kept.js';
 import { OBS_STATUS, ObsWsRefused, withObsWs, type ObsAsk } from './obs-ws.js';
+import { startSettings } from './overlay-start.js';
 
 /** The only host the engine is ever given for an overlay. */
 const LOOPBACK = '127.0.0.1';
@@ -297,7 +299,7 @@ export async function listStudioTemplates(studio: Studio, caller: StudioCaller):
       out.push({
         id: t.id,
         name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 120) : t.id,
-        description: typeof t.description === 'string' ? t.description.trim().slice(0, 400) : '',
+        description: typeof t.description === 'string' ? maxTemplateText(t.description).trim().slice(0, 400) : '',
         // Through Relay's own address, where the person is signed in.
         preview: preview ? `${STUDIO_PREFIX}${preview}` : null,
       });
@@ -320,11 +322,12 @@ export class OverlayNotMade extends Error {
 }
 
 /**
- * Makes an overlay from the newest installed version of a template, with the template's own
- * settings, as the signed-in person: the Studio checks what they may do and writes them in its own
- * audit log. `name` is an overlay's name already (videoOverlayName). Resolves with the overlay.
+ * Makes an overlay from the newest installed version of a template, with the settings a new one
+ * starts with (overlay-start.ts), as the signed-in person: the Studio checks what they may do and
+ * writes them in its own audit log. `name` is an overlay's name already (videoOverlayName).
+ * Resolves with the overlay.
  */
-export async function createStudioOverlay(studio: Studio, caller: StudioCaller, template: string, name: string): Promise<{ id: string; name: string }> {
+export async function createStudioOverlay(studio: Studio, caller: StudioCaller, template: string, name: string, timeZone?: string): Promise<{ id: string; name: string }> {
   const gone = (): OverlayNotMade => new OverlayNotMade('template-gone', 'That template is not installed any more. Choose another one.');
   if (!TEMPLATE_ID_RE.test(template)) throw gone();
   const about = await studioGet(studio, caller, `/api/v1/templates/${encodeURIComponent(template)}`);
@@ -335,7 +338,7 @@ export async function createStudioOverlay(studio: Studio, caller: StudioCaller, 
   const session = await studioGet(studio, caller, '/api/v1/auth/session');
   const csrf = isObject(session.json) && typeof session.json.csrf === 'string' ? session.json.csrf : '';
   if (session.status !== 200 || !csrf) throw new StudioUnavailable('Overlays answered with something Relay can\'t read.');
-  const made = await studioAsk(studio, caller, '/api/v1/overlays', { slug: name, template: { id: template, version: about.json.latest } }, { 'x-skp-csrf': csrf });
+  const made = await studioAsk(studio, caller, '/api/v1/overlays', { slug: name, template: { id: template, version: about.json.latest }, settings: startSettings(template, timeZone) }, { 'x-skp-csrf': csrf });
   if (made.status === 201 && isObject(made.json) && typeof made.json.id === 'string' && OVERLAY_ID_RE.test(made.json.id)) return { id: made.json.id, name };
   if (made.status === 409) throw new OverlayNotMade('name-taken', `There is already an overlay called "${name}". Choose another name.`);
   if (made.status === 403) throw new OverlayNotMade('forbidden', 'You may not make overlays.');

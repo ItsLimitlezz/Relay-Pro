@@ -36,6 +36,8 @@ export interface FirstStartFinishRequest {
   camera: string | null;
   /** The template to make the overlay from; null: none was chosen. */
   template: string | null;
+  /** The browser's time zone ("America/New_York"): what a clock starts with. */
+  timeZone?: string;
 }
 export interface FirstStartFinishResponse {
   state: FirstStartState;

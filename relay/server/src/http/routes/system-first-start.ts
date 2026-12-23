@@ -36,6 +36,7 @@ const finishBody = z.strictObject({
   profileId: z.string().min(1).max(128),
   camera: z.string().regex(GUEST_SLOT_RE).nullable(),
   template: z.string().regex(TEMPLATE_ID_RE).nullable(),
+  timeZone: z.string().max(64).optional(),
 });
 
 export function registerFirstStartRoutes(app: FastifyInstance, services: AppServices): void {
@@ -88,8 +89,8 @@ export function registerFirstStartRoutes(app: FastifyInstance, services: AppServ
   app.post(`${FIRST_START_PATH}/finish`, { preHandler: requireAdmin }, async (req, reply) => {
     if (!(await here(reply))) return reply;
     const parsed = finishBody.safeParse(req.body ?? {});
-    if (!parsed.success) return sendError(reply, 400, 'The body is { "profileId", "camera": a feed or null, "template": a template or null }.', 'invalid');
-    const { profileId, camera, template } = parsed.data;
+    if (!parsed.success) return sendError(reply, 400, 'The body is { "profileId", "camera": a feed or null, "template": a template or null, "timeZone"? }.', 'invalid');
+    const { profileId, camera, template, timeZone } = parsed.data;
     if (!services.repos.profiles.get(profileId)) return sendError(reply, 404, 'Profile not found', 'unknown_profile');
     const feed = camera ? guestFeedsOf(services)?.list(profileId).guestFeeds.find((g) => g.slot === camera) : null;
     if (camera && !feed) return sendError(reply, 404, 'There is no such camera. It may have been removed.', 'unknown_guest_feed');
@@ -114,7 +115,7 @@ export function registerFirstStartRoutes(app: FastifyInstance, services: AppServ
         const before = saved().overlay;
         if (before?.template === template) overlay = await readStudioOverlay(studio, caller, before.id);
         if (!overlay) {
-          const id = await makeFirstOverlay(studio, req, template);
+          const id = await makeFirstOverlay(studio, req, template, timeZone);
           services.repos.settings.set(FIRST_START_SETTING, { ...saved(), overlay: { id, template } });
           overlay = await readStudioOverlay(studio, caller, id);
         }

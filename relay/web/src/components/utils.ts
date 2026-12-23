@@ -23,6 +23,15 @@ export function safeHexColor(raw: string | null | undefined): string | null {
   return raw && /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw) ? raw : null;
 }
 
+/** This browser's time zone ("America/New_York"); UTC when it doesn't say. */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 /** Copy text to the clipboard; falls back to execCommand on plain-HTTP (non-secure) origins. */
 export async function copyText(text: string): Promise<boolean> {
   try {

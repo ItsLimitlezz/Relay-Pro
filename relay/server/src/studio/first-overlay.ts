@@ -11,6 +11,7 @@ import { maxTemplateText } from '../max-words.js';
 import { STUDIO_PREFIX } from './config.js';
 import { IDENTITY_HEADER } from './identity.js';
 import type { Studio } from './index.js';
+import { startSettings } from './overlay-start.js';
 import { OVERLAY_ID_RE, StudioUnavailable } from './video-overlays.js';
 
 const LOOPBACK = '127.0.0.1';
@@ -121,16 +122,20 @@ export class TemplateNotFound extends Error {
   }
 }
 
-/** Makes an overlay from the template, named after it ("takeover", or "takeover-2" when that is taken). Resolves with its id. */
-export async function makeFirstOverlay(studio: Studio, req: Person, templateId: string): Promise<string> {
+/**
+ * Makes an overlay from the template, named after it ("takeover", or "takeover-2" when that is
+ * taken), with something to see on it (overlay-start.ts). Resolves with its id.
+ */
+export async function makeFirstOverlay(studio: Studio, req: Person, templateId: string, timeZone?: string): Promise<string> {
   const template = (await read(studio, req)).find((t) => t.id === templateId);
   if (!template) throw new TemplateNotFound();
   const short = (template.id.split('.').at(-1) ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'overlay';
   // The overlay half takes a change only with the token it gives this person's session, as from its own pages.
   const { csrf } = (await ask(studio, req, 'GET', '/api/v1/auth/session')).json;
   if (typeof csrf !== 'string') throw new StudioUnavailable("Overlays can't be changed right now. Try again in a moment.");
+  const settings = startSettings(template.id, timeZone);
   for (let n = 1; n <= 20; n++) {
-    const made = await ask(studio, req, 'POST', '/api/v1/overlays', { slug: n === 1 ? short : `${short}-${n}`, template: { id: template.id, version: template.version } }, csrf);
+    const made = await ask(studio, req, 'POST', '/api/v1/overlays', { slug: n === 1 ? short : `${short}-${n}`, template: { id: template.id, version: template.version }, settings }, csrf);
     if (made.status === 201 && typeof made.json.id === 'string' && OVERLAY_ID_RE.test(made.json.id)) return made.json.id;
     if (typeof made.json.type === 'string' && made.json.type.endsWith('/slug-taken')) continue;
     throw new StudioUnavailable(made.status === 403 ? 'You may not make overlays.' : 'The overlay could not be made from this template. Choose another one, or go on without.');

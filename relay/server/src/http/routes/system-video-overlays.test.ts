@@ -535,6 +535,9 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     const all = await read();
     expect(all.length).toBeGreaterThan(2);
     expect(all.map((t) => t.name)).toEqual([...all.map((t) => t.name)].sort((a, b) => a.localeCompare(b, 'en')));
+    // What they say about themselves is in Relay Max's own words, as in the first-start guide.
+    expect(all.find((t) => t.id === 'com.ctd.text-clock')!.description).toContain('from Relay Max');
+    expect(all.map((t) => t.description).join('\n')).not.toMatch(/CTD|\bplug-?in|Relay Pro/i);
     const pictured = all.find((t) => t.preview)!;
     expect(pictured.preview).toMatch(/^\/studio\/api\/v1\/templates\/[^/]+\/versions\/[^/]+\/previews\//);
     // It opens at Relay's own address for whoever is signed in, as the page's <img> asks for it.
@@ -587,6 +590,24 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Re
     expect((await hide(headers, body.overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Live', source: 'Overlay: resume-of-the-night' });
     engine.inputs.delete('Overlay: resume-of-the-night');
     engine.named('Live').items.pop();
+  });
+
+  it('a clock from its template: it shows the time of day where the person is, since it is on air at once; one that never says where, this server\'s', async () => {
+    const { headers } = login('operator');
+    const settings = async (name: string) => (await studioApi('GET', `/overlays/${name}`)).json.settings;
+    for (const [name, timeZone, kept] of [
+      ['clock-here', 'Europe/Lisbon', { mode: 'time', timezone: 'Europe/Lisbon' }],
+      ['clock-unsaid', undefined, { mode: 'time' }],
+      ['clock-nowhere', 'Mars/Olympus', { mode: 'time' }],
+    ] as const) {
+      const res = await make(headers, { template: 'com.ctd.text-clock', name, ...(timeZone ? { timeZone } : {}) });
+      expect(res.statusCode, res.body).toBe(201);
+      expect(await settings(name)).toEqual(kept);
+      expect((await studioApi('DELETE', `/overlays/${name}`)).status).toBe(200);
+      engine.inputs.delete(`Overlay: ${name}`);
+      engine.named('Live').items.pop();
+    }
+    expect((await make(headers, { template: 'com.ctd.text-clock', name: 'x', timeZone: 'A'.repeat(65) })).json()).toMatchObject({ code: 'invalid' });
   });
 
   it('what an engine with an Overlay source of its own reads (studio/overlay-render.ts), from the real Overlay: a new key and a new name are said, another change of it is not', async () => {

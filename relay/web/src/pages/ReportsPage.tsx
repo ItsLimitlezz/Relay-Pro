@@ -19,6 +19,7 @@ import { Select } from '../components/Select';
 import { Spinner } from '../components/Spinner';
 import { TextInput } from '../components/TextInput';
 import { toast } from '../components/Toast';
+import { browserTimeZone } from '../components/utils';
 import { PRODUCT_NAME } from '../edition';
 import { Toggle } from '../components/Toggle';
 import { Link, navigate, setQuery, useQuery } from '../router';
@@ -30,7 +31,6 @@ import { useProfileContext, useProfileId } from '../state/profile';
 import { ExportLinks, Leaderboards, PlatformTable, StatTiles } from './reports/ReportParts';
 import {
   EVENT_LABEL,
-  browserTimeZone,
   chatChart,
   defaultRange,
   eventTone,
