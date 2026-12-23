@@ -458,8 +458,13 @@ function context(route, params, seq) {
     setTitle: (t) => { if (alive()) document.title = `${t} · ${productName()}`; },
     // Relay Pro's header is the one shown: the installation's own name and logo are not.
     proShell: Boolean(state.shell),
-    // The page finds there is nothing at this address after all (Relay Max: a section of Settings).
-    notFound: (view) => { if (alive()) notFound(view); },
+    // Its rows of tabs, for the pages that are one with a page of Relay's: Settings, Media. None in
+    // Relay Max, where they are beside the page already (sections.js).
+    tabsOf: (what) => (state.shell?.edition === 'max' ? [] : state.shell?.[what] || []),
+    // Relay Max: what its Settings calls this section, which is the page's title there.
+    sectionName: (id) => (state.shell?.edition === 'max' ? state.shell.settings.find((item) => item.id === id)?.label : undefined),
+    // Relay Max: the page finds there is nothing at this address, and says so. False anywhere else.
+    notFound: (view) => { if (!saysNotFound()) return false; if (alive()) notFound(view); return true; },
     // Edits not saved yet: fn() says what leaving the page now would lose, in words ('' for
     // nothing), and leaving asks first. Returns a function that takes it back; it goes with the page.
     guardLeave: (fn) => {

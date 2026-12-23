@@ -397,7 +397,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(await op.page.getByRole('heading', { level: 1, name: 'Recordings' }).count()).toBe(1);
     // It is a tab of the Library.
     expect(await op.page.locator('#main-nav a[aria-current="page"]').textContent()).toBe('Library');
-    expect(await op.page.locator('.sections-tabs a[aria-current="page"]').textContent()).toBe('Recordings');
+    expect(await op.page.locator('.sections-library .tabs a[aria-current="page"]').textContent()).toBe('Recordings');
     const big = (await row(op.page, '2026-12-18 02-00-00.mkv').innerText()).replace(/\s+/g, ' ');
     expect(big).toContain('1:02:03');
     expect(big).toContain('3 GB');

@@ -7,13 +7,14 @@ import { LayersIcon } from '../components/icons';
 import { GoTo, useSections } from '../components/SectionFrame';
 import { Spinner } from '../components/Spinner';
 import { tabId, TabPanel, Tabs } from '../components/Tabs';
-import { Link, setQuery, useQuery } from '../router';
+import { isServerPage, Link, setQuery, useQuery } from '../router';
 import { useAuth } from '../state/auth';
 import { useApi, type ApiResource } from '../state/hooks';
 import { useSession } from '../state/live';
 import { useProfileContext } from '../state/profile';
 import { useStudioState } from '../state/shell';
 import type { SettingsResponse } from '@shared/api';
+import { shellSettings } from '@shared/shell';
 import { AdminsOnly } from './AdminsOnly';
 import { AboutTab } from './settings/AboutTab';
 import { AdvancedTab } from './settings/AdvancedTab';
@@ -30,7 +31,6 @@ import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
 import { settingsDocumentTitle, settingsTab, settingsTabs, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
-import { StudioSettingsSection } from './settings/StudioSection'; // Relay Pro §9
 import { TranscodingTab } from './settings/TranscodingTab';
 import { UsersTab } from './settings/UsersTab';
 import './settings/admin.css';
@@ -38,7 +38,7 @@ import './settings/admin.css';
 const ID_PREFIX = 'settings';
 
 /** The line under the title. Relay Max has none: its Settings are sections, each with its own title. */
-export const SETTINGS_INTRO = 'Server, security, OBS and API configuration. OBS setup, the chat overlay and Spotify are per profile; the rest is shared.';
+export const SETTINGS_INTRO = 'What is set once: the server, OBS, overlays, people and the API.';
 
 export default function SettingsPage() {
   return IS_MAX ? <SettingsSection /> : <SettingsTabsPage />;
@@ -62,7 +62,6 @@ function SettingsSection() {
 
 function SettingsTabPage({ tab }: { tab: SettingsTabId }) {
   const settings = useApi(() => api.settings(), []);
-  const studio = useStudioState().enabled;
   useSettingsTitle(tab);
   return (
     <div className="page">
@@ -71,12 +70,6 @@ function SettingsTabPage({ tab }: { tab: SettingsTabId }) {
       </div>
       <div className="settings-panel">
         <TabContent tab={tab} settings={settings} />
-        {/* What an API token was before Relay had them: still works for the overlays, so it still has its page. */}
-        {tab === 'api' && studio && (
-          <p className="muted small">
-            Tokens made in the overlay settings before are listed under <a href="/studio/#/settings/tokens">Older overlay tokens</a>.
-          </p>
-        )}
       </div>
     </div>
   );
@@ -110,6 +103,14 @@ function SettingsTabsPage() {
   // General, HTTPS and About share one request.
   const settings = useApi(() => api.settings(), []);
   const studio = useStudioState();
+  // One row of tabs for the whole product: the Studio's settings are among them, and open on its
+  // pages, which show this same row (shared/shell.ts).
+  const tabs = shellSettings('admin', studio.enabled).map((t) => ({ ...t, page: isServerPage(t.href) }));
+  const open = (id: string) => {
+    const page = tabs.find((t) => t.id === id && t.page);
+    if (page) window.location.assign(page.href);
+    else setQuery({ tab: id });
+  };
 
   useSettingsTitle(tab);
 
@@ -130,16 +131,15 @@ function SettingsTabsPage() {
         </Link>
       </div>
       {!studio.known ? (
-        // A first visit: whether "Overlays and shows" belongs above the tabs isn't known for a
-        // moment (state/shell.ts). The page waits for it, so nothing moves down afterwards.
+        // A first visit: whether the Studio's tabs belong in the row isn't known for a moment
+        // (state/shell.ts). The page waits for it, so nothing moves afterwards.
         <SettingsLoading />
       ) : (
         <>
-          {studio.enabled && <StudioSettingsSection />}
           <Tabs
-            tabs={settingsTabs()}
+            tabs={tabs}
             value={tab}
-            onChange={(id) => setQuery({ tab: id })}
+            onChange={open}
             idPrefix={ID_PREFIX}
             aria-label="Settings sections"
           />

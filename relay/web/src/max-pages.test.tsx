@@ -33,7 +33,7 @@ describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
     edition(false);
     const { default: App } = await import('./App');
     const out = html(<App />);
-    expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
+    expect([...out.matchAll(/<a [^>]*class="nav-link"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account']);
     expect((await import('./components/AppShell')).STATUS_PILL_TO).toBe('/');
     expect(out).not.toContain('class="sections');
   });

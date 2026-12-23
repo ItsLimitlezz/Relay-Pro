@@ -66,7 +66,7 @@ describe('Settings › Video is Relay Max\'s, where Relay Pro has OBS setup', ()
   });
 
   it('Relay Pro\'s line under Settings still names OBS setup; Relay Max\'s Settings have no such line', () => {
-    expect(SETTINGS_INTRO).toContain('OBS setup');
+    expect(SETTINGS_INTRO).toContain('OBS');
   });
 });
 

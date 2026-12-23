@@ -339,25 +339,6 @@
 
 /* ---------------------------------------------------------------- settings */
 
-/* "Overlays and shows": the way to the Studio's own settings and connections (StudioSection.tsx). */
-.settings-studio {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 14px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elev);
-}
-.settings-studio-text {
-  min-width: 0;
-}
-.settings-studio-text p {
-  margin-top: 4px;
-}
-
 .settings-panel {
   display: flex;
   flex-direction: column;

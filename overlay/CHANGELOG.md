@@ -13,10 +13,14 @@ repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none o
 is set.
 
 - **Inside Relay Max, these pages are part of the Library and of the one Settings.** Overlays,
-  Templates and Media have the Library's tabs above them; Connections, Appearance, Templates,
-  Integrations and About overlays are sections of Settings, in a list beside the page, and have no
-  tabs of their own. Users, Security, Audit log and Account go to Relay Max's own section. An
-  address with no page says so. Inside Relay Pro and on its own nothing changes.
+  Templates and Media have the Library's tabs above them; Overlays and Connections are sections of
+  Settings, in a list beside the page. An address with no page says so. Inside Relay Pro and on its
+  own nothing of this changes anything.
+- **In Relay Pro, one app instead of two side by side.** Live, Shows and Overlays follow the profile
+  chosen in the header, and what other profiles feed is one click away. Settings and Connections are
+  tabs of Relay Pro's one Settings page, everything about overlays on one of them; Media has Relay's
+  Assets beside it. A show that is on air says so in Shows as it does on Live. The connection to
+  Relay Pro itself is called "Your streams". On CTD Overlay's own address nothing changes.
 - **By keyboard, you stay where you were.** Connections no longer drops the focus when it refreshes
   or after Turn off. Under Relay Pro's header the small-screen menu closes on a press outside it
   and when the focus leaves it.

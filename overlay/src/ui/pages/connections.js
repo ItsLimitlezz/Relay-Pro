@@ -23,8 +23,8 @@
 // page: the list says so in place of what later versions add, and setting up a connection to
 // another server is folded away under "Connect another server".
 import * as api from '../api.js';
-import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
-import { obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
+import { ago, badge, clock, confirm, copyField, dialog, empty, emptyState, every, field, h, EMPTY_ICONS, linkTabs, menu, mount, notice, pageHead, run, statusDot, toast } from '../dom.js';
+import { connectionName, obsName, obsWord, productName, relayName, switcherName, thePlatform } from '../names.js';
 import { ICONS } from '../pro-shell.js';
 import { schemaForm } from '../schema-form.js';
 import { profileChip } from '../streams.js';
@@ -230,7 +230,7 @@ function redraw(box, draw) {
 
 async function setEnabled(button, c, on, after) {
   const out = await run(button, () => api.patch(`/api/v1/connections/${api.seg(c.id)}`, { enabled: on }, { ifMatch: c }), {
-    done: on ? `${c.name} is on` : `${c.name} is off`,
+    done: on ? `${connectionName(c.name)} is on` : `${connectionName(c.name)} is off`,
     onError: (err) => toast(err.status === 412 ? 'It changed since you opened it: here it is again. Try once more.' : err),
   });
   await after(out);
@@ -240,13 +240,16 @@ async function setEnabled(button, c, on, after) {
 
 // Under Relay Pro's header, the line under the page's title (dom.js pageHead).
 const INTRO = 'What feeds the overlays their chat, alerts and counts, and how each one is doing.';
+// Under Relay Pro's header this is a tab of its one Settings page (relay/shared/shell.ts).
+const settingsTabs = (ctx) => linkTabs(ctx.tabsOf('settings'), 'studio-connections', 'Settings sections');
+const headOf = (ctx) => (ctx.proShell ? [pageHead(ctx.sectionName('studio-connections') ?? 'Settings', { intro: INTRO }), settingsTabs(ctx)] : [pageHead('Connections', { intro: INTRO })]);
 // Who sets connections up, in the role's name where the person signed in: Relay Pro has
 // administrators and operators (relay/shared/shell.ts), Overlay on its own an owner and admins.
 const adminsSetUp = (ctx) => (throughRelay(ctx.session) ? 'An administrator sets connections up.' : 'Owners and admins set connections up.');
 
 // ---- the list ------------------------------------------------------------------------------------
 export async function list(view, ctx) {
-  ctx.setTitle('Connections');
+  ctx.setTitle(ctx.proShell ? 'Settings · Connections' : 'Connections');
   if (!ctx.can('connections:read')) return operatorList(view, ctx);
   const canWrite = ctx.can('connections:write');
   let connectors = [];
@@ -258,7 +261,7 @@ export async function list(view, ctx) {
   const inRelay = throughRelay(ctx.session);
   const anotherBody = h('div');
   const another = h('details.more', h('summary', 'Connect another server'), anotherBody);
-  mount(view, pageHead('Connections', { intro: INTRO }), listBox, addBox);
+  mount(view, headOf(ctx), listBox, addBox);
 
   const defOf = (id) => connectors.find((d) => d.id === id);
   async function load() {
@@ -273,27 +276,40 @@ export async function list(view, ctx) {
     if (canWrite && signsIn(def) && (!c.signedIn || c.health?.status === 'needs-reauth')) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, c.signedIn ? 'Re-authorize' : 'Authorize'));
     if (canWrite && pairs(def) && needsConnect(c) && !c.builtIn) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, connectLabel(c)));
     if (canWrite) {
-      const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
+      const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, connectionName(c.name)); } }, 'Test');
       const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
       buttons.push(test, toggle);
     }
     buttons.push(menu('More', [
       { label: 'Open', onSelect: () => ctx.navigate(`/connections/${encodeURIComponent(c.id)}`) },
       canWrite && !c.builtIn ? { label: 'Delete…', danger: true, onSelect: () => remove(c, () => load()) } : null,
-    ], { ariaLabel: `More for ${c.name}` }));
-    return h('article.card', { dataset: { id: c.id } },
-      h('div.card-head', h('h2.with-icon', connectionIcon(c), h('a', { href: `#/connections/${api.seg(c.id)}` }, c.name))),
-      statusLine(c),
-      profileLine(c),
-      h('p.small.muted', [def?.name || c.connector, feeds.length ? `feeds ${feeds.join(', ').toLowerCase()}` : ''].filter(Boolean).join(' · ')),
+    ], { ariaLabel: `More for ${connectionName(c.name)}` }));
+    const own = c.builtIn && connectionName(c.name) !== c.name;
+    // Its own streams (names.js connectionName): how they are, and the rest for whoever looks.
+    const more = [
+      own ? null : h('p.small.muted', [def?.name || c.connector, feeds.length ? `feeds ${feeds.join(', ').toLowerCase()}` : ''].filter(Boolean).join(' · ')),
       c.account ? h('p.small', `Signed in as ${c.account.name || c.account.login || c.account.id}`) : null,
       hubLine(c),
       values.length ? kv(values) : null,
       feedValues(c),
+    ];
+    return h('article.card', { dataset: { id: c.id } },
+      h('div.card-head', h('h2.with-icon', connectionIcon(c), h('a', { href: `#/connections/${api.seg(c.id)}` }, connectionName(c.name)))),
+      own ? h('p.muted', `What ${productName()} is streaming feeds your overlays by itself: there is nothing to set up.`) : null,
+      statusLine(c),
+      profileLine(c),
+      own ? detailsOf(c.id, more) : more,
       c.health?.lastEventAt ? h('p.small.muted', `Last event ${ago(c.health.lastEventAt)}`) : null,
       quotaBar(c.health?.quota),
       warningsOf(c.health?.warnings),
       h('div.row', buttons));
+  }
+  // Folded away, and as the person left it when the list is drawn again (every 10 s).
+  const opened = new Set();
+  function detailsOf(id, body) {
+    const el = h('details.more', { open: opened.has(id) || undefined }, h('summary', 'Details'), h('div.stack', body));
+    el.addEventListener('toggle', () => { if (el.open) opened.add(id); else opened.delete(id); });
+    return el;
   }
   function draw() {
     // A menu left open, or a button being pressed, waits for the next refresh.
@@ -309,7 +325,7 @@ export async function list(view, ctx) {
     if (inRelay) {
       // Twitch, Kick, YouTube, Spotify and OBS are not coming later here: Relay Pro has them, and
       // they reach the overlays through the built-in connection. Its Accounts page is its admins'.
-      mount(anotherBody, h('p.muted', `For overlays that also show another server's chat and counts. ${productName()} itself is connected already.`), setUp());
+      mount(anotherBody, h('p.muted', `For overlays that also show another server's chat and counts.`), setUp());
       mount(addBox,
         h('p.muted', opensRelaySettings(ctx.session)
           ? [`Twitch, Kick, YouTube and the other platforms are connected in ${productName()}, under `, h('a', { href: RELAY_ACCOUNTS }, 'Accounts'), '.']
@@ -352,13 +368,13 @@ async function operatorList(view, ctx) {
   let health;
   try { health = await api.get('/api/v1/system/health'); } catch { health = {}; }
   const list = Array.isArray(health.connections) ? health.connections : [];
-  mount(view, pageHead('Connections', { intro: INTRO }),
+  mount(view, headOf(ctx),
     notice(`${inRelay ? 'An administrator sets up' : 'Owners and admins set up'} connections and their sign-ins. Here is how each one is doing.`),
     list.length
       ? h('ul.list', list.map((c) => {
         const [kind, label] = statusOf(c);
         const profiles = Array.isArray(c.profiles) ? c.profiles : [];
-        return h('li', statusDot(kind, label), h('div.grow', h('strong', c.name), h('div.small.muted', [label, c.detail].filter(Boolean).join(' · ')),
+        return h('li', statusDot(kind, label), h('div.grow', h('strong', connectionName(c.name)), h('div.small.muted', [label, c.detail].filter(Boolean).join(' · ')),
           profiles.length ? h('div.chips', { role: 'list', 'aria-label': `${relayName()} profiles` }, profiles.map((p) => { const chip = profileChip(p); chip.setAttribute('role', 'listitem'); return chip; })) : null),
         Number.isFinite(c.viewers) ? h('span', `${c.viewers.toLocaleString()} viewers`) : null);
       }))
@@ -488,7 +504,7 @@ export async function detail(view, ctx) {
     mount(view, pageHead('Connection', { crumbs }), empty(`There is no connection "${id}"`, 'It may have been deleted.', h('a.btn', { href: '#/connections' }, 'Back to Connections')));
     return undefined;
   }
-  ctx.setTitle(c.name);
+  ctx.setTitle(connectionName(c.name));
 
   const outcome = ctx.query.get('authorize');
   if (outcome === 'done') toast('Signed in');
@@ -507,17 +523,17 @@ export async function detail(view, ctx) {
   let shownChoices; // and the choices it offered
 
   function drawHead() {
-    mount(head, pageHead(c.name, {
+    mount(head, pageHead(connectionName(c.name), {
       crumbs,
       actions: canWrite ? [menu('More', [
         signsIn(def) && c.signedIn ? { label: 'Sign out…', onSelect: signOut } : null,
         c.builtIn ? null : { label: 'Delete…', danger: true, onSelect: () => remove(c, () => ctx.navigate('/connections')) },
-      ], { ariaLabel: `More for ${c.name}` })] : [],
+      ], { ariaLabel: `More for ${connectionName(c.name)}` })] : [],
     }));
   }
 
   function drawStatus() {
-    const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
+    const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, connectionName(c.name)); } }, 'Test');
     const toggle = h('button.btn', { type: 'button', dataset: { switch: c.id }, onclick: () => setEnabled(toggle, c, !c.enabled, () => refresh()) }, c.enabled ? 'Turn off' : 'Turn on');
     mount(statusBox,
       h('h2', 'Status'),

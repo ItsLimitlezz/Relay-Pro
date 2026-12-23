@@ -19,6 +19,7 @@
 // the header is there from the first paint and nothing moves when Relay answers.
 import { h, mount } from './dom.js';
 import { productName } from './names.js';
+import { setProfileOnScreen } from './profile.js';
 
 export const SHELL_PATH = '/api/pro/shell';
 // What isn't in the shell's answer: Relay's home page and its icons, at the origin's root.
@@ -129,33 +130,33 @@ function readVideoOverlays(body) {
   return path ? { videoOverlays: { path } } : {};
 }
 
-// Relay Max only: the Library's tabs and the sections of Settings, for this person (sections.js), and
-// where the Switcher is while video is on and this person may open it. Relay Pro's answer has neither.
-function readPlaces(body) {
-  if (body.edition !== 'max') return {};
-  const [library, settings] = ['library', 'settings'].map((kind) => readItems(body.sections?.[kind], MAX_ITEMS, { more: true }));
-  const video = safePath(body.video?.href);
-  return { ...(library.length || settings.length ? { sections: { library, settings } } : {}), ...(video ? { video: { href: video } } : {}) };
+// Relay Max only: where the Switcher is, while video is on and this person may open it.
+function readSwitcher(body) {
+  const href = body.edition === 'max' ? safePath(body.video?.href) : undefined;
+  return href ? { video: { href } } : {};
 }
 
 // readShell(body): Relay's answer, checked: { brand, user: { username, role }, nav: [{ id, label,
 // href }], account: [the same], logout, live, version }, or undefined when there is no header to
-// draw from it (no user, no usable item). Relay Max adds { edition, words, sections, video?,
-// videoOverlays? }, and an item's other addresses (covers).
+// draw from it (no user, no usable item). Relay Max adds { edition, words, video?,
+// videoOverlays? }, and more to its items (readItems).
 export function readShell(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const username = text(body.user?.username, 64);
   if (!username || !Array.isArray(body.nav)) return undefined;
-  const nav = readItems(body.nav, MAX_ITEMS, { more: body.edition === 'max' });
+  const more = body.edition === 'max';
+  const nav = readItems(body.nav, MAX_ITEMS, { more });
   if (!nav.length) return undefined;
   return {
     brand: text(body.brand, 60) || 'Relay Pro',
     ...readEdition(body),
-    ...readPlaces(body),
+    ...readSwitcher(body),
     ...readVideoOverlays(body),
     user: { username, role: text(body.user.role, 20) || '' },
     nav,
     account: readItems(body.account, 8),
+    settings: readItems(body.settings, MAX_ITEMS, { more }), // the tabs of the one Settings page
+    files: readItems(body.files, 8), // the tabs of Media, or of Relay Max's Library
     logout: readLogout(body.logout),
     live: readLive(body.live),
     version: readVersion(body.version),
@@ -484,13 +485,14 @@ const roleLabel = (role) => (role === 'admin' ? 'Administrator' : 'Operator');
 // watch: false draws the live parts without asking Relay (a test hands them in with setStatus).
 // from: the live() of the header this one replaces.
 export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true, from } = {}) {
-  const { brand, user, nav, account = [], logout, live, version, sections } = shell;
+  const { brand, user, nav, account = [], logout, live, version } = shell;
   const hrefOf = (href) => hrefIn(href, pathname);
   // Relay Max: the Library is its first tab, and Settings, for someone who is not an admin, their
   // first section. Where that is a page of this app the link goes straight to it: Relay's page at
   // the item's own address would only send the browser back here.
   const landing = (item) => {
-    const first = item.id === 'library' ? sections?.library[0] : item.id === 'settings' && user.role !== 'admin' ? sections?.settings[0] : undefined;
+    if (shell.edition !== 'max') return item.href;
+    const first = item.id === 'library' ? shell.files?.[0] : item.id === 'settings' && user.role !== 'admin' ? shell.settings?.[0] : undefined;
     return first && routeOf(first.href, pathname) ? first.href : item.href;
   };
   const links = nav.map((item) => ({ id: item.id, el: h('a.pro-nav-link', { href: hrefOf(landing(item)), dataset: { proItem: item.id } }, item.label) }));
@@ -524,7 +526,8 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       h('div.pro-muted.pro-small', roleLabel(user.role))),
     profile ? h('a.pro-menu-item', { href: profile.href, role: 'menuitem' }, 'Account & security') : null,
     // More of Relay's for this person (the Studio's own Settings and Connections, for someone
-    // with no Settings page; in Relay Max "Account & security", which its menu has no item for): a page of this app closes the menu as it goes.
+    // with no Settings page; in Relay Max "Account & security", which its menu has no item for): a
+    // page of this app closes the menu as it goes.
     account.map((item) => h('a.pro-menu-item', { href: hrefOf(item.href), role: 'menuitem', dataset: { proAccount: item.id }, onclick: () => setMenu(false) }, item.label)),
     logoutItem);
   const userMenu = h('div.pro-user-menu', button, menu);
@@ -586,6 +589,8 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     const current = list.find((p) => p.id === currentId);
     const name = current?.name ?? (currentId === DEFAULT_PROFILE ? 'Main' : 'Profile');
     const liveText = liveProfilesText(list);
+    // The pages are of this profile too (profile.js), once Relay has said which there are.
+    if (current) setProfileOnScreen({ id: current.id, name: current.name, color: current.color, known: list.map((p) => p.id) });
     const open = !pMenu.hidden;
     const focused = open ? document.activeElement?.dataset?.proProfile : undefined;
 
@@ -784,6 +789,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     },
     stop() {
       stopped = true;
+      setProfileOnScreen(undefined);
       clearTimeout(timer);
       clearInterval(ticking);
       document.removeEventListener('pointerdown', onDown);

@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LIBRARY_SECTIONS, SETTINGS_SECTIONS, shellNav, shellSections } from '@shared/shell';
+import { shellFiles, shellNav, shellSettings } from '@shared/shell';
 import { MainNav } from './AppShell';
 import { sectionAddress, SectionFrame, sectionGroups } from './SectionFrame';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
-const library = shellSections(LIBRARY_SECTIONS, 'admin', true);
-const settings = shellSections(SETTINGS_SECTIONS, 'admin', true);
+const library = shellFiles(true, 'max');
+const settings = shellSettings('admin', true, 'max');
 const current = (out: string) => [...out.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
 
 describe('the menu of Relay Max (MainNav)', () => {
@@ -38,7 +38,7 @@ describe('the frame around a page of the Library or of Settings', () => {
         <p>the page</p>
       </SectionFrame>,
     );
-    expect(out).toContain('<nav class="sections-tabs" aria-label="Library">');
+    expect(out).toContain('<nav class="tabs" aria-label="Library">');
     expect([...out.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(['/studio/#/overlays', '/studio/#/templates', '/studio/#/media', '/assets', '/recordings']);
     expect(current(out)).toEqual(['Recordings']);
     expect(out).toContain('<div class="sections-page"><p>the page</p></div>');

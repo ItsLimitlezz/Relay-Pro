@@ -43,8 +43,8 @@ export const anObsWord = () => (switcher ? `a ${switcher}` : 'an OBS');
 // Where an overlay's link goes: "an OBS browser source", "a browser source in the Switcher".
 export const obsBrowserSource = () => (switcher ? `a browser source in the ${switcher}` : 'an OBS browser source');
 // The name this app has by default (an installation's name left empty, who made the templates
-// that come with it): CTD Overlay, as it always was, and in Relay Max the product's own.
-export const ownName = () => (switcher ? product : 'CTD Overlay');
+// that come with it): CTD Overlay on its own, and the product's under its header.
+export const ownName = () => (relayPro ? product : 'CTD Overlay');
 // What reads the overlays' list and roles: "the CTD OBS plugin", or the Switcher itself.
 export const obsPlugin = () => (switcher ? `the ${switcher}` : 'the CTD OBS plugin');
 // The product the Studio is built into: "Relay Pro" or "Relay Max".
@@ -62,7 +62,16 @@ export const inRelayPro = () => relayPro;
 // product's name under its header ("anyone who can reach Relay Pro").
 export const thisPlatform = () => (relayPro ? product : 'this platform');
 export const thePlatform = () => (relayPro ? product : 'the platform');
-// This UI's own Settings page. Under Relay Pro's header "Settings" is Relay Pro's page, and this
-// one is what the link to it there calls it (relay/shared/shell.ts STUDIO_SETTINGS_LINKS). In Relay
-// Max there is one Settings, and this page's parts are sections of it (sections.js).
-export const settingsName = () => (relayPro && !switcher ? 'Overlay settings' : 'Settings');
+// Where this UI's own settings are, in a sentence ("Connect GitHub in Settings → Overlays"). Under
+// Relay Pro's header there is one Settings page, and they are its Overlays tab
+// (relay/shared/shell.ts STUDIO_SETTINGS_LINKS).
+export const settingsName = () => (relayPro ? 'Settings → Overlays' : 'Settings');
+// A connection's name as a person reads it. The one built in is the product's link to its own
+// streams, so under its header it is that, never the product listed as something it connects to:
+// "Relay Pro (built in)" is "Your streams", and "Relay Pro (built in) · DPRTMNT" is "DPRTMNT".
+export const connectionName = (name) => {
+  if (!relayPro || typeof name !== 'string') return name;
+  const own = `${product} (built in)`;
+  if (name === own) return 'Your streams';
+  return name.startsWith(`${own} · `) ? name.slice(own.length + 3) : name;
+};

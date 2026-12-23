@@ -21,6 +21,7 @@ import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/a
 import { reloadingImport } from './state/chunk-reload';
 import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
+import { useStudioEnabled } from './state/shell';
 import { ProfileProvider, useProfileContext } from './state/profile';
 
 // Admin pages are loaded on demand (they're built by another module and may grow large).
@@ -89,6 +90,7 @@ function Root() {
   const route = useRoute();
   const profile = useProfileContext();
   const { status, user } = auth;
+  const studioOn = useStudioEnabled();
   // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
   const [remembered] = useState(() => readPerson());
   const [firstStartDone, setFirstStartDone] = useState(false);
@@ -179,7 +181,8 @@ function Root() {
   );
   return (
     <AppShell pending={early}>
-      <DocumentTitle label={route.label} />
+      {/* Relay Pro: with the Studio on, Assets is a tab of Media. */}
+      <DocumentTitle label={route.name === 'assets' && studioOn && !IS_MAX ? 'Media' : route.label} />
       {IS_MAX ? <InSections role={user?.role ?? early?.role ?? null}>{page}</InSections> : page}
     </AppShell>
   );

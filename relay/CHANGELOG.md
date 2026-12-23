@@ -16,10 +16,25 @@ Pro is unchanged.
   Studio.
 - **The Library** has Overlays, Templates, Media, Assets and Recordings as tabs of one page.
 - **There is one Settings.** Its sections, in a list beside the page, include Destinations, Accounts,
-  Streaming profiles, Connections, the overlay settings and My account. Someone who is not an admin
-  has a Settings too, with the sections that are theirs.
+  Streaming profiles, Overlays, Connections and My account. Someone who is not an admin has a
+  Settings too, with the sections that are theirs.
 - **Every old address still opens its page.** An address with no page now says so and leads to the
   Studio.
+
+**One app, not two side by side.** No API revision, no database schema change.
+
+### Changed
+- **One Settings page.** What the overlays need is two of its tabs, Overlays and Connections, in the
+  same row as the rest, instead of links to other pages with their own title and tabs. An operator
+  has those two, under Settings in the menu under their name.
+- **One place for files.** Assets is a tab of Media ("For overlays", "For OBS") while overlays are
+  on; its address is what it was.
+- **The menu is in the order of a show**: Dashboard, Live, Chat, Shows, Overlays, Templates, Media,
+  Destinations, Accounts, Reports, Settings, My account.
+- **The Dashboard lists the shows** of the profile on screen, with a way to each.
+
+### Added
+- `GET /api/pro/shell` also says the tabs of those two pages (`settings`, `files`).
 
 **The header stays between pages.** No API revision, no database schema change.
 

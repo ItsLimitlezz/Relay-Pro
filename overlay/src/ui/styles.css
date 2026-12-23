@@ -604,15 +604,19 @@ div.countdown { font-family: var(--font-display); font-size: 2.1rem; line-height
 /* ---- tabs -------------------------------------------------------------------------------- */
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--gap); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs button {
+.tabs button, .tabs a {
   display: inline-flex; align-items: center; flex: none; min-height: var(--tap); padding: 11px 14px;
   background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
   color: var(--text-muted); cursor: pointer; white-space: nowrap;
   font-family: var(--mono); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
 }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.tabs button:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.tabs button:hover, .tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs button[aria-selected="true"], .tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+/* With room for more than one row (a mouse has no sideways scroll), every tab is in view. */
+@media (min-width: 900px) {
+  .tabs { flex-wrap: wrap; }
+}
 /* The strip scrolls sideways on a narrow screen: it fades out at the edge it goes on past, so the
    next tab is seen to be there. The fade follows the scroll position (none at the end of the strip,
    none when every tab fits); where the browser has no scroll timelines the strip is as before.
@@ -765,8 +769,14 @@ dialog .form-actions { margin: 0; padding: 12px 18px 16px; border-top: 1px solid
    sees one product (dom.js draws them only under that header; on the Studio's own port nothing
    here applies). Relay's rules are in relay/web/src/styles.css under the names given. */
 
+/* A part of the Settings page its address goes to: focused for the keyboard's next stop, not a control. */
+[data-part]:focus { outline: none; }
+
 /* The line under a page's title (.page-header p): what the page is for. */
 .page-intro { margin: 4px 0 0; color: var(--text-muted); }
+/* "Profile: Main" under it (.profile-tag), and what other profiles have. */
+.profile-bar { margin: -12px 0 20px; }
+.pro-profile-tag { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-elev-2); font-size: 0.82rem; }
 
 /* An empty list (.empty with Relay's EmptyState in a Card): what it is a list of drawn over an
    upper-case title, in a card of its own unless it is in one already. */
@@ -813,19 +823,8 @@ dialog.has-close .dialog-body > h2:first-child {
 .sections .sections-page > .full-center,
 .sections .sections-page > .loading-page.loading-page { min-height: 50vh; padding-top: 0; padding-bottom: 0; }
 
-/* The Library: a row of tabs, scrolling sideways where they don't fit. */
-.sections-tabs {
-  display: flex; gap: 2px; margin-bottom: 20px; overflow-x: auto;
-  border-bottom: 1px solid var(--border); scrollbar-width: none;
-}
-.sections-tabs::-webkit-scrollbar { display: none; }
-.sections-tabs .sections-link {
-  display: inline-flex; align-items: center; flex: none; padding: 11px 14px; margin-bottom: -1px;
-  border-bottom: 2px solid transparent; color: var(--text-muted); text-decoration: none; white-space: nowrap;
-  font-family: var(--mono); font-weight: 700; font-size: 0.7rem; line-height: 1.55; letter-spacing: 0.14em; text-transform: uppercase;
-}
-.sections-tabs .sections-link:hover { color: var(--text); }
-.sections-tabs .sections-link[aria-current='page'] { color: var(--text); border-bottom-color: var(--accent); }
+/* The Library: the row of tabs (.tabs), above the page. */
+.sections-library > .tabs { margin-bottom: 20px; }
 
 /* Settings: the sections at the left of the page, in groups, staying there while it scrolls. */
 .sections-settings { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 32px; align-items: start; }
@@ -842,7 +841,6 @@ dialog.has-close .dialog-body > h2:first-child {
 }
 .sections-list .sections-link:hover { background: var(--bg-hover); color: var(--text); }
 .sections-list .sections-link[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); }
-.sections-tabs .sections-link:focus-visible,
 .sections-list .sections-link:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* A small screen: the list is behind one button that names the section shown. */
@@ -861,7 +859,6 @@ dialog.has-close .dialog-body > h2:first-child {
   .sections-list.is-open .sections-groups { display: block; }
 }
 @media (pointer: coarse), (max-width: 759.98px) {
-  .sections-tabs .sections-link,
   .sections-list .sections-link { min-height: 44px; }
 }
 /* ==== SECTIONS: END ==== */

@@ -148,7 +148,7 @@ It acts as the owner and is accepted only from a loopback address, never through
 **Stream status.** A show and an overlay carry `stream`, worked out on each read (it never moves
 the ETag): `{ connections: [{ id, name, connector, status, detail? }], onAir?, platforms: [{
 platform, live?, title?, startedAt?, viewers?, stale? }], profiles?: [{ connection, profile, name,
-color?, status, startedAt? }], viewers?, obs?: [{ source, name, landscape?, vertical?, streaming?,
+color?, status, startedAt?, builtIn? }], viewers?, obs?: [{ source, name, landscape?, vertical?, streaming?,
 recording?, stale?, seen?, scenes? }] }`. `obs` is what OBS shows, per feed of those connections that
 reports it (`source`: `"<connection>"` or `"<connection>/<profile>"`, as `followObs.source` takes
 it): each canvas's program scene `{ scene, sceneUuid?, since? }`, whether it streams and records,
@@ -158,7 +158,8 @@ when OBS says them (`obs.scenes.<canvas>`, 02 §2.5): what Follow OBS offers to 
 connected ones follow (06 §6.11; `status` `offline | starting | live | stopping`, or `missing` for
 one bound by name that its connection doesn't follow any more), each on its own: all of a
 connection's when it is bound whole, the ones named when bound by profile, whose `platforms` and
-`viewers` are then that profile's only. `connections` are the
+`viewers` are then that profile's only; `builtIn: true` for the profiles of the connection built in
+to Relay Pro (another server's can have the same ids). `connections` are the
 turned-on connections that feed it (an overlay's bindings; a show's members' together, and one
 member bound to `"all"` makes the show's `"all"`), by name and status only, so whoever reads
 overlays or shows sees it without `connections:read`. `platforms` come from those connections'

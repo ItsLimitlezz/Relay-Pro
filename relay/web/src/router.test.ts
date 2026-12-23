@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHELL_NAV, SHELL_NAV_MAX, SETTINGS_SECTIONS, LIBRARY_SECTIONS, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { SHELL_NAV, SHELL_NAV_MAX, shellFiles, shellSettings, STUDIO_SETTINGS_LINKS } from '@shared/shell';
 import { settingsTabs } from './pages/settings/settings-helpers';
 import { buildSearch, isServerPage, MAX_ROUTES, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
 
@@ -54,18 +54,20 @@ describe('router helpers', () => {
   });
 
   it('Relay Max: every item of the menu, tab of the Library and section of Settings opens a page that exists, for whom the page is', () => {
-    for (const item of [...SHELL_NAV_MAX, ...LIBRARY_SECTIONS, ...SETTINGS_SECTIONS]) {
+    const admins = shellSettings('admin', true, 'max');
+    const everyones = [...SHELL_NAV_MAX, ...shellFiles(true, 'max'), ...shellSettings('operator', true, 'max')].map((item) => item.id);
+    for (const item of [...SHELL_NAV_MAX, ...shellFiles(true, 'max'), ...admins]) {
       const [path = '', query = ''] = item.href.split(/[?#]/);
-      expect([item.id, isServerPage(path)]).toEqual([item.id, item.studio]);
-      if (item.studio) continue;
+      expect([item.id, isServerPage(path)]).toEqual([item.id, path.startsWith('/studio/')]);
+      if (isServerPage(path)) continue;
       const page = matchRoute(path, true);
       expect([item.id, page.path]).toEqual([item.id, path]);
       const tab = settingsTabs(true).find((t) => `tab=${t.id}` === query);
-      if (query) expect([item.id, tab?.label, item.adminOnly]).toEqual([item.id, item.label, true]);
-      else expect([item.id, page.adminOnly]).toEqual([item.id, item.adminOnly]);
+      if (query) expect([item.id, tab?.label, everyones.includes(item.id)]).toEqual([item.id, item.label, false]);
+      else expect([item.id, page.adminOnly]).toEqual([item.id, !everyones.includes(item.id)]);
     }
     // And no tab of Relay's settings is left out of the list.
-    expect(SETTINGS_SECTIONS.filter((s) => s.href.startsWith('/settings?')).map((s) => s.id).sort()).toEqual(settingsTabs(true).map((t) => t.id).sort());
+    expect(admins.filter((s) => s.href.startsWith('/settings?')).map((s) => s.id).sort()).toEqual(settingsTabs(true).map((t) => t.id).sort());
   });
 
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
