@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { GUEST_NAME_MAX, guestOrientation, type GuestFeed, type GuestFeedList } from '@shared/guest-feeds';
+import { guestShowsInObs } from '@shared/feed-codec';
 import { api } from '../api';
 import { errorMessage } from '../state/errors';
 import { applyGuestFeed, bitrateWarning, guestFeedState, guestMediaLine, guestSource, guestStatus, ingestText, moblinHint } from '../state/guest-feeds';
@@ -203,7 +204,7 @@ function GuestRow({
               {status.label}
             </Badge>
             {g.problem && (
-              <Badge tone={g.problem.blocking ? 'danger' : 'warn'} title={g.problem.message}>
+              <Badge tone={guestShowsInObs(g.problem) ? 'warn' : 'danger'} title={g.problem.message}>
                 {g.problem.label} ⚠
               </Badge>
             )}
@@ -324,7 +325,7 @@ export function GuestHelp() {
     <div className="alert guest-help">
       <p>
         <strong>How to send video to an extra feed.</strong> Add a slot, press <em>Copy ingest details</em> and use them in the sending app, or send
-        them to your guest (privately: the key works like a password). It needs H.264 video and AAC audio, a keyframe every 2 s, and a steady upload of about 1.5× its bitrate.
+        them to your guest (privately: the key works like a password). {IS_MAX ? 'Best is' : 'It needs'} H.264 video and AAC audio, a keyframe every 2 s, and a steady upload of about 1.5× its bitrate.
       </p>
       {IS_MAX ? (
         // Its RTMP port is never published (relay-max docs/GUIDE.md): from outside there is SRT, and SRTLA.

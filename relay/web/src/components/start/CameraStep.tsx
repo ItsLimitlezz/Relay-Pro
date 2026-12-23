@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { guestShowsInObs } from '@shared/feed-codec';
 import { GUEST_NAME_MAX, type GuestFeedList, type GuestIngestInfo } from '@shared/guest-feeds';
 import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtForApp } from '@shared/srt';
 import { api } from '../../api';
@@ -149,7 +150,7 @@ export function CameraWaiting({ profileId, list, camera, onChange }: { profileId
   const wait = cameraWait(list, camera.slot);
   const feed = list.guestFeeds.find((g) => g.slot === camera.slot);
   const media = feed ? guestMediaLine(feed) : null;
-  const unusable = wait === 'connected' && feed?.problem?.blocking === true;
+  const unusable = wait === 'connected' && !guestShowsInObs(feed?.problem);
   return (
     <div className="stack-lg">
       <div className="row-between">
@@ -161,7 +162,7 @@ export function CameraWaiting({ profileId, list, camera, onChange }: { profileId
       <div className={wait === 'connected' && !unusable ? 'alert alert-success' : wait === 'waiting' ? 'alert' : 'alert alert-warn'} role="status">
         <span className="row">
           {wait === 'waiting' && <Spinner size="sm" label={null} />}
-          <strong>{unusable ? "Camera connected, but its video can't be used" : WAIT_TEXT[wait]}</strong>
+          <strong>{unusable ? "Camera connected, but its video isn't supported" : WAIT_TEXT[wait]}</strong>
           {wait === 'connected' && media && <span className="small">{media}</span>}
         </span>
         {wait === 'connected' && feed?.problem && <p className="small">{feed.problem.message}</p>}
@@ -204,8 +205,8 @@ export function CameraDetailsView({ name, info }: { name: string; info: GuestIng
   return (
     <div className="stack">
       <p className="muted">
-        Put these into the camera's app on a phone, or an encoder, then start it. It has to send over SRT: H.264 video and AAC audio, with a keyframe every 2
-        seconds.
+        Put these into the camera's app on a phone, or an encoder, then start it. It has to send over SRT, best with H.264 video, AAC audio and a keyframe every
+        2 seconds.
       </p>
       <CopyField label="Address in one line" value={srt.url} secret help={`For an app with one field for it, like Moblin. ${moblinHint(srt.passphrase !== null)}`} />
       <p className="small muted">For an app with a field for each part, like Larix Broadcaster:</p>

@@ -222,6 +222,15 @@ export function explainNoStreamError(
   return `Relay found no video it can send in the ${names} feed${needs.video.length > 1 ? 's' : ''}. Feeds must be H.264 video with AAC audio. ${fixVideo()}`;
 }
 
+/**
+ * Whether an extra feed's picture gets into OBS, whatever the browser can do with it. Relay Max's own
+ * OBS reads the feed over RTSP and decodes H.265 too. Over LL-HLS, all that a CTD OBS elsewhere and the
+ * browser get, it is H.264 only.
+ */
+export function guestShowsInObs(problem: FeedProblem | null | undefined): boolean {
+  return !problem?.blocking || (wordsAreMax() && problem.codec === 'hevc');
+}
+
 const FIX_GUEST_VIDEO = 'Ask the guest to set their video encoder to H.264 (x264 or a hardware H.264 encoder).';
 const FIX_GUEST_AUDIO = 'Ask the guest to set their audio encoder to AAC.';
 
@@ -243,7 +252,9 @@ export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'aud
       blocking: true,
       label,
       message: max
-        ? `"${name}" sends ${video === 'hevc' ? 'H.265 (HEVC)' : label} video, which can't be used here. Set the video codec to H.264 in the camera or its app.`
+        ? video === 'hevc'
+          ? `"${name}" sends H.265 (HEVC) video. It shows in ${SWITCHER}, but it can't be watched in the browser. H.264 works in both: set it in the camera or its app.`
+          : `"${name}" sends ${label} video, which isn't supported here. Set the video codec to H.264 in the camera or its app.`
         : `${who} is ${label}. Relay passes guest feeds to CTD OBS unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
     };
   }

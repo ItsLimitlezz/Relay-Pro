@@ -92,7 +92,7 @@ The API returns the passphrase as `srtla.passphrase` (API 1.22; `null` while enc
 2. While SRT encryption is on: SRT(LA) → **Implementation: Official**. A new stream starts with
    Moblin's own implementation, which takes no passphrase, and Relay refuses it.
 3. Video codec **H.264/AVC**, audio AAC. A new SRT or SRTLA stream in Moblin starts with H.265, which
-   the codec guard flags.
+   the codec guard flags. (An extra feed of Relay Max shows in its OBS with H.265 too.)
 4. Go live.
 
 (Steps 2 and 3 are from Moblin's public source of December 2026; not tried on a phone yet. They are the

@@ -151,12 +151,13 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
       expect(await page.getByLabel('Server', { exact: true }).inputValue()).toMatch(/^srt:\/\/[^/?]+:8890$/);
       expect(await page.getByRole('main').innerText()).not.toMatch(/rtmp/i); // a port Relay Max opens to nobody
       await shot(page, `${name}-2-camera`);
-      // A phone's app that starts with H.265: said at once, with what to change. Then with H.264.
+      // A phone's app that starts with H.265: OBS shows it, and it says what H.264 is better for. Then with H.264.
+      const connected = status.and(page.locator('.alert-success')).filter({ hasText: 'Camera connected' });
       arrives(slot, 'H265');
-      await status.filter({ hasText: "Camera connected, but its video can't be used" }).filter({ hasText: 'Set the video codec to H.264' }).waitFor();
+      await connected.filter({ hasText: 'H.264 works in both' }).waitFor();
       await shot(page, `${name}-2-camera-h265`);
       arrives(slot);
-      await status.filter({ hasText: 'Camera connected' }).filter({ hasNotText: "can't be used" }).waitFor();
+      await connected.filter({ hasNotText: 'H.265' }).waitFor();
 
       // Back and forward again: what was chosen is still chosen.
       await button(page, 'Back').click();

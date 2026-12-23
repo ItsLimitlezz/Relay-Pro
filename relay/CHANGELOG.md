@@ -15,10 +15,11 @@ first. No API revision, no database schema change. Relay Pro is unchanged.
 - **Only SRT and SRTLA are offered**, in the shape a camera's app asks for: the address in one line
   (Moblin), or server, stream ID and passphrase (Larix Broadcaster). The line carries no `latency=`: an
   app counts it in milliseconds, so our 500000 would have been a buffer of 500 seconds.
-- **It says what to change in Moblin**, whose new streams send H.265 and use an SRT without encryption:
-  the video codec to H.264/AVC, and SRT(LA) → Implementation to "Official".
-- **A camera that sends H.265 is no success in the guide any more.** It said "Camera connected", in green.
-  Now: "Camera connected, but its video can't be used", and what to set in the camera or its app.
+- **It says what to change in Moblin**, whose new streams use an SRT without encryption, which this
+  server refuses, and send H.265: SRT(LA) → Implementation to "Official", and the video codec to H.264/AVC.
+- **An H.265 camera is no longer called useless.** The message said that a camera needs H.264. Relay Max's
+  own OBS plays H.265 too; only the browser can't. It now says that, and what H.264 is better for. A camera
+  with another codec (AV1) is no success in the set-up guide any more: it said "Camera connected", in green.
 - **With SRT off nothing "works as usual".** The pages said so of RTMP; they now say that no video from
   another device can come in, and why SRT is off.
 - **Settings › HTTPS names the ports for cameras outside the network** (UDP 8890, and 5000 for SRTLA)

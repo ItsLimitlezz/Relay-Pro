@@ -54,13 +54,14 @@ export function bitrateWarning(g: GuestFeed, list: Pick<GuestFeedList, 'warnAbov
 }
 
 /**
- * The two settings a new stream in Moblin starts with that don't work here: H.265 video, and Moblin's
- * own SRT, which has no encryption and is refused as long as the server's is on.
+ * What to change in a new stream of Moblin. It starts with Moblin's own SRT, which has no encryption and
+ * is refused as long as the server's is on; and with H.265 video, which OBS shows and a browser can't.
  */
 export function moblinHint(encrypted: boolean): string {
+  const codec = 'the video codec of this stream to H.264/AVC, so that it can be watched in the browser too';
   return encrypted
-    ? 'In Moblin, change two settings of this stream: the video codec to H.264/AVC, and SRT(LA) → Implementation to "Official" (its other one can\'t use the passphrase).'
-    : 'In Moblin, change one setting of this stream: the video codec to H.264/AVC.';
+    ? `In Moblin, set SRT(LA) → Implementation to "Official": its other one can't use the passphrase. And set ${codec}.`
+    : `In Moblin, set ${codec}.`;
 }
 
 /** What "Copy ingest details" puts on the clipboard (the key is in it: share it only with the guest). */

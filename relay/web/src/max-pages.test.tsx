@@ -130,7 +130,7 @@ describe('how a camera sends its picture here', { timeout: 60_000 }, () => {
     expect(text.split('\n').slice(0, 8)).toEqual([
       'Stage: how to send it to Relay Max (over SRT)',
       'Address in one line, for an app with one field for it (Moblin): srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&passphrase=Pass_0123456789',
-      'In Moblin, change two settings of this stream: the video codec to H.264/AVC, and SRT(LA) → Implementation to "Official" (its other one can\'t use the passphrase).',
+      'In Moblin, set SRT(LA) → Implementation to "Official": its other one can\'t use the passphrase. And set the video codec of this stream to H.264/AVC, so that it can be watched in the browser too.',
       'For an app with a field for each part (Larix Broadcaster):',
       'Server: srt://relay.example.com:8890',
       'Stream ID: publish:guest/q7m2x9k4tb:key=abc',
@@ -148,7 +148,7 @@ describe('how a camera sends its picture here', { timeout: 60_000 }, () => {
 
     // Without encryption there is no passphrase, and any SRT of Moblin's will do.
     for (const said of [ingestText('Stage', open)!, read(html(<CameraDetailsView name="Stage" info={open} />))]) {
-      expect(said).toContain('In Moblin, change one setting of this stream: the video codec to H.264/AVC.');
+      expect(said).toContain('In Moblin, set the video codec of this stream to H.264/AVC, so that it can be watched in the browser too.');
       expect(said).not.toMatch(/Passphrase|passphrase|Official/);
     }
   });
@@ -181,21 +181,25 @@ describe('how a camera sends its picture here', { timeout: 60_000 }, () => {
     for (const said of [https, encryption(true), encryption(false), port]) expect(said).not.toMatch(/RTMP|1935/);
   });
 
-  it("the guide: a camera that sends H.265 is no success, and it says what to change", async () => {
+  it('the guide: a camera that sends H.265 is connected, for OBS shows it, and what H.264 is better for; one with AV1 is not', async () => {
     edition(true);
     const { wordsFor } = await import('@shared/words');
     const { guestFeedProblem: problem } = await import('@shared/feed-codec');
     wordsFor('max');
     const { CameraWaiting } = await import('./components/start/CameraStep');
     const drawn = (g: GuestFeed) => read(html(<CameraWaiting profileId="default" list={{ guestFeeds: [g], maxSlots: 4 } as unknown as GuestFeedList} camera={g} onChange={() => undefined} />));
-    const video = { codec: 'hevc', width: 1920, height: 1080 } as unknown as GuestFeed['video'];
-    const wrong = drawn(camera({ online: true, video, problem: problem({ online: true, video, audio: null }, 'Stage') }));
-    expect(wrong).toContain('class="alert alert-warn"');
-    expect(wrong).toContain("Camera connected, but its video can't be used");
-    expect(wrong).toContain('"Stage" sends H.265 (HEVC) video, which can\'t be used here. Set the video codec to H.264 in the camera or its app.');
-    const right = drawn(camera({ online: true, video: { codec: 'h264', width: 1920, height: 1080 } as unknown as GuestFeed['video'] }));
-    expect(right).toContain('class="alert alert-success"');
-    expect(right).toContain('>Camera connected<');
+    const sends = (codec: string) => {
+      const video = { codec, width: 1920, height: 1080 } as unknown as GuestFeed['video'];
+      return drawn(camera({ online: true, video, problem: problem({ online: true, video, audio: null }, 'Stage') }));
+    };
+    for (const codec of ['h264', 'hevc']) {
+      expect(sends(codec)).toContain('class="alert alert-success"');
+      expect(sends(codec)).toContain('>Camera connected<');
+    }
+    expect(sends('h264')).not.toContain('"Stage" sends');
+    expect(sends('hevc')).toContain('"Stage" sends H.265 (HEVC) video. It shows in OBS, but it can\'t be watched in the browser. H.264 works in both: set it in the camera or its app.');
+    expect(sends('av1')).toContain('class="alert alert-warn"');
+    expect(sends('av1')).toContain("Camera connected, but its video isn't supported");
   });
 
   it('Relay Pro: the addresses it always gave, RTMP first', async () => {
