@@ -12,9 +12,9 @@
 // and Relay Pro has the same, with its own lists.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { shellCurrent, shellFiles, shellSettings, type ShellNavItem } from '@shared/shell';
+import { SHELL_ASSETS_ID, SHELL_NAV_MAX, SHELL_NAV_PRO, shellCurrent, shellFiles, shellSettings, type ShellNavItem } from '@shared/shell';
 import type { Role } from '@shared/types';
-import { EDITION } from '../edition';
+import { EDITION, IS_MAX } from '../edition';
 import { isServerPage, Link, navigate } from '../router';
 import { useStudioState } from '../state/shell';
 import { FileTabs } from './FileTabs';
@@ -28,6 +28,16 @@ export function useSections(role: Role | null): Record<'library' | 'settings', S
   const studio = useStudioState();
   if (!role || !studio.known) return { library: [], settings: [] };
   return { library: shellFiles(studio.enabled, EDITION), settings: shellSettings(role, studio.enabled, EDITION) };
+}
+
+/**
+ * Which of the two a page is in, if any. Relay Pro's Assets page is a tab of the Library while the
+ * Library has tabs (the Studio is on), and a page of its own, with its own menu item, while it has none.
+ */
+export function sectionKind(path: string, hasLibrary: boolean): 'library' | 'settings' | null {
+  const nav = IS_MAX ? SHELL_NAV_MAX : SHELL_NAV_PRO.filter((item) => !(hasLibrary && item.id === SHELL_ASSETS_ID));
+  const item = shellCurrent(nav, path)?.id;
+  return item === 'library' || item === 'settings' ? item : null;
 }
 
 /** A page's address as the sections name it: a tab of Settings with its `?tab=`, any other page by its path. */

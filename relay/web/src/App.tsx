@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { SHELL_NAV_MAX, SHELL_NAV_PRO, shellCurrent } from '@shared/shell';
 import type { Role } from '@shared/types';
 import { IS_MAX, PRODUCT_NAME } from './edition';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/Button';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { sectionAddress, SectionFrame, useSections } from './components/SectionFrame';
+import { sectionAddress, SectionFrame, sectionKind, useSections } from './components/SectionFrame';
 import { Spinner } from './components/Spinner';
 import { ToastProvider } from './components/Toast';
 import ChatPage from './pages/ChatPage';
@@ -185,8 +184,7 @@ function Root() {
 function InSections({ role, children }: { role: Role | null; children: ReactNode }) {
   const route = useRoute();
   const sections = useSections(role);
-  const item = shellCurrent(IS_MAX ? SHELL_NAV_MAX : SHELL_NAV_PRO, route.path)?.id;
-  const kind = item === 'library' || item === 'settings' ? item : null;
+  const kind = sectionKind(route.path, sections.library.length > 0);
   return (
     <SectionFrame kind={kind} items={kind ? sections[kind] : []} address={sectionAddress(route.path, route.search)}>
       {children}
