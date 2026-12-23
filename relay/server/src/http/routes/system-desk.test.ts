@@ -287,6 +287,14 @@ describe('Relay Max: the Studio works the scenes, the sources and the sound', ()
     // Its name is the person's, whatever is in it.
     expect((await state()).items.map((i) => [i.name, i.kind])).toEqual([['Clip', 'media'], ['Song', 'media'], ['Wave', 'media'], ['OBS logo', 'media']]);
     for (const id of [lut, 'nothing']) expect((await call('POST', `/scenes/${idOf('Break')}/items`, { kind: 'media', asset: id })).statusCode).toBe(404);
+    // The same clip in another scene: with the same choice it is the one source; played once instead, it gets a
+    // source of its own, and the one already in "Break" keeps starting again.
+    expect((await call('POST', `/scenes/${idOf('Wide')}/items`, { kind: 'media', asset: clip, repeat: true })).statusCode).toBe(200);
+    expect(engine.inScene('Wide')).toContain('Clip');
+    expect((await call('POST', `/scenes/${idOf('Wide')}/items`, { kind: 'media', asset: clip, repeat: false })).statusCode).toBe(200);
+    expect(engine.inScene('Wide')).toContain('Clip 2');
+    expect(engine.input('Clip')).toMatchObject({ settings: { looping: true } });
+    expect(engine.input('Clip 2')).toMatchObject({ settings: { looping: false } });
   });
 
   it('a web page, a text and a colour: placed for what they are; an address is in no answer and no audit entry', async () => {

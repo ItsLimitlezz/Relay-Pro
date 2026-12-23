@@ -311,10 +311,13 @@ export function createDesk(services: AppServices, obs: Obs, opts: DeskLinkOption
         if (!services.blobStore.has(asset.sha256)) throw gone();
         const file = services.blobStore.pathFor(asset.sha256);
         const mark = { [DESK_ASSET_MARK]: asset.id };
-        const same = (i: RawInput): boolean => i.settings[DESK_ASSET_MARK] === asset.id;
+        const mine = (i: RawInput): boolean => i.settings[DESK_ASSET_MARK] === asset.id;
         // A moving picture (GIF) is played as a clip: the engine tells one by the file's name, and Relay's files have none.
-        if (asset.kind === 'image' && !isGif(file)) return { name: asset.name, kind: IMAGE_SOURCE, settings: { file, ...mark }, same, place: 'fit', layer: 'front' };
+        if (asset.kind === 'image' && !isGif(file)) return { name: asset.name, kind: IMAGE_SOURCE, settings: { file, ...mark }, same: mine, place: 'fit', layer: 'front' };
         const looping = what.repeat ?? asset.kind !== 'video';
+        // A source is shared by every scene it is in: one that starts again is not reused for one that plays once
+        // (nor the other way round), or a scene already on air would change. Such a file gets a source of its own.
+        const same = (i: RawInput): boolean => mine(i) && Boolean(i.settings.looping) === looping;
         return {
           name: asset.name,
           kind: MEDIA_SOURCE,
