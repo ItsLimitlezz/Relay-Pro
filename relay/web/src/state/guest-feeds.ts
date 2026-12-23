@@ -1,6 +1,6 @@
 // Guest feeds in the web UI (docs/GUEST-FEEDS.md): pure helpers for the Guest feeds card.
 
-import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtLatencyParam } from '@shared/srt';
+import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtForApp, srtLatencyParam } from '@shared/srt';
 import { codecLabel } from '@shared/feed-codec';
 import { formatKbps, guestOrientation, type GuestFeed, type GuestFeedList, type GuestIngestInfo } from '@shared/guest-feeds';
 import { IS_MAX, PRODUCT_NAME } from '../edition';
@@ -53,17 +53,45 @@ export function bitrateWarning(g: GuestFeed, list: Pick<GuestFeedList, 'warnAbov
   return `Above ${formatKbps(list.warnAboveKbps)}: ask the guest to lower their bitrate (it costs your server's bandwidth).`;
 }
 
+/**
+ * The two settings a new stream in Moblin starts with that don't work here: H.265 video, and Moblin's
+ * own SRT, which has no encryption and is refused as long as the server's is on.
+ */
+export function moblinHint(encrypted: boolean): string {
+  return encrypted
+    ? 'In Moblin, change two settings of this stream: the video codec to H.264/AVC, and SRT(LA) → Implementation to "Official" (its other one can\'t use the passphrase).'
+    : 'In Moblin, change one setting of this stream: the video codec to H.264/AVC.';
+}
+
 /** What "Copy ingest details" puts on the clipboard (the key is in it: share it only with the guest). */
 export function ingestText(name: string, info: GuestIngestInfo): string | null {
   if (!info.streamKey || !info.fullUrl) return null;
-  const lines = [`${PRODUCT_NAME} guest feed: ${name}`, `Server: ${info.serverUrl}`, `Stream key: ${info.streamKey}`, `Full URL (Larix and other one-field apps): ${info.fullUrl}`];
-  if (info.srtUrl) {
+  const latencyMs = info.srt?.latencyMs ?? SRT_LATENCY_DEFAULT_MS;
+  const lanLatencyMs = info.srt?.lanLatencyMs ?? SRT_LATENCY_LAN_MS;
+  const lines: string[] = [];
+  if (IS_MAX) {
+    // Its RTMP port is never published (relay-max docs/GUIDE.md): an rtmp:// address would never connect.
+    const srt = info.srtUrl ? srtForApp(info.srtUrl) : null;
+    if (!srt) return null;
     lines.push(
-      IS_MAX
-        ? `Lower delay, SRT (an app with one address field: paste all of it${info.srt?.encrypted ? '; it carries the SRT passphrase' : ''}): ${info.srtUrl}`
-        : `Lower delay, SRT (OBS: Settings → Stream → Service "Custom…" → Server = this, Stream Key empty${info.srt?.encrypted ? '; it carries the SRT passphrase' : ''}): ${info.srtUrl}`,
-      `(latency= is in microseconds: ${srtLatencyParam(info.srt?.latencyMs ?? SRT_LATENCY_DEFAULT_MS)} suits the internet and can go lower on a good link; on the same LAN as Relay ${srtLatencyParam(info.srt?.lanLatencyMs ?? SRT_LATENCY_LAN_MS)} is enough.)`,
+      `${name}: how to send it to ${PRODUCT_NAME} (over SRT)`,
+      `Address in one line, for an app with one field for it (Moblin): ${srt.url}`,
+      moblinHint(srt.passphrase !== null),
+      'For an app with a field for each part (Larix Broadcaster):',
+      `Server: ${srt.server}`,
+      `Stream ID: ${srt.streamId}`,
+      ...(srt.passphrase ? [`Passphrase: ${srt.passphrase}`] : []),
+      `Latency, in the app's settings: ${latencyMs} ms suits the internet and can go lower on a good link; on the same network ${lanLatencyMs} ms is enough.`,
+      `A streaming program on a computer: Server = the address in one line with &${srtLatencyParam(latencyMs)} at its end (microseconds), Stream Key empty.`,
     );
+  } else {
+    lines.push(`${PRODUCT_NAME} guest feed: ${name}`, `Server: ${info.serverUrl}`, `Stream key: ${info.streamKey}`, `Full URL (Larix and other one-field apps): ${info.fullUrl}`);
+    if (info.srtUrl) {
+      lines.push(
+        `Lower delay, SRT (OBS: Settings → Stream → Service "Custom…" → Server = this, Stream Key empty${info.srt?.encrypted ? '; it carries the SRT passphrase' : ''}): ${info.srtUrl}`,
+        `(latency= is in microseconds: ${srtLatencyParam(latencyMs)} suits the internet and can go lower on a good link; on the same LAN as Relay ${srtLatencyParam(lanLatencyMs)} is enough.)`,
+      );
+    }
   }
   if (info.srtla) {
     lines.push(

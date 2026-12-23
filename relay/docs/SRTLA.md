@@ -88,10 +88,15 @@ The API returns the passphrase as `srtla.passphrase` (API 1.22; `null` while enc
 
 1. Settings → Streams → your stream → **URL:** the *SRTLA URL* from Relay
    (`srtla://relay.example.com:5000?streamid=publish:live/landscape:key=…&passphrase=…`). The
-   `srtla://` scheme is what makes Moblin bond its links. If your Moblin version has a separate SRT
-   passphrase field, put the *SRT passphrase* there too.
-2. Video codec **H.264** (not H.265: the codec guard flags it), audio AAC.
-3. Go live.
+   `srtla://` scheme is what makes Moblin bond its links.
+2. While SRT encryption is on: SRT(LA) → **Implementation: Official**. A new stream starts with
+   Moblin's own implementation, which takes no passphrase, and Relay refuses it.
+3. Video codec **H.264/AVC**, audio AAC. A new SRT or SRTLA stream in Moblin starts with H.265, which
+   the codec guard flags.
+4. Go live.
+
+(Steps 2 and 3 are from Moblin's public source of December 2026; not tried on a phone yet. They are the
+same for plain SRT, with the `srt://` address.)
 
 ## Limits
 

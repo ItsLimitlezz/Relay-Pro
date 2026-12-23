@@ -36,7 +36,7 @@ export function pullStepsText(label: string, url: string): string {
 /** The SRT pull link with the OBS Media Source steps (lower delay than RTMP). */
 export function srtPullStepsText(label: string, url: string): string {
   return [
-    `SRT pull link for ${label} (lower delay; keep it private: anyone with it can watch):`,
+    `${IS_MAX ? 'Pull' : 'SRT pull'} link for ${label} (${IS_MAX ? '' : 'lower delay; '}keep it private: anyone with it can watch):`,
     url,
     IS_MAX
       ? 'A video program on another computer: add a media source, untick "Local File", paste the link into "Input" and set "Input Format" to mpegts.'
@@ -160,11 +160,29 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
     void copyText(text).then((ok) => (ok ? toast.success(`${what} copied.`) : toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.")));
 
   const masked = info?.url ? `${info.serverUrl}?key=••••••••` : null;
+  const rotate = (
+    <ConfirmDialogButton
+      size="sm"
+      variant="ghost"
+      question={`New pull link for ${label}?`}
+      consequence={rotatePullLinkConsequence(state.readers)}
+      confirmLabel="Make a new link"
+      onConfirm={() =>
+        confirmed('rotate', async () => {
+          await api.rotatePullLink(profileId, target);
+          toast.warn('New pull link. The old one stopped working; copy the new one.');
+          admin.reload();
+        })
+      }
+    >
+      Rotate key
+    </ConfirmDialogButton>
+  );
 
   return (
     <div className="pull-link" aria-label={`Pull link for ${label}`} role="group">
       <div className="row">
-        <strong className="small">{IS_MAX ? 'Pull link (VLC, other video programs)' : 'Pull link (OBS, VLC)'}</strong>
+        <strong className="small">{IS_MAX ? 'Pull link (a video program on another computer)' : 'Pull link (OBS, VLC)'}</strong>
         {isAdmin && state.maxReaders > 0 && (
           <Toggle
             size="sm"
@@ -188,41 +206,31 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
       {isAdmin && state.maxReaders === 0 && <span className="small muted">Pull links are turned off on this server (PULL_LINK_MAX_READERS=0).</span>}
       {isAdmin && info?.url && (
         <>
-          <code className="small pull-link-url" title="The key is hidden here; Copy link copies the whole link.">
-            {masked}
-          </code>
-          <div className="row">
-            <Button size="sm" variant="primary" onClick={() => void copy(info.url!, 'Link')} loading={busy === 'copy-Link'}>
-              Copy link
-            </Button>
-            <Button size="sm" onClick={() => void copy(pullStepsText(label, info.url!), 'Link and steps')} loading={busy === 'copy-Link and steps'}>
-              Copy with steps
-            </Button>
-            <ConfirmDialogButton
-              size="sm"
-              variant="ghost"
-              question={`New pull link for ${label}?`}
-              consequence={rotatePullLinkConsequence(state.readers)}
-              confirmLabel="Make a new link"
-              onConfirm={() =>
-                confirmed('rotate', async () => {
-                  await api.rotatePullLink(profileId, target);
-                  toast.warn('New pull link. The old one stopped working; copy the new one.');
-                  admin.reload();
-                })
-              }
-            >
-              Rotate key
-            </ConfirmDialogButton>
-          </div>
-          <ol className="small pull-link-steps">
-            <li>{IS_MAX ? 'In a video program on another computer: add a media source.' : 'In OBS: Sources → + (Add) → Media Source.'}</li>
-            <li>Untick “Local File”.</li>
-            <li>Paste the link into “Input”, and set the rest as below. (VLC: Media → Open Network Stream.)</li>
-          </ol>
-          <MediaSourceSettings kind="rtmp" onCopy={copySetting} />
+          {/* Relay Max's RTMP port is never published (relay-max docs/GUIDE.md): from another device there is only the SRT link. */}
+          {!IS_MAX && (
+            <>
+              <code className="small pull-link-url" title="The key is hidden here; Copy link copies the whole link.">
+                {masked}
+              </code>
+              <div className="row">
+                <Button size="sm" variant="primary" onClick={() => void copy(info.url!, 'Link')} loading={busy === 'copy-Link'}>
+                  Copy link
+                </Button>
+                <Button size="sm" onClick={() => void copy(pullStepsText(label, info.url!), 'Link and steps')} loading={busy === 'copy-Link and steps'}>
+                  Copy with steps
+                </Button>
+                {rotate}
+              </div>
+              <ol className="small pull-link-steps">
+                <li>In OBS: Sources → + (Add) → Media Source.</li>
+                <li>Untick “Local File”.</li>
+                <li>Paste the link into “Input”, and set the rest as below. (VLC: Media → Open Network Stream.)</li>
+              </ol>
+              <MediaSourceSettings kind="rtmp" onCopy={copySetting} />
+            </>
+          )}
           <div className="stack-sm pull-link-srt" role="group" aria-label={`SRT pull link for ${label}`}>
-            <strong className="small">Lower delay: SRT pull link</strong>
+            {!IS_MAX && <strong className="small">Lower delay: SRT pull link</strong>}
             {info.srtUrl ? (
               <>
                 <code className="small pull-link-url" title="The key is hidden here; Copy SRT link copies the whole link.">
@@ -235,6 +243,7 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
                   <Button size="sm" onClick={() => void copy(srtPullStepsText(label, info.srtUrl!), 'SRT link and steps')} loading={busy === 'copy-SRT link and steps'}>
                     Copy with steps
                   </Button>
+                  {IS_MAX && rotate}
                 </div>
                 <ol className="small pull-link-steps">
                   <li>{IS_MAX ? 'In a video program on another computer: add a media source, untick “Local File”.' : 'In OBS: Sources → + (Add) → Media Source, untick “Local File”.'}</li>

@@ -1,11 +1,13 @@
 import type { SrtStatus } from '@shared/srt';
+import { IS_MAX } from '../edition';
 import { SRT_LATENCY_DEFAULT_MS, SRT_LATENCY_LAN_MS, srtLatencyParam } from '@shared/srt';
 
 /** "SRT is off here: <reason>" — said plainly wherever an SRT address would be (docs/SRT.md). */
 export function SrtUnavailable({ srt }: { srt: SrtStatus | undefined }) {
   return (
     <p className="small muted srt-off" role="note">
-      <strong>SRT isn't available on this server.</strong> {srt?.reason ?? 'This server did not report SRT support.'} RTMP works as usual.
+      <strong>SRT isn't available on this server.</strong> {srt?.reason ?? 'This server did not report SRT support.'}{' '}
+      {IS_MAX ? 'Video from another device, and to one, goes over SRT only.' : 'RTMP works as usual.'}
     </p>
   );
 }

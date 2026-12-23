@@ -100,6 +100,10 @@ passphrase in its own SRT setting (Preferences → Input/Codecs → Access modul
 in **microseconds**, so `latency=500000` means 500 ms. SRT holds each packet that long so lost
 packets can be resent. The rule of thumb is about 4× the round trip.
 
+A phone's app that hands the address to SRT itself counts `latency=` in **milliseconds** (Moblin does):
+`latency=500000` would be a buffer of 500 s there. Give such an app the address without `&latency=…`,
+as Relay Max's pages do, and set the latency in the app.
+
 - **Internet:** `500000` (500 ms), the default in every address Relay shows. Senders and players
   are often on another network, through a forwarded UDP port. On a good link (low round trip, no
   loss) you can go lower, e.g. `300000`. Raise it toward `800000` if the picture breaks up.

@@ -118,7 +118,7 @@ export function validateGeneral(d: GeneralDraft): Partial<Record<keyof GeneralDr
   if (host && (/\s/.test(host) || host.includes('://') || host.includes('/'))) {
     errors.ingestHost = `Enter only a hostname or IP address, e.g. ${EXAMPLE_LAN_HOST} (no rtmp://, no port).`;
   } else if (host && /^[^[\]:]+:\d+$/.test(host)) {
-    errors.ingestHost = 'Leave out the port; the RTMP port is added automatically.';
+    errors.ingestHost = IS_MAX ? 'Leave out the port; it is added automatically.' : 'Leave out the port; the RTMP port is added automatically.';
   }
   const grace = d.disconnectGraceSec.trim();
   if (!/^\d+$/.test(grace) || Number(grace) > GRACE_MAX) {

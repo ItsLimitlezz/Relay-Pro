@@ -91,9 +91,15 @@ export function HttpsTab({ tls, onRefresh, refreshing }: HttpsTabProps) {
               Forward <strong>TCP 80</strong> to this server's port 80. Let's Encrypt checks it to issue and renew the certificate;
               everything else on it redirects to HTTPS.
             </li>
-            <li>
-              <strong>Never forward 1935.</strong> {IS_MAX ? 'RTMP' : 'RTMP from OBS'} stays on your local network.
-            </li>
+            {IS_MAX ? (
+              <li>
+                Cameras outside your network: also forward <strong>UDP 8890</strong> (SRT), and <strong>UDP 5000</strong> for bonded ones (SRTLA). Nothing else.
+              </li>
+            ) : (
+              <li>
+                <strong>Never forward 1935.</strong> RTMP from OBS stays on your local network.
+              </li>
+            )}
           </ol>
           {/* Relay Pro §5 */}
           <p className="field-help">

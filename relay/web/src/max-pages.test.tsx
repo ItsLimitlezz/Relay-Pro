@@ -4,7 +4,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
-import type { ConnectedApp } from '@shared/types';
+import type { GuestFeed, GuestFeedList, GuestIngestInfo } from '@shared/guest-feeds';
+import type { ConnectedApp, TlsStatus } from '@shared/types';
 import { PERSON_STORAGE_KEY } from './state/frame';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -95,5 +96,120 @@ describe('its own parts, where the lists of Settings have them', () => {
     const own = await drawn(app('ctd-obs-server', 'CTD OBS (server)'));
     for (const text of ['>ctd-obs-plugin<', 'v0.1.0', 'ctd-obs-server', '>Remove<']) expect(own).toContain(text);
     expect(await who('relay-pro')).toBe('relay-pro');
+  });
+});
+
+describe('how a camera sends its picture here', { timeout: 60_000 }, () => {
+  const on = { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null, encrypted: true };
+  const info: GuestIngestInfo = {
+    profileId: 'default',
+    slot: 'q7m2x9k4tb',
+    serverUrl: 'rtmp://relay.example.com:1935/guest',
+    streamKey: 'q7m2x9k4tb?key=abc',
+    fullUrl: 'rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=abc',
+    srtUrl: 'srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&latency=500000&passphrase=Pass_0123456789',
+    srt: on,
+    srtla: {
+      host: 'relay.example.com', port: 5000, streamId: 'publish:guest/q7m2x9k4tb:key=abc', passphrase: 'Pass_0123456789',
+      url: 'srtla://relay.example.com:5000?streamid=publish:guest/q7m2x9k4tb:key=abc&passphrase=Pass_0123456789',
+    },
+  };
+  const open: GuestIngestInfo = { ...info, srtUrl: 'srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&latency=500000', srt: { ...on, encrypted: false }, srtla: null };
+  const none: GuestIngestInfo = { ...info, srtUrl: null, srt: { ...on, enabled: false, port: null, reason: 'UDP port 8890 is already in use on this machine, so SRT is off.', encrypted: false }, srtla: null };
+  /** What is read: the text, and what stands in the fields (a secret one is masked: its label). */
+  const read = (out: string) => out.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&gt;', '>').replaceAll('&lt;', '<');
+  const camera = (over: Partial<GuestFeed>): GuestFeed => ({ slot: 'q7m2x9k4tb', name: 'Stage', key: 'active', online: false, since: null, video: null, audio: null, bitrateKbps: null, problem: null, ...over }) as GuestFeed;
+
+  it('Relay Max: only addresses that it opens: the copied details, the guide and the help have no RTMP address', async () => {
+    edition(true);
+    const { ingestText } = await import('./state/guest-feeds');
+    const { CameraDetailsView } = await import('./components/start/CameraStep');
+    const { GuestHelp } = await import('./components/GuestFeedsCard');
+
+    const text = ingestText('Stage', info)!;
+    expect(text.split('\n').slice(0, 8)).toEqual([
+      'Stage: how to send it to Relay Max (over SRT)',
+      'Address in one line, for an app with one field for it (Moblin): srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&passphrase=Pass_0123456789',
+      'In Moblin, change two settings of this stream: the video codec to H.264/AVC, and SRT(LA) → Implementation to "Official" (its other one can\'t use the passphrase).',
+      'For an app with a field for each part (Larix Broadcaster):',
+      'Server: srt://relay.example.com:8890',
+      'Stream ID: publish:guest/q7m2x9k4tb:key=abc',
+      'Passphrase: Pass_0123456789',
+      "Latency, in the app's settings: 500 ms suits the internet and can go lower on a good link; on the same network 150 ms is enough.",
+    ]);
+    expect(text).toContain(info.srtla!.url);
+    const guide = read(html(<CameraDetailsView name="Stage" info={info} />));
+    for (const label of ['Address in one line', 'Server', 'Stream ID', 'Passphrase', 'Several mobile networks at once (SRTLA)']) expect(guide).toContain(`>${label}</label>`);
+    expect(guide).toContain('value="srt://relay.example.com:8890"');
+    expect(guide).toContain('"Official"');
+    const help = read(html(<GuestHelp />));
+    expect(help).toContain('srt://<relay host>:<SRT port>?streamid=publish:guest/<slot>:key=<key>');
+    for (const said of [text, guide, help]) expect(said).not.toMatch(/rtmp:\/\/|Full URL|Stream key:|guest feed:/);
+
+    // Without encryption there is no passphrase, and any SRT of Moblin's will do.
+    for (const said of [ingestText('Stage', open)!, read(html(<CameraDetailsView name="Stage" info={open} />))]) {
+      expect(said).toContain('In Moblin, change one setting of this stream: the video codec to H.264/AVC.');
+      expect(said).not.toMatch(/Passphrase|passphrase|Official/);
+    }
+  });
+
+  it('Relay Max with SRT off: says so and why, instead of an address that nobody can reach', async () => {
+    edition(true);
+    const { ingestText } = await import('./state/guest-feeds');
+    const { CameraDetailsView } = await import('./components/start/CameraStep');
+    expect(ingestText('Stage', none)).toBeNull();
+    const guide = read(html(<CameraDetailsView name="Stage" info={none} />));
+    expect(guide).toContain('UDP port 8890 is already in use on this machine, so SRT is off.');
+    expect(guide).toContain('goes over SRT only.');
+    expect(guide).not.toMatch(/rtmp|RTMP/);
+    // A camera without a key has no address at all.
+    expect(html(<CameraDetailsView name="Stage" info={{ ...none, streamKey: null, fullUrl: null }} />)).toBe('');
+  });
+
+  it('Relay Max: Settings says which ports a camera from outside needs, and where the passphrase goes; no word of RTMP', async () => {
+    edition(true);
+    const { HttpsTab } = await import('./pages/settings/HttpsTab');
+    const { SrtEncryptionView } = await import('./pages/settings/SrtEncryptionCard');
+    const { validateGeneral } = await import('./pages/settings/settings-helpers');
+    const tls = { mode: 'auto', source: 'self-signed', subject: '203.0.113.7', notAfter: '2027-10-11T00:00:00Z', fingerprint256: 'AB:CD:EF', publicIp: '203.0.113.7', lastError: null, nextRenewalAt: null } as TlsStatus;
+    const https = html(<HttpsTab tls={tls} onRefresh={() => undefined} refreshing={false} />);
+    expect(https).toContain('<strong>UDP 8890</strong> (SRT), and <strong>UDP 5000</strong>');
+    const encryption = (enabled: boolean) => read(html(<SrtEncryptionView data={{ enabled, passphrase: 'Pass_0123456789', upgradeNotice: false, changedAt: null, srt: on }} onChange={() => undefined} />));
+    expect(encryption(true)).toContain('SRT(LA) → Implementation has to be "Official"');
+    const port = validateGeneral({ publicBaseUrl: '', ingestHost: 'nas.local:8890', disconnectGraceSec: '15' }).ingestHost;
+    expect(port).toBe('Leave out the port; it is added automatically.');
+    for (const said of [https, encryption(true), encryption(false), port]) expect(said).not.toMatch(/RTMP|1935/);
+  });
+
+  it("the guide: a camera that sends H.265 is no success, and it says what to change", async () => {
+    edition(true);
+    const { wordsFor } = await import('@shared/words');
+    const { guestFeedProblem: problem } = await import('@shared/feed-codec');
+    wordsFor('max');
+    const { CameraWaiting } = await import('./components/start/CameraStep');
+    const drawn = (g: GuestFeed) => read(html(<CameraWaiting profileId="default" list={{ guestFeeds: [g], maxSlots: 4 } as unknown as GuestFeedList} camera={g} onChange={() => undefined} />));
+    const video = { codec: 'hevc', width: 1920, height: 1080 } as unknown as GuestFeed['video'];
+    const wrong = drawn(camera({ online: true, video, problem: problem({ online: true, video, audio: null }, 'Stage') }));
+    expect(wrong).toContain('class="alert alert-warn"');
+    expect(wrong).toContain("Camera connected, but its video can't be used");
+    expect(wrong).toContain('"Stage" sends H.265 (HEVC) video, which can\'t be used here. Set the video codec to H.264 in the camera or its app.');
+    const right = drawn(camera({ online: true, video: { codec: 'h264', width: 1920, height: 1080 } as unknown as GuestFeed['video'] }));
+    expect(right).toContain('class="alert alert-success"');
+    expect(right).toContain('>Camera connected<');
+  });
+
+  it('Relay Pro: the addresses it always gave, RTMP first', async () => {
+    edition(false);
+    const { ingestText } = await import('./state/guest-feeds');
+    const { GuestHelp } = await import('./components/GuestFeedsCard');
+    expect(ingestText('Stage', info)!.split('\n').slice(0, 4)).toEqual([
+      'Relay Pro guest feed: Stage',
+      `Server: ${info.serverUrl}`,
+      `Stream key: ${info.streamKey}`,
+      `Full URL (Larix and other one-field apps): ${info.fullUrl}`,
+    ]);
+    const help = read(html(<GuestHelp />));
+    expect(help).toContain('rtmp://<relay host>:<RTMP port>/guest');
+    expect(help).not.toMatch(/Official|address in one line/);
   });
 });

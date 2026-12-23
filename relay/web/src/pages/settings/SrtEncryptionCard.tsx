@@ -128,14 +128,24 @@ export function SrtEncryptionView({ data, onChange, initialAsk = null, initialBu
         />
         {data.enabled ? (
           <p className="small muted">
-            {IS_MAX ? 'Programs with one address field' : 'OBS'}, FFmpeg and pull link players get the passphrase inside the SRT address (<code>&amp;passphrase=…</code>), so copying the address
-            from Relay is enough. BELABOX and Moblin have a passphrase field: paste it there (the SRTLA lines show it). A sender or player without
-            it, or with an old one, is refused.
+            {IS_MAX ? (
+              <>
+                Apps with one field for the address (Moblin), video programs and players of a pull link get the passphrase inside the SRT address (
+                <code>&amp;passphrase=…</code>), so copying the address from here is enough. Larix Broadcaster and BELABOX have a field for it. In Moblin,
+                SRT(LA) → Implementation has to be "Official": its other one can't use it.
+              </>
+            ) : (
+              <>
+                OBS, FFmpeg and pull link players get the passphrase inside the SRT address (<code>&amp;passphrase=…</code>), so copying the address from
+                Relay is enough. BELABOX and Moblin have a passphrase field: paste it there (the SRTLA lines show it).
+              </>
+            )}{' '}
+            A sender or player without it, or with an old one, is refused.
           </p>
         ) : (
           <p className="small muted">
             <strong>Off is only for old senders that can't encrypt.</strong> SRT packets then cross the internet readable by anyone on the way,
-            and the stream key in the address is the only lock. RTMP never leaves your network either way.
+            and the stream key in the address is the only lock.{!IS_MAX && ' RTMP never leaves your network either way.'}
           </p>
         )}
         <CopyField label="SRT passphrase" value={data.passphrase} secret help="Treat it like a password. It is the same for every feed on this server." />

@@ -233,6 +233,7 @@ const FIX_GUEST_AUDIO = 'Ask the guest to set their audio encoder to AAC.';
 export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'audio'> | null | undefined, name: string): FeedProblem | null {
   if (!feed?.online || !feed.video) return null;
   const who = `Extra feed "${name}"`;
+  const max = wordsAreMax(); // there it is one of the person's own cameras, by the name they gave it
   const video = feed.video.codec.toLowerCase();
   if (video !== SENDABLE_VIDEO_CODEC) {
     const label = codecLabel(video);
@@ -241,7 +242,9 @@ export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'aud
       codec: video,
       blocking: true,
       label,
-      message: `${who} is ${label}. Relay passes guest feeds to ${wordsAreMax() ? SWITCHER : 'CTD OBS'} unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
+      message: max
+        ? `"${name}" sends ${video === 'hevc' ? 'H.265 (HEVC)' : label} video, which can't be used here. Set the video codec to H.264 in the camera or its app.`
+        : `${who} is ${label}. Relay passes guest feeds to CTD OBS unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
     };
   }
   const audio = feed.audio?.codec?.toLowerCase();
@@ -252,7 +255,9 @@ export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'aud
       codec: audio,
       blocking: false,
       label,
-      message: `${who} audio is ${label}. Guest feeds need AAC audio, so players may get no sound. ${FIX_GUEST_AUDIO}`,
+      message: max
+        ? `"${name}" sends ${label} audio, so it may have no sound. Set the audio codec to AAC in the camera or its app.`
+        : `${who} audio is ${label}. Guest feeds need AAC audio, so players may get no sound. ${FIX_GUEST_AUDIO}`,
     };
   }
   return null;

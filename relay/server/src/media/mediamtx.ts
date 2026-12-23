@@ -18,6 +18,7 @@ import { srtStatusOff, srtStatusOn, type SrtStatus } from '../../../shared/srt.j
 import { DEFAULT_SRTLA_MAX_GROUPS } from '../../../shared/srtla.js';
 import { DEFAULT_PROFILE_ID, FEEDS, type Feed, type FeedState } from '../../../shared/types.js';
 import type { AppConfig } from '../config.js';
+import { isMax } from '../edition.js';
 import type { EventBus } from '../events.js';
 import { profileSecretScope, type MediaMtxAuthRequest, type MediaServer, type Repos } from '../services.js';
 import { startAuthServer, type AuthServer } from './auth-server.js';
@@ -904,7 +905,9 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
         if (srtWanted) {
           srt = (await isUdpPortFree(srtWanted).catch(() => false))
             ? srtStatusOn(srtWanted)
-            : srtStatusOff(`UDP port ${srtWanted} is already in use on this machine, so SRT is off (RTMP works as usual). Free the port or set SRT_PORT to another one, then restart.`);
+            : srtStatusOff(
+                `UDP port ${srtWanted} is already in use on this machine, so SRT is off${isMax(config) ? '' : ' (RTMP works as usual)'}. Free the port or set SRT_PORT to another one, then restart.`,
+              );
           if (!srt.enabled) log.warn({ srtPort: srtWanted }, 'SRT port is in use; SRT stays off');
         }
         // CTD OBS on the server: its secret and its RTSP listener, only while server mode is on.
