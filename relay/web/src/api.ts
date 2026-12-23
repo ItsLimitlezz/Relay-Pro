@@ -13,6 +13,8 @@ import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { StudioStatusResponse } from '@shared/studio-status'; // Relay Pro: the Studio's state
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
+import { DESK_PATH, type DeskAdd, type DeskAdded, type DeskLevels, type DeskSceneAdded, type DeskSources, type DeskState } from '@shared/desk'; // Relay Max
+import { VIDEO_OVERLAYS_PATH, type VideoOverlayAddResponse, type VideoOverlaysResponse } from '@shared/video-overlays'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
@@ -382,6 +384,24 @@ export const api = {
   // Relay Max, the Recordings page: what the engine has recorded. A download is a plain link (pages/RecordingsPage.tsx).
   recordings: () => get<RecordingsResponse>('/api/system/recordings'),
   deleteRecording: (name: string) => del<{ deleted: true }>(`/api/system/recordings/${encodeURIComponent(name)}`),
+  // Relay Max, the Studio: scenes, what is in them, the two screens and the sound (shared/desk.ts).
+  desk: {
+    state: () => get<DeskState>(DESK_PATH),
+    levels: () => get<DeskLevels>(`${DESK_PATH}/levels`),
+    sources: () => get<DeskSources>(`${DESK_PATH}/sources`),
+    overlays: () => get<VideoOverlaysResponse>(VIDEO_OVERLAYS_PATH),
+    addScene: (name: string) => post<DeskSceneAdded>(`${DESK_PATH}/scenes`, { name }),
+    changeScene: (id: string, change: { name?: string; to?: number }) => patch<DeskState>(`${DESK_PATH}/scenes/${id}`, change),
+    removeScene: (id: string) => del<DeskState>(`${DESK_PATH}/scenes/${id}`),
+    preview: (scene: string) => post<DeskState>(`${DESK_PATH}/preview`, { scene }),
+    take: (scene: string, transition: string) => post<DeskState>(`${DESK_PATH}/take`, { scene, transition }),
+    add: (scene: string, what: DeskAdd) => post<DeskAdded>(`${DESK_PATH}/scenes/${scene}/items`, what),
+    /** An overlay goes in by the scene's name (the Studio's own route). */
+    addOverlay: (sceneName: string, overlay: string) => post<VideoOverlayAddResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(overlay)}/add`, { scene: sceneName }),
+    changeItem: (scene: string, item: number, change: { shown?: boolean; to?: number }) => patch<DeskState>(`${DESK_PATH}/scenes/${scene}/items/${item}`, change),
+    removeItem: (scene: string, item: number) => del<DeskState>(`${DESK_PATH}/scenes/${scene}/items/${item}`),
+    sound: (id: string, change: { levelDb?: number; muted?: boolean }) => patch<DeskState>(`${DESK_PATH}/sound/${id}`, change),
+  },
   // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
   videoSettings: () => get<VideoSettings>('/api/system/video'),
   putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),
@@ -481,6 +501,11 @@ export function feedPreviewUrl(profileId: string, feed: Feed): string {
 }
 export function feedLiveUrl(profileId: string, feed: Feed): string {
   return `/api/profiles/${encodeURIComponent(profileId)}/feeds/${feed}/live.m3u8`;
+}
+
+/** Relay Max: a scene's picture as it is now (JPEG). */
+export function deskStillUrl(scene: string): string {
+  return `${DESK_PATH}/scenes/${encodeURIComponent(scene)}/still.jpg`;
 }
 
 /** A pull link's feed: a guest slot, or one of the profile's own feeds. */

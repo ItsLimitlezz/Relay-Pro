@@ -3,12 +3,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { build } from 'esbuild';
+import { build, type Plugin } from 'esbuild';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..');
 
 /** Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. */
-export async function bundleWebUi(dir: string): Promise<void> {
+export async function bundleWebUi(dir: string, plugins: Plugin[] = []): Promise<void> {
   await build({
     entryPoints: { app: path.join(ROOT, 'web/src/main.tsx') },
     bundle: true,
@@ -17,6 +17,7 @@ export async function bundleWebUi(dir: string): Promise<void> {
     jsx: 'automatic',
     platform: 'browser',
     logLevel: 'silent',
+    plugins,
     alias: { '@shared': path.join(ROOT, 'shared') },
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
     external: ['/fonts/*'],
