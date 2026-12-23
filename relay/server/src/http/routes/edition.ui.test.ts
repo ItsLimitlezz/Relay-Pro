@@ -130,7 +130,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
   for (const { name, viewport } of WIDTHS) {
     const phone = name === 'phone';
 
-    it(`Relay Pro, ${name}: its own name, the menu it always had, nothing of the engine on any page, nothing asked for it`, async () => {
+    it(`Relay Pro, ${name}: its own name, its own menu and sections, nothing of the engine on any page, nothing asked for it`, async () => {
       expect(obsOf(pro.services)).toBeNull();
 
       // Before signing in.
@@ -172,12 +172,16 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await t.page.goto(`${pro.base}/settings?tab=obs`);
       await t.page.getByText('Main output (landscape)').waitFor();
 
-      // No Health and logs tab, no Video tab, no Video chip; their addresses open Settings as any unknown tab does.
-      expect(await t.page.getByRole('tab', { name: 'Health and logs' }).count()).toBe(0);
-      expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).count()).toBe(0);
+      // Settings is a list of sections in groups, with one for OBS; the section shown is marked.
+      expect(await t.page.locator('.sections-group-name').allTextContents()).toEqual(['Streaming', 'OBS', 'Overlays', 'Server', 'You']);
+      expect(await t.page.locator('.sections-link[aria-current="page"]').allTextContents()).toEqual(['OBS setup']);
+      expect(await t.page.getByRole('tab').count()).toBe(0);
+      // No Health and logs section, no Video section, no Video chip; their addresses open General as any unknown one does.
+      expect(await t.page.locator('.sections-link', { hasText: 'Health and logs' }).count()).toBe(0);
+      expect(await t.page.locator('.sections-link', { hasText: /^Video$/ }).count()).toBe(0);
       await t.page.goto(`${pro.base}/settings?tab=video`);
-      await t.page.getByRole('tab', { name: 'General' }).waitFor();
-      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      await t.page.locator('.page-header h1', { hasText: /^General$/ }).waitFor();
+      expect(await t.page.locator('.sections-link[aria-current="page"]').allTextContents()).toEqual(['General']);
       // Settings › API keeps the card for the OBS on a person's own computer.
       await t.page.goto(`${pro.base}/settings?tab=api`);
       await t.page.locator('.card-title', { hasText: 'OBS on your computer' }).waitFor();
@@ -185,8 +189,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await t.page.getByText('Main output (landscape)').waitFor();
       expect(await t.page.locator('.video-chip').count()).toBe(0);
       await t.page.goto(`${pro.base}/settings?tab=health`);
-      await t.page.getByRole('tab', { name: 'General' }).waitFor();
-      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      await t.page.locator('.page-header h1', { hasText: /^General$/ }).waitFor();
+      expect(await t.page.locator('.sections-link[aria-current="page"]').allTextContents()).toEqual(['General']);
       expect(await t.page.locator('.logs-card, .server-obs-card').count()).toBe(0);
 
       // Settings › About carries the product's name.
@@ -205,14 +209,15 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
         await t.page.locator('.brand-text').first().waitFor({ state: 'attached' });
         await clean(address);
       }
-      // The tabs as the page itself lists them, so a tab added later is walked too.
+      // The sections as the page itself lists them, so one added later is walked too.
       await t.page.goto(`${pro.base}/settings`);
-      const tabs = t.page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
-      await tabs.first().waitFor();
-      const names = (await tabs.allTextContents()).map((name) => name.trim());
-      expect(names.length).toBeGreaterThanOrEqual(13);
-      for (const name of names) {
-        await tabs.filter({ hasText: new RegExp(`^${name}$`) }).click();
+      await t.page.locator('.sections-link').first().waitFor({ state: 'attached' });
+      const sections = await t.page.locator('.sections-link').evaluateAll((links) => links.map((a) => [a.textContent?.trim() ?? '', a.getAttribute('href') ?? ''] as const));
+      expect(sections.length).toBeGreaterThanOrEqual(13);
+      for (const [name, href] of sections) {
+        if (href.startsWith('/studio/')) continue; // an overlay page: its own tests walk it
+        await t.page.goto(`${pro.base}${href}`);
+        await t.page.locator('.sections-link[aria-current="page"]', { hasText: new RegExp(`^${name}$`) }).waitFor({ state: 'attached' });
         await clean(`Settings › ${name}`);
       }
 

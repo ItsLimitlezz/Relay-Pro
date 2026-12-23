@@ -5,8 +5,8 @@
 import type { ServerObsStatus } from '@shared/server-obs';
 import { readVideoSettings, VERTICAL_OFF_QUESTION, VERTICAL_OFF_UNKNOWN_QUESTION, VIDEO_SETTINGS_TOO_OLD, type VideoSettings } from '@shared/video-settings';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { shellSettings } from '@shared/shell';
 import { describe, expect, it } from 'vitest';
-import { SETTINGS_INTRO } from '../SettingsPage';
 import { settingsTab, settingsTabs } from './settings-helpers';
 import { digits, encoderName, fpsLabel, fpsOptions, lockedNote, stopNeeded, videoChange, videoForm, videoFormErrors, withCurrent, PRESET_OPTIONS, type VideoForm } from './video-form';
 import { RECORDING_NEXT, RECORDING_QUALITY_ADVANCED, SOUND_AFTER_RESTART, VideoSettingsCard } from './VideoTab';
@@ -65,8 +65,9 @@ describe('Settings › Video is Relay Max\'s, where Relay Pro has OBS setup', ()
     expect(settingsTab('obs', false)).toBe('obs');
   });
 
-  it('Relay Pro\'s line under Settings still names OBS setup; Relay Max\'s Settings have no such line', () => {
-    expect(SETTINGS_INTRO).toContain('OBS');
+  it('Relay Pro\'s Settings have a group for OBS, where Relay Max\'s have one for the picture', () => {
+    expect(shellSettings('admin', true, 'pro').filter((s) => s.group === 'OBS').map((s) => s.id)).toEqual(['obs', 'transcoding']);
+    expect(shellSettings('admin', true, 'max').filter((s) => s.group === 'Picture').map((s) => s.id)).toEqual(['video', 'transcoding', 'health']);
   });
 });
 

@@ -7,7 +7,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { shellFiles, shellNav, shellSettings } from '@shared/shell';
 import { MainNav } from './AppShell';
-import { sectionAddress, SectionFrame, sectionGroups } from './SectionFrame';
+import { sectionAddress, SectionFrame, sectionGroups, sectionKind } from './SectionFrame';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 const library = shellFiles(true, 'max');
@@ -68,5 +68,18 @@ describe('the frame around a page of the Library or of Settings', () => {
     expect(sectionAddress('/settings', '?tab=users&profile=p2')).toBe('/settings?tab=users');
     expect(sectionAddress('/settings', '')).toBe('/settings?tab=general');
     expect(sectionAddress('/destinations', '?profile=p2')).toBe('/destinations');
+  });
+});
+
+describe('which frame a page gets (Relay Pro)', () => {
+  it('Assets is a tab of the Library while the Studio is on, and a page of its own while it is off', () => {
+    expect(sectionKind('/assets', true)).toBe('library');
+    expect(sectionKind('/assets', false)).toBeNull();
+  });
+
+  it('the other pages: the Library and Settings by their addresses, the rest none', () => {
+    expect(sectionKind('/library', true)).toBe('library');
+    expect(['/settings', '/destinations', '/accounts', '/profiles', '/profile'].map((p) => sectionKind(p, true))).toEqual(Array(5).fill('settings'));
+    expect(['/', '/chat', '/reports'].map((p) => sectionKind(p, true))).toEqual([null, null, null]);
   });
 });

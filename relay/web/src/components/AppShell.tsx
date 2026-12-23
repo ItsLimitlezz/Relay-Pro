@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { REPO_URL, SHELL_ASSETS_ID, SHELL_MEDIA_ID, SHELL_NAV, shellAccountLinks, shellCurrent, shellNav, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
+import { REPO_URL, shellAccountLinks, shellCurrent, shellNav, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
 import { EDITION, IS_MAX, PRODUCT_NAME } from '../edition';
 import type { Role, SessionStatus } from '@shared/types';
 import { VIDEO } from '@shared/words';
@@ -161,9 +161,8 @@ export function AppShell({ children, pending = null }: { children: ReactNode; pe
  * `children` come after the items (the small-screen footer: who is signed in, Log out).
  */
 export function MainNav({ items, currentPath, open, busy = false, children }: { items: readonly ShellNavItem[]; currentPath: string; open: boolean; busy?: boolean; children?: ReactNode }) {
-  // The page's own item, or in Relay Max the one it lives in (Chat is the Studio's). In Relay Pro
-  // Media has a tab that is Relay's own page (Assets).
-  const current = (shellCurrent(items, currentPath) ?? (currentPath === ASSETS_PATH ? items.find((item) => item.id === SHELL_MEDIA_ID) : undefined))?.id;
+  // The page's own item, or the one it lives in (Assets is the Library's, Destinations is Settings').
+  const current = shellCurrent(items, currentPath)?.id;
   return (
     <nav id="main-nav" className={cx('nav', open && 'is-open')} aria-label="Main" aria-busy={busy || undefined}>
       <div className="nav-inner">
@@ -186,8 +185,6 @@ export function MainNav({ items, currentPath, open, busy = false, children }: { 
 
 /** Relay Max: where OBS's licences and source are. */
 const SWITCHER_SOURCE_URL = 'https://github.com/ItsLimitlezz/ctd-obs';
-
-const ASSETS_PATH = SHELL_NAV.find((i) => i.id === SHELL_ASSETS_ID)?.href;
 
 /** "v0.1.0 · build d6b0c9e (Oct 17, 01:30)" — which server build is running, so tests name it. */
 export function versionLabel(v: VersionResponse): { version: string; build: string } {
@@ -311,9 +308,8 @@ export function LiveIndicator() {
 }
 
 /**
- * The account menu under the person's name. `links` come between "Account & security" and Log
- * out (shared/shell.ts shellAccountLinks: in Relay Pro the Studio's own Settings and Connections
- * pages for someone who has no Settings page); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
+ * The account menu under the person's name. `links` come before Log out (shared/shell.ts
+ * shellAccountLinks); each is a page load, in-app or the Studio's. `defaultOpen`: static renders, tests.
  */
 export function UserMenu({ username, role, links = [], onLogout, defaultOpen = false }: { username: string; role: string; links?: readonly ShellNavItem[]; onLogout: () => void; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -362,7 +358,7 @@ export function UserMenu({ username, role, links = [], onLogout, defaultOpen = f
             </div>
             <div className="muted small">{role === 'admin' ? 'Administrator' : 'Operator'}</div>
           </div>
-          {/* In Relay Max it is one of the links, as on every page that draws this menu from the shell's answer. */}
+          {/* It is one of the links, as on every page that draws this menu from the shell's answer. */}
           {!links.some((item) => item.id === 'profile') && (
             <Link to="/profile" className="menu-item" role="menuitem">
               Account &amp; security

@@ -222,16 +222,16 @@ read more. Never the reason of a problem.
 instead of its own brand and menu. It uses only `href`s that start with one `/` and have no
 backslash or control character, and sets labels as text. When the fetch fails (Overlay opened on
 its own port 4848, the owner's break-glass sign-in) it keeps its own header. Its own Settings and
-Connections pages are not items of the menu: they are two tabs (**Overlays**, **Connections**) of the
-product's one Settings page. The shell's `settings` is that page's row of tabs for this person,
-Relay's and these two in one order; both halves draw it under the title "Settings", each tab a link,
-and the menu marks Settings (the item with id `settings`) on all of them. Under Relay's header the
+Connections pages are not items of the menu: they are two sections (**Overlays**, **Connections**) of
+the product's one Settings. The shell's `settings` is the list of sections for this person, each
+with its `group`, Relay's and these two; both halves draw it beside the page, each section a link,
+and the menu marks Settings (the item with id `settings`, by its `covers`) on all of them. Under Relay's header the
 Studio's Settings page is one page with everything on it (addresses, templates, integrations, how
 the pages look, tokens, what is running), and the addresses its own tabs have (`#/settings/about`…)
 lead to that part of it, or say where in Relay the thing is. Someone who is not an admin has the two
-tabs alone and gets to them by **Settings** in the account menu (the shell's `account`), as their
-menu has no Settings item. In the same way `files` is the row of tabs of the one Media page: the
-Studio's Media and Relay's Assets, which is an item of the menu only while the Studio is off.
+and their own account, and gets to them by **Settings** in the menu, which everyone has. In the same
+way `files` is the row of tabs of the Library: the Studio's Overlays, Templates and Media, and
+Relay's Assets, which is an item of the menu only while the Studio is off.
 
 Live, Shows and Overlays are of the profile on screen (`overlay/src/ui/profile.js`): they show what
 it feeds (a stream's `profiles`), say "Profile: …" under the title, and have "Show N from other

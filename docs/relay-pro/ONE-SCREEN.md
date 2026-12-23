@@ -1,8 +1,9 @@
 # Relay Max: one screen runs the show
 
 Decided by Juan on 22 December 2026 after the first look at Relay Max: it felt like three programs
-listed in one menu. This is how Relay Max works instead. It holds for **Relay Max only**: Relay Pro
-(no video engine) keeps its menu and its pages exactly as they are. The rules of
+listed in one menu. This is how Relay Max works instead. The Studio screen and the first start are
+**Relay Max only** (Relay Pro has no video engine). The short menu, the Library and the one Settings
+are Relay Pro's too since 23 December 2026: see [Relay Pro](#relay-pro) below. The rules of
 [ONE-APP.md](ONE-APP.md) still hold (one name, "OBS" and "video", never the engine's own name).
 
 ## The menu: five items
@@ -63,6 +64,33 @@ camera (the ingest details to copy, and it waits until the camera arrives), choo
 goes (can be skipped), and you are in the Studio with a scene that already has the camera and one
 overlay in it. A clock starts as the time of day where the person is, so there is something to see. It
 can be skipped at every step and opened again from Settings.
+
+## Relay Pro
+
+Asked by Juan on 23 December 2026: Relay Max's menu and Settings were cleaner and easier to use than
+Relay Pro's twelve items and row of fifteen tabs, so Relay Pro has the same.
+
+| Item | Address | What it is | Replaces |
+|---|---|---|---|
+| **Dashboard** | `/` | As before | Dashboard |
+| **Live** | `/studio/#/live` | As before | Live |
+| **Chat** | `/chat` | As before | Chat |
+| **Shows** | `/studio/#/shows` | As before | Shows |
+| **Library** | `/library` | Overlays, Templates, Media and Assets, as tabs of one page | four menu items |
+| **Reports** | `/reports` | As before | Reports |
+| **Settings** | `/settings` | One Settings, its sections in a list beside the page | Settings, Destinations, Accounts, My account |
+
+- Relay Pro has no Studio screen to hold Live and Chat, so they stay items of the menu.
+- The sections of Settings are in the same groups as Relay Max's, with **OBS** (OBS setup,
+  Transcoding) where Relay Max has **Picture**: Streaming (Destinations, Accounts, Streaming
+  profiles, Spotify), OBS, Overlays (Overlays, Connections, Basic chat overlay), Server, You (My
+  account).
+- The menu is the same for everyone. Someone who is not an admin has a Settings too: the overlays'
+  two sections and their own account.
+- While the overlay pages are off there is no Library: Assets is an item of the menu, as before.
+- The Library has no Recordings (Relay Pro records in OBS). `/status`, `/recordings` and `/obs/`
+  are no addresses of Relay Pro's. An unknown address still opens the dashboard.
+- Every old address opens the page it always did.
 
 ## Who builds what (four branches into `studio`)
 

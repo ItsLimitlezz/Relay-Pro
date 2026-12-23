@@ -105,7 +105,7 @@ describe('buildApp + external API', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     // No Studio is bound to these services: Relay's own items only.
     expect(res.json()).toMatchObject({ brand: 'Relay Pro', user: { username: 'shell-admin', role: 'admin' }, studio: { enabled: false } });
-    expect(res.json<{ nav: { id: string }[] }>().nav.map((item) => item.id)).toEqual(['dashboard', 'chat', 'destinations', 'accounts', 'assets', 'reports', 'settings', 'profile']);
+    expect(res.json<{ nav: { id: string }[] }>().nav.map((item) => item.id)).toEqual(['dashboard', 'chat', 'assets', 'reports', 'settings']);
 
     // And the live side of the header, from the real orchestrators and pairing service.
     expect((await app.inject({ method: 'GET', url: '/api/pro/status' })).statusCode).toBe(401);
