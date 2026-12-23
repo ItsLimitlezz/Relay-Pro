@@ -87,7 +87,7 @@ test('where overlays are added is read from Relay Max\'s answer only, and only a
 });
 
 test('Relay Max: one button adds the overlay to OBS and says what happened; only the overlay\'s id is sent', opts, async (t) => {
-  const state = { asked: [], answer: { status: 200, body: { result: 'added', scene: 'Live', source: 'Overlay: chat' } } };
+  const state = { asked: [], answer: { status: 200, body: { result: 'added', scene: 'Live', source: 'chat' } } };
   const relay = await relayPro(t, ADMIN, { header: true, env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(true), routes: relayRoutes(state) });
   const made = relay.platform.overlays.create({ slug: 'chat', template: CHAT, settings: {} });
   const id = made.id;
@@ -127,7 +127,7 @@ test('Relay Max: one button adds the overlay to OBS and says what happened; only
   assert.doesNotMatch(JSON.stringify(state.asked), /key=|\/o\/|127\.0\.0\.1:4848/);
 
   // Pressed again: nothing is added twice, and the page says so.
-  state.answer = { status: 200, body: { result: 'already', scene: 'Live', source: 'Overlay: chat' } };
+  state.answer = { status: 200, body: { result: 'already', scene: 'Live', source: 'chat' } };
   await click(page);
   await page.waitFor(`${saidSomething} && /already/.test(document.querySelector("[data-switcher-result]").textContent)`, 20000);
   assert.equal((await card(page)).said.text, 'It is already in "Live" in OBS. Nothing was added. Open OBS');

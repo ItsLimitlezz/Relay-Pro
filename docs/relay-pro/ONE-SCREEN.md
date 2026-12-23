@@ -18,7 +18,9 @@ are Relay Pro's too since 23 December 2026: see [Relay Pro](#relay-pro) below. T
 
 Every old address keeps working (overlay addresses are permanent; a bookmark to `/chat`,
 `/destinations`, `/obs/` and so on still opens something sensible). The header is the same on every
-page: the same items, the same chips, the same height, on a desktop and on a phone.
+page: the same items, the same chips, the same height, on a desktop and on a phone. On a window wider
+than 1100 px it is one row of 48 px with the menu in it, so the picture gets the rest
+([STUDIO.md](STUDIO.md) → The page frame).
 
 What the old dashboard showed that the Studio does not (ingest details, the feed cards, numbers)
 is one click from the header's status chip, at `/status`.
@@ -29,7 +31,7 @@ OBS **is** the Studio (the owner, on the first build: "Advanced mode should be t
 default. This software is not for the faint of heart"). Relay's own controls are docks around it.
 
 ```
-[Relay Max] Studio Shows Library Reports Settings                       [Video running] [Offline]
+[Relay Max] Studio Shows Library Reports Settings      [Main v] [Video running] [Offline] [account]
 [Offline]            [Test mode] [Go live] [Record] [Recordings]          [Full OBS | Simple view]
 +-------------------------------------------------------------------+-----------------------------+
 |                                                                   | Overlays | Chat | Going to  |

@@ -15,7 +15,8 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe('Settings › General and the built-in tokens, in words', () => {
+// Each test loads both tabs anew: seconds on a busy machine.
+describe('Settings › General and the built-in tokens, in words', { timeout: 60_000 }, () => {
   it('Relay Pro: as they always were', async () => {
     const pro = await wordsAs('pro');
     expect(pro.ingest).toBe('Host OBS uses in the RTMP server URL.');

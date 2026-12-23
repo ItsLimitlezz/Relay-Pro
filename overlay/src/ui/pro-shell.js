@@ -305,6 +305,9 @@ export const BRAND_KEY = 'relaypro.brand';
 export const FRAME_KEY = 'skp.pro.frame';
 export const FRAME_VERSION = 1;
 export const BRANDS = ['Relay Pro', 'Relay Max'];
+// Relay Max's header is one row: its five items stand in the top bar (styles.css, "Relay Max: one
+// row"). The frame with nobody's menu in it yet knows only the product's name.
+export const oneRow = (shell) => (shell?.nav ? shell.edition === 'max' : shell?.brand === 'Relay Max');
 const underPath = (pathname) => String(pathname || '/').replace(/\/[^/]*$/, '') !== '';
 
 // The remembered frame as stored (a string), checked: { id, role, shell } or undefined.
@@ -497,7 +500,8 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
   };
   const links = nav.map((item) => ({ id: item.id, el: h('a.pro-nav-link', { href: hrefOf(landing(item)), dataset: { proItem: item.id } }, item.label) }));
 
-  // ---- the menu: a row under the top bar, a drop-down behind the menu button on a small screen
+  // ---- the menu: a row under the top bar (in Relay Max a part of the bar), a drop-down behind the
+  // menu button on a small screen
   const toggle = h('button.pro-icon-btn.pro-nav-toggle', { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', 'aria-controls': 'pro-nav' }, icon(MENU_ICON));
   const logoutSmall = logout ? h('button.pro-btn', { type: 'button', onclick: () => onLogout?.(logoutSmall) }, 'Log out') : null;
   const navEl = h('nav.pro-nav#pro-nav', { 'aria-label': 'Main' },
@@ -697,10 +701,11 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
       h('a.pro-brand', { href: HOME, 'aria-label': `${brand} home` },
         h('img', { src: ICON, alt: '', width: 26, height: 26 }),
         h('span.pro-brand-text', brand)),
+      oneRow(shell) ? navEl : null,
       switcher,
       h('div.pro-spacer'),
       userMenu),
-    navEl);
+    oneRow(shell) ? null : navEl);
   draw();
 
   // ---- the footer: "Relay Pro v0.2.120 · build d6b0c9e (Dec 10, 21:00) · API 1.22"
@@ -807,13 +812,15 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
 // height as the header that takes its place, so nothing moves when it does. It has header()'s
 // parts, and none of what a person can use.
 export function bareHeader(brand) {
+  const navEl = h('nav.pro-nav', { 'aria-label': 'Main', 'aria-busy': 'true' }, h('div.pro-nav-inner'));
   const el = h('header.pro-topbar', { dataset: { proFrame: 'bare' } },
     h('div.pro-topbar-inner',
       h('button.pro-icon-btn.pro-nav-toggle', { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', disabled: true }, icon(MENU_ICON)),
       h('a.pro-brand', { href: HOME, 'aria-label': `${brand} home` },
         h('img', { src: ICON, alt: '', width: 26, height: 26 }),
         h('span.pro-brand-text', brand)),
+      oneRow({ brand }) ? navEl : null,
       h('div.pro-spacer')),
-    h('nav.pro-nav', { 'aria-label': 'Main', 'aria-busy': 'true' }, h('div.pro-nav-inner')));
+    oneRow({ brand }) ? null : navEl);
   return { el, banners: h('div.pro-banners', { hidden: true }), footer: undefined, close() {}, setStatus() {}, live: () => undefined, mark() {}, stop() {} };
 }

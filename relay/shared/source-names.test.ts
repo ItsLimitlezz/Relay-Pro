@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isInternalName, knowsKind, plainSourceName, sourceGroup, sourceKindLabel, unversionedKind } from './source-names.js';
+import { isInternalName, knowsKind, overlaySourceName, plainSourceName, sourceGroup, sourceKindLabel, unversionedKind } from './source-names.js';
 
 /** GetInputKindList of the engine in Relay Max's image, versioned names included (read 22 December 2026). */
 const ENGINE_KINDS = [
@@ -40,8 +40,13 @@ describe('what a source is called', () => {
     expect(plainSourceName({ name: 'Ctd Relay Feed Source', kind: 'ctd_relay_feed_source', feedName: 'Stage camera' })).toBe('Stage camera');
     expect(plainSourceName({ name: 'Stage camera (Relay)', kind: 'ctd_relay_feed_source' })).toBe('Stage camera');
     expect(plainSourceName({ name: 'Camera 1 (camera)', kind: 'ctd_relay_feed_source' })).toBe('Camera 1');
-    expect(plainSourceName({ name: 'Overlay: takeover', kind: 'browser_source' })).toBe('takeover');
+    expect(plainSourceName({ name: 'Overlay: takeover', kind: 'browser_source' })).toBe('takeover'); // as Relay named them once
     expect(plainSourceName({ name: 'anything', kind: 'browser_source', overlayName: 'lower-third' })).toBe('lower-third');
+  });
+
+  it('an overlay\'s source is made under the overlay\'s own name, and says what it is only where that name is taken', () => {
+    expect([1, 2, 3, 4].map((attempt) => overlaySourceName('text-clock', attempt))).toEqual(['text-clock', 'text-clock (overlay)', 'text-clock (overlay 2)', 'text-clock (overlay 3)']);
+    expect(overlaySourceName('text-clock')).toBe('text-clock');
   });
 
   it('a name nobody gave becomes what it is', () => {
