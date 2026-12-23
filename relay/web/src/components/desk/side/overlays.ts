@@ -19,7 +19,7 @@ export interface OverlayRowUi {
   text: string | null;
 }
 
-const BY_HAND = "This scene has it as a source made by hand from the overlay's public address, which can't be relied on to draw here. Show puts it in properly.";
+const BY_HAND = "This scene has it as a source that can't be relied on to draw here, such as one made by hand from the overlay's public address. Show puts it in properly.";
 
 export function overlayRow(o: Pick<VideoOverlay, 'onProgram' | 'problem'>): OverlayRowUi {
   const onAir = o.onProgram === 'on-air';

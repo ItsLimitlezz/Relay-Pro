@@ -3,7 +3,7 @@
 // "ctd_relay_feed_source") that nobody should read.
 
 import type { DeskItemKind } from '../../../shared/desk.js';
-import { VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
+import { OVERLAY_SOURCE_KIND, VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
 
 /** The engine's source for a feed of Relay's. Its `feed` setting says which. */
 export const FEED_SOURCE = 'ctd_relay_feed_source';
@@ -65,6 +65,7 @@ const TYPES: Record<string, { kind: DeskItemKind; type: string }> = {
   slideshow: { kind: 'media', type: 'Pictures' },
   [MEDIA_SOURCE]: { kind: 'media', type: 'Clip or music' },
   [BROWSER_SOURCE]: { kind: 'other', type: 'Web page' },
+  [OVERLAY_SOURCE_KIND]: { kind: 'overlay', type: 'Overlay' },
   text_ft2_source: { kind: 'other', type: 'Text' },
   color_source: { kind: 'other', type: 'Colour' },
   ctd_live_audio_source: { kind: 'other', type: 'Sound' },
@@ -83,7 +84,7 @@ export function describeSource(source: EngineSource, cameraName: (slot: string) 
     const label = typeof source.settings.feed_label === 'string' ? source.settings.feed_label.trim() : '';
     return { name: (slot && cameraName(slot)) || label || ownName(source.name, 'Camera'), kind, type, slot };
   }
-  if (source.kind === BROWSER_SOURCE && (typeof source.settings[VIDEO_OVERLAY_MARK] === 'string' || isOverlayPage(source.settings.url))) {
+  if (source.kind === OVERLAY_SOURCE_KIND || (source.kind === BROWSER_SOURCE && (typeof source.settings[VIDEO_OVERLAY_MARK] === 'string' || isOverlayPage(source.settings.url)))) {
     return { name: ownName(source.name.replace(/^Overlay:\s*/, ''), 'Overlay'), kind: 'overlay', type: 'Overlay', slot: null };
   }
   // A file Relay added is called what the person called it in the Library, whatever that is.

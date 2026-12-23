@@ -19,12 +19,20 @@
 // scenes, and to give a source the overlay's address again after its key, its name or the Studio's
 // port changed (repairOverlaySources). A source without the mark is a person's own and is never
 // changed.
+//
+// AN ENGINE WITH AN OVERLAY SOURCE OF ITS OWN (kind OVERLAY_SOURCE_KIND; docs/relay-pro/OBS.md) is
+// given the overlay's id and nothing else: that source asks Relay for the address itself
+// (overlay-render.ts), so a new key, name or port is no business of the repair. Such a source counts
+// as its overlay by the id in its settings, whoever made it. A browser source with Relay's mark, made
+// by an engine from before, still counts too: it is used and repaired as ever, never swapped or
+// made a second time. An engine that doesn't list the kind gets browser sources, as always.
 
 import crypto from 'node:crypto';
 import http from 'node:http';
 import type { FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import {
+  OVERLAY_SOURCE_KIND,
   VIDEO_OVERLAY_MARK,
   type VideoOverlay,
   type VideoOverlayHideResponse,
@@ -78,10 +86,10 @@ export function studioCallerFor(studio: Studio, req: Pick<FastifyRequest, 'user'
   });
 }
 
-/** Relay itself asks, with nobody signed in (the repair): read-only, as a Relay token with `studio:read` would. */
-export function studioCallerForRelay(studio: Studio): StudioCaller {
+/** Relay itself asks, with nobody signed in (the repair, the engine's own sources): read-only, as a Relay token with `studio:read` would. The Studio counts requests by `id`. */
+export function studioCallerForRelay(studio: Studio, id = 'relay-video-overlays'): StudioCaller {
   return (path) => ({
-    ...(studio.identity.headersForToken?.({ id: 'relay-video-overlays', name: 'Relay (video)', level: 'read' }, 'GET', path) ?? {}),
+    ...(studio.identity.headersForToken?.({ id, name: 'Relay (video)', level: 'read' }, 'GET', path) ?? {}),
     'x-forwarded-for': LOOPBACK,
     'x-forwarded-proto': 'http',
     'x-forwarded-host': `${LOOPBACK}:${studio.config.port}`,
@@ -132,7 +140,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 const size = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 16384 ? v : null);
 
 /** One canvas of an overlay as the Studio has it. `target` and the scenes' targets hold the key. */
-interface OverlayCanvas {
+export interface OverlayCanvas {
   id: string;
   width: number | null;
   height: number | null;
@@ -197,10 +205,46 @@ export async function readStudioOverlay(studio: Studio, caller: StudioCaller, id
   if (about.status === 404) return null;
   if (about.status !== 200 || !isObject(about.json)) throw new StudioUnavailable(about.status === 403 ? 'You may not read overlays.' : 'Overlays answered with something Relay can\'t read.');
   if (about.json.id !== id || typeof about.json.slug !== 'string') return null;
+  const canvases = await readOverlayCanvases(studio, caller, id);
+  return canvases && { id, name: about.json.slug, canvases, problem: problemOf(about.json.status) };
+}
+
+/** An overlay's canvases with their addresses (they hold its key), in its template's order; null when there is no such overlay. */
+export async function readOverlayCanvases(studio: Studio, caller: StudioCaller, id: string): Promise<OverlayCanvas[] | null> {
+  if (!OVERLAY_ID_RE.test(id)) return null;
   const urls = await studioGet(studio, caller, `/api/v1/overlays/${id}/url`);
   if (urls.status === 404) return null;
   if (urls.status !== 200) throw new StudioUnavailable(urls.status === 403 ? 'You may not read overlays.' : 'Overlays answered with something Relay can\'t read.');
-  return { id, name: about.json.slug, canvases: readCanvases(urls.json), problem: problemOf(about.json.status) };
+  return readCanvases(urls.json);
+}
+
+/** An overlay as the Studio's list has it. */
+export interface StudioItem {
+  id: string;
+  name: string;
+  /** Goes up with every change of it: its key, its name, its settings, its template. */
+  rev: number;
+  /** `<id>@<version>`. */
+  template: string;
+  problem: string | null;
+}
+
+/** The Studio's overlays, at most `max`. No address, no key. */
+export async function listStudioItems(studio: Studio, caller: StudioCaller, max: number): Promise<StudioItem[]> {
+  const found: StudioItem[] = [];
+  let cursor = '';
+  while (found.length < max) {
+    const page = await studioGet(studio, caller, `/api/v1/overlays?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    if (page.status !== 200 || !isObject(page.json) || !Array.isArray(page.json.items)) throw new StudioUnavailable(page.status === 403 ? 'You may not read overlays.' : 'Overlays answered with something Relay can\'t read.');
+    for (const item of page.json.items) {
+      if (!isObject(item) || typeof item.id !== 'string' || !OVERLAY_ID_RE.test(item.id) || typeof item.slug !== 'string') continue;
+      const t = isObject(item.template) ? item.template : {};
+      found.push({ id: item.id, name: item.slug, rev: typeof item.rev === 'number' ? item.rev : 0, template: `${String(t.id)}@${String(t.version)}`, problem: problemOf(item.status) });
+    }
+    if (typeof page.json.next !== 'string' || !page.json.next) break;
+    cursor = page.json.next;
+  }
+  return found.slice(0, max);
 }
 
 /** A template version's size is asked once and kept this long: the list is then one request, not one per overlay. */
@@ -212,20 +256,7 @@ export type ListedOverlay = Omit<VideoOverlay, 'onProgram'>;
 
 /** Every overlay of the Studio, by name, with the size the engine would get. No address, no key. */
 export async function listStudioOverlays(studio: Studio, caller: StudioCaller, now: () => number = Date.now): Promise<ListedOverlay[]> {
-  const found: { id: string; name: string; template: string; problem: string | null }[] = [];
-  let cursor = '';
-  while (found.length < MAX_OVERLAYS) {
-    const page = await studioGet(studio, caller, `/api/v1/overlays?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    if (page.status !== 200 || !isObject(page.json) || !Array.isArray(page.json.items)) throw new StudioUnavailable(page.status === 403 ? 'You may not read overlays.' : 'Overlays answered with something Relay can\'t read.');
-    for (const item of page.json.items) {
-      if (!isObject(item) || typeof item.id !== 'string' || !OVERLAY_ID_RE.test(item.id) || typeof item.slug !== 'string') continue;
-      const t = isObject(item.template) ? item.template : {};
-      found.push({ id: item.id, name: item.slug, template: `${String(t.id)}@${String(t.version)}`, problem: problemOf(item.status) });
-    }
-    if (typeof page.json.next !== 'string' || !page.json.next) break;
-    cursor = page.json.next;
-  }
-  const list = found.slice(0, MAX_OVERLAYS);
+  const list = await listStudioItems(studio, caller, MAX_OVERLAYS);
   // An overlay's size is its template version's, and it comes with the addresses: asked once per
   // template version (a few at a time, each one short loopback request), then kept for a while.
   const kept = sizes.get(studio) ?? new Map<string, { width: number | null; height: number | null; at: number }>();
@@ -331,7 +362,7 @@ export class OverlayHasNoPage extends Error {
   }
 }
 
-const loopbackUrl = (port: number, target: string): string => `http://${LOOPBACK}:${port}${target}`;
+export const loopbackUrl = (port: number, target: string): string => `http://${LOOPBACK}:${port}${target}`;
 
 /** What says which page of an overlay an address is: its canvas and the scene it stays on. Never the key or the name. */
 function shapeOf(target: string): string {
@@ -356,20 +387,39 @@ function sameShape(overlay: StudioOverlay, url: string): string | null {
   return targets.find((t) => shapeOf(t) === have) ?? landscapeOf(overlay.canvases)?.target ?? null;
 }
 
-interface BrowserInput {
+/** A source of the engine that shows an overlay, or may: a browser source, or one of the engine's own Overlay kind. */
+interface OverlayInput {
   name: string;
-  /** The overlay's id Relay wrote on it, or null: not one Relay made. */
+  /** The engine's own Overlay kind: it has an overlay's id, and no address. */
+  own: boolean;
+  /** The overlay's id: Relay's mark on a browser source it made, or the one an Overlay source is set to. Null: neither. */
   mark: string | null;
+  /** A browser source's address; '' for an Overlay source. */
   url: string;
+  /** The canvas an Overlay source is set to; '' for the first landscape one, and for a browser source. */
+  canvas: string;
 }
 
-/** The engine's browser sources (or those of them named in `only`), each with its mark and its address. */
-async function browserInputs(ask: ObsAsk, only?: ReadonlySet<string>): Promise<BrowserInput[]> {
+/** Whether this engine has an Overlay source of its own. One from before it says no by not listing it. */
+async function hasOverlayKind(ask: ObsAsk): Promise<boolean> {
+  try {
+    const kinds = (await ask('GetInputKindList', { unversioned: true })).inputKinds;
+    return Array.isArray(kinds) && kinds.includes(OVERLAY_SOURCE_KIND);
+  } catch (err) {
+    if (err instanceof ObsWsRefused) return false;
+    throw err;
+  }
+}
+
+/** The engine's browser and Overlay sources (or those of them named in `only`), each with the overlay it is for. */
+async function overlayInputs(ask: ObsAsk, only?: ReadonlySet<string>): Promise<OverlayInput[]> {
   const list = (await ask('GetInputList')).inputs;
-  const out: BrowserInput[] = [];
+  const out: OverlayInput[] = [];
   for (const input of Array.isArray(list) ? list : []) {
     if (!isObject(input) || typeof input.inputName !== 'string') continue;
-    if (input.inputKind !== BROWSER_SOURCE && input.unversionedInputKind !== BROWSER_SOURCE) continue;
+    const is = (kind: string): boolean => input.inputKind === kind || input.unversionedInputKind === kind;
+    const own = is(OVERLAY_SOURCE_KIND);
+    if (!own && !is(BROWSER_SOURCE)) continue;
     if (only && !only.has(input.inputName)) continue;
     if (out.length >= MAX_INPUTS) break;
     let settings: unknown;
@@ -380,8 +430,14 @@ async function browserInputs(ask: ObsAsk, only?: ReadonlySet<string>): Promise<B
       throw err;
     }
     const s = isObject(settings) ? settings : {};
-    const mark = s[VIDEO_OVERLAY_MARK];
-    out.push({ name: input.inputName, mark: typeof mark === 'string' && OVERLAY_ID_RE.test(mark) ? mark : null, url: typeof s.url === 'string' ? s.url : '' });
+    const mark = own ? s.overlay_id : s[VIDEO_OVERLAY_MARK];
+    out.push({
+      name: input.inputName,
+      own,
+      mark: typeof mark === 'string' && OVERLAY_ID_RE.test(mark) ? mark : null,
+      url: !own && typeof s.url === 'string' ? s.url : '',
+      canvas: own && typeof s.canvas === 'string' ? s.canvas : '',
+    });
   }
   return out;
 }
@@ -404,7 +460,8 @@ export interface AddedToScene {
 }
 
 /**
- * Puts the overlay into a scene of the engine as a browser source at its own size, on top:
+ * Puts the overlay into a scene of the engine, on top, as the engine's own Overlay source where it
+ * has one, else as a browser source at the overlay's own size:
  * `scene` when given (one of the engine's landscape scenes, by its name; SceneNotFound otherwise),
  * else the scene that is on air. If the scene has it already nothing is added. A source Relay made
  * for this overlay in another scene is used again here, not made a second time.
@@ -457,19 +514,28 @@ async function addNow(obs: Obs, studioPort: number, overlay: StudioOverlay, scen
   return withObsWs(obs, async (ask) => {
     const open = await openScene(ask, scene);
     const here = new Set(open.items.map((i) => i.source));
-    const inputs = await browserInputs(ask);
-    const byHand = inputs.find((i) => i.mark === null && here.has(i.name) && showsPage(i.url, canvas.target));
-    return putInScene(ask, studioPort, overlay, canvas, open, inputs, byHand?.name ?? null);
+    const own = await hasOverlayKind(ask);
+    const inputs = await overlayInputs(ask);
+    const byHand = inputs.find((i) => !i.own && i.mark === null && here.has(i.name) && showsPage(i.url, canvas.target));
+    return putInScene(ask, studioPort, overlay, canvas, open, inputs, own, byHand?.name ?? null);
   });
 }
 
-/** The overlay into this open scene, as Relay's own source, unless that or `instead` (a person's own source for it) is there. */
-async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverlay, canvas: OverlayCanvas, open: OpenScene, inputs: readonly BrowserInput[], instead: string | null): Promise<AddedToScene> {
+/**
+ * The overlay into this open scene, unless a source for it or `instead` (a person's own browser
+ * source) is there. `own`: the engine has an Overlay source of its own, and a new one is of that kind.
+ */
+async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverlay, canvas: OverlayCanvas, open: OpenScene, inputs: readonly OverlayInput[], own: boolean, instead: string | null): Promise<AddedToScene> {
   const url = loopbackUrl(studioPort, canvas.target);
   const { name: sceneName, inScene, items } = open;
-  const mine = inputs.find((i) => i.mark === overlay.id);
-  // Relay's own source keeps the overlay's address as it is now (its key may have changed).
-  if (mine && mine.url !== url) await ask('SetInputSettings', { inputName: mine.name, inputSettings: { url }, overlay: true });
+  // The source for it that is here already, else one from another scene. An Overlay source somebody
+  // set to another canvas (a tall one) is this overlay where it is, and isn't taken from there; one
+  // left in an engine without the kind draws nothing and doesn't count.
+  const ones = inputs.filter((i) => i.mark === overlay.id && (own || !i.own));
+  const mine =
+    ones.find((i) => items.some((item) => item.source === i.name)) ?? ones.find((i) => i.own && (i.canvas === '' || i.canvas === canvas.id)) ?? ones.find((i) => !i.own);
+  // A browser source Relay made keeps the overlay's address as it is now (its key may have changed).
+  if (mine && !mine.own && mine.url !== url) await ask('SetInputSettings', { inputName: mine.name, inputSettings: { url }, overlay: true });
   if (mine && items.some((i) => i.source === mine.name)) return { result: 'already', scene: sceneName, source: mine.name };
   if (instead) return { result: 'already', scene: sceneName, source: instead };
 
@@ -481,18 +547,20 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
   } else {
     let width = canvas.width;
     let height = canvas.height;
-    if (width === null || height === null) {
+    if (!own && (width === null || height === null)) {
       // A template that names no size fills the picture.
       const video = await ask('GetVideoSettings').catch(() => ({}) as Record<string, unknown>);
       width = size(video.baseWidth) ?? 1920;
       height = size(video.baseHeight) ?? 1080;
     }
-    const inputSettings = { url, width, height, [VIDEO_OVERLAY_MARK]: overlay.id };
+    // An engine's own Overlay source is told which overlay, and never an address.
+    const inputKind = own ? OVERLAY_SOURCE_KIND : BROWSER_SOURCE;
+    const inputSettings = own ? { overlay_id: overlay.id } : { url, width, height, [VIDEO_OVERLAY_MARK]: overlay.id };
     // A name is one source's in the whole engine: taken by something else, the next one is tried.
     for (let n = 1; ; n++) {
       source = n === 1 ? `Overlay: ${overlay.name}` : `Overlay: ${overlay.name} ${n}`;
       try {
-        sceneItemId = (await ask('CreateInput', { ...inScene, inputName: source, inputKind: BROWSER_SOURCE, inputSettings, sceneItemEnabled: true })).sceneItemId;
+        sceneItemId = (await ask('CreateInput', { ...inScene, inputName: source, inputKind, inputSettings, sceneItemEnabled: true })).sceneItemId;
         break;
       } catch (err) {
         if (!(err instanceof ObsWsRefused) || err.code !== OBS_STATUS.alreadyExists || n >= 9) throw err;
@@ -528,13 +596,16 @@ function pageOf(url: string, studioPort: number): { name: string; local: boolean
   }
 }
 
-/** The items of an open scene that show this overlay, bottom first. `draws` is false for a person's own source at any other address. */
-function itemsOf(open: OpenScene, inputs: readonly BrowserInput[], studioPort: number, overlay: Wanted): (OpenScene['items'][number] & { draws: boolean })[] {
+/**
+ * The items of an open scene that show this overlay, bottom first. `draws` is false for a person's
+ * own source at any other address, and for an Overlay source in an engine that has no such kind (`own`).
+ */
+function itemsOf(open: OpenScene, inputs: readonly OverlayInput[], studioPort: number, overlay: Wanted, own: boolean): (OpenScene['items'][number] & { draws: boolean })[] {
   const by = new Map(inputs.map((i) => [i.name, i]));
   return open.items.flatMap((item) => {
     const input = by.get(item.source);
     if (!input) return [];
-    if (input.mark !== null) return input.mark === overlay.id ? [{ ...item, draws: true }] : [];
+    if (input.own || input.mark !== null) return input.mark === overlay.id ? [{ ...item, draws: own || !input.own }] : [];
     const page = pageOf(input.url, studioPort);
     return page && page.name === overlay.name ? [{ ...item, draws: page.local }] : [];
   });
@@ -550,8 +621,10 @@ function onProgramOf(items: readonly { enabled: boolean; draws: boolean }[]): Vi
 export function overlaysOnProgram<T extends ListedOverlay>(obs: Obs, studioPort: number, overlays: readonly T[]): Promise<{ scene: string; overlays: (T & { onProgram: VideoOverlayOnProgram })[] }> {
   return readObsWs(obs, async (ask) => {
     const open = await openScene(ask);
-    const inputs = open.items.length > 0 ? await browserInputs(ask, new Set(open.items.map((i) => i.source))) : [];
-    return { scene: open.name, overlays: overlays.map((o) => ({ ...o, onProgram: onProgramOf(itemsOf(open, inputs, studioPort, o)) })) };
+    const inputs = open.items.length > 0 ? await overlayInputs(ask, new Set(open.items.map((i) => i.source))) : [];
+    // Asked only when it says something: whether an Overlay source that is there can draw.
+    const own = inputs.some((i) => i.own) && (await hasOverlayKind(ask));
+    return { scene: open.name, overlays: overlays.map((o) => ({ ...o, onProgram: onProgramOf(itemsOf(open, inputs, studioPort, o, own)) })) };
   });
 }
 
@@ -567,21 +640,22 @@ export function showOverlayOnProgram(obs: Obs, studioPort: number, overlay: Stud
       const canvas = landscapeOf(overlay.canvases);
       if (!canvas) throw new OverlayHasNoPage();
       const open = await openScene(ask);
-      const inputs = await browserInputs(ask);
-      const items = itemsOf(open, inputs, studioPort, overlay);
+      const own = await hasOverlayKind(ask);
+      const inputs = await overlayInputs(ask);
+      const items = itemsOf(open, inputs, studioPort, overlay, own);
       const drawing = items.filter((i) => i.draws);
       const on = drawing.find((i) => i.enabled);
       let done: VideoOverlayShowResponse;
       if (on) done = { result: 'already', scene: open.name, source: on.source };
       else if (drawing.length > 0) {
         const top = drawing[drawing.length - 1]!;
-        // Relay's own source gets the overlay's address as it is now before anyone sees it.
+        // A browser source Relay made gets the overlay's address as it is now before anyone sees it.
         const input = inputs.find((i) => i.name === top.source);
-        const target = input && input.mark !== null ? sameShape(overlay, input.url) : null;
+        const target = input && !input.own && input.mark !== null ? sameShape(overlay, input.url) : null;
         if (input && target && input.url !== loopbackUrl(studioPort, target)) await ask('SetInputSettings', { inputName: input.name, inputSettings: { url: loopbackUrl(studioPort, target) }, overlay: true });
         await ask('SetSceneItemEnabled', { ...open.inScene, sceneItemId: top.id, sceneItemEnabled: true });
         done = { result: 'shown', scene: open.name, source: top.source };
-      } else done = await putInScene(ask, studioPort, overlay, canvas, open, inputs, null);
+      } else done = await putInScene(ask, studioPort, overlay, canvas, open, inputs, own, null);
       for (const i of items) if (!i.draws && i.enabled) await ask('SetSceneItemEnabled', { ...open.inScene, sceneItemId: i.id, sceneItemEnabled: false });
       return done;
     }),
@@ -597,7 +671,7 @@ export function hideOverlayOnProgram(obs: Obs, studioPort: number, overlay: Want
   return oneAtATime(obs, () =>
     withObsWs(obs, async (ask) => {
       const open = await openScene(ask);
-      const items = itemsOf(open, await browserInputs(ask, new Set(open.items.map((i) => i.source))), studioPort, overlay);
+      const items = itemsOf(open, await overlayInputs(ask, new Set(open.items.map((i) => i.source))), studioPort, overlay, true);
       const on = items.filter((i) => i.enabled);
       for (const i of on) await ask('SetSceneItemEnabled', { ...open.inScene, sceneItemId: i.id, sceneItemEnabled: false });
       const first = on[on.length - 1] ?? items[items.length - 1];
@@ -609,11 +683,12 @@ export function hideOverlayOnProgram(obs: Obs, studioPort: number, overlay: Want
 /**
  * Gives every source Relay made (the mark) the address its overlay has now, where it differs: after
  * a new key, another name, or another port of the Studio. Only the address is set; the rest of the
- * source's settings stay. A source without the mark is never touched, and neither is one whose
+ * source's settings stay. A source without the mark is never touched (the engine's own Overlay
+ * sources least of all: they have no address), and neither is one whose
  * overlay is gone or can't be read right now. Resolves with how many were changed.
  */
 export async function repairOverlaySources(obs: Obs, studioPort: number, overlayOf: (id: string) => Promise<StudioOverlay | null>): Promise<number> {
-  const marked = (await withObsWs(obs, (ask) => browserInputs(ask))).filter((i) => i.mark !== null);
+  const marked = (await withObsWs(obs, (ask) => overlayInputs(ask))).filter((i) => !i.own && i.mark !== null);
   const changes: { name: string; url: string }[] = [];
   const known = new Map<string, StudioOverlay | null>();
   for (const input of marked) {

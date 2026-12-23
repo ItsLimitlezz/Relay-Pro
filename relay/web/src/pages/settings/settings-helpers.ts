@@ -340,6 +340,11 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
     label: 'Set up overlays and shows',
     help: 'Everything “Run shows and overlays” gives, and the set-up: templates, media and connections. Never accounts or tokens. Only for tools you trust.',
   },
+  // Never offered: only a token Relay issues to its own program has it, and it is listed with it.
+  'overlays:render': {
+    label: 'Draw the overlays',
+    help: 'For the program on this server that draws the overlays. No other token can have it.',
+  },
   'reports:read': {
     label: 'Read stream reports',
     help: 'Past streams: viewers over time, chat counts, events, exports, and who chatted, joined or watched the most (names and counts, never message text). Only for apps you trust with your audience.',

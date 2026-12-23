@@ -300,6 +300,8 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   scene of the vertical canvas can have the same name and is never chosen or guessed. (A
   `sceneUuid` may join `scene` later; it is not taken today.)
 
+An engine with an Overlay source of its own gets that instead of a browser source: the next section.
+
 **When an overlay's address changes** (a new key, another name, another `OVERLAY_PORT`), Relay
 gives its own sources the new one: `SetInputSettings` with only `url` and `overlay: true`, so
 every other setting of the source stays. It looks:
@@ -309,7 +311,8 @@ every other setting of the source stays. It looks:
   two seconds later;
 - and every ten minutes on the engine's health read, for what neither shows.
 
-There is no timer of its own. A source without the mark is never changed. A source whose overlay
+There is no timer of its own. A source without the mark is never changed, and neither is one of the
+engine's own Overlay kind (it has no address). A source whose overlay
 was deleted is left alone. A source that shows one scene or one canvas of the overlay keeps
 showing that one.
 
@@ -329,6 +332,92 @@ Tests: `relay/server/src/http/routes/system-video-overlays.test.ts` (Relay as `m
 the real Overlay as the Studio, a pretend engine behind `api/obs-fake`), `shell.test.ts`,
 `relay/server/src/api/obs-builtin.test.ts`, and for the Studio's side
 `overlay/test/ui-switcher-add.test.js` (Chromium) and `overlay/test/relay-max-share.test.js`.
+
+## The engine's own Overlay source
+
+The contract between Relay and the engine (CTD OBS) for overlays as a source of their own. Relay's
+side is built (`relay/server/src/studio/overlay-render.ts`, `video-overlays.ts`,
+`relay/server/src/api/v1-video-overlays.ts`). An engine that does not have the kind yet works as
+before, with browser sources.
+
+**The kind** (the engine's side): `ctd_overlay_source`, called "Overlay", registered only when Relay
+runs the engine (supervised mode). Its settings:
+
+| Setting | What it is |
+| --- | --- |
+| `overlay_id` | The overlay's id (`[A-Za-z0-9_-]`, 1 to 64 characters) |
+| `canvas` | A canvas of that overlay. Empty or absent: the first landscape one (`width` at least `height`, both known), and when there is none, the first in the list |
+| `overlay_name` | A label the engine keeps for itself. Relay never writes it and never reads it |
+
+It never holds an address, and Relay never sends it one.
+
+**What Relay does with it**
+
+- It asks `GetInputKindList` (`unversioned: true`) on the connection it is about to use for a change.
+  Not listed, or the request is not known: an engine from before the kind, which gets the marked
+  browser source of the section above.
+- Listed: a new source is `CreateInput { inputKind: "ctd_overlay_source", inputSettings: { overlay_id } }`,
+  on top of the scene, named `Overlay: <name>` as ever. No size: the source takes it from the canvas.
+- An overlay is found in a scene by the kind and `overlay_id`, whoever made the source and whatever it
+  is called, or by the old mark. **A marked browser source still counts as its overlay**: it is shown,
+  hidden, used in other scenes and repaired, never swapped and never made a second time.
+- A source of the kind that is set to another canvas than the landscape one counts as its overlay in
+  the scene it is in, and is not put into another scene by Relay.
+- Relay never writes a setting of such a source after making it. The repair leaves it alone.
+- A source of the kind in an engine that doesn't list it (an older image put back) draws nothing: the
+  list says `not-drawing`, and **Show** adds a browser source and hides that one.
+
+**Where the engine reads the addresses: `GET /api/v1/video/overlays`** on Relay's internal link, with
+the engine's built-in token (`Authorization: Bearer`):
+
+```json
+{ "overlays": [
+  { "id": "ovl_...", "name": "lower-third", "problem": null,
+    "canvases": [ { "id": "main", "width": 1920, "height": 1080,
+                    "url": "http://127.0.0.1:<overlay port>/o/lower-third?key=..." } ] } ] }
+```
+
+- `problem` is `null`, or why the overlay can't draw, in words for a person. Its `canvases` may then
+  still have an entry, with `width` and `height` `null`.
+- `url` is always at `127.0.0.1` and the overlay half's own port, written by Relay, over plain http.
+  `width` and `height` may be `null`. A canvas `id` is the one the overlay's template gives it, so it
+  is the same after a restart. The order is the template's.
+- At most 500 overlays. What is past it is left out. (The list for people stops at 400.)
+- An `overlay_id` that is not in a `200` answer has been deleted.
+
+| Status | When |
+| --- | --- |
+| `503`, `code: "overlays_unavailable"` | The overlay half is off, starting, restarting, or did not answer. `error` is a sentence for a person. Keep what is on screen and ask again on the event (or after `Retry-After`) |
+| `403`, `code: "internal_only"` | Any other token, whatever its scopes, and the right one on any other port |
+| `403`, `code: "missing_scope"` | The right token without `overlays:render` |
+| `401` | No token, or one that is not known. A signed-in browser is nobody here |
+| `404` | Relay Pro |
+
+Errors have the fields of every `/api/v1` error (`type`, `title`, `status`, `detail`, `code`); the
+`503` has `error` too, with the same sentence as `detail`.
+
+**This answer holds every overlay's key.** It is `no-store`, has no CORS header, and is in no log. The
+token is known by its id, not by its name or scopes. The scope `overlays:render` is not among those a
+page offers (`BUILTIN_ONLY_SCOPES` in `relay/shared/types.ts`): a token a person makes, pairing and a
+scope upgrade can't have it. The engine gets it at its next start.
+
+**When to read it again: the event `video.overlays.changed`** on `GET /api/v1/events` of the internal
+link, for the same token only (to every other token there is no such type). Its `data` is `{}`. It is
+sent when an overlay's key, name, size, canvases or problem changes, when one is made or deleted, and
+when the overlay half is back after it was gone, on the same port or another one. Not for a change of
+an overlay's settings: its page hears of that itself.
+
+- Within about a second for an overlay that is shared through Relay's hub, within about five seconds
+  for one that is not.
+- Relay watches the overlays only while such a stream is open. What changed meanwhile is said when
+  the engine listens again. So: open the stream, then read the answer, then read it again at each
+  event. A `system.reset` on the stream means the same: read it again.
+- One event can stand for several changes, and may come when nothing differs any more.
+
+Not tried against a real engine with the kind: there is none yet. Tests:
+`relay/server/src/api/v1-video-overlays.test.ts` (the answer, every refusal, the event) and
+`relay/server/src/http/routes/system-video-overlays-own.test.ts` (a pretend engine with the kind, one
+without it, and one that lost it).
 
 ## The Studio's scenes, screens and sound
 
@@ -546,7 +635,8 @@ CTD OBS needs no pairing. While it is switched on, Relay gives it a connection o
 
 - **A token**, "Relay Max video (built in)", with what pairing gives the CTD OBS plugin
   (`status:read`, `chat:read`, `ingest:read`, `apps:read`, `apps:write`, `obs:write`, `show:read`,
-  `show:write`, `show:secrets`, `feeds:watch`). Relay issues it, or reuses it, each time CTD OBS
+  `show:write`, `show:secrets`, `feeds:watch`) and `overlays:render`, which no other token can have
+  (The engine's own Overlay source). Relay issues it, or reuses it, each time CTD OBS
   starts, and writes it to the file above. Settings → API shows it as **built in**, without
   Revoke. It works on Relay's internal link only (403 `internal_only` anywhere else), and it is
   the only token that can register the app id `ctd-obs-server`. It cannot start a show, turn auto

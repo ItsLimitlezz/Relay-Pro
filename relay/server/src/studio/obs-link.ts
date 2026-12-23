@@ -59,11 +59,12 @@ import { SWITCHER, VIDEO } from '../../../shared/words.js';
 export const OBS_TOKEN_FILE = 'relay-internal.token';
 /**
  * What pairing gives the CTD OBS plugin today (docs/API.md §9.4 and §14: status, chat, ingest, the
- * hub, OBS events and show profiles; `feeds:watch` is what it asks for its dock's live preview).
+ * hub, OBS events and show profiles; `feeds:watch` is what it asks for its dock's live preview), and
+ * `overlays:render`, which no other token can have: where its Overlay sources draw from.
  * Not `obs:control` (it is the OBS that is controlled), `reports:read` or `system:admin`. No scope
  * here starts a show, changes auto go-live or reaches /obs/: no token can.
  */
-export const OBS_LINK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'show:read', 'show:write', 'show:secrets', 'feeds:watch'];
+export const OBS_LINK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'show:read', 'show:write', 'show:secrets', 'feeds:watch', 'overlays:render'];
 /** Settings key: `{ profileId }`, the profile an admin chose for the CTD OBS on this server. */
 export const OBS_PROFILE_SETTING = 'relayPro.obs.profile';
 /** Settings key: `{ profileId }`, the profile whose inputs Relay marked when server mode was switched on. No row while it is off. */

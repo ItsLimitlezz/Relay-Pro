@@ -1,7 +1,7 @@
 // `types=` filters (comma-separated globs) and scope checks for event streams.
 
 import type { ApiScope } from '../../../shared/types.js';
-import { EVENT_SCOPES, EVENT_TYPES, OPT_IN_EVENT_TYPES, type ApiEventType } from './types.js';
+import { EVENT_SCOPES, EVENT_TYPES, INTERNAL_EVENT_TYPES, OPT_IN_EVENT_TYPES, type ApiEventType } from './types.js';
 
 const GLOB_RE = /^[a-z*]+(?:\.[a-z*]+)*$/;
 const MAX_GLOBS = 20;
@@ -41,7 +41,7 @@ export function globMatch(glob: string, s: string): boolean {
 
 /** Event types a token may receive (system.reset is a control frame everyone gets). */
 export function scopeTypes(scopes: readonly ApiScope[]): Set<ApiEventType> {
-  return new Set(EVENT_TYPES.filter((t) => {
+  return new Set([...EVENT_TYPES, ...INTERNAL_EVENT_TYPES].filter((t) => {
     const scope = EVENT_SCOPES[t];
     return scope === null || scopes.includes(scope);
   }));
@@ -66,7 +66,8 @@ export function resolveTypes(raw: unknown, scopes: readonly ApiScope[]): TypeFil
     }
   }
   const patterns = globs.map((g) => g.replace(/\*+/g, '*'));
-  const requested = EVENT_TYPES.filter((t) => t !== 'system.reset' && patterns.some((p) => (OPT_IN_EVENT_TYPES.has(t) ? p === t : globMatch(p, t))));
+  // Relay's own events are types only to a token that has them.
+  const requested = [...EVENT_TYPES, ...INTERNAL_EVENT_TYPES.filter((t) => allowed.has(t))].filter((t) => t !== 'system.reset' && patterns.some((p) => (OPT_IN_EVENT_TYPES.has(t) ? p === t : globMatch(p, t))));
   if (requested.length === 0) return { ok: false, status: 400, code: 'invalid', detail: 'types matches no event type' };
   const granted = requested.filter((t) => allowed.has(t));
   if (granted.length === 0) {

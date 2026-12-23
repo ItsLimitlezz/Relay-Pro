@@ -34,6 +34,7 @@ import type { AppServices } from '../../services.js';
 import { obsRoleOf } from '../../studio/identity.js';
 import { studioOf, type Studio } from '../../studio/index.js';
 import { closeKeptObsWs } from '../../studio/obs-kept.js';
+import { overlayRenderOf } from '../../studio/overlay-render.js';
 import { obsOf, type Obs } from '../../studio/obs.js';
 import { ObsWsRefused, ObsWsUnavailable } from '../../studio/obs-ws.js';
 import {
@@ -172,6 +173,7 @@ export function registerVideoOverlayRoutes(app: FastifyInstance, services: AppSe
       return sendError(reply, 503, err instanceof StudioUnavailable ? err.message : "Overlays can't be reached right now.", 'studio_unavailable');
     }
     audit(services, req, 'obs.overlay', `"${made.name}" made from template "${parsed.data.template}"`.slice(0, 400));
+    overlayRenderOf(services)?.soon(); // the engine is about to be shown it
     // It exists from here on, whatever video says: the answer tells both apart.
     let shown: VideoOverlayShowResponse | null = null;
     let problem: string | null = null;

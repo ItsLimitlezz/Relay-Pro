@@ -23,7 +23,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
-import type { ApiScope, Role } from '../../../../shared/types.js';
+import { API_SCOPES, BUILTIN_ONLY_SCOPES, type ApiScope, type Role } from '../../../../shared/types.js';
 import { VIDEO_OVERLAY_MARK, VIDEO_OVERLAYS_PATH, type VideoOverlayCreateResponse, type VideoOverlaysResponse, type VideoOverlayTemplatesResponse } from '../../../../shared/video-overlays.js';
 import { FakeObs } from '../../api/obs-fake/test-helpers.js';
 import { loadConfig } from '../../config.js';
@@ -34,109 +34,13 @@ import { studioOf, type Studio } from '../../studio/index.js';
 import { bindObs } from '../../studio/obs.js';
 import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
 import { freePort, waitFor } from '../../studio/test-helpers.js';
+import { createOverlayRender } from '../../studio/overlay-render.js';
+import { Engine } from '../../studio/video-overlays-test-helpers.js';
 import { readStudioOverlay, REPAIR_EVERY_MS, repairOverlaySources, studioCallerForRelay, watchVideoOverlays } from '../../studio/video-overlays.js';
 import { buildApp } from '../app.js';
 
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
 const skip = process.env.SKIP_STUDIO_E2E === '1' || !fs.existsSync(path.join(OVERLAY_DIR, 'src', 'main.js'));
-
-interface Item {
-  sceneItemId: number;
-  sourceName: string;
-  /** Not said: visible. */
-  sceneItemEnabled?: boolean;
-}
-interface Scene {
-  sceneName: string;
-  sceneUuid: string;
-  /** false: a scene of the vertical canvas, which the engine does not list. */
-  listed: boolean;
-  /** Bottom first, as obs-websocket's sceneItemIndex counts. */
-  items: Item[];
-}
-
-/** The scenes and sources of a pretend engine, as much of obs-websocket 5 as Relay asks for. */
-class Engine {
-  scenes: Scene[] = [];
-  program = '';
-  inputs = new Map<string, { kind: string; settings: Record<string, unknown> }>();
-  private nextItem = 1;
-
-  scene(name: string, sources: string[] = [], listed = true): Scene {
-    const scene: Scene = { sceneName: name, sceneUuid: `scene-${this.scenes.length + 1}`, listed, items: sources.map((sourceName) => ({ sceneItemId: this.nextItem++, sourceName })) };
-    this.scenes.push(scene);
-    return scene;
-  }
-
-  named(name: string): Scene {
-    return this.scenes.find((s) => s.sceneName === name && s.listed)!;
-  }
-
-  private find(d: Record<string, unknown>): Scene | undefined {
-    if (typeof d.sceneUuid === 'string') return this.scenes.find((s) => s.sceneUuid === d.sceneUuid);
-    return this.scenes.find((s) => s.sceneName === d.sceneName && s.listed);
-  }
-
-  respond = (type: string, d: Record<string, unknown>): { code?: number; data?: Record<string, unknown> } => {
-    const settings = (d.inputSettings as Record<string, unknown> | undefined) ?? {};
-    switch (type) {
-      case 'GetSceneList':
-        return { data: { currentProgramSceneName: this.program, scenes: this.scenes.filter((s) => s.listed).map((s, i) => ({ sceneName: s.sceneName, sceneUuid: s.sceneUuid, sceneIndex: i })) } };
-      case 'GetSceneItemList': {
-        const scene = this.find(d);
-        return scene ? { data: { sceneItems: scene.items.map((item, i) => ({ ...item, sceneItemEnabled: item.sceneItemEnabled !== false, sceneItemIndex: i })) } } : { code: 600 };
-      }
-      case 'GetInputList':
-        return { data: { inputs: [...this.inputs].map(([inputName, input]) => ({ inputName, inputKind: input.kind, unversionedInputKind: input.kind })) } };
-      case 'GetInputSettings': {
-        const input = this.inputs.get(String(d.inputName));
-        return input ? { data: { inputSettings: { ...input.settings }, inputKind: input.kind } } : { code: 600 };
-      }
-      case 'SetInputSettings': {
-        const input = this.inputs.get(String(d.inputName));
-        if (!input) return { code: 600 };
-        input.settings = d.overlay === false ? { ...settings } : { ...input.settings, ...settings };
-        return {};
-      }
-      case 'CreateInput': {
-        const scene = this.find(d);
-        if (!scene) return { code: 600 };
-        const name = String(d.inputName);
-        if (this.inputs.has(name) || this.scenes.some((s) => s.sceneName === name)) return { code: 601 };
-        this.inputs.set(name, { kind: String(d.inputKind), settings: { ...settings } });
-        const item = { sceneItemId: this.nextItem++, sourceName: name };
-        scene.items.push(item);
-        return { data: { inputUuid: `input-${item.sceneItemId}`, sceneItemId: item.sceneItemId } };
-      }
-      case 'CreateSceneItem': {
-        const scene = this.find(d);
-        if (!scene || !this.inputs.has(String(d.sourceName))) return { code: 600 };
-        const item = { sceneItemId: this.nextItem++, sourceName: String(d.sourceName) };
-        // Not on top by itself here, so that Relay's own "on top" is what puts it there.
-        scene.items.unshift(item);
-        return { data: { sceneItemId: item.sceneItemId } };
-      }
-      case 'SetSceneItemIndex': {
-        const scene = this.find(d);
-        const at = scene?.items.findIndex((i) => i.sceneItemId === d.sceneItemId) ?? -1;
-        if (!scene || at < 0) return { code: 600 };
-        const [item] = scene.items.splice(at, 1);
-        scene.items.splice(Math.min(Number(d.sceneItemIndex), scene.items.length), 0, item!);
-        return {};
-      }
-      case 'SetSceneItemEnabled': {
-        const item = this.find(d)?.items.find((i) => i.sceneItemId === d.sceneItemId);
-        if (!item || typeof d.sceneItemEnabled !== 'boolean') return { code: 600 };
-        item.sceneItemEnabled = d.sceneItemEnabled;
-        return {};
-      }
-      case 'GetVideoSettings':
-        return { data: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080 } };
-      default:
-        return { code: 204 };
-    }
-  };
-}
 
 describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switcher by Relay', () => {
   let dir: string;
@@ -685,6 +589,44 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     engine.named('Live').items.pop();
   });
 
+  it('what an engine with an Overlay source of its own reads (studio/overlay-render.ts), from the real Overlay: a new key and a new name are said, another change of it is not', async () => {
+    let said = 0;
+    const off = services.bus.on('video-overlays-changed', () => void said++);
+    const render = createOverlayRender(services, studio, { debug: () => {} }, { lookMs: 300 });
+    const template = (await studioApi('GET', `/overlays/${SLUG}`)).json.template;
+    const made = await studioApi('POST', '/overlays', { slug: 'read-by-the-engine', template });
+    const id = String(made.json.id);
+    const mine = async () => (await render.read()).find((o) => o.id === id)!;
+    const want = async (slug: string) => {
+      const now = await studioAddress(slug);
+      return { id, name: slug, problem: null, url: `http://127.0.0.1:${studio.config.port}${now.target}`, width: now.width, height: now.height };
+    };
+    const flat = (o: Awaited<ReturnType<typeof mine>>) => ({ id: o.id, name: o.name, problem: o.problem, url: o.canvases[0]!.url, width: o.canvases[0]!.width, height: o.canvases[0]!.height });
+    try {
+      expect(flat(await mine())).toEqual(await want('read-by-the-engine'));
+      const release = render.hold();
+      await new Promise((r) => setTimeout(r, 700));
+      expect(said).toBe(0);
+      expect((await studioApi('POST', `/overlays/${id}/key/rotate`, {})).status).toBe(200);
+      await waitFor(() => said === 1, 10_000, 'the event for a new key');
+      expect(flat(await mine())).toEqual(await want('read-by-the-engine'));
+      expect((await studioApi('PATCH', `/overlays/${id}`, { slug: 'read-again' })).status).toBe(200);
+      await waitFor(() => said === 2, 10_000, 'the event for a new name');
+      expect(flat(await mine())).toEqual(await want('read-again'));
+      const before = (await studioApi('GET', `/overlays/${id}`)).json.rev;
+      const change = await studioApi('PATCH', `/overlays/${id}`, { role: 'chat-main' });
+      expect(change.status, change.text).toBe(200);
+      expect(change.json.rev).not.toBe(before);
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(said).toBe(2);
+      release();
+    } finally {
+      render.stop();
+      off();
+      await studioApi('DELETE', `/overlays/${id}`);
+    }
+  }, 60_000);
+
   it('the overlay\'s key is in nothing Relay keeps: not its log, not the audit trail', async () => {
     const all = kept();
     expect(all).toContain('obs.overlay'); // the audit trail was read
@@ -752,6 +694,13 @@ describe('Relay Pro has none of it', () => {
     if (services) closeAppDatabase(services);
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }, 60_000);
+
+  it('nor what the engine draws from: no such route in the external API, whatever the token', async () => {
+    const { secret } = services.repos.apiTokens.create({ name: 'All', scopes: [...API_SCOPES, ...BUILTIN_ONLY_SCOPES], createdBy: 'test', profileId: null });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/video/overlays', headers: { authorization: `Bearer ${secret}` } });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'not_found', detail: 'No such endpoint: GET /api/v1/video/overlays' });
+  });
 
   it('every route answers 404 to an admin', async () => {
     const user = services.repos.users.create({ username: 'admin-pro', passwordHash: 'x', role: 'admin' });

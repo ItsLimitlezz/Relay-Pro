@@ -39,6 +39,8 @@ import { registerStudioApiRoutes } from './v1-studio.js';
 import { fetchStudioApi, mergeStudioApi } from './openapi-studio.js';
 import { studioOf } from '../studio/index.js';
 import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
+import { registerVideoOverlayRenderRoutes } from './v1-video-overlays.js'; // Relay Max: what the engine's Overlay sources draw from
+import { overlayRenderOf } from '../studio/overlay-render.js';
 import { registerObsLocalApiRoutes } from './obs-local-media.js'; // Relay Max: CTD OBS on the server, its media (§21)
 import { apiObsStatusOf } from '../studio/obs.js'; // Relay Max: CTD OBS run by Relay
 import { isBuiltinToken, isInternalLinkRequest } from '../studio/internal-link.js';
@@ -432,6 +434,8 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
     let unsubscribe: (() => void) | null = null;
     /** feed.timing (§19): this stream keeps its profile's feeds measured while open. */
     let releaseTiming: (() => void) | null = null;
+    /** Relay Max, video.overlays.changed: the overlays are watched while the engine listens. */
+    let releaseOverlays: (() => void) | null = null;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     /**
      * Release everything this stream holds (slot, hub subscription, heartbeat). `abort` destroys the
@@ -450,6 +454,8 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
       unsubscribe = null;
       releaseTiming?.();
       releaseTiming = null;
+      releaseOverlays?.();
+      releaseOverlays = null;
       if (heartbeat) clearInterval(heartbeat);
       heartbeat = null;
       streamSlots.release(token.id);
@@ -528,6 +534,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
       }
       unsubscribe = h.subscribe(send);
       if (types.has('feed.timing')) releaseTiming = feedTimingOf(services).hold(reader.profile);
+      if (types.has('video.overlays.changed')) releaseOverlays = overlayRenderOf(services)?.hold() ?? null;
 
       const timer = setInterval(() => {
         if (closed) {
@@ -568,6 +575,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   registerReportApiRoutes(app, ctx);
   registerStudioApiRoutes(app, ctx, CORS_HEADERS, streamSlots);
   registerObsWebhookRoute(app, ctx); // Relay Pro §3: POST /hooks/obs/:secret (no token)
+  registerVideoOverlayRenderRoutes(app, ctx); // Relay Max: GET /video/overlays, for the engine alone
   registerObsLocalApiRoutes(app, ctx); // Relay Max §21: GET /obs/local/media, GET|PUT /profiles/:id/obs/local
 };
 

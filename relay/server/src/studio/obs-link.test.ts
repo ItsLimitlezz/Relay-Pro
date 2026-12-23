@@ -105,7 +105,7 @@ describe('the built-in token', () => {
     const token = builtin(r)!;
     expect(token).toMatchObject({ name: 'Relay Max video (built in)', profileId: null, createdBy: null });
     // What pairing gives the CTD OBS plugin (status, chat, ingest, the hub, OBS events, show profiles) plus its dock's live preview.
-    expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'show:read', 'show:secrets', 'show:write', 'status:read']);
+    expect([...token.scopes].sort()).toEqual(['apps:read', 'apps:write', 'chat:read', 'feeds:watch', 'ingest:read', 'obs:write', 'overlays:render', 'show:read', 'show:secrets', 'show:write', 'status:read']);
     expect([...OBS_LINK_SCOPES].sort()).toEqual([...token.scopes].sort());
     for (const required of ['status:read', 'feeds:watch', 'ingest:read', 'apps:read', 'apps:write', 'obs:write'] as const) expect(token.scopes).toContain(required);
     for (const never of ['obs:control', 'system:admin', 'reports:read'] as const) expect(token.scopes).not.toContain(never);
