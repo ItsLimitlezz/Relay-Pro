@@ -442,7 +442,7 @@ test('shutting down stops the conversion in progress and the ones waiting; their
   const queued = media.add(SAMPLES.mov, { name: 'next.mov' });
   running.catch(() => {});
   queued.catch(() => {});
-  await until(() => hanging(logFile));
+  await until(() => hanging(logFile) && store.list('media').length === 2); // the second is past its upload and waits for its turn
   assert.equal(conversions(logFile).length, 1, 'one slot: the second waits');
   const closing = media.close();
   await assert.rejects(running, { code: 'conversion-failed' });

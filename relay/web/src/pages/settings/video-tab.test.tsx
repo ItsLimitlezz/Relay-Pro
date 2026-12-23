@@ -180,6 +180,7 @@ describe('the card', () => {
     expect(out).toMatch(/<option value="Stream" selected="">Same as stream<\/option>/);
     // No on/off switch for video itself.
     expect(out).not.toContain('Run video');
+    expect(out).toContain('What OBS draws and sends. Saved in OBS itself.');
   });
 
   it('an engine from before it had recording settings: no recording group', () => {
@@ -276,7 +277,7 @@ describe('the card', () => {
 
   it('video not running, the read failed, or not read yet: says which, and claims nothing', () => {
     const stopped = card({ settings: null, status: { ...status(), state: 'stopped', health: null } as ServerObsStatus });
-    expect(stopped).toContain('These settings are read from video while it runs. Video is not running.');
+    expect(stopped).toContain('These settings can be seen and changed while video runs. Video is not running.');
     expect(card({ settings: null, status: { ...status(), state: 'starting', health: null } as ServerObsStatus })).toContain('Video is starting.');
     const failed = card({ settings: null, error: 'Video answered with something Relay can\'t read.' });
     expect(failed).toContain('Couldn’t read the video settings: Video answered with something Relay can');

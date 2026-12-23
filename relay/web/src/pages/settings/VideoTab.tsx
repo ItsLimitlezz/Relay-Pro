@@ -240,10 +240,10 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
   if (!settings || !form) {
     const off = status !== null && status.state !== 'running';
     return (
-      <Card title={TITLE} subtitle={`What ${VIDEO} draws and sends.`}>
+      <Card title={TITLE} subtitle={`What ${SWITCHER} draws and sends.`}>
         {off ? (
           <p className="small muted" role="status">
-            These settings are read from {VIDEO} while it runs. {status.state === 'starting' ? `${VIDEO_CAP} is starting.` : `${VIDEO_CAP} is not running.`}
+            These settings can be seen and changed while {VIDEO} runs. {status.state === 'starting' ? `${VIDEO_CAP} is starting.` : `${VIDEO_CAP} is not running.`}
           </p>
         ) : error === VIDEO_SETTINGS_TOO_OLD ? (
           // An engine from before these settings: a fact, with what comes next. Trying again changes nothing.
@@ -331,7 +331,7 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
   const locked = lockedNote(settings, sending);
 
   return (
-    <Card title={TITLE} subtitle={`What ${VIDEO} draws and sends. Saved in ${VIDEO} itself.`}>
+    <Card title={TITLE} subtitle={`What ${SWITCHER} draws and sends. Saved in ${SWITCHER} itself.`}>
       <form className="stack" onSubmit={(e) => void submit(e)} noValidate aria-label={`${VIDEO_CAP} settings`}>
         {locked && (
           <p className="alert alert-warn small" role="status" data-testid="video-locked">

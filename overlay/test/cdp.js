@@ -264,21 +264,27 @@ function makePage(cdp, sessionId, targetId) {
     }
   });
 
+  // Resolves once the page that `method` asks for has loaded.
+  async function loads(method, params) {
+    const loaded = new Promise((resolve) => loadWaiters.add(resolve));
+    await page.send(method, params);
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`load timed out: ${params.url ?? 'the page again'}`)), 15000); });
+    try {
+      await Promise.race([loaded, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   const page = {
     problems,
     consoleLog,
     send: (method, params, timeoutMs) => cdp.send(method, params, sessionId, timeoutMs),
-    async goto(url) {
-      const loaded = new Promise((resolve) => loadWaiters.add(resolve));
-      await page.send('Page.navigate', { url });
-      let timer;
-      const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`load timed out: ${url}`)), 15000); });
-      try {
-        await Promise.race([loaded, timeout]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+    goto: (url) => loads('Page.navigate', { url }),
+    // Not page.eval('location.reload()'): the page that goes answers for a moment longer, and what
+    // the next waitFor looks for may be on it too.
+    reload: () => loads('Page.reload', {}),
     // Evaluates an expression in the page (awaiting promises) and returns its JSON value; fails
     // if that takes longer than timeoutMs.
     async eval(expression, timeoutMs) {

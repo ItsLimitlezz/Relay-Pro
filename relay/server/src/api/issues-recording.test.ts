@@ -65,6 +65,7 @@ describe('record.stuck', () => {
     tracker.recording('not-writing');
     tracker.recording('not-writing');
     expect(sent).toHaveLength(2);
+    expect(raised[0]!.message).toMatch(/^A recording is running, but nothing is being added to it, so it may be empty or cut short\./);
     tracker.recording('not-stopped');
     expect(sent.slice(2)).toEqual([`${A}:updated:record.stuck:warning`, `${B}:updated:record.stuck:warning`]);
     expect(raised[2]).toMatchObject({ title: "The recording didn't stop", firstSeen: raised[0]?.firstSeen });

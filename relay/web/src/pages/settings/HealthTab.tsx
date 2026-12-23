@@ -49,7 +49,7 @@ export function LogsCardView({ data, error, loading, source, onSource, onRefresh
     <Card
       className="logs-card"
       title="Logs"
-      subtitle={`The last ${SYSTEM_LOGS_TAIL} lines of ${PRODUCT_NAME}’s own log and of ${VIDEO}. ${LOGS_MASKED_NOTE}`}
+      subtitle={`The last ${SYSTEM_LOGS_TAIL} lines of ${PRODUCT_NAME}’s own log and of the ${VIDEO} log. ${LOGS_MASKED_NOTE}`}
       actions={
         <Button size="sm" variant="secondary" onClick={onRefresh} loading={loading && !!data}>
           Refresh

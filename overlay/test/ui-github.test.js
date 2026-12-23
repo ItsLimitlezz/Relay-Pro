@@ -243,7 +243,7 @@ test('one repository with two templates: Install fills the tag prefix in from th
   ]);
   gh.release(KIT, 'takeover-v1.4.0', { assets: [{ name: 'dprtmnt-takeover-1.4.0.skp', data: 'not a package' }] });
   await platform.sources.check(undefined, { force: true });
-  await page.eval('location.reload()');
+  await page.reload();
   await page.waitFor('document.querySelectorAll("[data-view] [data-source-line]").length === 2 && [...document.querySelectorAll("[data-view] [data-source-line]")].some((e) => e.textContent.includes("installed v1.3.0"))', 15000);
   assert.ok((await lines()).includes(`${KIT} · takeover-v → com.dprtmnt.show (installed v1.3.0, latest v1.4.0)`), (await lines()).join(' | '));
   assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
