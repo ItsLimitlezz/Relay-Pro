@@ -1701,6 +1701,8 @@ test('back in the Studio from a page of Relay\'s, the header is there from the f
   await page.goto(`${relay.url}/studio/?changed#/shows`);
   await drawn(page, '/shows');
   await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 11', 10000);
+  // The frames are written down once a frame: the one with the answer's menu in it may be a frame away still.
+  await page.waitFor('window.__frames.at(-1).links.length === 11', 10000);
   const changed = afterHeld(await frames(page));
   assert.deepEqual(changed[0].links, LABELS, 'what was remembered, first');
   assert.deepEqual(changed.at(-1).links, LABELS.filter((l) => l !== 'Reports'));
