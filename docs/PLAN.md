@@ -227,18 +227,19 @@ one app, so it looks and behaves like one.
 
   | Item | Page | Who |
   | --- | --- | --- |
-  | Dashboard, Chat, Reports, My account | Relay: `/`, `/chat`, `/reports`, `/profile` | everyone signed in |
-  | Assets | Relay: `/assets` | everyone signed in, only while the Studio is off: with it on, the page is a tab of Media |
-  | Destinations, Accounts, Settings | Relay: `/destinations`, `/accounts`, `/settings` | Relay admins |
-  | Live, Shows, Overlays, Templates, Media | the Studio: `/studio/#/live`, `/studio/#/shows`, `/studio/#/overlays`, `/studio/#/templates`, `/studio/#/media` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
+  | Dashboard, Chat, Reports, Settings | Relay: `/`, `/chat`, `/reports`, `/settings` | everyone signed in |
+  | Live, Shows | the Studio: `/studio/#/live`, `/studio/#/shows` | everyone signed in, while the Studio is on (Overlay enforces its own permissions) |
+  | Library | Relay: `/library`, which opens its first tab | everyone signed in, while the Studio is on |
+  | Assets | Relay: `/assets` | everyone signed in, only while the Studio is off: with it on, the page is a tab of the Library |
 
-  **One Settings page and one Media page.** The Studio's own Settings and Connections pages are not
-  items: they are two tabs of the Settings page (**Overlays**, **Connections**), in the same row as
-  Relay's tabs and under the same title, and on them the menu marks Settings. Relay's tabs are for
-  admins; someone who is not an admin has the two, and gets to them by **Settings** in the account
-  menu under their name. Relay's Assets page is a tab of Media in the same way (**For overlays**,
-  **For OBS**). With the Studio off, Settings has Relay's tabs
-  alone and Assets is an item of its own.
+  **One Settings and one Library** (since 23 December 2026, after Relay Max's:
+  [relay-pro/ONE-SCREEN.md](relay-pro/ONE-SCREEN.md)). The Library has Overlays, Templates, Media
+  and Assets as tabs above the page. Settings has its sections in a list beside the page, in groups:
+  Destinations, Accounts, Streaming profiles and My account are sections of it, each at the address
+  it always had, and so are the Studio's own Settings and Connections pages (**Overlays**,
+  **Connections**). The menu marks Library or Settings on all of them. Most sections are for
+  admins; someone who is not an admin has the overlays' two and their own account. With the Studio
+  off there is no Library and Assets is an item of its own.
 - **One profile on screen.** The profile switcher is for the whole product: Live, Shows and Overlays
   show what the profile in the header feeds, say which one it is, and have what other profiles feed
   one click away. A show or an overlay that no profile is known to feed is never hidden. The
@@ -264,14 +265,9 @@ one app, so it looks and behaves like one.
       { "id": "live", "label": "Live", "href": "/studio/#/live" },
       { "id": "chat", "label": "Chat", "href": "/chat" },
       { "id": "shows", "label": "Shows", "href": "/studio/#/shows" },
-      { "id": "overlays", "label": "Overlays", "href": "/studio/#/overlays" },
-      { "id": "templates", "label": "Templates", "href": "/studio/#/templates" },
-      { "id": "media", "label": "Media", "href": "/studio/#/media" },
-      { "id": "destinations", "label": "Destinations", "href": "/destinations" },
-      { "id": "accounts", "label": "Accounts", "href": "/accounts" },
+      { "id": "library", "label": "Library", "href": "/library", "covers": ["/studio/#/overlays", "/studio/#/templates", "/studio/#/media", "/assets"] },
       { "id": "reports", "label": "Reports", "href": "/reports" },
-      { "id": "settings", "label": "Settings", "href": "/settings" },
-      { "id": "profile", "label": "My account", "href": "/profile" }
+      { "id": "settings", "label": "Settings", "href": "/settings", "covers": ["/studio/#/settings", "/studio/#/connections", "/destinations", "/accounts", "/profiles", "/profile"] }
     ],
     "logout": {
       "method": "POST",
@@ -280,15 +276,19 @@ one app, so it looks and behaves like one.
       "next": "/login"
     },
     "studio": { "enabled": true },
-    "account": [],
+    "account": [{ "id": "profile", "label": "Account & security", "href": "/profile" }],
     "settings": [
-      { "id": "general", "label": "General", "href": "/settings?tab=general" },
-      { "id": "studio-settings", "label": "Overlays", "href": "/studio/#/settings" },
-      { "id": "studio-connections", "label": "Connections", "href": "/studio/#/connections" }
+      { "id": "destinations", "label": "Destinations", "href": "/destinations", "group": "Streaming" },
+      { "id": "studio-settings", "label": "Overlays", "href": "/studio/#/settings", "group": "Overlays" },
+      { "id": "studio-connections", "label": "Connections", "href": "/studio/#/connections", "group": "Overlays" },
+      { "id": "general", "label": "General", "href": "/settings?tab=general", "group": "Server" },
+      { "id": "profile", "label": "My account", "href": "/profile", "group": "You" }
     ],
     "files": [
-      { "id": "media", "label": "For overlays", "href": "/studio/#/media" },
-      { "id": "assets", "label": "For OBS", "href": "/assets" }
+      { "id": "overlays", "label": "Overlays", "href": "/studio/#/overlays" },
+      { "id": "templates", "label": "Templates", "href": "/studio/#/templates" },
+      { "id": "media", "label": "Media", "href": "/studio/#/media" },
+      { "id": "assets", "label": "Assets", "href": "/assets" }
     ],
     "live": {
       "path": "/api/pro/status", "everyMs": 5000, "profileKey": "ctd.profile",

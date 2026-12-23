@@ -40,15 +40,12 @@ describe('AssetsView', () => {
     expect(html).toContain('accept=".cube,.png"');
   });
 
-  it('says what goes here, and where an overlay\'s own files go while the Studio is on', () => {
+  it('says what goes here; the Library\'s tabs are the frame\'s, not the page\'s', () => {
     const off = render(true, list);
     expect(off).toContain(ASSETS_INTRO);
     expect(ASSETS_INTRO).toContain('OBS set-ups');
     expect(off).not.toContain('/studio/#/media');
-    const on = renderToStaticMarkup(<AssetsView isAdmin profiles={[main, club]} data={list} loadError={null} onReload={noop} onDelete={asyncNoop} studio />);
-    // One page with it, Media: this is its tab for what OBS loads.
-    expect(on).toContain('<h1>Media</h1>');
-    expect(on).toContain('<a href="/studio/#/media" class="tab">For overlays</a><a href="/assets" class="tab" aria-current="page">For OBS</a>');
+    expect(off).not.toContain('class="tab"');
     expect(off).toContain('<h1>Assets</h1>');
   });
 

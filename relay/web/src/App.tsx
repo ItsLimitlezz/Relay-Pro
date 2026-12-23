@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { SHELL_NAV_MAX, shellCurrent } from '@shared/shell';
 import type { Role } from '@shared/types';
 import { IS_MAX, PRODUCT_NAME } from './edition';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/Button';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { sectionAddress, SectionFrame, useSections } from './components/SectionFrame';
+import { sectionAddress, SectionFrame, sectionKind, useSections } from './components/SectionFrame';
 import { Spinner } from './components/Spinner';
 import { ToastProvider } from './components/Toast';
 import ChatPage from './pages/ChatPage';
@@ -22,7 +21,6 @@ import { reloadingImport } from './state/chunk-reload';
 import { useFirstStart } from './state/first-start'; // Relay Max
 import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
-import { useStudioEnabled } from './state/shell';
 import { ProfileProvider, useProfileContext } from './state/profile';
 
 // Admin pages are loaded on demand (they're built by another module and may grow large).
@@ -51,7 +49,7 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   switcher: SwitcherPage, // Relay Max: at /obs/ while OBS can't be shown
   recordings: RecordingsPage, // Relay Max: what Record has recorded
   studio: StudioDeskPage, // Relay Max: the one screen that runs a show, at `/`
-  library: LibraryPage, // Relay Max
+  library: LibraryPage,
   notfound: NotFoundPage, // Relay Max: an address with no page
 };
 
@@ -82,7 +80,6 @@ function Root() {
   const route = useRoute();
   const profile = useProfileContext();
   const { status, user } = auth;
-  const studioOn = useStudioEnabled();
   // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
   const [remembered] = useState(() => readPerson());
   // Relay Max: whether the first-start guide takes the Studio's place. At `/` only, inside the
@@ -174,22 +171,20 @@ function Root() {
   );
   return (
     <AppShell pending={early}>
-      {/* Relay Pro: with the Studio on, Assets is a tab of Media. */}
-      <DocumentTitle label={route.name === 'assets' && studioOn && !IS_MAX ? 'Media' : route.label} />
-      {IS_MAX ? <InSections role={user?.role ?? early?.role ?? null}>{page}</InSections> : page}
+      <DocumentTitle label={route.label} />
+      <InSections role={user?.role ?? early?.role ?? null}>{page}</InSections>
     </AppShell>
   );
 }
 
 /**
- * Relay Max: a page of the Library or of Settings has their tabs or sections beside it
+ * A page of the Library or of Settings has their tabs or sections beside it
  * (components/SectionFrame.tsx), which stay where they are from one to the next.
  */
 function InSections({ role, children }: { role: Role | null; children: ReactNode }) {
   const route = useRoute();
   const sections = useSections(role);
-  const item = shellCurrent(SHELL_NAV_MAX, route.path)?.id;
-  const kind = item === 'library' || item === 'settings' ? item : null;
+  const kind = sectionKind(route.path, sections.library.length > 0);
   return (
     <SectionFrame kind={kind} items={kind ? sections[kind] : []} address={sectionAddress(route.path, route.search)}>
       {children}

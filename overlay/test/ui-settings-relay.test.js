@@ -55,20 +55,22 @@ test('who came through Relay Pro: managed mode and a session through Relay, noth
 
 // Under Relay Pro's header: the row of tabs is Relay Pro's own, links to pages; everything about
 // overlays is on one of them.
-const row = (page) => page.eval(`[...document.querySelectorAll('[data-view] nav.tabs a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])`);
+// The sections of the one Settings, in the list beside the page (src/ui/sections.js).
+const row = (page) => page.eval(`[...document.querySelectorAll('.sections-settings > nav a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])`);
 
-test('through Relay Pro there is one Settings page: its tabs with Overlays marked, all of the overlays\' own settings on it, and the old addresses lead to what they had', opts, async (t) => {
+test('through Relay Pro there is one Settings: its sections with Overlays marked, all of the overlays\' own settings on it, and the old addresses lead to what they had', opts, async (t) => {
   const relay = await relayPro(t, ADMIN, { header: true, env: { SKP_HOSTS: '192.168.1.50:4850', SKP_PUBLIC_URL: 'https://overlay.example.com' } });
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}${PREFIX}/#/settings`, { width: 1280, height: 900 });
   await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && document.querySelector("[data-part=details] details") && document.querySelector("[data-part=integrations] section") && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "How the overlay pages look")', 20000);
 
   const all = await seen(page);
-  assert.equal(await page.eval('document.querySelector("[data-view] h1").textContent'), 'Settings');
+  assert.equal(await page.eval('document.querySelector("[data-view] h1").textContent'), 'Overlays');
   assert.equal(all.title, 'Settings · Overlays · Relay Pro');
-  assert.deepEqual(await row(page), [
-    ['General', '/settings?tab=general', null], ['Overlays', '#/settings', 'page'], ['Connections', '#/connections', null], ['API', '/settings?tab=api', null],
-  ]);
+  const sections = await row(page);
+  assert.deepEqual(sections.filter(([, , current]) => current), [['Overlays', '#/settings', 'page']]);
+  for (const one of [['Destinations', '/destinations', null], ['Connections', '#/connections', null], ['General', '/settings?tab=general', null], ['API', '/settings?tab=api', null], ['My account', '/profile', null]]) assert.deepEqual(sections.find(([label]) => label === one[0]), one);
+  assert.equal(await page.eval('document.querySelectorAll(".sections-page nav.tabs").length'), 0, 'no row of tabs on the page itself');
   assert.deepEqual(all.tabs, [], 'no tabs of its own under them');
   // The addresses OBS opens the overlays at come first, and what is running is last, folded away.
   assert.equal(all.cards[0], 'Overlay addresses');
@@ -104,12 +106,12 @@ test('through Relay Pro there is one Settings page: its tabs with Overlays marke
   assert.deepEqual(page.problems, []);
 });
 
-test('through Relay Pro an operator has the two overlay tabs, and is told to ask an administrator at the old addresses: no link to Relay Pro\'s settings', opts, async (t) => {
+test('through Relay Pro an operator has the overlays\' two sections and their own account, and is told to ask an administrator at the old addresses: no link to Relay Pro\'s settings', opts, async (t) => {
   const relay = await relayPro(t, OPERATOR, { header: true });
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}${PREFIX}/#/settings/users`, { width: 1280, height: 900 });
   await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "Users")', 20000);
-  assert.deepEqual((await row(page)).map(([label]) => label), ['Overlays', 'Connections']);
+  assert.deepEqual((await row(page)).map(([label]) => label), ['Overlays', 'Connections', 'My account']);
   assert.match(await page.eval('document.querySelector("[data-part=users]").textContent'), /People are managed in Relay Pro's settings: who signs in, their roles, passwords and two-factor\.Ask an administrator\./);
   await at(page, 'security', 'Security');
   assert.match(await page.eval('document.querySelector("[data-part=security]").textContent'), /are set in Relay Pro's settings\.Ask an administrator\./);

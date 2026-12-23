@@ -7,6 +7,21 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Pro: Relay Max's short menu, Library and one Settings.** No API revision, no database schema
+change. `GET /api/pro/shell` answers Relay Pro's menu in the shape Relay Max's has (`covers` on an
+item, `group` on a section of Settings).
+
+### Changed
+- **The menu is Dashboard, Live, Chat, Shows, Library, Reports and Settings,** seven items where
+  there were twelve, the same for everyone.
+- **The Library** has Overlays, Templates, Media and Assets as tabs of one page. While the overlay
+  pages are off there is no Library and Assets is in the menu, as before.
+- **Settings is a list of sections beside the page, in groups,** not a row of fifteen tabs:
+  Streaming, OBS, Overlays, Server and You. Destinations, Accounts, Streaming profiles and My
+  account are sections of it. Someone who is not an admin has a Settings too, with the overlays'
+  two sections and their own account.
+- **Every old address still opens its page,** with Library or Settings marked in the menu.
+
 **Reports say which show it was.** No API revision: a stream in
 `GET /reports/…` has one more field, `show`. The report tables go to **r2** (two columns more, made at
 the first start); the main database schema stays at v4.
@@ -71,7 +86,7 @@ is unchanged.
   "CTD Relay". Codes set up before keep working.
 
 **Relay Max: five menu items and one Settings.** No API revision, no database schema change. Relay
-Pro is unchanged.
+Pro was unchanged by it (it has the same since the entry above).
 
 ### Changed
 - **The menu is Studio, Shows, Library, Reports and Settings,** the same on every page, for everyone.
