@@ -5,7 +5,7 @@
 
 import type { DeskItemKind } from '../../../shared/desk.js';
 import { plainSourceName, RELAY_CAMERA_KIND, sourceGroup, sourceKindLabel } from '../../../shared/source-names.js';
-import { VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
+import { OVERLAY_SOURCE_KIND, VIDEO_OVERLAY_MARK } from '../../../shared/video-overlays.js';
 
 /** The engine's source for a feed of Relay's. Its `feed` setting says which. */
 export const FEED_SOURCE = RELAY_CAMERA_KIND;
@@ -57,6 +57,13 @@ export function isOverlayPage(url: unknown): boolean {
 export function describeSource(source: EngineSource, cameraName: (slot: string) => string | null): Described {
   const { kind, name, settings } = source;
   if (kind === null) return { name, kind: 'other', type: 'Scene or group', slot: null };
+  // The engine's own Overlay source (docs/relay-pro/OBS.md): an overlay by its kind alone.
+  if (kind === OVERLAY_SOURCE_KIND) {
+    const said = name.replace(/^Overlay:\s*/, '').trim();
+    // A name the engine made up (its kind, with or without a number) is not one a person chose.
+    const made = !said || /^ctd\b|\bctd_|_source\b/i.test(said);
+    return { name: made ? 'Overlay' : said, kind: 'overlay', type: 'Overlay', slot: null };
+  }
   if (kind === BROWSER_SOURCE && (typeof settings[VIDEO_OVERLAY_MARK] === 'string' || isOverlayPage(settings.url))) {
     const said = plainSourceName({ name, kind });
     const type = sourceKindLabel(kind, true);

@@ -512,7 +512,8 @@ export type ApiScope =
   | 'feeds:watch'
   | 'studio:read'
   | 'studio:write'
-  | 'studio:admin';
+  | 'studio:admin'
+  | 'overlays:render';
 export const API_SCOPES: readonly ApiScope[] = [
   'chat:read',
   'status:read',
@@ -531,6 +532,13 @@ export const API_SCOPES: readonly ApiScope[] = [
   'studio:write',
   'studio:admin',
 ];
+/**
+ * Relay Max: scopes only a token Relay issues to a program of its own can hold. They are not among
+ * API_SCOPES, so no page offers them, and neither a token made by a person, nor pairing, nor a scope
+ * upgrade can give them. `overlays:render`: the addresses, keys included, the video engine draws
+ * the overlays from (api/v1-video-overlays.ts).
+ */
+export const BUILTIN_ONLY_SCOPES: readonly ApiScope[] = ['overlays:render'];
 /** Scopes an app cannot ask for by pairing, and that a token limited to one profile cannot hold. */
 export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['system:admin', 'studio:read', 'studio:write', 'studio:admin'];
 /**

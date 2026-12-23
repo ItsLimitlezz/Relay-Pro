@@ -139,3 +139,26 @@ export interface VideoOverlayAddResponse {
   /** The source's name in the engine. */
   source: string;
 }
+
+// ---- the engine's own Overlay source (docs/relay-pro/OBS.md) ----
+
+/**
+ * The engine's own kind of source for an overlay ("Overlay" to a person). Its settings: `overlay_id`;
+ * `canvas`, a canvas of it ('' or absent: the first landscape one); `overlay_name`, the engine's own
+ * label, which Relay never writes. It has no address: it asks Relay (GET /api/v1/video/overlays).
+ */
+export const OVERLAY_SOURCE_KIND = 'ctd_overlay_source';
+
+/** One overlay in that answer. The addresses hold its key: for the engine on this server and nobody else. */
+export interface VideoOverlayRender {
+  id: string;
+  name: string;
+  /** Why it can't draw, in words for a person; else null. */
+  problem: string | null;
+  /** In its template's order. */
+  canvases: { id: string; width: number | null; height: number | null; url: string }[];
+}
+
+export interface VideoOverlaysRenderResponse {
+  overlays: VideoOverlayRender[];
+}
