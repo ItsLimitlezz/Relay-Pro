@@ -20,6 +20,7 @@ import {
 } from '@shared/transcode';
 import type { DestinationTranscodeStatus, Feed, FeedState, PlatformInfo, TranscodeProfile, VideoCodec } from '@shared/types';
 import type { SelectOption } from '../../components/Select';
+import { IS_MAX } from '../../edition';
 
 export type FeedVideo = FeedState['video'];
 
@@ -167,7 +168,7 @@ export function loadHint(profile: TranscodeProfile, info: Pick<PlatformInfo, 'id
   if (encoder.backend !== 'software') return { tone: 'ok', text: `Encodes on the ${BACKEND_LABELS[encoder.backend]} with ${encoder.encoder}.` };
   const cpu = cpuEstimate(profile, info.id, caps, video?.fps ?? null);
   if (!cpu || cpu.load === null) {
-    return { tone: 'warn', text: `Encodes on the CPU with ${encoder.encoder}. Its test gave no speed figure, so there is no estimate: try it in test mode, the dashboard warns when it falls behind.` };
+    return { tone: 'warn', text: `Encodes on the CPU with ${encoder.encoder}. Its test gave no speed figure, so there is no estimate: try it in test mode, the ${IS_MAX ? 'Studio' : 'dashboard'} warns when it falls behind.` };
   }
   if (cpu.load >= CPU_REFUSE_LOAD) return { tone: 'error', text: cpuRefusal(cpu) };
   const assumed = cpu.assumedFps ? ' (at 60 fps: the feed\'s rate is not known yet)' : '';

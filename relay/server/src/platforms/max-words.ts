@@ -21,6 +21,10 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['OBS Studio (same requests as real OBS)', 'A desktop video program (what most streamers use)'],
   ['Relay tells Twitch it is OBS Studio with the GPU you pick', 'Relay tells Twitch it is a desktop video program with the GPU you pick'],
   ['while OBS is still streaming', 'while the feed is still coming in'],
+  // The page they are on: Relay Max has no dashboard of its own, and Meta's is Meta's.
+  ["The dashboard's test mode always", 'Test mode always'],
+  ["(the dashboard's test mode always uses it)", '(Test mode always uses it)'],
+  ['4. In the dashboard, customize', "4. In Meta's dashboard, customize"],
   ['CTD Relay', 'Relay Max'],
 ];
 

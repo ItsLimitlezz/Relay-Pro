@@ -82,8 +82,9 @@ const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 // As a person presses it: the focus on it, then the click.
 const pressIn = (page, where, label) => page.eval(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(where)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b.focus(); b.click(); })()`);
 // The stand-in forwards /studio/ alone, so a template's live preview (its overlay page asks for
-// /o/ and /sdk/ at the origin's root) can't load behind it: not what these tests are about.
-const problemsOf = (page) => page.problems.filter((p) => !/\/o\/~p\.|\/sdk\/v1\//.test(p));
+// /o/ and /sdk/ at the origin's root) can't load behind it, and the test template has a transition
+// whose video is broken on purpose: neither is what these tests are about.
+const problemsOf = (page, since = 0) => page.problems.slice(since).filter((p) => !/\/o\/~p\.|\/sdk\/v1\//.test(p));
 const toastSeen = (page, words) => page.eval(`import(new URL('ui/dom.js', document.baseURI)).then(({ toast }) => {
   toast(${JSON.stringify(words)});
   const el = [...document.querySelectorAll('.toast')].find((t) => t.textContent.includes(${JSON.stringify(words)}));
@@ -250,5 +251,5 @@ test('on the Studio\'s own port the pages are as they were: no intro, no icon, n
   const about = await open(page, '#/settings/about', '[...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "Health")');
   assert.match(about.text, /This platform/);
   assert.deepEqual(await toastSeen(page, 'Saved for the test'), { toast: '13.5px', words: '14.72px' });
-  assert.deepEqual(page.problems.slice(before), []);
+  assert.deepEqual(problemsOf(page, before), []);
 });

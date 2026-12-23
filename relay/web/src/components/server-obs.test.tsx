@@ -274,9 +274,10 @@ describe('dashboard card: CTD OBS on this server', () => {
     expect(offOut).toContain('press Go live when you’re ready');
     // Why it is off, and how to turn it on.
     expect(offOut).toContain('Video is sent all the time, so Relay doesn’t go live by itself');
-    expect(offOut).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main); you are asked to confirm.');
+    expect(offOut).toContain('To have it go live by itself, turn on Auto go-live for Main on the Status page (the stream status in the header opens it); you are asked to confirm.');
     const onOut = card(snap(st()), { autoGoLive: true });
     expect(onOut).toContain('Auto go-live is on for Main: Relay goes live the next time video starts being sent (after video is restarted, for example). Turning it on did not start a show.');
+    expect(onOut).toContain('Turn it off on the Status page (the stream status in the header opens it) unless you want that.');
     expect(onOut).toContain('text-warn');
     // Not known yet: nothing is said, and the line's room is kept so the card does not grow when it is.
     const unknown = card(snap(st()), { autoGoLive: null });
@@ -497,7 +498,7 @@ describe('auto go-live for the profile CTD OBS feeds: the dashboard’s switch',
   });
 
   it('the Video card says where auto go-live is turned on, and what turning it on did not do', () => {
-    expect(card(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard (Main)');
+    expect(card(snap(st()))).toContain('To have it go live by itself, turn on Auto go-live for Main on the Status page');
     expect(card(snap(st()), { autoGoLive: true })).toContain('Auto go-live is on for Main: Relay goes live the next time video starts being sent (after video is restarted, for example). Turning it on did not start a show.');
   });
 });

@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: its own pages, by their names.** No API revision, no database schema change. Relay Pro is
+unchanged.
+
+### Fixed
+- **No page of Relay Max sends anyone to "the dashboard" any more.** It has none: Record, Go live and Test
+  mode are in the Studio, Auto go-live and the stream title on the Status page, and the Recordings page,
+  the Video card, the recording alert, Transcoding, Destinations and the platforms' help now say so.
+- **"Go live in the Studio"** on a show's Live page leads to the Studio (it said "on the Dashboard" and
+  led to the Status page).
+
 **Relay Max: "OBS" in place of "the Switcher".** No API revision, no database schema change. Relay Pro
 is unchanged.
 

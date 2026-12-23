@@ -45,7 +45,7 @@ const hasH2 = (title) => `[...document.querySelectorAll("[data-view] h2")].some(
 // The words Relay Max never shows. "OBS" is its word for the page the picture is put together in, a
 // name with no article ("the OBS scene Live" is a scene of it); "OBS 30 or
 // newer", "whose OBS" and the others are about one of the person's own.
-const NEVER = [/CTD OBS/, /\bthe OBS\b(?! (?:page|scene)\b)/i, /\bSwitcher\b/, /\bOBS \d/, /\bwhose OBS\b/i, /\bSeveral OBS\b/, /\bNo OBS\b/, /running OBS\b/, /\bOBS (?:dock|browser source)/, /CTD Relay/, /CTD Overlay/, /Relay Pro/, /\bthe Studio\b/, /\bAitum\b/, /\bplug-?ins?\b/i, /\(\d\d §/,
+const NEVER = [/CTD OBS/, /\bthe OBS\b(?! (?:page|scene)\b)/i, /\bSwitcher\b/, /\bOBS \d/, /\bwhose OBS\b/i, /\bSeveral OBS\b/, /\bNo OBS\b/, /running OBS\b/, /\bOBS (?:dock|browser source)/, /CTD Relay/, /CTD Overlay/, /Relay Pro/, /(?<!Go live in )\bthe Studio\b/, /\bdashboard\b/i, /\bAitum\b/, /\bplug-?ins?\b/i, /\(\d\d §/,
   /(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/];
 const clean = (words, where) => {
   for (const re of NEVER) {
@@ -175,6 +175,9 @@ test('Relay Max: no page of the Studio says CTD OBS, CTD Relay, CTD Overlay or R
   const { relay, page, show, built } = await studio(t, 'max');
   const pages = await walk(relay, page, show, built);
   for (const [where, words] of pages) clean(words, where);
+  // A stream is started in the Studio: the link says so and leads there, not to the Status page as the header's pill does.
+  await open(page, '#/live', 'document.querySelector("[data-view] [data-go-live]:not([hidden])")');
+  assert.deepEqual(await page.eval('(() => { const a = document.querySelector("[data-view] [data-go-live]"); return [a.textContent, a.getAttribute("href")]; })()'), ['Go live in the Studio', '/']);
 
   // What they say in its place.
   assert.equal(built.name, 'Relay Max (built in)');

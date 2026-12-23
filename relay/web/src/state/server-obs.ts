@@ -588,8 +588,8 @@ export function restartQuestion(status: ServerObsStatus, fedStatus: SessionStatu
   return fedStatus === 'live' || fedStatus === 'starting' ? `Restart ${VIDEO}? The live show loses its picture until it is back, and ends on every platform if that takes more than 15 seconds.` : `Restart ${VIDEO}? Its outputs stop for a few seconds.`;
 }
 
-/** Where auto go-live is turned on and off: the stream status card on that profile's dashboard. */
-export const AUTO_GO_LIVE_WHERE = 'Auto go-live in the stream status card on the dashboard';
+/** Where auto go-live is turned on and off (Relay Max): the stream status card, on a page the menu does not have. */
+export const AUTO_GO_LIVE_WHERE = 'on the Status page (the stream status in the header opens it)';
 
 /**
  * The auto go-live line for the profile CTD OBS feeds: why it is off and how to turn it on, or a
@@ -601,11 +601,11 @@ export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, pr
   const name = profileWords(profileId, profileName);
   return autoGoLive
     ? {
-        text: `Auto go-live is on for ${name}: Relay goes live the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on did not start a show. Turn it off on the dashboard unless you want that.`,
+        text: `Auto go-live is on for ${name}: Relay goes live the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on did not start a show. Turn it off ${AUTO_GO_LIVE_WHERE} unless you want that.`,
         tone: 'warn',
       }
     : {
-        text: `Auto go-live is off for ${name} (the default for the profile ${SWITCHER} feeds). ${VIDEO_CAP} is sent all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
+        text: `Auto go-live is off for ${name} (the default for the profile ${SWITCHER} feeds). ${VIDEO_CAP} is sent all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on Auto go-live for ${name} ${AUTO_GO_LIVE_WHERE}; you are asked to confirm.`,
         tone: 'muted',
       };
 }

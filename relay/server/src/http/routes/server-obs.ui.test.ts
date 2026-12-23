@@ -275,7 +275,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     // Why it is off, and how to turn it on: on the card and under the switch.
     expect(text).toContain('Auto go-live is off for');
     expect(text).toContain('Video is sent all the time, so Relay doesn’t go live by itself');
-    expect(text).toContain('To have it go live by itself, turn on Auto go-live in the stream status card on the dashboard');
+    expect(text).toContain(' on the Status page (the stream status in the header opens it); you are asked to confirm.');
     // No button to open OBS there: the menu's item is the way in.
     expect(await card(t.page).getByRole('link', { name: 'Open OBS' }).count()).toBe(0);
     await dashboard(t);

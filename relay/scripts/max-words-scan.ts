@@ -19,9 +19,11 @@ import { parseSync } from 'vite';
  * "the Studio's …", and an example address that could be somebody's own. "OBS" is Relay Max's word for
  * the page where the picture is put together (shared/words.ts); it takes no article, and the word
  * it replaced, "Switcher", is gone (another product has it in its name: Advanced Scene Switcher).
+ * "The dashboard" is Relay Pro's first page: Relay Max opens with the Studio and has a Status page. The
+ * dashboards of Kick, Cloudflare, Meta and Spotify are theirs.
  */
 export const FORBIDDEN =
-  /\b[Tt]he OBS\b(?! (?:page|scene)\b)|\b[Yy]our OBS\b|\bOBS dock\b|(?<!Scene )\bSwitcher\b|\bobs-websocket\b|\bCTD (?:Relay|Overlay|OBS)\b|\bRelay Pro\b|\bAitum\b|\b[Pp]lug-?ins?\b|\bStudio's (?:overlays?|templates?|shows?|tokens?)\b|(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/;
+  /\b[Tt]he OBS\b(?! (?:page|scene)\b)|\b[Yy]our OBS\b|\bOBS dock\b|(?<!Scene )\bSwitcher\b|\bobs-websocket\b|\bCTD (?:Relay|Overlay|OBS)\b|\bRelay Pro\b|\bAitum\b|\b[Pp]lug-?ins?\b|\bStudio's (?:overlays?|templates?|shows?|tokens?)\b|(?<!\b(?:Kick|Cloudflare|Meta's) |\.com\/)\b[Dd]ashboard\b|(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/;
 
 /**
  * The same in a source: "OBS" written by hand there is Relay Pro's, the program on the customer's own

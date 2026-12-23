@@ -3,6 +3,7 @@
 
 import type { Logger } from 'pino';
 import type { BrowserContext, Locator, Page } from 'playwright';
+import { wordsAreMax } from '../../../../shared/words.js';
 import { abortable, fillField, humanPause, readTextValue, waitForAny } from '../../browser/helpers.js';
 import { DriverError } from '../types.js';
 import { DESCRIBE_CONTROLS_SOURCE, LIVE_TITLE_ATTR, LOGIN_PATH, RE, SESSION_COOKIE, STREAM_DETAILS_SOURCE, sel } from './selectors.js';
@@ -314,7 +315,7 @@ export async function fillSetup(
   } catch (err) {
     // "Next" shown but disabled with an empty title: Instagram wants a title.
     if (!signal.aborted && !input.title && err instanceof DriverError && (await visibleNow(sel.nextButton(page)))) {
-      throw new DriverError('Instagram needs a title for the live. Set a stream title on the dashboard and try again.', 'misconfigured');
+      throw new DriverError(`Instagram needs a title for the live. Set a stream title on the ${wordsAreMax() ? 'Status page' : 'dashboard'} and try again.`, 'misconfigured');
     }
     throw err;
   }

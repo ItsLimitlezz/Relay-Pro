@@ -5,6 +5,7 @@
 
 import crypto from 'node:crypto';
 import { PRODUCT_NAME, STUDIO_SETTINGS_TITLE } from '../../../shared/shell.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 // Relay's Night and Paper (web/src/styles.css), enough for one message.
 const STYLE = `:root{color-scheme:dark;--bg:#04070c;--panel:#08111a;--line:#1a2127;--text:#f2fbff;--muted:#8ba3af;--accent:#39e7ff}
@@ -41,7 +42,7 @@ export function studioUnavailablePage(why: StudioUnavailable, brand: string = PR
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
     `<meta name="color-scheme" content="dark light">${retry ? '<meta http-equiv="refresh" content="5">' : ''}<title>${title} · ${brand}</title>` +
     `<link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${STYLE}</style></head>` +
-    `<body><main><p class="brand">${brand}</p><h1>${title}</h1><p>${text}</p><p><a href="/">Back to the dashboard</a></p></main></body></html>`;
+    `<body><main><p class="brand">${brand}</p><h1>${title}</h1><p>${text}</p><p><a href="/">${wordsAreMax() ? 'Back to the Studio' : 'Back to the dashboard'}</a></p></main></body></html>`;
   return {
     html,
     headers: {
