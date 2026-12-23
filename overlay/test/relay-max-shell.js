@@ -39,9 +39,9 @@ export function maxShell(pro) {
 }
 
 // Relay Pro's answer, the same way: a menu of seven, the Library without the recordings, and the
-// sections of Settings with "OBS" where Relay Max has "Picture".
+// sections of Settings with "OBS" where Relay Max has "Picture", and no basic chat overlay.
 export const PRO_LIBRARY = MAX_LIBRARY.filter((item) => item.id !== 'recordings');
-export const PRO_SETTINGS = { Streaming: MAX_SETTINGS.Streaming, OBS: [tab('obs', 'OBS setup'), tab('transcoding', 'Transcoding')], Overlays: MAX_SETTINGS.Overlays, Server: MAX_SETTINGS.Server, You: MAX_SETTINGS.You };
+export const PRO_SETTINGS = { Streaming: MAX_SETTINGS.Streaming, OBS: [tab('obs', 'OBS setup'), tab('transcoding', 'Transcoding')], Overlays: MAX_SETTINGS.Overlays.filter((item) => item.id !== 'overlay'), Server: MAX_SETTINGS.Server, You: MAX_SETTINGS.You };
 // The answer for this person: { user: { username, role } } and whatever else the answer carries.
 export function proShell(base) {
   const admin = base.user.role === 'admin';

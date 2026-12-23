@@ -26,6 +26,7 @@ import { useApi } from '../state/hooks';
 import { useOpenIssues } from '../state/live';
 import type { ApiIssue } from '@shared/issues';
 import { useProfileContext } from '../state/profile';
+import { useStudioEnabled } from '../state/shell';
 import {
   deleteBlockedReason,
   normalizeHexColor,
@@ -47,6 +48,7 @@ export default function ProfilesPage() {
   const { profiles, profileId: currentId, select, refresh } = useProfileContext();
   // The profile on screen's open issues, live (the others' are read over REST, ProfileIssues).
   const liveIssues = useOpenIssues();
+  const studio = useStudioEnabled();
   const [modal, setModal] = useState<ModalState>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -107,6 +109,7 @@ export default function ProfilesPage() {
           profiles={profiles}
           currentId={currentId}
           liveIssues={liveIssues}
+          studio={studio}
           onSwitch={(p) => select(p.id, '/')}
           onEdit={(p) => setModal({ kind: 'edit', profile: p })}
           onDelete={remove}
@@ -187,9 +190,11 @@ export interface ProfilesListProps {
   onDelete: (p: ProfileSummary) => Promise<void>;
   /** The current profile's open issues from the live socket; without it every row reads its own over REST. */
   liveIssues?: readonly ApiIssue[];
+  /** The overlay half is on: in Relay Pro a chat overlay is made there, from the Chat template. */
+  studio?: boolean;
 }
 
-export function ProfilesList({ profiles, currentId, onSwitch, onEdit, onDelete, liveIssues }: ProfilesListProps) {
+export function ProfilesList({ profiles, currentId, onSwitch, onEdit, onDelete, liveIssues, studio }: ProfilesListProps) {
   if (profiles.length === 0) {
     return (
       <Card>
@@ -206,6 +211,7 @@ export function ProfilesList({ profiles, currentId, onSwitch, onEdit, onDelete, 
             profile={p}
             current={p.id === currentId}
             liveIssues={p.id === currentId ? liveIssues : undefined}
+            studio={studio}
             onSwitch={onSwitch}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -228,6 +234,7 @@ function ProfileRow({
   profile: p,
   current,
   liveIssues,
+  studio,
   onSwitch,
   onEdit,
   onDelete,
@@ -235,6 +242,7 @@ function ProfileRow({
   profile: ProfileSummary;
   current: boolean;
   liveIssues: readonly ApiIssue[] | undefined;
+  studio: boolean | undefined;
   onSwitch: ProfilesListProps['onSwitch'];
   onEdit: ProfilesListProps['onEdit'];
   onDelete: ProfilesListProps['onDelete'];
@@ -268,7 +276,7 @@ function ProfileRow({
             <Link to={`/accounts?${q}`}>Accounts</Link>
             <Link to={`/destinations?${q}`}>Destinations</Link>
             {!IS_MAX && <Link to={`/settings?tab=obs&${q}`}>OBS setup</Link>}
-            <Link to={`/settings?tab=overlay&${q}`}>Basic chat overlay</Link>
+            {(IS_MAX || !studio) && <Link to={`/settings?tab=overlay&${q}`}>Basic chat overlay</Link>}
           </nav>
         </div>
       </div>

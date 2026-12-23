@@ -41,6 +41,14 @@ Relay Pro's header and pages are unchanged.
   the picture. One that is in a scene already stays as it is: in OBS, choose it and then Transform › Fit
   to screen.
 
+**Relay Pro: one way to make a chat overlay.** No API revision, no database schema change. Relay Max
+is unchanged.
+
+### Changed
+- **"Basic chat overlay" is a section of Settings only while the overlays are off.** With them on, a chat
+  overlay is made from the Chat template. **Every link already in OBS keeps working**, and Settings →
+  Overlays leads to the basic one, to copy or rotate its link.
+
 **Relay Pro: Relay Max's short menu, Library and one Settings.** No API revision, no database schema
 change. `GET /api/pro/shell` answers Relay Pro's menu in the shape Relay Max's has (`covers` on an
 item, `group` on a section of Settings).

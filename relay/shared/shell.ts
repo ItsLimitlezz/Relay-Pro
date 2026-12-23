@@ -127,7 +127,8 @@ export const SETTINGS_TABS = [
   { id: 'health', label: 'Health and logs' }, // Relay Max only
   { id: 'apps', label: 'Developer apps' },
   { id: 'users', label: 'Users' },
-  // "Basic": the plain combined chat. Designed chat overlays are the Studio's (Templates).
+  // "Basic": the plain combined chat. With the Studio on a chat overlay is made from its Chat template,
+  // so Relay Pro lists this only while it is off (tabsOfSettings); the address always opens it.
   { id: 'overlay', label: 'Basic chat overlay' },
   { id: 'spotify', label: 'Spotify' },
   { id: 'transcoding', label: 'Transcoding' },
@@ -197,7 +198,9 @@ function tabsOfSettings(role: Role, studioEnabled: boolean, edition: Edition): S
   if (role !== 'admin') return [...studioTabs];
   return settingsTabsOf(edition).flatMap(({ id, label }) => {
     const own = { id, label, href: `/settings?tab=${id}` };
-    return id === STUDIO_SETTINGS_BEFORE ? [...studioTabs, own] : [own];
+    if (id !== STUDIO_SETTINGS_BEFORE) return [own];
+    // One way to make a chat overlay: links made here before keep working, and Settings → Overlays leads to them.
+    return studioEnabled && edition === 'pro' ? [...studioTabs] : [...studioTabs, own];
   });
 }
 

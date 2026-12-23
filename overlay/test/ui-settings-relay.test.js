@@ -86,6 +86,9 @@ test('through Relay Pro there is one Settings: its sections with Overlays marked
   // Nor is what another tab has: the account, people, tokens (none was ever made here).
   for (const card of ['You', 'Your account', 'Users', 'Security', 'Audit log', 'API tokens', 'Health']) assert.ok(!all.cards.includes(card), card);
 
+  // The plain chat page of before: its links are still in use, a new one is made from the template.
+  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-part=basic-chat] a[href]")].map((a) => a.getAttribute("href"))'), ['#/templates/com.dprtmnt.chat', '/settings?tab=overlay']);
+
   // The old addresses of what is Relay Pro's own: where it is now, first on the page.
   const moved = async (tab, heading, links) => {
     const now = await at(page, tab, heading);
@@ -102,7 +105,7 @@ test('through Relay Pro there is one Settings: its sections with Overlays marked
   // The address of one of its parts: that part is in view, with the focus.
   await at(page, 'integrations', 'How the overlay pages look');
   await page.waitFor('document.activeElement?.dataset?.part === "integrations"', 20000);
-  assert.ok(await page.eval('(() => { const r = document.querySelector("[data-part=integrations]").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()'));
+  await page.waitFor('(() => { const r = document.querySelector("[data-part=integrations]").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()', 5000);
   assert.deepEqual(page.problems, []);
 });
 
@@ -113,6 +116,7 @@ test('through Relay Pro an operator has the overlays\' two sections and their ow
   await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && [...document.querySelectorAll("[data-view] section.card h2")].some((h) => h.textContent === "Users")', 20000);
   assert.deepEqual((await row(page)).map(([label]) => label), ['Overlays', 'Connections', 'My account']);
   assert.match(await page.eval('document.querySelector("[data-part=users]").textContent'), /People are managed in Relay Pro's settings: who signs in, their roles, passwords and two-factor\.Ask an administrator\./);
+  assert.equal(await page.eval('document.querySelector("[data-part=basic-chat]")'), null);
   await at(page, 'security', 'Security');
   assert.match(await page.eval('document.querySelector("[data-part=security]").textContent'), /are set in Relay Pro's settings\.Ask an administrator\./);
   const links = await page.eval('[...document.querySelectorAll("[data-view] a[href]")].map((a) => a.getAttribute("href"))');

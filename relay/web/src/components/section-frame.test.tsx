@@ -58,6 +58,8 @@ describe('the frame around a page of the Library or of Settings', () => {
 
   it('a tab of Settings there is none of is marked as the page shows it: General', () => {
     expect(current(html(<SectionFrame kind="settings" items={settings} address="/settings?tab=obs">x</SectionFrame>))).toEqual(['General']);
+    // Relay Pro doesn't list the basic chat overlay while the overlays are on: it is under Overlays.
+    expect(current(html(<SectionFrame kind="settings" items={shellSettings('admin', true)} address="/settings?tab=overlay">x</SectionFrame>))).toEqual(['Overlays']);
   });
 
   it('any other page is drawn as it is, with nothing around it', () => {
