@@ -1,7 +1,7 @@
 // Relay Max: the Studio's two screens and the buttons between them (docs/relay-pro/ONE-SCREEN.md).
 // Preview is a still picture of its scene, taken anew every second. Program is the Landscape feed
-// itself, live and with its sound, when Relay receives it and the profile on screen is the one the
-// Switcher feeds; else a still like Preview. The live picture runs a few seconds late, so right
+// itself, live and with its sound, when Relay receives it and the profile on screen is the one
+// OBS feeds; else a still like Preview. The live picture runs a few seconds late, so right
 // after a take Program shows the still: what a person just did is seen at once.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -68,7 +68,7 @@ export function StillFrame({ still, scene, empty = null }: { still: Still; scene
 export interface DeskScreensProps {
   desk: Pick<Desk, 'busy' | 'run'>;
   state: DeskState;
-  /** The Landscape feed of the profile the Switcher feeds, while that is the one on screen. */
+  /** The Landscape feed of the profile OBS feeds, while that is the one on screen. */
   live: { profileId: string; feed: FeedState } | null;
   onAddCamera: () => void;
 }
@@ -128,7 +128,7 @@ const ORDER: Record<DeskTransition['kind'], number> = { cut: 0, fade: 1, other: 
 /** Why nothing can be put on Program now; null when it can. */
 export function whyNoTake(state: Pick<DeskState, 'preview' | 'program' | 'changesWait'>): string | null {
   if (!state.preview) return 'Choose a scene for Preview first.';
-  // In the Switcher's own two-screen mode the same scene is taken again to show what was changed in it.
+  // In OBS's own two-screen mode the same scene is taken again to show what was changed in it.
   if (state.preview === state.program && !state.changesWait) return 'This scene is on Program. Choose another one to prepare it here first.';
   return null;
 }

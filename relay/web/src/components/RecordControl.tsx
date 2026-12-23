@@ -1,4 +1,4 @@
-// Record, on the dashboard of the profile the Switcher feeds (Relay Max; docs/relay-pro/ONE-APP.md,
+// Record, on the dashboard of the profile OBS feeds (Relay Max; docs/relay-pro/ONE-APP.md,
 // build step 7): start, stop, pause and resume the engine's recording, with its running time. For
 // admins and operators. The file goes where the engine keeps its recordings; nothing here names a
 // path. The row is always there on that dashboard, so nothing under it moves when the status arrives.

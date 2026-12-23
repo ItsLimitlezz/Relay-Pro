@@ -122,7 +122,7 @@ describe('PUT /api/session/auto for the profile CTD OBS feeds', () => {
     const on = await setAuto(r, op, { autoGoLive: true, confirm: true });
     expect([on.statusCode, on.json<SessionState>().autoGoLive]).toEqual([200, true]);
     expect(sessionSettings(r)).toEqual([null, true]);
-    expect(audits(r, 'session.auto')).toEqual(['on (confirmed: the Switcher feeds this profile)']);
+    expect(audits(r, 'session.auto')).toEqual(['on (confirmed: OBS feeds this profile)']);
     // Saying it again is not a way round: it is asked every time it is turned on.
     expect((await setAuto(r, op, { autoGoLive: true })).statusCode).toBe(409);
     const off = await setAuto(r, op, { autoGoLive: false });
@@ -175,7 +175,7 @@ describe('PUT /api/system/obs and the profile it feeds', () => {
     expect(events.every((e) => e.profileId === 'default' && e.autoGoLive === false)).toBe(true);
     expect(events.at(-1)!.linkedToServerObs).toEqual(['landscape', 'vertical']);
     expect(events.length).toBeLessThanOrEqual(2);
-    expect(audits(r, 'session.auto')).toEqual(['off: the Switcher feeds profile default']);
+    expect(audits(r, 'session.auto')).toEqual(['off: OBS feeds profile default']);
     expect(sessionSettings(r)).toEqual([null, null]);
     // Saved again while on: no second entry, nothing undone.
     await setAuto(r, admin, { autoGoLive: true, confirm: true });
@@ -187,7 +187,7 @@ describe('PUT /api/system/obs and the profile it feeds', () => {
     expect(sessionSettings(r)).toEqual([null, null]); // the choice made for CTD OBS went with it
     await put(r, admin, true);
     expect((await session(r, admin)).autoGoLive).toBe(false); // and is not back
-    expect(audits(r, 'session.auto')[0]).toBe('off: the Switcher feeds profile default');
+    expect(audits(r, 'session.auto')[0]).toBe('off: OBS feeds profile default');
   });
 
   it('a profile whose own setting is off stays off through the switch, with nothing to audit', async () => {

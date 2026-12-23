@@ -9,7 +9,7 @@
 // - Preview is Relay's own, the two screens change places after a take, and the engine's own
 //   two-screen mode is used, not switched, where it is on;
 // - what someone else changes is seen at the next read, and nothing is asked twice while nothing did;
-// - nobody signed in, no CSRF token, a role the Switcher is not for, Relay Pro: refused.
+// - nobody signed in, no CSRF token, a role OBS is not for, Relay Pro: refused.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -217,7 +217,7 @@ describe('Relay Max: the Studio works the scenes, the sources and the sound', ()
     expect(engine.program).toBe(idOf('Interview'));
   });
 
-  it('the engine\'s own two-screen mode, switched on in the Switcher: its Preview is used, and it is said that changes wait', async () => {
+  it('the engine\'s own two-screen mode, switched on in OBS: its Preview is used, and it is said that changes wait', async () => {
     engine.preview = idOf('Break');
     engine.say('StudioModeStateChanged');
     await vi.waitFor(async () => expect(await state()).toMatchObject({ preview: idOf('Break'), changesWait: true }));
@@ -354,7 +354,7 @@ describe('Relay Max: the Studio works the scenes, the sources and the sound', ()
     expect((await call('GET', '/scenes/scene-999/still.jpg')).statusCode).toBe(404);
   });
 
-  it('nobody signed in, no CSRF token, a role the Switcher is not for, a body that says anything else: refused, nothing changed', async () => {
+  it('nobody signed in, no CSRF token, a role OBS is not for, a body that says anything else: refused, nothing changed', async () => {
     await state();
     const before = JSON.stringify([engine.scenes, engine.inputs, engine.program]);
     expect((await call('GET', '', undefined, {})).statusCode).toBe(401);

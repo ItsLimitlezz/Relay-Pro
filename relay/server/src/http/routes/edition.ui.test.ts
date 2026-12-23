@@ -35,7 +35,7 @@ const WIDTHS = [
 ] as const;
 
 /** What only Relay Max says. ("Advanced Scene Switcher" is an OBS plugin Relay Pro's own help names.) */
-const ENGINE_WORDS = /CTD OBS on this server|Relay Max|(?<!Advanced Scene )Switcher/i;
+const ENGINE_WORDS = /CTD OBS on this server|Relay Max|(?<!Advanced Scene )Switcher|\bOBS feeds\b|Feed it from OBS/i;
 
 /** The web UI's pages besides the dashboard and Settings (web/src/router.tsx). */
 const PAGES = ['/chat', '/reports', '/destinations', '/accounts', '/assets', '/profiles', '/profile'];
@@ -313,12 +313,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await shot(t.page, `max-${name}-settings-health`);
 
       // Settings › Video: Relay Max's tab, where Relay Pro has OBS setup. The state card says "video"
-      // and "the Switcher", and there is no switch to run or stop the engine with.
+      // and "OBS", and there is no switch to run or stop the engine with.
       await t.page.goto(`${max.base}/settings?tab=video`);
       const engine = t.page.locator('section.card', { has: t.page.locator('.card-title', { hasText: /^Video$/ }) });
       await engine.waitFor();
       const said = (await engine.innerText()).replace(/\s+/g, ' ');
-      expect(said).toContain('in the Switcher');
+      expect(said).toContain('in OBS');
       expect(said).not.toMatch(/CTD OBS/);
       expect(await t.page.getByRole('switch', { name: /Run video/ }).count()).toBe(0);
       expect(await section()).toBe('Video');

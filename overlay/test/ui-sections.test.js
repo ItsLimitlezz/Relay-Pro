@@ -17,7 +17,7 @@ const AT = `${PREFIX}/`;
 const SECTIONS = Object.values(MAX_SETTINGS).flat().length;
 const PRO = { brand: 'Relay Pro', edition: 'pro', user: { username: 'juan', role: 'admin' }, nav: [{ id: 'settings', label: 'Settings', href: '/settings' }], account: [], live: { path: '/api/pro/status', home: '/' } };
 
-test('Relay Max\'s answer is read with its sections, the addresses each item is marked on and where the Switcher is; Relay Pro\'s as it always was', () => {
+test('Relay Max\'s answer is read with its sections, the addresses each item is marked on and where OBS is; Relay Pro\'s as it always was', () => {
   const max = readShell(maxShell(PRO));
   assert.deepEqual(max.nav.map((item) => item.label), ['Studio', 'Shows', 'Library', 'Reports', 'Settings']);
   assert.deepEqual(max.nav[0].covers, ['/status', '/chat', '/obs', '/studio/#/live']);

@@ -166,7 +166,7 @@ export type LocalFrameVerdict =
   | { act: 'close'; code: number; reason: string };
 
 function refusedText(type: string): string {
-  return `Relay does not pass "${type}" to the server's ${SWITCHER}. Set scenes and sources up in the ${SWITCHER}, in Relay Max.`;
+  return `Relay does not pass "${type}" to ${SWITCHER}. Set up scenes and sources in ${SWITCHER} itself, in Relay Max.`;
 }
 
 function refusal(type: string): { result: false; code: number; comment: string } {

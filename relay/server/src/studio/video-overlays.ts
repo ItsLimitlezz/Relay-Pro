@@ -1,5 +1,5 @@
-// Relay Max: the Studio's overlays in the video engine (docs/relay-pro/OBS.md → Overlays in the
-// Switcher). Both run on this server beside Relay, so Relay does what a person otherwise does by
+// Relay Max: the Studio's overlays in the video engine (docs/relay-pro/OBS.md → Overlays in
+// OBS). Both run on this server beside Relay, so Relay does what a person otherwise does by
 // hand with a copied address: it reads an overlay's address and size from the Studio and makes a
 // browser source for it in a scene of the engine.
 //
@@ -771,7 +771,7 @@ export function watchVideoOverlays(services: AppServices, opts: { now?: () => nu
     running = repairOverlaySources(obs, studio.config.port, (id) => readStudioOverlay(studio, caller, id))
       .then((changed) => {
         lastDone = now();
-        if (changed > 0) log.info({ sources: changed }, 'overlay sources in the Switcher were given their overlays\' addresses again');
+        if (changed > 0) log.info({ sources: changed }, 'overlay sources in OBS were given their overlays\' addresses again');
       })
       .catch((err: unknown) => {
         // Tried again on a later health read. The reason is one of this file's own sentences.

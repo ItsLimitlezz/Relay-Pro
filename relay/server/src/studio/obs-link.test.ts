@@ -31,7 +31,7 @@ const builtin = (r: LinkRelay): ApiTokenInfo | undefined => r.services.repos.api
 const audits = (r: LinkRelay, action: string) => r.services.repos.audit.list({ limit: 50 }).filter((a) => a.action === action).map((a) => a.detail ?? '');
 const marks = (r: LinkRelay) => r.services.repos.settings.get<Record<string, string[]> | null>(OBS_LOCAL_INPUTS_SETTING, null);
 const mode = (file: string) => fs.statSync(file).mode & 0o777;
-const registration = { name: 'Switcher', kind: 'ctd-obs-plugin', version: '1.0.0', capabilities: [], resources: [] };
+const registration = { name: 'OBS', kind: 'ctd-obs-plugin', version: '1.0.0', capabilities: [], resources: [] };
 
 describe('OFF MEANS INERT: with CTD OBS off there is no built-in connection', () => {
   it('no token row, no file, no directory, no mark, nothing in Settings → API, and nothing is written', async () => {
@@ -179,7 +179,7 @@ describe('the built-in token', () => {
     const res = await r.app.inject({ method: 'DELETE', url: `/api/tokens/${shown.id}`, headers: admin });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'builtin_token' });
-    expect(res.json<{ error: string }>().error).toMatch(/links the Switcher to Relay/);
+    expect(res.json<{ error: string }>().error).toMatch(/links OBS to Relay/);
     // The Studio's built-in token, in Relay Max: the message names this product.
     const kept = await r.app.inject({ method: 'DELETE', url: `/api/tokens/${builtinTokenId(r.services.repos.settings)}`, headers: admin });
     expect(kept.statusCode).toBe(409);
@@ -236,7 +236,7 @@ describe('the reserved app id `ctd-obs-server`', () => {
     const elsewhere = await r.internal('PUT', '/apps/ctd-obs-plugin-studio', r.secret(), registration);
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.json()).toMatchObject({ code: 'app_owned' });
-    expect((elsewhere.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own, for its Switcher: it registers "ctd-obs-server" and no other app id/);
+    expect((elsewhere.json() as { detail: string }).detail).toMatch(/^This token is Relay Max's own, for its OBS: it registers "ctd-obs-server" and no other app id/);
   });
 
   it('after a rotation the new built-in token takes the id over; a paired CTD OBS can never supersede it', async () => {
@@ -468,7 +468,7 @@ describe('marking the inputs CTD OBS feeds', () => {
     expect(await r.switchObs(true)).toBe(200);
     r.childStarts();
     expect(marks(r)).toEqual({ default: ['landscape', 'vertical'] });
-    expect(audits(r, 'obs_local.inputs')).toEqual(['profile=default fed by the Switcher: landscape, vertical (video switched on for this profile)']);
+    expect(audits(r, 'obs_local.inputs')).toEqual(['profile=default fed by OBS: landscape, vertical (video switched on for this profile)']);
     const admin = r.login('admin');
     expect((await r.app.inject({ method: 'PUT', url: '/api/obs-local/default', headers: admin, payload: { vertical: false } })).statusCode).toBe(200);
     r.childStarts(); // the child restarts (a crash, an admin's restart)

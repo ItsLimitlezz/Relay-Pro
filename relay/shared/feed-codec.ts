@@ -107,13 +107,13 @@ export function sameBlock(a: DestinationBlock | null | undefined, b: Destination
   return a.reason === b.reason && a.feed === b.feed && a.codec === b.codec;
 }
 
-// How to put it right. Relay Pro: in the OBS on the person's computer. Relay Max: in the Switcher,
+// How to put it right. Relay Pro: in the OBS on the person's computer. Relay Max: in its own OBS,
 // whose two pictures share one encoder.
 const fixVideo = (): string =>
-  wordsAreMax() ? `Set the ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or Settings → Output → Video encoder: H.264.';
+  wordsAreMax() ? `Set ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or Settings → Output → Video encoder: H.264.';
 const fixVideoVertical = (): string =>
-  wordsAreMax() ? `Set the ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or the vertical stream\'s settings → Video encoder: H.264.';
-const fixAudio = (): string => (wordsAreMax() ? `Set the ${SWITCHER}'s audio encoder to AAC.` : 'In OBS: Settings → Output → Audio encoder: AAC.');
+  wordsAreMax() ? `Set ${SWITCHER}'s video encoder to H.264.` : 'In CTD OBS: Relay dock → Send stream (switches to H.264), or the vertical stream\'s settings → Video encoder: H.264.';
+const fixAudio = (): string => (wordsAreMax() ? `Set ${SWITCHER}'s audio encoder to AAC.` : 'In OBS: Settings → Output → Audio encoder: AAC.');
 
 export interface BlockMessageOptions {
   /** The platform the message is for ("YouTube"); default: platforms in general. */
@@ -241,7 +241,7 @@ export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'aud
       codec: video,
       blocking: true,
       label,
-      message: `${who} is ${label}. Relay passes guest feeds to ${wordsAreMax() ? `the ${SWITCHER}` : 'CTD OBS'} unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
+      message: `${who} is ${label}. Relay passes guest feeds to ${wordsAreMax() ? SWITCHER : 'CTD OBS'} unchanged and needs H.264. ${FIX_GUEST_VIDEO}`,
     };
   }
   const audio = feed.audio?.codec?.toLowerCase();

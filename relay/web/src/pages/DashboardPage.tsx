@@ -438,7 +438,7 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
           )}
         </div>
       </div>
-      {/* Relay Max, the profile the Switcher feeds: its recording, next to Go live. */}
+      {/* Relay Max, the profile OBS feeds: its recording, next to Go live. */}
       {(fed || bar) && <RecordControl />}
       {!bar && (
         <div className="status-auto status-toggles">
@@ -460,7 +460,7 @@ export function StatusCard({ session, bar = false }: { session: SessionState | n
 // ---------------------------------------------------------------------------
 
 // Relay Pro: the picture comes from an OBS on the person's own computer. (Relay Max: feedHint, by
-// whether the Switcher feeds the profile on screen.)
+// whether OBS feeds the profile on screen.)
 const FEED_HINT: Record<Feed, string> = {
   landscape: 'Start streaming in OBS (main output).',
   vertical: 'Start the vertical stream in CTD OBS.',
@@ -471,9 +471,9 @@ const NO_LINKED: readonly Feed[] = [];
 function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; issues: readonly ApiIssue[]; linked: readonly Feed[]; live: boolean }) {
   const profileId = useProfileId();
   const { isAdmin } = useAuth();
-  // Relay Max: this profile is the one the Switcher feeds. Its input cards say where their picture comes from.
+  // Relay Max: this profile is the one OBS feeds. Its input cards say where their picture comes from.
   const fed = useFedByServerObs(profileId);
-  // The Switcher draws fewer frames than it sends: said on the landscape card, where the frame rate
+  // OBS draws fewer frames than it sends: said on the landscape card, where the frame rate
   // is read, because the rate Relay measures there still reads full (the frames are sent twice).
   const video = useServerObs(fed).data;
   const drawn = fed && video ? drawnFrames(video, feeds?.find((f) => f.feed === 'landscape')?.video?.fps) : null;
@@ -497,7 +497,7 @@ function FeedsRow({ feeds, issues, linked, live }: { feeds: FeedState[] | null; 
   return (
     <div className="feeds">
       {FEEDS.map((feed) => {
-        // Relay Max, the profile the Switcher feeds: where this input's picture comes from, and what it waits for.
+        // Relay Max, the profile OBS feeds: where this input's picture comes from, and what it waits for.
         const source = fed ? feedSource(feed, video, linked.includes(feed)) : null;
         return (
           <FeedCard
@@ -543,14 +543,14 @@ export function routedFrom(routes: ProfileGuestRoutes | null, feed: Feed): strin
   return r ? (r.guestName ?? r.name) : null;
 }
 
-/** The source line on an input card of the profile the Switcher feeds (Relay Max): where its picture comes from. */
+/** The source line on an input card of the profile OBS feeds (Relay Max): where its picture comes from. */
 export interface FeedSourceProps {
   ui: FeedSourceUi;
   isAdmin: boolean;
-  /** A show runs: an input is not given back to the Switcher then. */
+  /** A show runs: an input is not given back to OBS then. */
   live: boolean;
   busy: boolean;
-  /** An input that was unlinked from the Switcher: an admin gives it back. */
+  /** An input that was unlinked from OBS: an admin gives it back. */
   onRelink: () => void;
 }
 
@@ -561,7 +561,7 @@ export function FeedSource({ feed, source }: { feed: Feed; source: FeedSourcePro
       <span>{ui.text}</span>
       {ui.unlinked && isAdmin && (
         <Button size="sm" variant="secondary" disabled={busy || live} title={live ? 'Not while a show runs: once the show has ended.' : undefined} onClick={onRelink}>
-          Feed it from the {SWITCHER}
+          Feed it from {SWITCHER}
         </Button>
       )}
     </p>
@@ -593,11 +593,11 @@ export function FeedCard({
   pullLink?: { isAdmin: boolean };
   /** This feed's open issues (a badge in the header). */
   issues?: readonly ApiIssue[];
-  /** Relay Max: this profile is fed by the Switcher; where this input's picture comes from. */
+  /** Relay Max: this profile is fed by OBS; where this input's picture comes from. */
   source?: FeedSourceProps;
   /** What an offline card says under it (default: Relay Pro's words for an OBS on a computer). */
   hint?: string;
-  /** Relay Max: the Switcher draws fewer frames than it sends on this feed (state/server-obs.ts repeatedFrames). */
+  /** Relay Max: OBS draws fewer frames than it sends on this feed (state/server-obs.ts repeatedFrames). */
   drawn?: RepeatedFrames | null;
 }) {
   const online = !!state?.online;

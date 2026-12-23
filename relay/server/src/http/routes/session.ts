@@ -109,7 +109,7 @@ const sessionRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
       return sendError(reply, 409, `${AUTO_GO_LIVE_CONFIRM_MEANING} To turn it on, send { "autoGoLive": true, "confirm": true }.`, AUTO_GO_LIVE_CONFIRM_CODE);
     }
     orch.setAutoGoLive(parsed.data.autoGoLive);
-    const how = parsed.data.autoGoLive ? (fedByServerObs ? `on (confirmed: the ${SWITCHER} feeds this profile)` : 'on') : 'off';
+    const how = parsed.data.autoGoLive ? (fedByServerObs ? `on (confirmed: ${SWITCHER} feeds this profile)` : 'on') : 'off';
     audit(services, req, 'session.auto', auditDetail(services, orch, how));
     return orch.state();
   });

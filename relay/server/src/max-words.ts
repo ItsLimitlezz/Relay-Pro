@@ -1,5 +1,5 @@
-// What Relay Max says where Relay Pro names OBS (docs/relay-pro/ONE-APP.md, rule 2): a person using
-// Relay Max never reads the engine's own name. Two places need more than a sentence written both
+// What Relay Max says where Relay Pro names OBS (docs/relay-pro/ONE-APP.md, rule 2). In Relay Max
+// "OBS" is the one inside it, and a person never reads the engine's own name, CTD OBS. Two places need more than a sentence written both
 // ways where it stands:
 //
 // - why a phone's control connection was closed (api/obs-reasons.ts). Those reasons are constants, passed on through several layers and
@@ -33,7 +33,7 @@ export const MAX_REASONS: ReadonlyMap<string, string> = new Map([
   [reasons.UPLINK_NO_HELLO_TEXT, "That computer's video program didn't answer in time."],
   [reasons.UPLINK_UNREACHABLE_TEXT, "That computer's video program doesn't accept connections. Turn its WebSocket server on there."],
   [reasons.UPLINK_FULL_TEXT, 'Too many control connections to that computer at once; close one first.'],
-  [reasons.LOCAL_FRAME_UNREADABLE_TEXT, `Relay could not read that message for the ${SWITCHER}.`],
+  [reasons.LOCAL_FRAME_UNREADABLE_TEXT, `Relay could not read that message for ${SWITCHER}.`],
 ]);
 
 /** A reason as this product says it: Relay Pro's own text, or Relay Max's for it. */
@@ -54,7 +54,9 @@ const LOG_WORDS: readonly (readonly [RegExp, string])[] = [
   [/\bCTD Relay\b/g, 'Relay'],
   [/\bthe Studio\b/gi, 'overlays'],
   [/(?<!\b(?:Live|YouTube) )\bStudio\b(?=[: ])/g, 'overlays'],
-  [/\bOBS\b/g, VIDEO],
+  [/\b[Tt]he OBS\b/g, SWITCHER],
+  // What an earlier version called it, in audit entries it wrote.
+  [/\b[Tt]he Switcher\b/g, SWITCHER],
   [/\bplug-?in\b/gi, 'app'],
   // The part of Relay a line is from ("[obs-relay]") and the names of its fields; not a path.
   [/(?<![\w/.-])obs(?![\w/.])/g, VIDEO],
@@ -80,6 +82,6 @@ const SPEC_RE = /\s*\((?:\d\d §[\d.]+|[A-Z]\d{1,2})(?:,\s*(?:\d\d §[\d.]+|[A-Z
 export function maxTemplateText(text: string): string {
   return text
     .replace(SPEC_RE, '')
-    .replace(/\b(?:the )?(?:CTD )?OBS\b/g, `the ${SWITCHER}`)
+    .replace(/\b(?:[Tt]he )?(?:CTD )?OBS(?: plug-?in)?\b/g, SWITCHER)
     .replace(/\bCTD (?:Relay|Overlay)\b|\bRelay Pro\b/g, PRODUCT_NAMES.max);
 }

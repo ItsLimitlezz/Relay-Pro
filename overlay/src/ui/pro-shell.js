@@ -122,15 +122,15 @@ function readEdition(body) {
   return { edition: 'max', ...(switcher ? { words: { switcher } } : {}) };
 }
 
-// Relay Max only: where Relay puts an overlay into its Switcher for the person who asks ("Add to
-// the Switcher": switcher.js). Relay says it only while video and the Studio run there and to the
+// Relay Max only: where Relay puts an overlay into its OBS for the person who asks ("Add to
+// OBS": switcher.js). Relay says it only while video and the Studio run there and to the
 // people who may use it; Relay Pro's answer never has it.
 function readVideoOverlays(body) {
   const path = body.edition === 'max' ? safePath(body.videoOverlays?.path) : undefined;
   return path ? { videoOverlays: { path } } : {};
 }
 
-// Relay Max only: where the Switcher is, while video is on and this person may open it.
+// Relay Max only: where OBS is, while video is on and this person may open it.
 function readSwitcher(body) {
   const href = body.edition === 'max' ? safePath(body.video?.href) : undefined;
   return href ? { video: { href } } : {};

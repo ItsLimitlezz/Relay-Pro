@@ -11,7 +11,7 @@
 // /studio/ (a route of Relay's own).
 //
 // { edition: 'max' } is Relay Max: the header's answer is Relay Max's (relay-max-shell.js: its menu
-// of five, the Library's tabs, the sections of Settings, where the Switcher is), and Overlay is
+// of five, the Library's tabs, the sections of Settings, where OBS is), and Overlay is
 // started with its name (SKP_PRODUCT_NAME), as Relay starts it. Relay Pro otherwise, named the
 // same way.
 import assert from 'node:assert/strict';

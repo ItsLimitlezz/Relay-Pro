@@ -2,7 +2,7 @@
 // at a desktop and a phone width, the way a person goes through it. From the sign-in page to a
 // test-mode live and back:
 //
-//   sign in → the Studio → the dashboard (the header's status chip) → the Switcher → Settings ›
+//   sign in → the Studio → the dashboard (the header's status chip) → OBS → Settings ›
 //   Video → Settings › Health and logs → back on the dashboard: Record, Test mode, Go live, End
 //   stream → sign out.
 //
@@ -145,13 +145,13 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await status();
       expect((await page.locator('.brand-text').first().textContent())?.trim()).toBe('Relay Max');
       if (!phone) await expect.poll(() => page.locator('.topbar .video-chip').getAttribute('aria-label'), { timeout: 20_000 }).toBe('Video: Running');
-      await expect.poll(() => page.locator('[data-testid="feed-from-landscape"]').innerText(), { timeout: 20_000 }).toBe('From the Switcher.');
+      await expect.poll(() => page.locator('[data-testid="feed-from-landscape"]').innerText(), { timeout: 20_000 }).toBe('From OBS.');
       // ("Not recording.", and after the first walk the last file's name too.)
       await expect.poll(() => page.locator('[data-testid="record-control"] .status-record-state').innerText(), { timeout: 20_000 }).toMatch(/^Not recording\./);
-      expect(await page.locator('.status-auto').innerText()).toContain('Off because the Switcher feeds this profile');
+      expect(await page.locator('.status-auto').innerText()).toContain('Off because OBS feeds this profile');
       await at('dashboard');
 
-      // 3. The Switcher: not in the menu, its address works as it did, and Relay signs the person in there.
+      // 3. OBS: not in the menu, its address works as it did, and Relay signs the person in there.
       await page.goto(`${base}/obs/`);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/obs/');
       await expect.poll(() => page.locator('#identity-name').textContent(), { timeout: 20_000 }).toBe(username);

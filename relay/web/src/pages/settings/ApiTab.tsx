@@ -1238,7 +1238,7 @@ export function PhoneConnectCard({
         )}
         {offer && state === 'expired' && <div className="alert">That code expired or was replaced. Show a new one.</div>}
         <p className="muted small">
-          The phone can control {IS_MAX ? `the ${SWITCHER}` : 'OBS'} through {PRODUCT_NAME} (scenes, previews, starting and stopping the stream
+          The phone can control {IS_MAX ? SWITCHER : 'OBS'} through {PRODUCT_NAME} (scenes, previews, starting and stopping the stream
           {IS_MAX ? '' : '; set up OBS below'}) and read{several ? ' the profile you pick' : ''}: live status, viewers, chat and the feed previews. Never your stream keys or
           settings.
         </p>
@@ -1269,7 +1269,7 @@ export function PhoneConnectCard({
 export function obsTestText(r: Extract<ObsRelayTestResult, { ok: true }>): string {
   const what = [r.obsVersion ? `OBS ${r.obsVersion}` : 'OBS', r.obsWebSocketVersion ? `(WebSocket ${r.obsWebSocketVersion})` : null].filter(Boolean).join(' ');
   if (r.via === 'uplink') return `Connected to ${what} through ${r.uplink?.name ?? 'the CTD OBS plugin'} (connected from OBS, no port needed).`;
-  if (r.via === 'local') return `Connected to ${what}: the ${SWITCHER} on this server.`;
+  if (r.via === 'local') return `Connected to ${what}: ${SWITCHER} on this server.`;
   return `Connected to ${what} at ${r.host}:${r.port}.`;
 }
 

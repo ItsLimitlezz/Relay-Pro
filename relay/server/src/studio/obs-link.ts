@@ -287,7 +287,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       repos.settings.set(OBS_MARKED_SETTING, { profileId: id });
       marksPending = false;
       if (added.length > 0) {
-        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by the ${SWITCHER}: ${obsLocal.marked(id).join(', ')} (${VIDEO} switched on for this profile)` });
+        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by ${SWITCHER}: ${obsLocal.marked(id).join(', ')} (${VIDEO} switched on for this profile)` });
       }
     } catch (err) {
       marksPending = err instanceof ObsLocalLiveError;
@@ -382,7 +382,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       }
       // The child is restarted for this, which takes its picture away: never under a show.
       for (const id of [current, next]) {
-        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile the ${SWITCHER} feeds can be changed only while both it and the new one are offline. End the stream first.`);
+        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile ${SWITCHER} feeds can be changed only while both it and the new one are offline. End the stream first.`);
       }
       repos.settings.set(OBS_PROFILE_SETTING, { profileId: next });
       const obsLocal = obsLocalOf(services);

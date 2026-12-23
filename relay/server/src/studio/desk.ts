@@ -4,7 +4,7 @@
 // is written here.
 //
 // PREVIEW IS RELAY'S. The engine has a two-screen mode of its own, off unless someone switches it
-// on in the Switcher. While it is on, the engine puts a copy of a scene on Program: hiding a
+// on in OBS. While it is on, the engine puts a copy of a scene on Program: hiding a
 // source or showing an overlay on Program then does nothing until the scene is taken again. So
 // Relay leaves that mode as it is and keeps the scene on Preview itself, the same for everyone who
 // has the Studio open, and what is changed on Program shows at once. Where the mode is on, its

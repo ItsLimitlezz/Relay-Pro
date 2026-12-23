@@ -48,7 +48,7 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   settings: SettingsPage,
   profiles: ProfilesPage,
   profile: ProfilePage,
-  switcher: SwitcherPage, // Relay Max: at /obs/ while the Switcher can't be shown
+  switcher: SwitcherPage, // Relay Max: at /obs/ while OBS can't be shown
   recordings: RecordingsPage, // Relay Max: what Record has recorded
   studio: StudioDeskPage, // Relay Max: the one screen that runs a show, at `/`
   library: LibraryPage, // Relay Max

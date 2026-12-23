@@ -3,13 +3,13 @@
 Decided by Juan on 22 December 2026 after the first look at Relay Max: it felt like three programs
 listed in one menu. This is how Relay Max works instead. It holds for **Relay Max only**: Relay Pro
 (no video engine) keeps its menu and its pages exactly as they are. The rules of
-[ONE-APP.md](ONE-APP.md) still hold (one name, the Switcher and "video", never the engine's name).
+[ONE-APP.md](ONE-APP.md) still hold (one name, "OBS" and "video", never the engine's own name).
 
 ## The menu: five items
 
 | Item | Address | What it is | Replaces |
 |---|---|---|---|
-| **Studio** | `/` | The one screen that runs a show | Dashboard, Live, Switcher, Chat |
+| **Studio** | `/` | The one screen that runs a show | Dashboard, Live, OBS, Chat |
 | **Shows** | `/studio/#/shows` | A show remembers its scenes, overlays and where it goes | Shows |
 | **Library** | `/library` | Overlays, Templates, Media, Assets, Recordings, as tabs of one page | five menu items |
 | **Reports** | `/reports` | As today | Reports |

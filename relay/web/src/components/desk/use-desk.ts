@@ -1,5 +1,5 @@
 // Relay Max: the state behind the Studio's left and middle columns (shared/desk.ts), read about
-// once a second while the page is on screen, so what someone else changes (here, in the Switcher,
+// once a second while the page is on screen, so what someone else changes (here, in OBS,
 // on a phone) shows without a reload. A change answers with the state after it, which is shown at
 // once; a read that was already on its way when a change began is older than that, and is dropped.
 

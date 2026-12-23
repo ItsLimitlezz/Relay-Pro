@@ -3,8 +3,8 @@
 // and is closed DESK_LINK_IDLE_MS after the last time anything was asked: with nobody looking,
 // Relay holds nothing open and the engine sends nothing.
 //
-// Over it come the engine's own words that something changed (whoever changed it: this page, the
-// Switcher, a phone), which make what was read here out of date, and how loud every source is.
+// Over it come the engine's own words that something changed (whoever changed it: this page,
+// OBS, a phone), which make what was read here out of date, and how loud every source is.
 // It is the same loopback connection with the same rules as every other one (studio/obs-ws.ts).
 
 import { DESK_FLOOR_DB, DESK_LEVELS_MS } from '../../../shared/desk.js';

@@ -450,7 +450,7 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
       // Relay issues for the child registers it (mayRegisterLocalObs: that token's id and no
       // other), so no app can pose as the server's OBS or take the id over.
       if (parsed.id === LOCAL_OBS_APP_ID && !mayRegisterLocalObs(token, repos.settings)) {
-        throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for ${wordsAreMax() ? `the ${SWITCHER} of` : 'the CTD OBS built into'} ${PRODUCT_NAMES.max}; pick another app id.`);
+        throw new ApiProblem(409, 'app_owned', `"${parsed.id}" is reserved for ${wordsAreMax() ? `${PRODUCT_NAMES.max}'s own ${SWITCHER}` : `the CTD OBS built into ${PRODUCT_NAMES.max}`}; pick another app id.`);
       }
       // And the other way round: that token is for the server's OBS and registers nothing else.
       if (parsed.id !== LOCAL_OBS_APP_ID && isLocalObsToken(repos.settings, token.id)) {

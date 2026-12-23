@@ -163,7 +163,7 @@ describe('GET /api/pro/shell', () => {
     });
   });
 
-  // Relay Max: five items, the Library's tabs and the sections of Settings, and where the Switcher is.
+  // Relay Max: five items, the Library's tabs and the sections of Settings, and where OBS is.
   describe('Relay Max', () => {
     const FIVE = ['Studio', 'Shows', 'Library', 'Reports', 'Settings'];
     /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
@@ -176,8 +176,8 @@ describe('GET /api/pro/shell', () => {
       const res = (await shell(login('admin'))).json<ShellResponse>();
       expect(res.brand).toBe('Relay Max');
       expect(res.edition).toBe('max');
-      // Its two words for the engine, for the Studio and the Switcher's own page to write.
-      expect(res.words).toEqual({ switcher: 'Switcher', video: 'video' });
+      // Its two words for the engine, for the Studio and OBS's own page to write.
+      expect(res.words).toEqual({ switcher: 'OBS', video: 'video' });
     });
 
     it('never appears in Relay Pro, whatever is bound or switched on', async () => {
@@ -193,7 +193,7 @@ describe('GET /api/pro/shell', () => {
       expect(JSON.parse(before)).toMatchObject({ brand: 'Relay Pro', edition: 'pro' });
     });
 
-    it('with video off the answer is byte for byte what it is with none on this server: nothing of the Switcher in it', async () => {
+    it('with video off the answer is byte for byte what it is with none on this server: nothing of OBS in it', async () => {
       studio(true);
       const admin = login('admin', 'alex');
       const op = login('operator');
@@ -211,7 +211,7 @@ describe('GET /api/pro/shell', () => {
       expect(labels(admin)).toEqual(FIVE);
       expect(operator.nav).toEqual(admin.nav);
       expect(admin.nav.map((i) => i.href)).toEqual(['/', '/studio/#/shows', '/library', '/reports', '/settings']);
-      // The Switcher's own page (another repository) marks the item called "obs" as the one it is on.
+      // OBS's own page (another repository) marks the item called "obs" as the one it is on.
       expect(admin.nav[0]).toEqual({ id: 'obs', label: 'Studio', href: '/', covers: ['/status', '/chat', '/obs', '/studio/#/live'] });
       expect(admin.video).toEqual({ href: '/obs/' });
       expect(operator.video).toEqual({ href: '/obs/' });
@@ -288,7 +288,7 @@ describe('GET /api/pro/shell', () => {
       }
     });
 
-    it('says where the Studio\'s overlays are for the Switcher ("Add to the Switcher"): only while the Studio and video are both on', async () => {
+    it('says where the Studio\'s overlays are for OBS ("Add to OBS"): only while the Studio and video are both on', async () => {
       const admin = login('admin', 'alex');
       const op = login('operator');
       const said = async (who: string) => (await shell(who)).json<ShellResponse & { videoOverlays?: unknown }>().videoOverlays;
@@ -299,7 +299,7 @@ describe('GET /api/pro/shell', () => {
       studio(false);
       obs({ RELAY_PRO_OBS: '1' });
       expect(await said(admin)).toBeUndefined();
-      // Both: said to the roles the Switcher is for, as a path of this origin and nothing else.
+      // Both: said to the roles OBS is for, as a path of this origin and nothing else.
       studio(true);
       expect(await said(admin)).toEqual({ path: '/api/system/video/overlays' });
       expect(await said(op)).toEqual({ path: '/api/system/video/overlays' });

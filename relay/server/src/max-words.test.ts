@@ -32,7 +32,10 @@ describe('the log as Relay Max shows it', () => {
   it.each([
     ['CTD OBS (server): inputs it feeds changed', 'video: inputs it feeds changed'],
     ['obs proxy: CTD OBS Web not reachable (websocket)', 'video proxy: video not reachable (websocket)'],
-    ['[obs-relay] phone connected to OBS through the relay', '[video-relay] phone connected to video through the relay'],
+    ['[obs-relay] phone connected to OBS through the relay', '[video-relay] phone connected to OBS through the relay'],
+    ['profile=default fed by OBS: landscape', 'profile=default fed by OBS: landscape'],
+    ['profile=default fed by the Switcher: landscape', 'profile=default fed by OBS: landscape'],
+    ['a scene script (Advanced Scene Switcher) called', 'a scene script (Advanced Scene Switcher) called'],
     ['[studio-proxy] Studio (CTD Overlay) exited', '[overlays-proxy] overlays exited'],
     ['Studio: telling Overlay Relay’s users failed', 'overlays: telling Overlay Relay’s users failed'],
     ['obs uplink: the CTD OBS plugin connected', "video uplink: another computer's app connected"],
@@ -55,5 +58,6 @@ describe('the log as Relay Max shows it', () => {
 });
 
 it('a template describes itself to the first-start guide without this project’s own names', () => {
-  expect(maxTemplateText('A timecode from CTD Relay, shown in OBS; never 0 (04 §4.12, H6).')).toBe('A timecode from Relay Max, shown in the Switcher; never 0.');
+  expect(maxTemplateText('A timecode from CTD Relay, shown in OBS; never 0 (04 §4.12, H6).')).toBe('A timecode from Relay Max, shown in OBS; never 0.');
+  expect(maxTemplateText('An OBS source, for the CTD OBS plugin.')).toBe('An OBS source, for OBS.');
 });

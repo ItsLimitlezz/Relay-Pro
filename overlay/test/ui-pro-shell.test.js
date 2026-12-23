@@ -258,16 +258,16 @@ test('the product has two editions: the pages say the name the header\'s answer 
 
     // Relay Max sends its word for the page the picture is put together in; Relay Pro sends none.
     assert.equal(switcherName(), null);
-    const max = readShell({ ...SHELL, brand: 'Relay Max', edition: 'max', words: { switcher: 'Switcher', video: 'video' } });
-    assert.deepEqual([max.edition, max.words], ['max', { switcher: 'Switcher' }]);
+    const max = readShell({ ...SHELL, brand: 'Relay Max', edition: 'max', words: { switcher: 'OBS', video: 'video' } });
+    assert.deepEqual([max.edition, max.words], ['max', { switcher: 'OBS' }]);
     setRelayPro(true, max.brand, max.words);
-    assert.equal(switcherName(), 'Switcher');
+    assert.equal(switcherName(), 'OBS');
     // Relay Pro's answer is read as it always was: no edition, no words, whatever else it carries.
-    const pro = readShell({ ...SHELL, edition: 'pro', words: { switcher: 'Switcher' } });
+    const pro = readShell({ ...SHELL, edition: 'pro', words: { switcher: 'OBS' } });
     assert.deepEqual([Object.hasOwn(pro, 'edition'), Object.hasOwn(pro, 'words')], [false, false]);
     setRelayPro(true, pro.brand, pro.words);
     assert.equal(switcherName(), null);
-    setRelayPro(false, 'Relay Max', { switcher: 'Switcher' });
+    setRelayPro(false, 'Relay Max', { switcher: 'OBS' });
     assert.equal(switcherName(), null);
   } finally {
     setRelayPro(false);

@@ -1,5 +1,5 @@
-// Relay Max: the overlays in the Switcher: the list with where each is on air (GET
-// /api/system/video/overlays), "Add to the Switcher" (POST …/:id/add), on air and off (POST …/:id/show
+// Relay Max: the overlays in OBS: the list with where each is on air (GET
+// /api/system/video/overlays), "Add to OBS" (POST …/:id/add), on air and off (POST …/:id/show
 // and …/:id/hide), one made from a template (GET …/templates, POST), and the repair of the sources
 // Relay made. Relay as main() builds it (createServices), with:
 // - the real CTD Overlay (../overlay) as the Studio, started by Relay's own supervisor, so the
@@ -11,7 +11,7 @@
 //   `http://127.0.0.1:<the Studio's port>/o/…` with the overlay's key, its size, Relay's mark, on top;
 // - a second click adds nothing; another scene gets the same source; a scene that isn't there, an
 //   overlay that isn't there, video that isn't running, nobody signed in, no CSRF token and a role
-//   the Switcher is not for are each answered in plain words and change nothing;
+//   OBS is not for are each answered in plain words and change nothing;
 // - the overlay's key is in no answer, no audit entry and no log line;
 // - after a new key only Relay's own sources are given the new address.
 // Nothing leaves this machine. SKIP_STUDIO_E2E=1 skips it; so does an Overlay that isn't beside Relay.
@@ -42,7 +42,7 @@ import { buildApp } from '../app.js';
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
 const skip = process.env.SKIP_STUDIO_E2E === '1' || !fs.existsSync(path.join(OVERLAY_DIR, 'src', 'main.js'));
 
-describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switcher by Relay', () => {
+describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into OBS by Relay', () => {
   let dir: string;
   let services: AppServices;
   let app: FastifyInstance;
@@ -174,7 +174,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     }
   });
 
-  it('nobody signed in, no CSRF token, a role the Switcher is not for: refused, and the engine is never asked', async () => {
+  it('nobody signed in, no CSRF token, a role OBS is not for: refused, and the engine is never asked', async () => {
     const before = fake.requests.length;
     expect((await add({}, overlay.id)).statusCode).toBe(401);
     const operator = login('operator');
@@ -199,7 +199,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
       expect(listed.body).not.toContain(overlay.id);
       const refused = await add(viewer.headers, overlay.id);
       expect(refused.statusCode).toBe(403);
-      expect(refused.json()).toEqual({ error: 'Only administrators and operators can use the Switcher.', code: 'forbidden' });
+      expect(refused.json()).toEqual({ error: 'Only administrators and operators can use OBS.', code: 'forbidden' });
     } finally {
       spy.mockRestore();
     }
@@ -287,13 +287,13 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     expect((await add(login('operator').headers, overlay.id, { scene: 'Break' })).json()).toEqual({ result: 'already', scene: 'Break', source: SOURCE });
   });
 
-  it('a scene the Switcher does not list (renamed, removed, or the vertical canvas\'): 404 in plain words, nothing changed', async () => {
+  it('a scene OBS does not list (renamed, removed, or the vertical canvas\'): 404 in plain words, nothing changed', async () => {
     const before = JSON.stringify(engine.scenes);
     const headers = login('operator').headers;
     for (const scene of ['Gone', 'Tall only', 'live', 'scene-1']) {
       const res = await add(headers, overlay.id, { scene });
       expect(res.statusCode, scene).toBe(404);
-      expect(res.json(), scene).toEqual({ error: 'The Switcher has no scene with that name. It may have been renamed or removed.', code: 'scene_not_found' });
+      expect(res.json(), scene).toEqual({ error: 'OBS has no scene with that name. It may have been renamed or removed.', code: 'scene_not_found' });
     }
     expect(JSON.stringify(engine.scenes)).toBe(before);
   });
@@ -445,7 +445,7 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     await onProgram(overlay.id);
     const before = fake.sockets.length;
     const item = engine.named('Break').items.find((i) => i.sourceName === SOURCE)!;
-    item.sceneItemEnabled = false; // somebody hid it in the Switcher
+    item.sceneItemEnabled = false; // somebody hid it in OBS
     expect(await onProgram(overlay.id)).toBe('hidden');
     item.sceneItemEnabled = true;
     expect(await onProgram(overlay.id)).toBe('on-air');
@@ -516,8 +516,8 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     engine.program = '';
     const none = await show(headers, overlay.id);
     expect(none.statusCode).toBe(409);
-    expect(none.json()).toEqual({ error: 'The Switcher has no scene on air. Make a scene first.', code: 'no_program_scene' });
-    expect((await list(headers)).json()).toMatchObject({ scene: null, videoProblem: 'The Switcher has no scene on air. Make a scene first.' });
+    expect(none.json()).toEqual({ error: 'OBS has no scene on air. Make a scene first.', code: 'no_program_scene' });
+    expect((await list(headers)).json()).toMatchObject({ scene: null, videoProblem: 'OBS has no scene on air. Make a scene first.' });
     engine.program = 'Live';
     fake.respond = (type, d) => (type === 'SetSceneItemEnabled' ? { code: 703 } : engine.respond(type, d));
     const refused = await hide(headers, overlay.id);

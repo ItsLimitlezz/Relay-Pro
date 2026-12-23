@@ -1,7 +1,7 @@
 // A platform's own description (its fields, notes and set-up steps: PlatformInfo) as Relay Max
 // shows it. The drivers describe themselves once, in Relay Pro's words, where the picture always
-// comes from an OBS on the customer's computer. In Relay Max it comes from the Switcher or from
-// any program, so the sentences that name OBS (and Relay's old name) are replaced where the
+// comes from an OBS on the customer's computer. In Relay Max it comes from its own OBS or
+// from any program, so the sentences that name OBS (and Relay's old name) are replaced where the
 // descriptions leave the server (http/routes/platforms.ts). max-words.test.ts fails when a driver
 // gains a sentence that is not covered here.
 //

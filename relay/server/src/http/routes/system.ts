@@ -57,7 +57,7 @@ function followObsFeed(services: AppServices, req: FastifyRequest, before: Map<s
   serverObsFeedChanged(services);
   for (const [profileId, now] of autoGoLiveNow(services)) {
     if (before.get(profileId) === now) continue;
-    audit(services, req, 'session.auto', now ? `on: profile ${profileId}'s own setting again (the ${SWITCHER} no longer feeds it)` : `off: the ${SWITCHER} feeds profile ${profileId}`);
+    audit(services, req, 'session.auto', now ? `on: profile ${profileId}'s own setting again (${SWITCHER} no longer feeds it)` : `off: ${SWITCHER} feeds profile ${profileId}`);
   }
 }
 
@@ -116,7 +116,7 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
   registerVideoSettingsRoutes(app, services);
   // Relay Max, the Recordings page: the engine's recordings, listed, downloaded and deleted through Relay.
   registerRecordingsRoutes(app, services);
-  // Relay Max, "Add to the Switcher": the Studio's overlays as browser sources in the engine's scenes.
+  // Relay Max, "Add to OBS": the Studio's overlays as browser sources in the engine's scenes.
   registerVideoOverlayRoutes(app, services);
   // Relay Max, the Studio: scenes, sources, transitions and sound (docs/relay-pro/ONE-SCREEN.md).
   registerDeskRoutes(app, services);

@@ -7,6 +7,17 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: "OBS" in place of "the Switcher".** No API revision, no database schema change. Relay Pro
+is unchanged.
+
+### Changed
+- **What was called the Switcher is called OBS**, on every page, in every message and in the audit log:
+  "Add to OBS", "From OBS.", "Open OBS". The owner chose the word: OBS is what is inside Relay Max. The
+  engine is still "video" in messages about its state, and its own name, CTD OBS, is still never shown.
+  Entries further down that say "the Switcher" are about the same page.
+- **The server's entry in the list of OBS a phone can pick** is named "OBS" (it was "Switcher"; `appId`
+  is still `ctd-obs-server`). `words.switcher` in `GET /api/pro/shell` keeps its name and says "OBS".
+
 **Relay Max: a guide for the first start, and only its own words.** No API revision
 (`/api/system/first-start` is a web-session route), no database schema change. Relay Pro is unchanged.
 
@@ -18,7 +29,7 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
 - **Add to scene** beside each camera in the Studio puts it into the scene on Preview.
 
 ### Changed
-- **Relay Max names only itself.** No page, message, tooltip or example names OBS, CTD Relay,
+- **Relay Max names only itself.** No page, message, tooltip or example names CTD OBS, CTD Relay,
   CTD Overlay, Relay Pro or a plugin any more, the log and the audit log in Settings included. Example
   addresses are ones nobody has. The OBS dock is the **live panel** there.
 - **An authenticator app added from now on** lists a Relay Max account under "Relay Max", where it said

@@ -63,7 +63,7 @@ export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAd
       title="Extra feeds"
       subtitle={
         IS_MAX
-          ? `Extra video sent to Relay (a remote guest, a second camera, another computer), to use as a source in the ${SWITCHER}. Not sent to your platforms unless you route it into a profile's input.`
+          ? `Extra video sent to Relay (a remote guest, a second camera, another computer), to use as a source in ${SWITCHER}. Not sent to your platforms unless you route it into a profile's input.`
           : "Extra video sent to Relay (a remote guest, a second camera, another computer), for CTD OBS to use as a source (CTD Relay Feed). Not sent to your platforms unless you route it into a profile's input."
       }
       actions={
@@ -362,7 +362,7 @@ export function GuestHelp() {
       <p className="small muted">
         A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for
         SRTLA). Never forward Relay's RTMP port to the internet: it is shared with {IS_MAX ? "this server's own video" : "OBS's own feeds"}. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
-        {IS_MAX ? `In the ${SWITCHER}, an extra feed is added as a source.` : (
+        {IS_MAX ? `In ${SWITCHER}, an extra feed is added as a source.` : (
           <>
             CTD OBS adds an extra feed with the <em>CTD Relay Feed</em> source.
           </>

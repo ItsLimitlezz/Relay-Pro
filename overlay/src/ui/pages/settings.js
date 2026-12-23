@@ -1313,7 +1313,7 @@ function appAddressRows(a) {
   if (!a || typeof a !== 'object') return [];
   if (a.problem) return [['Overlay address for apps', a.problem]];
   const tag = (kind) => (a.default === kind ? [' ', badge('default for apps', 'ok')] : []);
-  // Relay Max (a.builtin: app.js shareBase): its Switcher runs on this server and needs no address
+  // Relay Max (a.builtin: app.js shareBase): its OBS runs on this server and needs no address
   // set. With none for the local network, that is said instead of what to set.
   const noLocal = a.builtin ? 'Not set. Only a video program on another computer needs it.' : a.localProblem || 'Not set (SKP_HOSTS)';
   return [

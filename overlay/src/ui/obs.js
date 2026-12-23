@@ -53,7 +53,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
   const card = h('section.card.stack#follow-obs', h('h2', `Follow ${obsName()}`));
   const sceneOptions = list(scenes).filter((s) => s && typeof s.value === 'string');
   card.append(h('p.muted', switcherName()
-    ? `When the scene changes in the ${switcherName()}, this ${what} takes the scene you pick for it, so you switch once, in the ${switcherName()}.`
+    ? `When the scene changes in ${switcherName()}, this ${what} takes the scene you pick for it, so you switch once, in ${switcherName()}.`
     : `When the scene changes in OBS, this ${what} takes the scene you pick for it, so you switch once, in OBS. It needs the CTD OBS plugin sending its scenes through ${relayName()}${relayName() === 'CTD Relay' ? ' (v1.5 or newer)' : ''}.`));
   if (!sceneOptions.length) {
     card.append(h('p.muted', `This ${what}'s templates have no scenes to take.`));
@@ -125,7 +125,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
     const none = all ? `${obsNameCap()} has no scenes on this canvas.` : `No scene from ${obsName()} yet: change scenes in ${obsName()} once to list them here, or add one by its name.`;
     mount(rowsBox,
       h('h3', `${obsWord()} scenes, ${CANVAS[c].toLowerCase()} canvas`),
-      all ? h('p.small.muted', switcherName() ? `Every scene of ${f.name} on this canvas, in the ${switcherName()}'s order.` : `Every scene in ${f.name}'s OBS on this canvas, in OBS's order.`) : null,
+      all ? h('p.small.muted', switcherName() ? `Every scene of ${f.name} on this canvas, in ${switcherName()}'s order.` : `Every scene in ${f.name}'s OBS on this canvas, in OBS's order.`) : null,
       rows.length ? h('div.obs-map', rows) : h('p.muted', none),
       canWrite ? h('div.inline-form', field(`Add ${anObsWord()} scene`, addName), addButton) : null,
       field(`Any other ${obsWord()} scene`, otherwise, { hint: `For a scene in ${obsName()} not listed above.` }));
@@ -135,7 +135,7 @@ export function followObsCard({ resource, path, scenes, what = 'show', canWrite,
     const f = followedFeed();
     let msg = null;
     if (!feeds.length) msg = notice(switcherName()
-      ? `The ${switcherName()} reports no scenes for this ${what} yet.`
+      ? `${switcherName()} reports no scenes for this ${what} yet.`
       : `No OBS reports scenes for this ${what} yet: its connections need ${relayName() === 'CTD Relay' ? 'CTD Relay v1.5' : relayName()} and the CTD OBS plugin with scene publishing.`, 'warn');
     else if (!f) msg = notice(switcherName()
       ? (source.value ? 'The profile picked isn\'t reporting now.' : `Several profiles feed this ${what}: pick the one it follows.`)

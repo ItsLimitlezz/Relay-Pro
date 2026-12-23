@@ -1,5 +1,5 @@
 // Relay Max: the Studio's overlays as the video engine can take them (docs/relay-pro/OBS.md →
-// Overlays in the Switcher). The wire shapes of
+// Overlays in OBS). The wire shapes of
 //
 //   GET  /api/system/video/overlays            the overlays there are, with their size and their state on air
 //   POST /api/system/video/overlays            one made from a template, and put on air
@@ -9,7 +9,7 @@
 //   POST /api/system/video/overlays/:id/hide   off air: hidden in that scene, where it stays
 //
 // for the Studio's right column (web/src/components/desk/DeskSide.tsx), the overlay's own page and
-// the Switcher's own page. No answer here ever holds an overlay's address or its key: Relay's
+// OBS's own page. No answer here ever holds an overlay's address or its key: Relay's
 // server reads those from the overlay half itself and gives them to the engine over loopback.
 
 /** Where the list is; GET /api/pro/shell names it (`videoOverlays.path`) for those who may use it. */
@@ -17,7 +17,7 @@ export const VIDEO_OVERLAYS_PATH = '/api/system/video/overlays';
 
 /**
  * The setting Relay writes on every browser source it makes for an overlay: the overlay's id. By it
- * the Switcher can show the overlay's name in place of an address, and Relay finds the source again
+ * OBS can show the overlay's name in place of an address, and Relay finds the source again
  * (to not add it twice, and to give it the overlay's address again after its key changed).
  */
 export const VIDEO_OVERLAY_MARK = 'relay_overlay_id';

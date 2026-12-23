@@ -498,7 +498,7 @@ export class IssueTracker {
     const watched = st.obsApps.size > 0;
     let severity: IssueSeverity = 'critical';
     let message: string;
-    // Relay Max: the feed may come from the Switcher or from a program on another computer.
+    // Relay Max: the feed may come from its own OBS or from a program on another computer.
     const max = wordsAreMax();
     if (rec) message = `${max ? VIDEO_CAP : 'OBS'} is reconnecting to Relay${rec.error ? `: ${rec.error}` : '.'}`;
     else if (other) message = max ? `The ${feed} feed stopped coming in; the ${other} feed is still live.` : `OBS stopped sending the ${feed} feed; the ${other} feed is still live.`;
@@ -533,7 +533,7 @@ export class IssueTracker {
       rule: null,
       severity: 'warning',
       title: text(`Extra feed "${g.name}" lost`, TITLE_MAX) ?? 'Extra feed lost',
-      message: `Nothing is being sent to this extra feed any more. ${wordsAreMax() ? `The ${SWITCHER}` : 'CTD OBS'} shows its source as lost until it is sent again.`,
+      message: `Nothing is being sent to this extra feed any more. ${wordsAreMax() ? SWITCHER : 'CTD OBS'} shows its source as lost until it is sent again.`,
       subject: { type: 'guest.feed', slot, name: g.name },
       onProgram: null,
       scene: null,

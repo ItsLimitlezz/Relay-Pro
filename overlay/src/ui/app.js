@@ -297,7 +297,7 @@ function setShell(shell, { bare = false } = {}) {
   delete root.dataset.frame; // first-paint.js held the frame's place until here
   useIcons(Boolean(shell));
   setRelayPro(Boolean(shell), shell?.brand, shell?.words); // names.js: the pages' own words name one product
-  setSwitcher(shell); // switcher.js: Relay Max's "Add to the Switcher", when Relay offers it
+  setSwitcher(shell); // switcher.js: Relay Max's "Add to OBS", when Relay offers it
   applyPreferences(lookPrefs); // the accent goes with the header
   syncSections();
   updateShell();

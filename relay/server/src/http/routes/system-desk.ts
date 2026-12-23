@@ -97,7 +97,7 @@ export function registerDeskRoutes(app: FastifyInstance, services: AppServices):
   const route = (work: (desk: Desk, req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) => async (req: FastifyRequest, reply: FastifyReply) => {
     const obs = obsOf(services);
     if (!obs) return reply.code(404).send({ error: 'This server has no video engine', code: 'not_found' });
-    if (!req.user || obsRoleOf(req.user) === null) return sendError(reply, 403, `Only administrators and operators can use the ${SWITCHER}.`, 'forbidden');
+    if (!req.user || obsRoleOf(req.user) === null) return sendError(reply, 403, `Only administrators and operators can use ${SWITCHER}.`, 'forbidden');
     void reply.header('cache-control', 'no-store');
     try {
       return await reply.send(await work(deskOf(obs), req, reply));

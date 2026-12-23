@@ -63,7 +63,7 @@ describe('GET /profiles/{id}/ingest for the built-in token', () => {
     let ingest = (await r.internal('GET', '/profiles/default/ingest', r.secret())).json() as ObsBuiltinIngest;
     expect(ingest.feeds[0]!.srtUrl).toMatch(/^srt:\/\/127\.0\.0\.1:8890\?streamid=publish:live\/landscape:key=/);
     expect(ingest.feeds[1]).toMatchObject({ feed: 'vertical', srtUrl: null, streamKey: '', fullUrl: '', srtla: null });
-    expect(ingest.feeds[1]!.srtUrlReason).toMatch(/^This input is not fed by the Switcher\./);
+    expect(ingest.feeds[1]!.srtUrlReason).toMatch(/^This input is not fed by OBS\./);
 
     (r.services.media as unknown as { srtStatus: () => unknown }).srtStatus = () => ({ enabled: false, port: null, encrypted: false, reason: 'SRT is turned off on this server (SRT_PORT=0).' });
     const res = await r.internal('GET', '/profiles/default/ingest', r.secret());

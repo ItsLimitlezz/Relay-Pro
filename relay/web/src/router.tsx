@@ -52,10 +52,10 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
 export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: IN_MENU.has(page.path) }));
 
 /**
- * Relay Max only: Relay's own page at the Switcher's address, shown while the Switcher itself (the
+ * Relay Max only: Relay's own page at the address of OBS, shown while OBS itself (the
  * video engine's page, behind Relay's proxy) can't be: the server answers /obs/ with this app
  * then (pages/SwitcherPage.tsx). Every address under /obs is this page; none is rewritten, because
- * the same address is the Switcher again once video runs. Not in ROUTES: it is not a page of the
+ * the same address is OBS again once video runs. Not in ROUTES: it is not a page of the
  * menu's making, and Relay Pro has no such address.
  */
 export const SWITCHER_ROUTE: RouteDef = { name: 'switcher', path: '/obs', label: SWITCHER, adminOnly: false, nav: false };
@@ -98,7 +98,7 @@ export function normalizePath(pathname: string): string {
 /** Route for a pathname. An unknown one is the dashboard in Relay Pro, and "not found" in Relay Max. */
 export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
   const exact = normalizePath(pathname);
-  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of the Switcher's
+  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of OBS's
   // and must not be taken for one here (a reload would never reach it).
   if (max && (exact === SWITCHER_ROUTE.path || exact.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
   if (max) return BY_PATH_MAX.get(exact.toLowerCase()) ?? NOT_FOUND_ROUTE;

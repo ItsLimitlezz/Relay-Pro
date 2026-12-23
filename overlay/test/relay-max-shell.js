@@ -1,5 +1,5 @@
 // Relay Max's answer for the header (GET /api/pro/shell), for the tests: its menu of five, the
-// Library's tabs (`files`), the sections of Settings (`settings`), where the Switcher is. Relay
+// Library's tabs (`files`), the sections of Settings (`settings`), where OBS is. Relay
 // defines all of it in relay/shared/shell.ts, and its own test holds this copy to that
 // (relay/server/src/http/routes/shell.test.ts). Nothing is imported here, so that test can read it.
 const own = (id, label, href, covers) => ({ id, label, href, ...(covers ? { covers } : {}) });
@@ -28,7 +28,7 @@ export function maxShell(pro) {
     ...pro,
     brand: 'Relay Max',
     edition: 'max',
-    words: { switcher: 'Switcher', video: 'video' },
+    words: { switcher: 'OBS', video: 'video' },
     video: { href: '/obs/' },
     nav,
     account: [own('profile', 'Account & security', '/profile')],

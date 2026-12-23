@@ -332,10 +332,10 @@ describe('/obs/ proxy', () => {
     const viewerPage = await raw(url, '/obs/', { headers: { cookie: as(VIEWER), accept: 'text/html' } });
     expect(viewerPage.status).toBe(403);
     expect(viewerPage.headers['content-type']).toContain('text/html');
-    expect(viewerPage.body).toContain('No access to the Switcher');
+    expect(viewerPage.body).toContain('No access to OBS');
     expect(viewerPage.body).toContain('Back to Relay Max');
     // The product in the tab, as on every other page, with its icon (which the page's policy lets through).
-    expect(viewerPage.body).toContain('<title>No access to the Switcher · Relay Max</title>');
+    expect(viewerPage.body).toContain('<title>No access to OBS · Relay Max</title>');
     expect(viewerPage.body).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
     expect(viewerPage.headers['content-security-policy']).toContain("img-src 'self'");
     expect(viewerPage.body).not.toMatch(/CTD OBS|CTD Relay|Relay Pro/);
@@ -968,19 +968,19 @@ describe('/obs/ when CTD OBS is off (503) or down (502)', () => {
       expect(page.headers['cache-control']).toBe('no-store');
       expect(page.headers['content-security-policy']).toBe("default-src 'self'"); // the web UI's own policy, not the bare page's
       expect(page.headers['x-frame-options']).toBe('DENY');
-      // Any page under /obs/ (a bookmark of the Switcher's own page) is the same.
+      // Any page under /obs/ (a bookmark of OBS's own page) is the same.
       expect((await raw(off.url, '/obs/scenes?x=1', { headers: { cookie: as(OWNER), accept: 'text/html' } })).body).toBe(WEB);
       const api = await raw(off.url, '/obs/api/x', { headers: { cookie: as(OWNER) } });
       expect(api.status).toBe(503);
       expect(JSON.parse(api.body)).toMatchObject({ code: 'obs_disabled' });
-      // Who may not use the Switcher never gets the web UI at its address: the plain refusal, as before.
+      // Who may not use OBS never gets the web UI at its address: the plain refusal, as before.
       const viewer = await raw(off.url, '/obs/', { headers: { cookie: as(VIEWER), accept: 'text/html' } });
       expect(viewer.status).toBe(403);
-      expect(viewer.body).toContain('No access to the Switcher');
+      expect(viewer.body).toContain('No access to OBS');
       expect(viewer.headers['content-security-policy']).toContain("default-src 'none'");
       // Signed out: to the sign-in page, as ever.
       expect((await raw(off.url, '/obs/', { headers: { accept: 'text/html' } })).status).toBe(302);
-      // The Switcher's address is lower case only: /OBS/ is not it (the web UI's router says the same: router.tsx).
+      // OBS's address is lower case only: /OBS/ is not it (the web UI's router says the same: router.tsx).
       const upper = await raw(off.url, '/OBS/', { headers: { cookie: as(OWNER), accept: 'text/html' } });
       expect(upper.status).toBe(404);
       expect(upper.body).not.toBe(WEB);

@@ -199,9 +199,9 @@ apiRevision } }`. `nav` is already filtered for the person's role and the Studio
 (`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
 answer also has `words: { switcher, video }`, its two words for the video engine
 ([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
-Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
-Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
-are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
+Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into
+OBS ([OBS.md](OBS.md) → Overlays in OBS). It is there while the Studio and video
+are both on, for admins and operators; the Studio's "Add to OBS" is drawn only with it
 (`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
 `account` is more links of the account menu for this person; `settings` and `files` are the tabs of
 the Settings and Media pages (below). `live` says where the live side of
@@ -360,11 +360,11 @@ and **Settings** (`/settings`). Its answer differs from Relay Pro's in this:
   Settings for this person: the same tabs as Relay Pro's, with Destinations, Accounts, Streaming
   profiles and My account among them, each with the `group` it is listed under (`shellFiles`,
   `shellSettings`).
-- `video: { href: "/obs/" }` while video is on, for admins and operators. The Switcher is no item of
-  the menu, so this is how a page knows video is on (`shellHasObs`) and where the Switcher is.
+- `video: { href: "/obs/" }` while video is on, for admins and operators. OBS is no item of
+  the menu, so this is how a page knows video is on (`shellHasObs`) and where OBS is.
 - `account` is **Account & security** (`/profile`), and `live.home` is `/status`: the old
   dashboard, which the header's status chip opens.
-- The Studio's item has the id `obs`. The Switcher's own page, built in another repository, draws
+- The Studio's item has the id `obs`. OBS's own page, built in another repository, draws
   this menu too and marks the item with that id as the page shown.
 
 **The Library and Settings are made of pages with an address each**, some Relay's and some the
@@ -436,15 +436,15 @@ says it at every start, and `overlay/src/product.js` is where those words ask.
   Overlay, and CTD Overlay on its own keeps its words whatever the variable says.
 - **Without it** every word is what it was before Relay Max: "Relay Pro" where a sentence is about
   being run by Relay, "CTD Relay" and "CTD Overlay" elsewhere.
-- **OBS or the Switcher** is not decided here. Relay Max's pages say "the Switcher" where Relay
-  Pro's say "OBS" from the header's answer (`words.switcher`, `overlay/src/ui/names.js`): the
-  server's own words name the product only.
+- **Which OBS a sentence means** is not decided here. In Relay Max's pages it is the one inside it, by
+  the word in the header's answer (`words.switcher`, `overlay/src/ui/names.js`), and in Relay Pro's
+  the one on a person's own computer: the server's own words name the product only.
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
 in `studioChildEnv` (functions read at every start).
 
-**`SKP_RELAY_EDITION=max`: the overlays are shared with the Switcher with nothing set.** The
+**`SKP_RELAY_EDITION=max`: the overlays are shared with OBS with nothing set.** The
 video engine of Relay Max runs on the same machine as Overlay, so Overlay's own port on loopback
 always works for it. In Relay Max that address is one of the addresses Overlay shares
 (`addresses.builtin` beside `local` and `public`: `overlay/src/app.js` `shareBase`):
@@ -462,7 +462,7 @@ always works for it. In Relay Max that address is one of the addresses Overlay s
 
 In Relay Pro (`SKP_RELAY_EDITION=pro`) none of this exists: no `builtin` address, and what is
 shared and warned about is as it was. Putting an overlay into a scene is Relay's own doing in
-Relay Max: [OBS.md](OBS.md) → Overlays in the Switcher.
+Relay Max: [OBS.md](OBS.md) → Overlays in OBS.
 
 Moving over from regular CTD Overlay: `relay-pro import` puts its `/data` in `$DATA_DIR/overlay`
 and its `/config` (with its master key) in `$DATA_DIR/overlay-config`, and makes its paired CTD

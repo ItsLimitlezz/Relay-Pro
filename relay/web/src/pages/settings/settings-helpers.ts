@@ -316,9 +316,9 @@ export const API_SCOPE_INFO: Readonly<Record<ApiScope, { label: string; help: st
       : "OBS's state — sources losing or regaining signal, outputs starting and stopping, scene changes — for apps like CTD Live mobile to show (the CTD OBS plugin).",
   },
   'obs:control': {
-    label: IS_MAX ? `Control the ${SWITCHER}` : 'Control OBS',
+    label: IS_MAX ? `Control ${SWITCHER}` : 'Control OBS',
     help: IS_MAX
-      ? `Full control of the ${SWITCHER} through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile).`
+      ? `Full control of ${SWITCHER} through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile).`
       : `Full control of OBS through ${PRODUCT_NAME}, from anywhere: scenes, previews, start/stop stream and recording (CTD Live mobile). OBS’s own password stays on this server.`,
   },
   'show:read': {

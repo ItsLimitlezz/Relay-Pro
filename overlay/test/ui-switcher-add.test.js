@@ -1,4 +1,4 @@
-// "Add to the Switcher" on an overlay's page (src/ui/switcher.js, src/ui/pages/overlays.js).
+// "Add to OBS" on an overlay's page (src/ui/switcher.js, src/ui/pages/overlays.js).
 // In Relay Max the picture is put together on the server, so an overlay goes on stream with one
 // click: the page asks Relay to add it and says what happened. It sends the overlay's id and
 // nothing else: no URL, no key, no size. The URLs to copy stay, closed, for OBS on another
@@ -21,7 +21,7 @@ const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.0' };
 const ADD = '/api/system/video/overlays';
 const CSRF = 'csrf-of-this-session-0001';
 
-// Relay Max's answer for the header, which says where the Switcher is, and (while video and the
+// Relay Max's answer for the header, which says where OBS is, and (while video and the
 // Studio run) where overlays are added to it.
 const maxShell = (offer) => (shell) => ({
   ...relayMaxShell(shell),
@@ -74,7 +74,7 @@ const saidSomething = 'document.querySelector("[data-switcher-result]")?.textCon
 
 test('where overlays are added is read from Relay Max\'s answer only, and only as a path of this origin', () => {
   const answer = { user: { username: 'juan', role: 'admin' }, nav: [{ id: 'dashboard', label: 'Dashboard', href: '/' }] };
-  const max = { ...answer, brand: 'Relay Max', edition: 'max', words: { switcher: 'Switcher' } };
+  const max = { ...answer, brand: 'Relay Max', edition: 'max', words: { switcher: 'OBS' } };
   assert.deepEqual(readShell({ ...max, videoOverlays: { path: ADD, more: 'x' } }).videoOverlays, { path: ADD });
   assert.equal(Object.hasOwn(readShell(max), 'videoOverlays'), false);
   // Relay Pro's answer is read as it always was, whatever it carries.
@@ -86,7 +86,7 @@ test('where overlays are added is read from Relay Max\'s answer only, and only a
   }
 });
 
-test('Relay Max: one button adds the overlay to the Switcher and says what happened; only the overlay\'s id is sent', opts, async (t) => {
+test('Relay Max: one button adds the overlay to OBS and says what happened; only the overlay\'s id is sent', opts, async (t) => {
   const state = { asked: [], answer: { status: 200, body: { result: 'added', scene: 'Live', source: 'Overlay: chat' } } };
   const relay = await relayPro(t, ADMIN, { header: true, env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(true), routes: relayRoutes(state) });
   const made = relay.platform.overlays.create({ slug: 'chat', template: CHAT, settings: {} });
@@ -98,27 +98,26 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
   await page.waitFor('document.querySelector("header[data-pro-shell]:not([hidden])") && document.querySelector("[data-view] [data-switcher-add]")', 20000);
 
   const first = await card(page);
-  assert.ok(first.headings.includes('Add to the Switcher'), JSON.stringify(first.headings));
-  assert.ok(!first.headings.includes('Add to OBS'));
-  assert.deepEqual(first.button, { text: 'Add to the Switcher', primary: true, disabled: false });
-  assert.deepEqual(first.links, [['Choose a scene in the Switcher', `/obs/#add-overlay=${id}`]]);
+  assert.ok(first.headings.includes('Add to OBS'), JSON.stringify(first.headings));
+  assert.deepEqual(first.button, { text: 'Add to OBS', primary: true, disabled: false });
+  assert.deepEqual(first.links, [['Choose a scene in OBS', `/obs/#add-overlay=${id}`]]);
   assert.deepEqual([first.said.text, first.said.live], ['', 'polite']);
   // The URLs to copy are still there, for an OBS somewhere else: closed, and named for what they are.
   assert.equal(first.more.summary, 'For another computer');
   assert.deepEqual([first.more.open, first.more.shown], [false, false]);
   assert.ok(first.more.urls.length > 0 && first.more.urls.every((u) => u.includes(`/o/chat?key=${key}`)), JSON.stringify(first.more.urls));
-  // The words are Relay Max's: its Switcher, never a plugin or another product.
+  // The words are Relay Max's: OBS is the one inside it, never a plugin or another product.
   const outside = first.text.slice(0, first.text.indexOf('For another computer'));
-  assert.doesNotMatch(outside, /OBS|CTD|plugin|URL|SKP_/);
+  assert.doesNotMatch(outside, /the OBS|Switcher|CTD|plugin|URL|SKP_/);
   assert.deepEqual(state.asked, [], 'nothing is asked of Relay until the button is pressed');
 
   // Pressed: Relay is asked to add this overlay, by its id, with the session's CSRF token.
   await click(page);
   await page.waitFor(saidSomething, 20000);
   const added = await card(page);
-  assert.equal(added.said.text, 'Added to "Live" in the Switcher, on top. Open the Switcher');
+  assert.equal(added.said.text, 'Added to "Live" in OBS, on top. Open OBS');
   assert.equal(added.said.alert, false);
-  assert.deepEqual(added.links, [['Choose a scene in the Switcher', `/obs/#add-overlay=${id}`], ['Open the Switcher', '/obs/']]);
+  assert.deepEqual(added.links, [['Choose a scene in OBS', `/obs/#add-overlay=${id}`], ['Open OBS', '/obs/']]);
   assert.deepEqual(state.asked.map((r) => [r.method, r.url]), [['GET', '/api/auth/me'], ['POST', `${ADD}/${id}/add`]]);
   const post = state.asked[1];
   assert.equal(post.csrf, CSRF);
@@ -131,13 +130,13 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
   state.answer = { status: 200, body: { result: 'already', scene: 'Live', source: 'Overlay: chat' } };
   await click(page);
   await page.waitFor(`${saidSomething} && /already/.test(document.querySelector("[data-switcher-result]").textContent)`, 20000);
-  assert.equal((await card(page)).said.text, 'It is already in "Live" in the Switcher. Nothing was added. Open the Switcher');
+  assert.equal((await card(page)).said.text, 'It is already in "Live" in OBS. Nothing was added. Open OBS');
   assert.deepEqual(problems(page), []);
 
   // Video is not running, or this person may not: Relay's own sentence, as a warning; nothing else changes.
   for (const [status, body] of [
     [503, { error: 'Video is not running.', code: 'obs_unavailable' }],
-    [403, { error: 'Only administrators and operators can use the Switcher.', code: 'forbidden' }],
+    [403, { error: 'Only administrators and operators can use OBS.', code: 'forbidden' }],
     [404, { error: 'There is no such overlay. It may have been deleted.', code: 'overlay_not_found' }],
   ]) {
     state.answer = { status, body };
@@ -145,14 +144,14 @@ test('Relay Max: one button adds the overlay to the Switcher and says what happe
     await page.waitFor(`${saidSomething} && document.querySelector("[data-switcher-result] [role=alert]")`, 20000);
     const refused = await card(page);
     assert.deepEqual([refused.said.text, refused.said.alert], [body.error, true]);
-    assert.deepEqual(refused.button, { text: 'Add to the Switcher', primary: true, disabled: false }, 'it can be pressed again');
+    assert.deepEqual(refused.button, { text: 'Add to OBS', primary: true, disabled: false }, 'it can be pressed again');
   }
   // Signed out meanwhile, a page that is out of date, an answer that is none: said in the page's own words.
   for (const [status, body, words] of [
     [401, { error: 'Not signed in' }, 'You are signed out. Sign in again, then add it.'],
     [403, { error: 'Invalid CSRF token', code: 'csrf' }, 'This page is out of date. Reload it, then add it again.'],
-    [200, { result: 'something else' }, 'The Switcher could not be reached. Check the connection and try again.'],
-    [502, 'Bad gateway', 'The Switcher did not answer. Try again in a moment.'],
+    [200, { result: 'something else' }, 'OBS could not be reached. Check the connection and try again.'],
+    [502, 'Bad gateway', 'OBS did not answer. Try again in a moment.'],
   ]) {
     state.answer = { status, body };
     await click(page);
@@ -185,7 +184,7 @@ test('Relay Max while video or the Studio is off there (Relay offers no adding),
     assert.ok(seen.children, `${name}: the "${heading}" card`);
     assert.equal(seen.children[0], 'H2', name);
     assert.ok(seen.urls.length > 0 && seen.urls.every(([u, shown]) => u.includes(`/o/chat?key=${key}`) && shown), `${name}: ${JSON.stringify(seen.urls)}`);
-    assert.doesNotMatch(seen.text, heading === 'Add to OBS' ? /Add to the Switcher|For another computer/ : /Add to the Switcher|Add to OBS/, name);
+    assert.doesNotMatch(seen.text, heading === 'Add to OBS' ? /For another computer/ : /Add to OBS/, name);
     assert.deepEqual(state.asked, [], name);
     assert.deepEqual(problems(page), [], name);
     await page.close();
@@ -204,7 +203,7 @@ async function withRelayConnection(t, browser, more) {
   await until(() => relay.platform.connectors.get(conn.id).info?.hub?.status === 'shared', 10000, 'shared');
   const text = 'document.querySelector("[data-view]")?.innerText || ""';
   const page = await browser.open(`${relay.url}${PREFIX}/#/connections/${conn.id}`, { width: 1280, height: 900 });
-  await page.waitFor(`document.querySelector("header[data-pro-shell]:not([hidden])") && /Shared with the/.test(${text})`, 20000);
+  await page.waitFor(`document.querySelector("header[data-pro-shell]:not([hidden])") && /Shared with/.test(${text})`, 20000);
   const connection = await page.eval(text);
   await page.eval('location.hash = "#/settings/about"');
   await page.waitFor(`/Overlays on your network|Overlay address for apps/.test(${text})`, 20000);
@@ -213,10 +212,10 @@ async function withRelayConnection(t, browser, more) {
   return { connection, about };
 }
 
-test('with no address on the local network: Relay Max shares the overlays with its Switcher and asks for no SKP_HOSTS; Relay Pro says what it always said', opts, async (t) => {
+test('with no address on the local network: Relay Max shares the overlays with its OBS and asks for no SKP_HOSTS; Relay Pro says what it always said', opts, async (t) => {
   const browser = await launchBrowser(t);
   const max = await withRelayConnection(t, browser, { env: { SKP_RELAY_EDITION: 'max' }, shell: maxShell(true) });
-  assert.match(max.connection, /Shared with the Switcher: 1 overlay \(2 canvases\)\./);
+  assert.match(max.connection, /Shared with OBS: 1 overlay \(2 canvases\)\./);
   assert.doesNotMatch(max.connection, /sees no overlay URLs|SKP_HOSTS|[Ss]hared with the OBS plugin/);
   assert.match(max.about, /Overlays on your network\s+Not set\. Only a video program on another computer needs it\./);
   assert.doesNotMatch(max.about, /SKP_HOSTS/);

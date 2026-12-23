@@ -166,7 +166,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     await page.keyboard.press('ArrowLeft');
     await soon(() => engine.input('Stage camera')?.db).toBe(-1);
 
-    // Someone else changes something in the Switcher: it is here without a reload.
+    // Someone else changes something in OBS: it is here without a reload.
     engine.addScene('Interview');
     engine.say('SceneListChanged');
     await soon(scenes).toEqual(['Wide', 'Break', 'Interview']);

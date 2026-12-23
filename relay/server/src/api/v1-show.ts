@@ -236,7 +236,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: V1Context): void {
   const showOf = (profileId: string, reply: FastifyReply) => {
     const sp = repos.showProfiles.getByProfile(profileId);
     if (!sp || sp.headRevision === 0) {
-      sendProblem(reply, 404, 'not_found', wordsAreMax() ? `This profile has no saved show yet (save one in the ${SWITCHER} first).` : 'This profile has no show profile yet (save one from CTD OBS first).');
+      sendProblem(reply, 404, 'not_found', wordsAreMax() ? `This profile has no saved show yet (save one in ${SWITCHER} first).` : 'This profile has no show profile yet (save one from CTD OBS first).');
       return null;
     }
     return sp;
@@ -321,7 +321,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: V1Context): void {
     // Relay Max: the CTD OBS on this server holds an every-profile token, but runs ONE profile's
     // show; it gets the secrets of that one only.
     if (isObsBuiltinToken(services, authOf(req).token) && serverObsFeeds(services, found.profileId) !== true) {
-      return sendProblem(reply, 403, 'profile_forbidden', `The ${SWITCHER} reads the secrets of the profile it runs only.`);
+      return sendProblem(reply, 403, 'profile_forbidden', `${SWITCHER} reads only the secrets of the profile it runs.`);
     }
     const items = (await repos.secrets.scoped(showSecretScope(found.showProfileId)).getJson<ApiShowSecret[]>(`rev:${found.rev.revision}`)) ?? [];
     const { token } = authOf(req);

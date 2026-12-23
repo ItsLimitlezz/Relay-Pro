@@ -180,12 +180,12 @@ As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types i
 - **`GET /api/system/video/overlays`** and **`POST /api/system/video/overlays/:id/add`** (admins
   and operators; the POST with CSRF, audited `obs.overlay`): the Studio's overlays, and one of
   them put into a scene of the engine as a browser source by Relay itself. The Studio's "Add to
-  the Switcher" and the Switcher's own page use them; `GET /api/pro/shell` says where they are
+  OBS" and OBS's own page use them; `GET /api/pro/shell` says where they are
   (`videoOverlays.path`). The browser names an overlay by its id; Relay reads its address from
   the Studio and gives the engine `http://127.0.0.1:<OVERLAY_PORT>/o/…` over the engine's
   loopback obs-websocket. Each source Relay makes has the overlay's id in its settings
   (`relay_overlay_id`), and Relay keeps those sources at their overlays' addresses.
-  [OBS.md](OBS.md) → Overlays in the Switcher.
+  [OBS.md](OBS.md) → Overlays in OBS.
 
 ## The `/obs/` proxy
 
@@ -763,7 +763,7 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
-  otherwise). The dashboard's input card says "Linked to the Switcher. Anything else sending with
+  otherwise). The dashboard's input card says "Linked to OBS. Anything else sending with
   this profile's stream key is refused here; unlink to send from another OBS." An admin gets
   Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
   profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.

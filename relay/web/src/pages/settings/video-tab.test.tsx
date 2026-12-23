@@ -263,7 +263,7 @@ describe('the card', () => {
     const software = card({ settings: off, status: status(undefined, { renderer: 'software', verticalCanvas: false }) });
     expect(software).toContain('data-testid="video-vertical-note"');
     expect(software).toMatch(/role="switch"[^>]*aria-checked="false"/);
-    expect(software).toContain('Off: the Switcher draws the landscape picture only.');
+    expect(software).toContain('Off: OBS draws the landscape picture only.');
     expect(card()).not.toContain('data-testid="video-vertical-note"');
   });
 

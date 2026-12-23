@@ -119,7 +119,7 @@ export function VideoTab() {
 }
 
 // ---------------------------------------------------------------------------
-// The state, the profile the Switcher feeds, Restart video
+// The state, the profile OBS feeds, Restart video
 // ---------------------------------------------------------------------------
 
 export interface VideoStateCardProps {
@@ -134,7 +134,7 @@ export interface VideoStateCardProps {
 export function VideoStateCard({ snap, profileName, fedStatus = null, onRestart, onRetry, now = Date.now() }: VideoStateCardProps) {
   if (!snap.available) return null; // this server has no engine
   const status = snap.data;
-  const subtitle = `${SERVER_OBS_PRODUCT}: the picture is put together on the server itself, in the ${SWITCHER}.`;
+  const subtitle = `${SERVER_OBS_PRODUCT}: the picture is put together on the server itself, in ${SWITCHER}.`;
   if (!status) {
     return (
       <Card title={VIDEO_CAP} subtitle={subtitle}>
@@ -178,14 +178,14 @@ export function VideoStateCard({ snap, profileName, fedStatus = null, onRestart,
         {status.enabled && (
           <>
             <p className="small muted" data-testid="video-fed-profile">
-              The {SWITCHER} feeds {profileWords(status.profileId, profileName)}’s landscape and vertical inputs.
+              {SWITCHER} feeds {profileWords(status.profileId, profileName)}’s landscape and vertical inputs.
             </p>
             <div className="row">
               <ConfirmButton size="sm" variant={alert ? 'primary' : 'secondary'} confirmLabel={restartQuestion(status, fedStatus)} onConfirm={onRestart}>
                 Restart {VIDEO}
               </ConfirmButton>
               <a className={buttonClass('secondary', 'sm')} href={SERVER_OBS_PATH}>
-                Open the {SWITCHER}
+                Open {SWITCHER}
               </a>
             </div>
           </>
@@ -436,7 +436,7 @@ export function VideoSettingsCard({ status, settings, error, loading, onRetry, o
               aria-describedby="video-vertical-help"
             />
             <p id="video-vertical-help" className="small muted">
-              {vertical.enabled ? `On: the ${SWITCHER} draws a vertical picture of its own.` : `Off: the ${SWITCHER} draws the landscape picture only.`} The switch applies at once.
+              {vertical.enabled ? `On: ${SWITCHER} draws a vertical picture of its own.` : `Off: ${SWITCHER} draws the landscape picture only.`} The switch applies at once.
             </p>
             {askOff && (
               <InlineQuestion

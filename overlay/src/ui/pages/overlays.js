@@ -617,7 +617,7 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
         h('p.small.muted', 'A button shows only on the scenes its template draws it on. Scenes that end by themselves aren\'t listed: they would never end.')));
   }
   // What a person copies into an OBS of their own. In Relay Max that is only for a program on another
-  // computer: there the card is "Add to the Switcher" (switcher.js), and this is kept below it.
+  // computer: there the card is "Add to OBS" (switcher.js), and this is kept below it.
   const manualUrls = [
     data.urls.error
       ? notice(`The URL could not be read: ${data.urls.error.message}`, 'danger')

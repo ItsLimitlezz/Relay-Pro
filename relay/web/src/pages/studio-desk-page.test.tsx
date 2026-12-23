@@ -78,7 +78,7 @@ describe('the scenes and what is in the one on Preview', () => {
     expect(columns({ ...base, preview: 's1', changesWait: true })).not.toContain('a change shows at once');
   });
   it('the engine and a source\'s own name are nowhere; its page is one small link', () => {
-    expect(html).not.toMatch(/CTD|OBS|_source/);
+    expect(html).not.toMatch(/CTD|the OBS|_source/);
     expect(html).toMatch(/<a href="\/obs\/"[^>]*>Advanced<\/a>/);
   });
 });
@@ -216,7 +216,7 @@ describe('the row on top', () => {
     const card = renderToStaticMarkup(<AuthProvider><LiveProvider><StatusCard session={session} /></LiveProvider></AuthProvider>);
     expect(card).toContain('Auto go-live');
     expect(card).not.toContain('is-bar');
-    expect(card).not.toContain('record-control'); // not the profile the Switcher feeds
+    expect(card).not.toContain('record-control'); // not the profile OBS feeds
   });
 });
 

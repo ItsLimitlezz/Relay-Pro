@@ -51,16 +51,16 @@ export interface ShellNavDef {
   studio: boolean;
   /**
    * Relay Max: the other addresses this item is marked on (shellCurrent), each with everything
-   * under it. What the menu does not list (Chat, the Switcher, a page of the Library or of Settings)
+   * under it. What the menu does not list (Chat, OBS, a page of the Library or of Settings)
    * belongs to the item it lives in.
    */
   covers?: readonly string[];
 }
 
-/** The page of the Switcher (Relay Max: the video engine's own page, behind Relay's sign-in). */
+/** The page of OBS (Relay Max: the video engine's own page, behind Relay's sign-in). */
 export const SHELL_OBS_PATH = '/obs/';
 /**
- * The id of Relay Max's Studio item. The Switcher's own page (/obs/) is built in another repository:
+ * The id of Relay Max's Studio item. OBS's own page (/obs/) is built in another repository:
  * it draws this menu and marks the item called "obs" as the page shown. It belongs to the Studio, so
  * the Studio's item has that id, and the page needs to know nothing of the menu.
  */
@@ -264,8 +264,8 @@ export function shellNav(role: Role, studioEnabled: boolean, edition: Edition = 
 }
 
 /**
- * Whether a shell answer says video is on for this server (Relay Max) and this person may open the
- * Switcher: only then does it say where the Switcher's page is.
+ * Whether a shell answer says video is on for this server (Relay Max) and this person may open
+ * OBS: only then does it say where the OBS page is.
  */
 export function shellHasObs(shell: { video?: { href?: string } } | null | undefined): boolean {
   return typeof shell?.video?.href === 'string';
@@ -318,11 +318,11 @@ export interface ShellResponse {
   edition: Edition;
   /**
    * Relay Max only: its two words for the video engine (shared/words.ts), for the pages of the
-   * same origin that are not built from this code (the Studio, the Switcher's own page). Relay
+   * same origin that are not built from this code (the Studio, OBS's own page). Relay
    * Pro's answer has no such field.
    */
   words?: { switcher: string; video: string };
-  /** Relay Max only, while video is on and for those its page lets in: where the Switcher is. */
+  /** Relay Max only, while video is on and for those its page lets in: where OBS is. */
   video?: { href: string };
   user: { username: string; role: Role };
   /** Already filtered for this person's role and the Studio's state; every href is a same-origin absolute path. */

@@ -79,7 +79,7 @@ export class ObsLocalLiveError extends Error {
   readonly statusCode = 409;
   readonly code = 'session_live';
   constructor() {
-    super(`This profile is live: an input can be linked to the ${SWITCHER} only while the profile is offline. End the stream first.`);
+    super(`This profile is live: an input can be linked to ${SWITCHER} only while the profile is offline. End the stream first.`);
     this.name = 'ObsLocalLiveError';
   }
 }

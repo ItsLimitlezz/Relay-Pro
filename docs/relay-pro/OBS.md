@@ -42,46 +42,49 @@ Chromium at 1280 px and a phone's width, counting the requests).
 
 ## The words a person reads
 
-In Relay Max nobody reads the engine's name ([ONE-APP.md](ONE-APP.md), rule 2). The page where the
-picture is put together, the menu item and what feeds a profile are **the Switcher**; in messages
-the engine is **video** ("Video is starting", "Restart video"). Each word is written once, in
+In Relay Max nobody reads the engine's name, CTD OBS ([ONE-APP.md](ONE-APP.md), rule 2). The page where
+the picture is put together and what feeds a profile are **OBS** (until 23 December 2026 they were "the
+Switcher"; the owner changed the word, because OBS is what is inside Relay Max); in messages
+the engine is **video** ("Video is starting", "Restart video"). "OBS" is a name, so it takes no
+article: "Add to OBS", "in OBS", "OBS's own page", never "the OBS". Each word is written once, in
 `relay/shared/words.ts` (`SWITCHER`, `VIDEO`), and `GET /api/pro/shell` hands both to the pages
 that are not built from Relay's code (`words`, Relay Max only), which is where Overlay's pages
-take "the Switcher" from. This page, the code, the server log, the API's field names and its
-descriptions keep the engine's own name, CTD OBS: they are for the people who build and run it.
+take "OBS" from (the field keeps its name, `words.switcher`). This page, the code, the server log,
+the API's field names and its descriptions keep the engine's own name, CTD OBS: they are for the people who build and run it.
 
 What changed with the words: every sentence of the dashboard card, the settings card, the feed
 cards' link lines and the auto go-live notes; the server's messages a person is shown (why video
 can't run, a refused route, the built-in token that can't be revoked) and its audit entries; the
-name the server's engine has in the list of OBS a phone can pick (`"Switcher"`, the id stays
+name the server's engine has in the list of OBS a phone can pick (`"OBS"`, the id stays
 `ctd-obs-server`); and the built-in token's name, "Relay Max video (built in)", for a token issued
 from now on. A few messages are written in code Relay Pro runs too (a feed that is not H.264, an
 extra feed that went away): Relay Pro keeps its words for those, and Relay Max has its own
 (`wordsFor`, said once at start).
 
 A program on another computer that sends to Relay Max, or shows one of its overlays, is "a video
-program" or "another computer": a person may run any. Why a phone's control connection was closed is
+program" or "another computer", never "OBS": a person may run any, and in Relay Max "OBS" is always
+the one inside. Why a phone's control connection was closed is
 said in Relay Max's words as it leaves the server, and so are the log and the audit log in Settings
 (`relay/server/src/max-words.ts`); a platform's own description too
 (`relay/server/src/platforms/max-words.ts`). What checks all of it: [ONE-APP.md](ONE-APP.md) → Names a
 person reads.
 
-## At `/obs/` while the Switcher can't be shown
+## At `/obs/` while OBS can't be shown
 
-The Switcher is the engine's own page behind Relay's proxy. While video is switched off, starting
+OBS is the engine's own page behind Relay's proxy. While video is switched off, starting
 or not running, a person who opens `/obs/` (or any page under it) gets **Relay's own web UI page
 at that address**, inside Relay's header: "Video is switched off", "Video is starting", "Video is
 not answering" or "Video is not running", the reason in words, and what can be done. An admin
 gets **Restart video** (asked first, with the same question as everywhere) or, when it is off, a
 link to Settings; an operator is told who can. The page reads the engine's status every 5 s and
-opens the Switcher by itself as soon as video runs (a reload of the same address, at most once in
+opens OBS by itself as soon as video runs (a reload of the same address, at most once in
 ten seconds so a page that lands here again does not spin). The address is never rewritten.
 
 How: the proxy answers a page load with the web UI's page as the body of the honest status (503
 `obs_disabled`, 502 `obs_unavailable` with `Retry-After`), keeping the headers every page of
 Relay has (`sendHttp` in `relay/server/src/studio/obs-proxy.ts`; the page comes from
-`http/app.ts`). Scripts, API calls and WebSockets get JSON as before. Someone who may not use the
-Switcher (403), and a Relay that serves no web UI, get the proxy's plain page, which says the
+`http/app.ts`). Scripts, API calls and WebSockets get JSON as before. Someone who may not use
+OBS (403), and a Relay that serves no web UI, get the proxy's plain page, which says the
 same in the same words. In the web UI every address under `/obs` is the route `switcher`
 (`relay/web/src/router.tsx`, Relay Max only) and the page is `pages/SwitcherPage.tsx`. Tests:
 `studio/obs-routes.test.ts`, `web/src/pages/switcher-page.test.tsx`, and in Chromium with the
@@ -122,37 +125,37 @@ In Relay Max the engine's state has two places, and the dashboard has no card fo
   loopback; e-mail addresses; API tokens and bearer values; the first-run setup code (in the
   banner, in its `setupCode` field, and its shape anywhere); the IDs of API tokens (`tokenId`,
   `token_id`, `fromTokenId`), such as the two built-in tokens Relay issues at first start.
-- **The landscape feed card** on the dashboard says when the Switcher draws fewer frames than it
+- **The landscape feed card** on the dashboard says when OBS draws fewer frames than it
   sends ("26.3 fps drawn, 30 fps sent"), where the frame rate is read.
 
 Tests: `relay/server/src/log-view.test.ts` and `http/routes/system-logs.test.ts` (a fake key and
 fake public addresses in both logs, against the stand-in engine), `web/src/components/
 video-chip.test.tsx`, and in Chromium `http/routes/server-obs.ui.test.ts`.
 
-## The feed cards of the profile the Switcher feeds
+## The feed cards of the profile OBS feeds
 
-On the dashboard of the profile the Switcher feeds, each input card says where its picture comes
+On the dashboard of the profile OBS feeds, each input card says where its picture comes
 from ([ONE-APP.md](ONE-APP.md), build step 6; `feedSource` in `web/src/state/server-obs.ts`).
-There is nothing to link or unlink in Relay Max: the Switcher feeds the profile's inputs.
+There is nothing to link or unlink in Relay Max: OBS feeds the profile's inputs.
 
 | The card says | When |
 | --- | --- |
-| From the Switcher. | Always, unless a row below applies |
-| From the Switcher. Its landscape output reports an error. (or "says: reconnecting.", or "is stopped.") | The engine says its output is neither sending nor idle, or that a person stopped it (it does not start again by itself). Whether a picture arrives is the card's own Online or Offline, which Relay measures |
+| From OBS. | Always, unless a row below applies |
+| From OBS. Its landscape output reports an error. (or "says: reconnecting.", or "is stopped.") | The engine says its output is neither sending nor idle, or that a person stopped it (it does not start again by itself). Whether a picture arrives is the card's own Online or Offline, which Relay measures |
 | Made by Relay from the landscape picture (no graphics card). | Relay makes the vertical input itself (Without a graphics card, below), with what it waits for or why it fails |
-| From the Switcher, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video. | The vertical canvas is off and Relay is not making the picture either |
-| Not fed by the Switcher: this input was unlinked from it. | An input that an earlier version's Unlink button, or `PUT /api/obs-local/:profileId`, took from the Switcher. An admin gets **Feed it from the Switcher** (not while a show runs). Relay Max has no button to unlink |
+| From OBS, whose vertical canvas is off. Turn on the vertical canvas in Settings › Video. | The vertical canvas is off and Relay is not making the picture either |
+| Not fed by OBS: this input was unlinked from it. | An input that an earlier version's Unlink button, or `PUT /api/obs-local/:profileId`, took from OBS. An admin gets **Feed it from OBS** (not while a show runs). Relay Max has no button to unlink |
 
-An offline card says what it waits for from that source ("Waiting for the picture from the
-Switcher.", "Waiting for the vertical picture Relay makes from the landscape."). On a profile the
-Switcher does not feed, the cards have no source line and an offline one says "The Switcher does
+An offline card says what it waits for from that source ("Waiting for the picture from
+OBS.", "Waiting for the vertical picture Relay makes from the landscape."). On a profile
+OBS does not feed, the cards have no source line and an offline one says "OBS does
 not feed this profile." Relay Pro's cards are unchanged.
 
 The Video card of Settings › Health and logs no longer lists the outputs, and the notes for a
 server without a graphics card are at the vertical switch in Settings › Video.
 
 A guest feed can't be routed into an input that already has a picture. Relay Max says so in its
-own words ("…a guest feed goes into the picture as a source in the Switcher"), and where Relay
+own words ("…a guest feed goes into the picture as a source in OBS"), and where Relay
 makes the vertical itself the way out is the vertical switch in Settings › Video.
 
 Tests: `web/src/components/server-obs.test.tsx`, `server/src/media/guest-routes.test.ts`, and in
@@ -162,7 +165,7 @@ phone without a graphics card).
 ## Record
 
 **Record** is in the Studio's top bar, next to Go live ([ONE-SCREEN.md](ONE-SCREEN.md)). At `/status`, for
-the profile the Switcher feeds, the stream status card has a row under Go live: **Recording**
+the profile OBS feeds, the stream status card has a row under Go live: **Recording**
 ([ONE-APP.md](ONE-APP.md), build step 7). For admins and operators.
 
 - Not recording: **Record**. While it records: its running time, **Pause** and **Stop recording**
@@ -226,26 +229,26 @@ Tests: `relay/server/src/http/routes/system-video.test.ts` (against the stand-in
 `POST /__stub/record { noWrite, noStop, bytes }`: the answers, the status, the issue, Restart
 video) and `relay/server/src/api/issues-recording.test.ts`.
 
-## Overlays in the Switcher
+## Overlays in OBS
 
 In Relay Max an overlay goes on stream with one click. Nobody copies a URL, and nothing is set
 (`SKP_HOSTS` is not needed for it). For admins and operators.
 
-- On an overlay's page in the Studio the card is **Add to the Switcher**. The button puts the
+- On an overlay's page in the Studio the card is **Add to OBS**. The button puts the
   overlay into the scene that is on air, as a browser source at the overlay's own size, on top of
-  what the scene has. The page then says what happened ("Added to "Live" in the Switcher, on
-  top.", or that it is there already) with a link to the Switcher. **Choose a scene in the
-  Switcher** opens `/obs/#add-overlay=<overlay id>`, where the Switcher asks which scene.
-- The URLs to copy are still on that page, closed, under **For OBS on another computer**. The
-  Switcher needs none of them.
-- When video is not running, or the person may not use the Switcher, the page says so in Relay's
+  what the scene has. The page then says what happened ("Added to "Live" in OBS, on
+  top.", or that it is there already) with a link to OBS. **Choose a scene in
+  OBS** opens `/obs/#add-overlay=<overlay id>`, where OBS asks which scene.
+- The URLs to copy are still on that page, closed, under **For OBS on another computer**.
+  OBS needs none of them.
+- When video is not running, or the person may not use OBS, the page says so in Relay's
   own sentence and nothing is added.
 
 **In the Studio's right column** (tab **Overlays**, `relay/web/src/components/desk/DeskSide.tsx`)
 each overlay says whether it is on air in the scene that is on air, with one button: **Show** puts
 it there (and adds it to the scene first when it isn't in it), **Hide** takes it off air and leaves
 it in the scene. **Overlay from a template** makes a new one: a template, a name, and it is made and
-on air. An overlay that can't draw says why in words. What somebody else changes, in the Switcher or
+on air. An overlay that can't draw says why in words. What somebody else changes, in OBS or
 in another browser, shows within a few seconds.
 
 The routes (a signed-in web session; the POSTs with its CSRF token; never cached; `404` in Relay
@@ -324,7 +327,7 @@ showing that one.
 **The Studio says where the overlays are.** `GET /api/pro/shell` has
 `videoOverlays: { path: "/api/system/video/overlays" }` in Relay Max while the Studio and video
 are both on, for admins and operators. It is absent otherwise, and never there in Relay Pro. The
-Studio draws "Add to the Switcher" only when it is there.
+Studio draws "Add to OBS" only when it is there.
 
 **The engine's own list of overlays** (what it reads with its built-in token,
 `GET /api/v1/profiles/{id}/overlays` on the internal link) has loopback addresses too: see
@@ -433,12 +436,12 @@ without the engine answers 404. The browser never speaks to the engine for it.
 - **One connection.** Relay opens one loopback obs-websocket connection when the page first asks and
   closes it 20 s after the last question (`studio/desk-link.ts`). Over it the engine says what
   changed and how loud each source is. The page asks for the state once a second and for the meters
-  four times a second; both are answered from memory, so what someone changes in the Switcher shows
+  four times a second; both are answered from memory, so what someone changes in OBS shows
   without a reload and an idle page costs the engine next to nothing. Pictures of the scenes are
   taken at most once a second each, for everyone who looks.
 - **Preview** is Relay's own choice, the same for everyone, while the engine's two-screen mode is
   off (as it comes): a change to the scene on Program then shows at once. With that mode on (set in
-  the Switcher) the engine's Preview is used, and the page says that changes wait for the next take.
+  OBS) the engine's Preview is used, and the page says that changes wait for the next take.
   After a take the two screens change places.
 - **What is added** is made hidden, put in its place, then shown. A camera is the Extra feed's source
   under the feed's name, over the whole picture and behind the overlays; the same camera or file in a
@@ -485,8 +488,8 @@ What a person needs of the engine's own settings is in Relay ([ONE-APP.md](ONE-A
 step 5). **Settings › Video** is a tab for admins in Relay Max, in the place where Relay Pro has
 OBS setup.
 
-- **Video:** the state in words, the profile the Switcher feeds, **Restart video**, and the way to
-  the Switcher. There is no switch to run or stop the engine: Relay Max runs it always (below).
+- **Video:** the state in words, the profile OBS feeds, **Restart video**, and the way to
+  OBS. There is no switch to run or stop the engine: Relay Max runs it always (below).
 - **Picture, encoder, sound and recording:** the canvas size, the size that is sent and the frame
   rate; the encoder's name, its bitrate and (x264) its preset, the keyframe interval; the sample
   rate and channels; what a recording is written as (its format and quality); the vertical canvas
@@ -550,7 +553,7 @@ In Relay Max:
   video, for a server that must. Video then follows the saved switch of earlier versions
   (`relayPro.obs` → `{ "enabled": true }`, written by `PUT /api/system/obs`), which is off unless
   it was turned on. The web UI says why it is off and the way back ("Take that setting away and
-  start Relay Max again"), on the Switcher's page and in Settings › Video. Switching the saved
+  start Relay Max again"), on the OBS page and in Settings › Video. Switching the saved
   switch takes effect at once: on starts CTD OBS, off stops it (SIGTERM, then SIGKILL after 30 s).
 - `RELAY_PRO_OBS=1` (or `on`, `true`, `yes`) says what is already so. Any other value counts as a
   problem (see below).
@@ -912,7 +915,7 @@ does not feed, turning auto go-live on while OBS streams starts the show, as it 
   `{ "autoGoLive": true, "confirm": true }`. Without `confirm: true` the answer is **409**
   `{ "code": "confirm_required" }`, the message says what it means, and nothing changes. The
   dashboard asks first and then sends it. It is audited as
-  `on (confirmed: the Switcher feeds this profile)`. If CTD OBS is sending at that
+  `on (confirmed: OBS feeds this profile)`. If CTD OBS is sending at that
   moment nothing starts (above): the show goes live the next time CTD OBS starts sending. Turning
   it off needs no confirmation. No `/api/v1` route changes auto go-live, with any token.
 - **Relay restarts:** the choice is kept as long as CTD OBS still feeds the profile, so one that
@@ -947,11 +950,11 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   from the remembered answer, the card as a frame that says "Checking" until its status is read,
   and the words under the dashboard's auto go-live switch from the profile it fed at the last read
   (`relaypro.obs.profile`, a hint for words only: the server decides).
-- Settings › Video: the state, the profile the Switcher feeds, Restart video, Open the Switcher,
+- Settings › Video: the state, the profile OBS feeds, Restart video, Open OBS,
   and the engine's settings (Settings › Video, above). No switch to run or stop it.
 - Dashboard: no card for the engine (the Video chip, and Settings › Health and logs). The input
   cards of the profile it feeds say where their picture comes from (The feed cards, above).
-- Navigation: the Switcher is no item of the menu. Its page is at `/obs/`, for admins and operators,
+- Navigation: OBS is no item of the menu. Its page is at `/obs/`, for admins and operators,
   and belongs to the Studio, whose item is marked there; `GET /api/pro/shell` says where it is while
   video is on (`video`: [STUDIO.md](STUDIO.md) → Relay Max: five items).
 

@@ -301,7 +301,7 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
       )}
       {profileMissing && (
         <p className="small text-warn server-obs-auto" role="status">
-          The {SWITCHER} is set to feed the profile “{status.profileId}”, which is not a profile of this server, so its outputs have nowhere to go. Fix the profile named in the container’s settings, then restart {VIDEO}.
+          {SWITCHER} is set to feed the profile “{status.profileId}”, which is not a profile of this server, so its outputs have nowhere to go. Fix the profile named in the container’s settings, then restart {VIDEO}.
         </p>
       )}
       {auto ? (

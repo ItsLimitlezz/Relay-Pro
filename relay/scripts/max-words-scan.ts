@@ -16,10 +16,20 @@ import { parseSync } from 'vite';
 /**
  * What Relay Max never says to a person: the engine's name, the two products it is made of by their
  * own names, the program its vertical feed came from in Relay Pro, "plugin", the overlay half as
- * "the Studio's …", and an example address that could be somebody's own.
+ * "the Studio's …", and an example address that could be somebody's own. "OBS" is Relay Max's word for
+ * the page where the picture is put together (shared/words.ts); it takes no article, and the word
+ * it replaced, "Switcher", is gone (another product has it in its name: Advanced Scene Switcher).
  */
 export const FORBIDDEN =
-  /\bOBS\b|\bobs-websocket\b|\bCTD (?:Relay|Overlay|OBS)\b|\bRelay Pro\b|\bAitum\b|\b[Pp]lug-?ins?\b|\bStudio's (?:overlays?|templates?|shows?|tokens?)\b|(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/;
+  /\b[Tt]he OBS\b(?! (?:page|scene)\b)|\b[Yy]our OBS\b|\bOBS dock\b|(?<!Scene )\bSwitcher\b|\bobs-websocket\b|\bCTD (?:Relay|Overlay|OBS)\b|\bRelay Pro\b|\bAitum\b|\b[Pp]lug-?ins?\b|\bStudio's (?:overlays?|templates?|shows?|tokens?)\b|(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/;
+
+/**
+ * The same in a source: "OBS" written by hand there is Relay Pro's, the program on the customer's own
+ * computer. A sentence about the one inside Relay Max is written with SWITCHER, so it is told apart.
+ */
+export const FORBIDDEN_IN_SOURCE = new RegExp(`\\bOBS\\b|${FORBIDDEN.source}`);
+/** "the ${SWITCHER}": an article before a name. */
+export const ARTICLE = /\b(?:[Tt]he|[Aa]) \$?\{SWITCHER\}/;
 
 export interface Said {
   text: string;

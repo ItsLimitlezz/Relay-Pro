@@ -1,6 +1,6 @@
-// Relay Max: the Studio's overlays, put into the Switcher by Relay (docs/relay-pro/OBS.md →
-// Overlays in the Switcher). For the Studio's right column (Overlays), the overlay's own page ("Add
-// to the Switcher") and the Switcher's own page.
+// Relay Max: the Studio's overlays, put into OBS by Relay (docs/relay-pro/OBS.md →
+// Overlays in OBS). For the Studio's right column (Overlays), the overlay's own page ("Add
+// to OBS") and the page of OBS itself.
 //
 //   GET  /api/system/video/overlays            [admin, operator]  { overlays: [{ id, name, width, height, updatedAt, onProgram, problem }], scene, videoProblem }
 //   POST /api/system/video/overlays            [admin, operator]  { template, name } → 201 { overlay, shown, problem }
@@ -61,7 +61,7 @@ const NO_ENGINE = 'This server has no video engine';
 const NO_OVERLAY = 'There is no such overlay. It may have been deleted.';
 
 const STUDIO_OFF = 'Overlays are switched off on this server.';
-const NO_PROGRAM = `The ${SWITCHER} has no scene on air. Make a scene first.`;
+const NO_PROGRAM = `${SWITCHER} has no scene on air. Make a scene first.`;
 
 const noControls = (s: string): boolean => !/[\u0000-\u001f\u007f]/.test(s);
 // `sceneUuid` may join `scene` later, to name a scene of the vertical canvas; it is not taken today.
@@ -70,10 +70,10 @@ const addBody = z.strictObject({ scene: z.string().min(1).max(256).refine(noCont
 const emptyBody = z.strictObject({});
 const createBody = z.strictObject({ template: z.string().min(1).max(200), name: z.string().min(1).max(200) });
 
-/** Those the Switcher is for (the roles its page is for: admins and operators). False: answered 403. */
+/** Whether this person may use OBS (the roles its page is for: admins and operators). False: answered 403. */
 async function mayUseSwitcher(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
   if (req.user && obsRoleOf(req.user) !== null) return true;
-  await sendError(reply, 403, `Only administrators and operators can use the ${SWITCHER}.`, 'forbidden');
+  await sendError(reply, 403, `Only administrators and operators can use ${SWITCHER}.`, 'forbidden');
   return false;
 }
 
@@ -254,7 +254,7 @@ export function registerVideoOverlayRoutes(app: FastifyInstance, services: AppSe
       return await reply.send(done);
     } catch (err) {
       // Every sentence here is Relay's own: none repeats an address or what the engine said.
-      if (err instanceof SceneNotFound) return sendError(reply, 404, `The ${SWITCHER} has no scene with that name. It may have been renamed or removed.`, 'scene_not_found');
+      if (err instanceof SceneNotFound) return sendError(reply, 404, `${SWITCHER} has no scene with that name. It may have been renamed or removed.`, 'scene_not_found');
       if (err instanceof StudioUnavailable) return sendError(reply, 503, err.message, 'studio_unavailable');
       if (err instanceof OverlayHasNoPage) return sendError(reply, 409, err.message, 'overlay_no_page');
       if (err instanceof ObsWsUnavailable) return sendError(reply, 503, err.message, 'obs_unavailable');

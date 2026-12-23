@@ -38,7 +38,7 @@ const STATUS = {
   error: ['danger', 'Not working'],
   disabled: [undefined, 'Turned off'],
 };
-// Read when a card is drawn: in Relay Max the scenes are the Switcher's, and no OBS is named (names.js).
+// Read when a card is drawn: in Relay Max the scenes are its own (names.js).
 const FEEDS = { 'chat.read': 'Chat', alerts: 'Alerts', viewers: 'Viewer count', 'stream.status': 'Live status', music: 'Now playing', get obs() { return switcherName() ? 'Scenes' : 'OBS scenes'; } };
 const PLATFORM = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', get obs() { return obsWord(); }, custom: 'Other' };
 // What later versions add, shown until a connector for it exists.
@@ -67,7 +67,7 @@ const pairs = (def) => def?.auth === 'pairing';
 // pairing, and its connection settings (address, token, certificate, profile) aren't shown.
 const BUILTIN_LOCKED = ['baseUrl', 'token', 'tlsFingerprint256', 'profile'];
 // A setting's help, a guide and a warning come from the server, which writes them for every
-// edition: where one names the CTD OBS plugin, Relay Max has the Switcher in its place (names.js).
+// edition: where one names the CTD OBS plugin, Relay Max has OBS in its place (names.js).
 const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k)).map(([k, v]) => [k, v?.description ? { ...v, description: inMaxWords(v.description) } : v])) } : schema);
 // Connect, or Connect again once it has a token (a refused one, or another profile).
 const connectLabel = (c) => (c.secretFields?.length ? 'Connect again' : 'Connect');
@@ -104,11 +104,11 @@ function feedValues(c) {
   });
 }
 // What it shares with the OBS plugin (CTD Relay's hub); a failure's reason is a warning. In Relay
-// Max the app that reads them is its Switcher, and the line says so.
+// Max what reads them is the OBS inside it, and the line says so.
 function hubLine(c) {
   const hub = c.info?.hub;
   if (!hub || typeof hub !== 'object') return null;
-  const app = switcherName() ? `the ${switcherName()}` : 'the OBS plugin';
+  const app = switcherName() || 'the OBS plugin';
   if (hub.status === 'shared') {
     return h('div',
       h('p.small', `Shared with ${app}: ${hub.overlays} overlay${hub.overlays === 1 ? '' : 's'}${hub.resources !== hub.overlays ? ` (${hub.resources} canvases)` : ''}.`),
@@ -568,7 +568,7 @@ export async function detail(view, ctx) {
       parts.push(
         h('p', [`Built into ${productName()}: linked to it by itself, no code to approve. Follows every profile`, every.length ? [': ', h('strong', every.map((x) => x.name).join(', '))] : '', '.']),
         h('p.small.muted', switcherName()
-          ? `Its overlays, scenes and addresses are shared with the ${switcherName()}. It can be turned off, but not deleted.`
+          ? `Its overlays, scenes and addresses are shared with ${switcherName()}. It can be turned off, but not deleted.`
           : 'Its overlays, scenes and addresses are shared with CTD OBS through Relay. It can be turned off, but not deleted.'));
       mount(signBox, parts);
       return;

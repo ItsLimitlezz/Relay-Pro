@@ -87,7 +87,7 @@ export function obsLocalMayReadInput(obsLocal: ObsLocal, profileId: string, feed
 /** Why an output has no address, in plain words for the page of CTD OBS; null when it has one. */
 export type ObsLocalOutputAddress = { url: string; reason: null } | { url: null; reason: string };
 
-export const OUTPUT_NOT_MARKED = `This input is not fed by the ${SWITCHER}. An admin links it in Relay (Settings, or PUT /api/v1/profiles/{id}/obs/local).`;
+export const OUTPUT_NOT_MARKED = `This input is not fed by ${SWITCHER}. An admin links it in Relay (Settings, or PUT /api/v1/profiles/{id}/obs/local).`;
 export const OUTPUT_SERVER_MODE_OFF = `${VIDEO_CAP} is switched off on this server.`;
 
 /**
@@ -223,7 +223,7 @@ function auditApi(services: AppServices, req: FastifyRequest, token: ApiTokenInf
     userId: null,
     username: null,
     action: 'obs_local.inputs',
-    detail: `profile=${profileId} fed by the ${SWITCHER}: ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
+    detail: `profile=${profileId} fed by ${SWITCHER}: ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
     ip: req.ip ?? null,
   });
 }

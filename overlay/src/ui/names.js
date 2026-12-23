@@ -10,11 +10,11 @@
 // is comes with the header (the shell answer's "brand": pro-shell.js); until it is known, and at
 // the Studio's own address, it is Relay Pro.
 //
-// In Relay Max the picture is put together on the server, in a page Relay calls by one word (the
-// Switcher), and no OBS on a person's own computer is part of it. Relay sends that word with the
-// header's answer ("words.switcher", Relay Max only: it is written once, in Relay). switcherName()
-// is that word, or null in Relay Pro and on its own: a sentence about "the CTD OBS plugin" asks it
-// and says "the Switcher" instead when there is one.
+// In Relay Max the picture is put together on the server, by the OBS inside it, and no OBS on a
+// person's own computer is part of it. Relay sends its word for that page with the header's answer
+// ("words.switcher", Relay Max only: "OBS", written once, in Relay). switcherName() is that word, or
+// null in Relay Pro and on its own: a sentence that needs "the CTD OBS plugin" asks it, and in Relay
+// Max says "OBS", with no plugin. It is a name: "in OBS", never "the OBS".
 let relayPro = false;
 let product = 'Relay Pro';
 let switcher = null;
@@ -27,28 +27,24 @@ export const setRelayPro = (on, brand, words) => {
 };
 // Relay Max's word for the page where the picture is put together; null when this is not Relay Max.
 export const switcherName = () => switcher;
-// What shows the overlays, in a page's own words. On its own and in Relay Pro that is OBS, on a
-// person's own computer, and every sentence about it is as it always was. In Relay Max it is the
-// Switcher, so a sentence must not send the person to a program they don't have: each of these is
-// the word for its place in a sentence. Names of things stay (an OBS that connects from another
-// computer is still OBS: the session list's "OBS", SKP_PUBLIC_URL "for OBS outside your network").
-// "paste it into OBS", "paste it into the Switcher".
-export const obsName = () => (switcher ? `the ${switcher}` : 'OBS');
-// The same at the start of a sentence: "OBS shows nothing", "The Switcher shows nothing".
-export const obsNameCap = () => (switcher ? `The ${switcher}` : 'OBS');
-// Before a noun, and as a label: "OBS scenes", "Switcher scenes".
-export const obsWord = () => switcher || 'OBS';
-// With its article: "an OBS source", "a Switcher source".
-export const anObsWord = () => (switcher ? `a ${switcher}` : 'an OBS');
-// Where an overlay's link goes: "an OBS browser source", "a browser source in the Switcher".
-export const obsBrowserSource = () => (switcher ? `a browser source in the ${switcher}` : 'an OBS browser source');
+// What shows the overlays, in a page's own words: OBS. On its own and in Relay Pro that is the one on
+// a person's own computer, in Relay Max the one inside it (by the word Relay sent).
+// "paste it into OBS", "OBS shows nothing", "OBS scenes".
+export const obsName = () => switcher || 'OBS';
+// The same at the start of a sentence, and before a noun or as a label.
+export const obsNameCap = obsName;
+export const obsWord = obsName;
+// With its article: "an OBS source".
+export const anObsWord = () => `an ${obsName()}`;
+// Where an overlay's link goes: "an OBS browser source"; in Relay Max "a browser source in OBS".
+export const obsBrowserSource = () => (switcher ? `a browser source in ${switcher}` : 'an OBS browser source');
 // The name this app has by default (an installation's name left empty, who made the templates
 // that come with it): CTD Overlay on its own, and the product's under its header.
 export const ownName = () => (relayPro ? product : 'CTD Overlay');
-// What reads the overlays' list and roles: "the CTD OBS plugin", or the Switcher itself.
-export const obsPlugin = () => (switcher ? `the ${switcher}` : 'the CTD OBS plugin');
-// A video program on another computer that shows an overlay by its link: an OBS, which Relay Max
-// doesn't name (a person using it may have any program there).
+// What reads the overlays' list and roles: "the CTD OBS plugin", or OBS itself.
+export const obsPlugin = () => switcher || 'the CTD OBS plugin';
+// A program on another computer that shows an overlay by its link: an OBS. Relay Max says "a video
+// program": there "OBS" is always the one inside it.
 export const farProgram = () => (switcher ? 'a video program' : 'OBS');
 export const farBrowserSource = () => (switcher ? 'a browser source' : 'an OBS browser source');
 // An address to type as an example. Relay Max shows one that is nobody's (RFC 5737).
@@ -56,25 +52,20 @@ export const exampleAddress = () => (switcher ? '198.51.100.20' : '192.168.1.20'
 export const exampleRange = () => (switcher ? '198.51.100.0/24' : '192.168.1.0/24');
 
 // Words that come from somewhere else (a template's description, a setting's help, an answer of
-// this server) are written once, for every edition, and may name OBS or the two apps Relay Max is
-// made of. In Relay Max they are read with its own words; anywhere else they are left as they are.
+// this server) are written once, for every edition, and may name the CTD OBS plugin, an OBS of the
+// person's own or the two apps Relay Max is made of. In Relay Max they are read with its own words;
+// anywhere else they are left as they are.
 // References to this project's specification, "(04 §4.12, H6)", are for its makers: left out.
 const SPEC = String.raw`(?:\d\d §[\d.]+|[A-Z]\d{1,2})`;
 const WORDS = [
   [new RegExp(String.raw`\s*\(${SPEC}(?:,\s*${SPEC})*\)`, 'g'), () => ''],
-  [/\b([Tt])he (?:CTD )?OBS plug-?in\b/g, (_, t) => `${t}he ${switcher}`],
   [/\bthe computer running OBS\b/g, () => 'this server'],
   [/\b([Tt])he OBS browser source/g, (_, t) => `${t}he browser source`],
-  [/\b([Aa])n OBS (?:browser )?source\b/g, (_, a) => `${a} source in the ${switcher}`],
   [/\bSeveral OBS\b/g, () => 'Several profiles'],
   [/\bwhose OBS\b/g, () => 'whose scenes'],
-  [/\b([Aa])n OBS\b/g, (_, a) => `${a} ${switcher}`],
-  [/\b([Tt])he (?:CTD )?OBS\b/g, (_, t) => `${t}he ${switcher}`],
-  [/^(?:CTD )?OBS\b/g, () => `The ${switcher}`],
-  [/\b(?:CTD )?OBS\b/g, () => `the ${switcher}`],
+  [/\b(?:[Tt]he )?(?:CTD )?OBS(?: plug-?in)?\b/g, () => switcher],
   [/\bCTD (?:Relay|Overlay)\b|\bRelay Pro\b/g, () => product],
   [/\bthe Studio\b/g, () => 'the overlay pages'],
-  [/\bthe the\b/g, () => 'the'],
   [/\(192\.168\.1\.20, 192\.168\.1\.0\/24/g, () => `(${exampleAddress()}, ${exampleRange()}`],
 ];
 export const inMaxWords = (text) => (switcher && typeof text === 'string' ? WORDS.reduce((said, [re, as]) => said.replace(re, as), text) : text);

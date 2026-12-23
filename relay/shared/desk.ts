@@ -82,7 +82,7 @@ export interface DeskState {
   transitions: DeskTransition[];
   sound: DeskSound[];
   /**
-   * True while the engine's own two-screen mode is on (switched on in the Switcher): a change to
+   * True while the engine's own two-screen mode is on (switched on in OBS): a change to
    * the scene on Program then shows there the next time it is taken, not at once.
    */
   changesWait: boolean;

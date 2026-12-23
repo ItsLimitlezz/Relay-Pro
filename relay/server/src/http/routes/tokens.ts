@@ -236,7 +236,7 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     // off from Relay in the middle of whatever it does. It goes by itself when CTD OBS is switched
     // off. To rotate it: delete DATA_DIR/obs-config/relay-internal.token and restart CTD OBS.
     if (token.id === localObsTokenId(repos.settings)) {
-      return sendError(reply, 409, `This token links the ${SWITCHER} to Relay, so it can't be revoked. It is removed when ${VIDEO} is switched off. To replace it, delete the token file and restart ${VIDEO}.`, 'builtin_token');
+      return sendError(reply, 409, `This token links ${SWITCHER} to Relay, so it can't be revoked. It is removed when ${VIDEO} is switched off. To replace it, delete the token file and restart ${VIDEO}.`, 'builtin_token');
     }
     // Requests with it fail from now on; its open event streams close at their next heartbeat (≤ 15 s).
     repos.apiTokens.delete(token.id);

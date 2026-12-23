@@ -105,7 +105,7 @@ export default function StudioDeskPage() {
   );
 }
 
-/** Go live, the chat and the destinations are the profile's on screen; the picture is that of the one the Switcher feeds. */
+/** Go live, the chat and the destinations are the profile's on screen; the picture is that of the one OBS feeds. */
 function OtherProfile({ video }: { video: ServerObsStatus | null }) {
   const { profileId, current, select } = useProfileContext();
   const nameOf = useProfileName();
@@ -130,7 +130,7 @@ export interface DeskColumnsProps {
   desk: Desk;
   phone: boolean;
   session: SessionState | null;
-  /** The profile on screen is the one the Switcher feeds. */
+  /** The profile on screen is the one OBS feeds. */
   fed: boolean;
   profileId: string;
   /** In place of the scenes, the screens and the sound while video can't be worked. */
@@ -164,7 +164,7 @@ export function DeskColumns({ desk, phone, session, fed, profileId, notice }: De
             <DeskScenes desk={desk} state={state} />
             <DeskItems desk={desk} state={state} onAdd={setAdding} />
             <p className="desk-advanced small">
-              <a href="/obs/" title={`The ${SWITCHER}'s own page: to move, resize and crop what is in a scene, filters and more`}>
+              <a href="/obs/" title={`${SWITCHER}'s own page: to move, resize and crop what is in a scene, filters and more`}>
                 Advanced
               </a>
             </p>

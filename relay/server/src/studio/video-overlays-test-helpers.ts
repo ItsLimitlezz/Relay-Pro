@@ -1,5 +1,5 @@
 // The scenes and sources of a pretend video engine behind FakeObs (api/obs-fake), for the tests of the
-// overlays in the Switcher (http/routes/system-video-overlays*.test.ts, api/v1-video-overlays.test.ts).
+// overlays in OBS (http/routes/system-video-overlays*.test.ts, api/v1-video-overlays.test.ts).
 
 export interface EngineItem {
   sceneItemId: number;

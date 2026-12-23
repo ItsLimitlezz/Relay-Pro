@@ -21,7 +21,7 @@ const SENSITIVE_SCOPE_REASONS = IS_MAX
       ...SENSITIVE_SCOPES,
       'show:secrets': 'Hands out the keys saved in scenes (e.g. the key in a web page\'s address).',
       'ingest:read': 'Hands out the stream keys.',
-      'obs:control': `Lets the app control the ${SWITCHER}: scenes, streaming and recording.`,
+      'obs:control': `Lets the app control ${SWITCHER}: scenes, streaming and recording.`,
     }
   : SENSITIVE_SCOPES;
 

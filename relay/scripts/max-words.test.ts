@@ -1,7 +1,8 @@
 // What Relay Max says to a person, checked in the source (docs/relay-pro/ONE-SCREEN.md: "Every word
 // is checked"): the web UI, what it shares with the server, and the server's messages. A word on the
-// list (FORBIDDEN) in a string Relay Max may show fails here, with its file and line. Write the
-// string both ways, `IS_MAX ? '…' : '…'` in the web UI and `wordsAreMax() ? … : …` on the server.
+// list (FORBIDDEN_IN_SOURCE) in a string Relay Max may show fails here, with its file and line. Write the
+// string both ways, `IS_MAX ? '…' : '…'` in the web UI and `wordsAreMax() ? … : …` on the server;
+// the OBS inside Relay Max is SWITCHER (shared/words.ts).
 //
 // The pages themselves are read in a browser by server/src/http/routes/max-words.ui.test.ts; the
 // overlay half's pages by overlay/test/ui-relay-max-words.test.js.
@@ -10,7 +11,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as reasons from '../server/src/api/obs-reasons.js';
-import { FORBIDDEN, saidInMax } from './max-words-scan.js';
+import { ARTICLE, FORBIDDEN, FORBIDDEN_IN_SOURCE, saidInMax } from './max-words-scan.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -37,6 +38,7 @@ const PRO_ONLY: Readonly<Record<string, readonly string[]>> = {
 
 /** Single strings that stay, each with the reason. */
 const ALLOWED: readonly { file: string; text: RegExp; why: string }[] = [
+  { file: 'shared/words.ts', text: /^OBS$/, why: 'SWITCHER itself: Relay Max’s word' },
   { file: 'shared/shell.ts', text: /^Relay Pro$/, why: "the other product's name; PRODUCT_NAME picks" },
   { file: 'shared/types.ts', text: /OBS/, why: 'why a permission is sensitive, in Relay Pro; Relay Max has its own (ScopeUpgradesCard)' },
   { file: 'web/src/pages/SettingsPage.tsx', text: /^What is set once: the server, OBS/, why: 'SETTINGS_INTRO: only Relay Pro’s page has such a line' },
@@ -74,10 +76,15 @@ describe('What Relay Max says', () => {
     for (const file of files) {
       if (file in NOT_READ || NOT_READ_DIRS.some((dir) => file.startsWith(dir))) continue;
       for (const { text, line } of saidInMax(readFileSync(path.join(ROOT, file), 'utf8'), file, PRO_ONLY[file])) {
-        const word = FORBIDDEN.exec(text)?.[0];
+        const word = FORBIDDEN_IN_SOURCE.exec(text)?.[0];
         if (word && !allowed(file, text)) found.push(`${file}:${line}: "${word}" in: ${text.slice(0, 200)}`);
       }
     }
+    expect(found).toEqual([]);
+  });
+
+  it('calls the OBS inside it by its name, with no article', () => {
+    const found = files.flatMap((file) => readFileSync(path.join(ROOT, file), 'utf8').split('\n').flatMap((line, i) => (ARTICLE.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
     expect(found).toEqual([]);
   });
 
@@ -88,7 +95,7 @@ describe('What Relay Max says', () => {
 
   it('covers every reason a control connection is closed with', async () => {
     const { MAX_REASONS } = await import('../server/src/max-words.js');
-    for (const [name, text] of Object.entries(reasons)) if (FORBIDDEN.test(text)) expect([name, MAX_REASONS.has(text)]).toEqual([name, true]);
+    for (const [name, text] of Object.entries(reasons)) if (FORBIDDEN_IN_SOURCE.test(text)) expect([name, MAX_REASONS.has(text)]).toEqual([name, true]);
   });
 });
 
@@ -107,7 +114,8 @@ describe('Reading a source for it', () => {
   });
 
   it('knows the words', () => {
-    for (const text of ['Open OBS', 'the CTD Overlay', 'Relay Pro', 'an Aitum feed', 'a plug-in', 'e.g. 192.168.1.20', '10.0.0.5', "the Studio's overlays"]) expect(text).toMatch(FORBIDDEN);
-    for (const text of ['the Studio', 'YouTube Studio', 'obsolete', '198.51.100.20', 'version 10.2', 'Relay Max']) expect(text).not.toMatch(FORBIDDEN);
+    for (const text of ['Open CTD OBS', 'the CTD OBS plugin', 'Open the OBS', 'The OBS shows', 'your OBS', 'an OBS dock', 'Add to the Switcher', 'the CTD Overlay', 'Relay Pro', 'an Aitum feed', 'a plug-in', 'e.g. 192.168.1.20', '10.0.0.5', "the Studio's overlays"]) expect(text).toMatch(FORBIDDEN);
+    for (const text of ['Open OBS', "OBS's own page", 'the OBS page', 'the profile switcher', 'Advanced Scene Switcher', 'the Studio', 'YouTube Studio', 'obsolete', '198.51.100.20', 'version 10.2', 'Relay Max']) expect(text).not.toMatch(FORBIDDEN);
+    expect('Open OBS').toMatch(FORBIDDEN_IN_SOURCE);
   });
 });
