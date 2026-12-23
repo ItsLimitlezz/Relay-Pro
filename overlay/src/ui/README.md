@@ -121,7 +121,8 @@ most of it: `dom.js` asks `names.js` (`inRelayPro()`) and `styles.css` has the r
   it: through Relay Pro (`throughRelay(session)`) "an administrator", on its own "owners and admins".
 - Live's "Go live on the Dashboard" reads the header's status pill (`a[data-pro-status]`: its
   `aria-label` ends in the status, its `href` is the Dashboard) instead of asking Relay again: a
-  change to that pill in `pro-shell.js` is a change to `dashboardLink()` in `pages/live.js`.
+  change to that pill in `pro-shell.js` is a change to `dashboardLink()` in `pages/live.js`. In Relay
+  Max it is "Go live in the Studio" and leads to `/`; the pill leads to the Status page there.
 
 ## The look
 

@@ -119,7 +119,7 @@ export function DestinationForm({ info, accounts, existing, onSaved, onCancel, o
         </div>
       )}
 
-      <Field label="Name" required error={errors.name} help="Shown on the dashboard and in the chat view.">
+      <Field label="Name" required error={errors.name} help={IS_MAX ? 'Shown in the Studio and in the chat.' : 'Shown on the dashboard and in the chat view.'}>
         <TextInput
           value={draft.name}
           maxLength={MAX_DESTINATION_NAME}

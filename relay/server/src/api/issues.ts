@@ -93,7 +93,7 @@ export type RecordStuckReason = 'not-writing' | 'not-stopped';
 const RECORD_TEXT: Record<RecordStuckReason, { title: string; message: string }> = {
   'not-writing': {
     title: "The recording isn't being saved",
-    message: `${VIDEO_CAP} says it is recording, but nothing is being added to the recording, so it may be empty or cut short. Streaming goes on. Stop recording on the dashboard; if it won't stop, an admin can restart ${VIDEO} in Settings › ${VIDEO_CAP} (a live show loses its picture meanwhile).`,
+    message: `${VIDEO_CAP} says it is recording, but nothing is being added to the recording, so it may be empty or cut short. Streaming goes on. Stop recording in the Studio; if it won't stop, an admin can restart ${VIDEO} in Settings › ${VIDEO_CAP} (a live show loses its picture meanwhile).`,
   },
   'not-stopped': {
     title: "The recording didn't stop",

@@ -29,6 +29,13 @@ describe('a platform in Relay Max', () => {
     expect(twitch.destinationFields.find((f) => f.key === 'dualFormat')?.options?.map((o) => o.label)).toContain('Another program sends Dual Format directly (app manages title + chat only)');
   });
 
+  it('says Test mode, which is in the Studio, and whose dashboard it means', () => {
+    const all = (id: string) => texts(platformInfoInMax(infos.find((i) => i.id === id)!)).map(([, text]) => text).join('\n');
+    expect(all('youtube')).toContain('Who can watch each broadcast. Test mode always uses Private.');
+    expect(all('facebook')).toContain('"Only me" is for test streams (Test mode always uses it).');
+    expect(all('facebook')).toContain("4. In Meta's dashboard, customize that use case");
+  });
+
   it('leaves the driver’s own description as it is', () => {
     const before = JSON.stringify(infos);
     infos.forEach(platformInfoInMax);

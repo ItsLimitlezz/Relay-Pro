@@ -43,7 +43,7 @@ import { throughRelay } from '../through-relay.js';
 import { needsShow, showNotice, showWords, suggestedShow } from '../show-from-overlay.js';
 import { isRunning, streamStatus } from '../streams.js';
 import { firedText, MEDIA_ACTIONS, overlayPanel, quietLine, readDrawn, withoutMedia } from './live-overlay.js';
-import { obsName } from '../names.js';
+import { obsName, switcherName } from '../names.js';
 import { ofProfile, onProfileChange, profileBar } from '../profile.js';
 
 const PREVIEWS_KEY = 'skp.live.previews';
@@ -259,15 +259,18 @@ async function openShow(view, ctx, wanted, overlay) {
 // The header knows (pro-shell.js: its status pill, drawn again from GET /api/pro/status every few
 // seconds, and a link to the Dashboard itself), so this reads it there instead of asking Relay a
 // second time: no pill, or one that says anything else (starting, live, reconnecting), no link.
+// In Relay Max a stream is started in the Studio, its first page, and the pill leads to the Status
+// page: the link says the Studio and stays on it.
 // → { el, stop() }.
 function dashboardLink() {
-  const el = h('a.btn', { href: '/', hidden: true, dataset: { goLive: '' } }, 'Go live on the Dashboard');
+  const max = switcherName() !== null;
+  const el = h('a.btn', { href: '/', hidden: true, dataset: { goLive: '' } }, max ? 'Go live in the Studio' : 'Go live on the Dashboard');
   const header = document.querySelector('header[data-pro-shell]');
   if (!header || typeof MutationObserver !== 'function') return { el, stop() {} };
   const sync = () => {
     const pill = header.querySelector('a[data-pro-status]');
     const offline = Boolean(pill) && !pill.classList.contains('is-live') && /:\s*Offline$/i.test(pill.getAttribute('aria-label') || '');
-    const home = pill?.getAttribute('href');
+    const home = max ? null : pill?.getAttribute('href');
     if (offline && home && el.getAttribute('href') !== home) el.setAttribute('href', home);
     if (el.hidden === offline) el.hidden = !offline;
   };

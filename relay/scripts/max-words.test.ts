@@ -44,6 +44,9 @@ const ALLOWED: readonly { file: string; text: RegExp; why: string }[] = [
   { file: 'web/src/pages/SettingsPage.tsx', text: /^What is set once: the server, OBS/, why: 'SETTINGS_INTRO: only Relay Pro’s page has such a line' },
   { file: 'shared/shell.ts', text: /^(OBS setup|For OBS)$/, why: 'tabs of Relay Pro only (settingsTabsOf, shellFiles)' },
   { file: 'server/src/platforms/*/index.ts', text: /./, why: 'the platforms describe themselves in Relay Pro’s words; platforms/max-words.test.ts checks what Relay Max sends' },
+  { file: 'server/src/platforms/*/info.ts', text: /\b[Tt]he dashboard\b/, why: 'the same' },
+  { file: 'shared/shell.ts', text: /^[Dd]ashboard$/, why: 'Relay Pro’s menu item (SHELL_NAV); Relay Max’s menu has none' },
+  { file: 'web/src/router.tsx', text: /^[Dd]ashboard$/, why: 'the same page’s name in the code, and its label in Relay Pro; in Relay Max it is "Status"' },
   { file: 'server/src/platforms/instagram/chat.ts', text: /^CTD Relay chat test/, why: 'TEST_COMMENT; Relay Max posts TEST_COMMENT_MAX' },
   { file: 'server/src/security/totp.ts', text: /^CTD Relay$/, why: 'TOTP_ISSUER, asked for in Relay Pro only' },
   { file: 'server/src/api/issues.ts', text: /Overlays in OBS stay/, why: 'studioDownText puts it into Relay Max’s words' },
@@ -114,8 +117,8 @@ describe('Reading a source for it', () => {
   });
 
   it('knows the words', () => {
-    for (const text of ['Open CTD OBS', 'the CTD OBS plugin', 'Open the OBS', 'The OBS shows', 'your OBS', 'an OBS dock', 'Add to the Switcher', 'the CTD Overlay', 'Relay Pro', 'an Aitum feed', 'a plug-in', 'e.g. 192.168.1.20', '10.0.0.5', "the Studio's overlays"]) expect(text).toMatch(FORBIDDEN);
-    for (const text of ['Open OBS', "OBS's own page", 'the OBS page', 'the profile switcher', 'Advanced Scene Switcher', 'the Studio', 'YouTube Studio', 'obsolete', '198.51.100.20', 'version 10.2', 'Relay Max']) expect(text).not.toMatch(FORBIDDEN);
+    for (const text of ['Open CTD OBS', 'the CTD OBS plugin', 'Open the OBS', 'The OBS shows', 'your OBS', 'an OBS dock', 'Add to the Switcher', 'the CTD Overlay', 'Relay Pro', 'an Aitum feed', 'a plug-in', 'e.g. 192.168.1.20', '10.0.0.5', "the Studio's overlays", 'Record on the dashboard', 'Dashboard']) expect(text).toMatch(FORBIDDEN);
+    for (const text of ['Open OBS', "OBS's own page", 'the OBS page', 'the profile switcher', 'Advanced Scene Switcher', 'the Studio', 'YouTube Studio', 'obsolete', '198.51.100.20', 'version 10.2', 'Relay Max', 'your Kick dashboard', 'the Cloudflare dashboard', "Meta's dashboard", 'developer.spotify.com/dashboard']) expect(text).not.toMatch(FORBIDDEN);
     expect('Open OBS').toMatch(FORBIDDEN_IN_SOURCE);
   });
 });

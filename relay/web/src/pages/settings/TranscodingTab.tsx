@@ -145,7 +145,7 @@ export function SwitchCard({
           />
         </Field>
         <p className="muted small">
-          Both apply to streams that start afterwards; a running stream is never interrupted. If an encode can't keep up, the dashboard warns and the
+          Both apply to streams that start afterwards; a running stream is never interrupted. If an encode can't keep up, the {IS_MAX ? 'Studio' : 'dashboard'} warns and the
           destination falls back to the original feed where the platform accepts it.
         </p>
         {!isAdmin && <p className="muted small">Only an admin can change these.</p>}

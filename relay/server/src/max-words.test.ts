@@ -7,6 +7,7 @@ import { wordsFor } from '../../shared/words.js';
 import { closeReason, LOCAL_UNREACHABLE_TEXT } from './api/obs-relay.js';
 import { createLogBuffer } from './log-view.js';
 import { MAX_REASONS, maxAuditEntry, maxLogText, maxReason, maxTemplateText } from './max-words.js';
+import { studioUnavailablePage } from './studio/unavailable-page.js';
 
 afterEach(() => wordsFor('pro'));
 
@@ -25,6 +26,18 @@ describe('why a control connection was closed', () => {
     expect(maxReason(LOCAL_UNREACHABLE_TEXT)).toContain('CTD OBS on the server');
     wordsFor('max');
     expect(maxReason('Relay is restarting.')).toBe('Relay is restarting.');
+  });
+});
+
+describe('the page shown while the overlays are away', () => {
+  it('leads back to the first page, by its name in each product', () => {
+    expect(studioUnavailablePage('down').html).toContain('<a href="/">Back to the dashboard</a>');
+    wordsFor('max');
+    for (const why of ['down', 'off'] as const) {
+      const { html } = studioUnavailablePage(why, 'Relay Max');
+      expect(html).toContain('<a href="/">Back to the Studio</a>');
+      expect(html).not.toMatch(FORBIDDEN);
+    }
   });
 });
 

@@ -1,4 +1,4 @@
-// The Recordings page (Relay Max, item V): what Record on the dashboard has recorded, for admins
+// The Recordings page (Relay Max, item V): what Record in the Studio has recorded, for admins
 // and operators. Name, date, length and size of each file, Download, and for an admin Delete
 // (asked first: it is for good). The disk's free space is on top, with a warning when it runs low.
 //
@@ -89,7 +89,7 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
       <div className="page-header">
         <div>
           <h1>Recordings</h1>
-          <p>What Record on the dashboard has recorded, kept on this server.</p>
+          <p>What Record in the Studio has recorded, kept on this server.</p>
         </div>
         <Button size="sm" onClick={onReload} loading={loading && list !== null}>
           Refresh
@@ -134,7 +134,7 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
               </p>
             )}
             {list.recordings.length === 0 ? (
-              <EmptyState title="No recordings yet" description={`Press Record on the dashboard to record what ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
+              <EmptyState title="No recordings yet" description={`Press Record in the Studio to record what ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
             ) : (
               <ul className="item-list recordings-list" aria-label="Recordings">
                 {list.recordings.map((r) => (
