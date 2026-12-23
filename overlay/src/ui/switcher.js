@@ -22,7 +22,7 @@ export function setSwitcher(shell) {
   const path = shell?.edition === 'max' ? shell.videoOverlays?.path : undefined;
   const name = shell?.words?.switcher;
   place = path && name
-    ? { path, name, page: shell.nav?.find((item) => item.id === 'obs')?.href, csrf: shell.logout?.csrf || CSRF }
+    ? { path, name, page: shell.video?.href, csrf: shell.logout?.csrf || CSRF }
     : null;
 }
 

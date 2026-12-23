@@ -2,7 +2,7 @@
 // main() builds it with the real CTD Overlay beside it and the engine's obs-websocket played by
 // FakeObs: an admin goes through it to the Studio, on a desktop and on a phone, with a camera that
 // arrives while the page waits; it is skipped; it fails and is tried again; it is opened again
-// from the link for Settings. The page is mounted on its own here, with the hook App.tsx uses.
+// from Settings. The app itself, as it is served.
 //
 // FIRST_START_SHOTS_DIR=<folder> also saves a screenshot of each step.
 // Skipped with CI_NO_BROWSER=1, SKIP_STUDIO_E2E=1, and where the Overlay isn't beside Relay.
@@ -27,33 +27,11 @@ import { freePort, waitFor } from '../../studio/test-helpers.js';
 import { buildApp } from '../app.js';
 import { Engine } from './first-start-test-helpers.js';
 import { FIRST_START_SETTING } from '../../first-start.js';
-import { bundleWebUi } from './web-ui-test-helpers.js';
+import { bundleWebUi, forbiddenOn } from './web-ui-test-helpers.js';
 
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
 const SHOTS = process.env.FIRST_START_SHOTS_DIR ?? '';
 const skip = !!process.env.CI_NO_BROWSER || process.env.SKIP_STUDIO_E2E === '1' || process.platform === 'win32' || !fs.existsSync(path.join(OVERLAY_DIR, 'src', 'main.js'));
-
-const MAIN = `
-import { createRoot } from 'react-dom/client';
-import './styles.css';
-import { FirstStartLink } from './components/start/FirstStartLink';
-import { ToastProvider } from './components/Toast';
-import FirstStartPage from './pages/FirstStartPage';
-import { AuthProvider, useAuth } from './state/auth';
-import { useFirstStart } from './state/first-start';
-import { LiveProvider } from './state/live';
-import { ProfileProvider } from './state/profile';
-
-function Body() {
-  const auth = useAuth();
-  const guide = useFirstStart();
-  if (auth.status !== 'authenticated' || !guide.known) return null;
-  return guide.show ? <FirstStartPage onDone={guide.done} /> : <><h1>The Studio is here</h1><FirstStartLink /></>;
-}
-createRoot(document.getElementById('root')!).render(
-  <ToastProvider><AuthProvider><ProfileProvider><LiveProvider><main className="main" style={{ padding: 16 }}><Body /></main></LiveProvider></ProfileProvider></AuthProvider></ToastProvider>,
-);
-`;
 
 describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
   let dir: string;
@@ -70,7 +48,7 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-first-start-ui-'));
     const webDir = path.join(dir, 'web');
     fake = new FakeObs('engine', null);
-    [browser] = await Promise.all([chromium.launch(), bundleWebUi(webDir, MAIN), fake.ready()]);
+    [browser] = await Promise.all([chromium.launch(), bundleWebUi(webDir), fake.ready()]);
     vi.stubEnv('WEB_DIR', webDir);
     vi.stubEnv('STUDIO', 'on');
     vi.stubEnv('OVERLAY_DIR', OVERLAY_DIR);
@@ -125,7 +103,9 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
     await page.goto(base);
     return { page, errors, asked };
   }
+  /** Each step: none of the words Relay Max never says; and its picture. */
   const shot = async (page: Page, name: string) => {
+    expect([name, await forbiddenOn(page)]).toEqual([name, []]);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
   };
   const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -185,13 +165,13 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
       await shot(page, `${name}-4-ready`);
       expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
       await button(page, 'Open the Studio').click();
-      await page.getByRole('heading', { name: 'The Studio is here' }).waitFor();
+      await page.getByTestId('studio-desk').waitFor();
 
       expect(engine.items('Camera 1')).toHaveLength(2);
       expect(engine.items('Camera 1')).toContain(camera);
       expect(services.repos.settings.get<{ state?: string }>(FIRST_START_SETTING, {}).state).toBe('done');
       await page.reload();
-      await page.getByRole('heading', { name: 'The Studio is here' }).waitFor();
+      await page.getByTestId('studio-desk').waitFor();
       expect(errors).toEqual([]);
     }, 60_000);
   }
@@ -223,21 +203,26 @@ describe.skipIf(skip)('Relay Max: the first-start guide (Chromium)', () => {
     await page.getByRole('alert').getByText('Video could not set up the first scene. Try again in a moment.').waitFor();
     await button(page, 'Try again').waitFor();
     await button(page, 'Open the Studio without it').click();
-    await page.getByRole('heading', { name: 'The Studio is here' }).waitFor();
+    await page.getByTestId('studio-desk').waitFor();
     expect(services.repos.settings.get<{ state?: string }>(FIRST_START_SETTING, {}).state).toBe('done');
   }, 60_000);
 
   it('skipped, it stays away; Settings opens it again; anyone else never sees it', async () => {
     const { page } = await open();
     await button(page, 'Skip the guide').click();
-    await page.getByRole('heading', { name: 'The Studio is here' }).waitFor();
+    await page.getByTestId('studio-desk').waitFor();
     await page.reload();
+    await page.getByTestId('studio-desk').waitFor();
+    // Straight to Settings, as from a bookmark: nothing was asked about the guide yet.
+    await page.goto(`${base}/settings`);
     await button(page, 'Open the set-up guide').click();
     await page.getByRole('heading', { name: 'Choose a look' }).waitFor();
+    await button(page, 'Skip the guide').click();
+    await page.getByTestId('studio-desk').waitFor();
 
     const other = await open('operator');
-    await other.page.getByRole('heading', { name: 'The Studio is here' }).waitFor();
-    expect(await other.page.getByRole('button').count()).toBe(0);
+    await other.page.getByTestId('studio-desk').waitFor();
+    expect(await other.page.getByRole('heading', { name: 'Set up your show' }).count()).toBe(0);
     expect(other.asked.filter((p) => p.includes('first-start'))).toEqual([]);
   }, 60_000);
 });

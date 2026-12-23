@@ -24,7 +24,8 @@ import { addDays, browserZone, dateField, dateLabel, newNight, onWeekday, partsI
 import { obsName, obsWord, relayName, thePlatform } from '../names.js';
 import { addToShow, makeShow, suggestedShow } from '../show-from-overlay.js';
 import { timeInput, timeProblem } from '../time-field.js';
-import { bindingName, fedByForm, fedByWords } from '../streams.js';
+import { ofProfile, onProfileChange, profileBar } from '../profile.js';
+import { airOf, bindingName, fedByForm, fedByWords } from '../streams.js';
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -422,7 +423,9 @@ export async function list(view, ctx) {
   const body = h('div');
   let free = []; // the overlays in no show that read one, as last drawn: New show picks those of one template
   const newButton = canWrite ? h('button.btn.primary', { type: 'button', onclick: () => run(newButton, () => newShow(ctx, { loose: free })) }, 'New show') : null;
-  mount(view, pageHead('Shows', { intro: 'A show is one night: the overlays that change together, its lineup and its timeline.', actions: [h('a.btn', { href: '#/shows/djs' }, 'Saved DJs'), newButton].filter(Boolean) }), body);
+  let redraw = () => {};
+  const bar = profileBar({ onToggle: () => redraw() });
+  mount(view, pageHead('Shows', { intro: 'A show is one night: the overlays that change together, its lineup and its timeline.', actions: [h('a.btn', { href: '#/shows/djs' }, 'Saved DJs'), newButton].filter(Boolean) }), bar.el, body);
 
   let last;
   // Overlays in no show whose template reads a show (set times, the countdown, who's on: 02 §2.5)
@@ -464,6 +467,7 @@ export async function list(view, ctx) {
       canWrite ? h('div.row', groups.map(({ group, suggested }) => [suggested ? add(group, suggested) : null, make(group)])) : null,
     ], 'warn') : null;
     if (!shows.length) {
+      bar.update(0);
       mount(body, looseNote, emptyState({
         icon: EMPTY_ICONS.shows,
         title: 'No shows yet',
@@ -473,7 +477,9 @@ export async function list(view, ctx) {
       return;
     }
     const sorted = [...shows].sort((a, b) => (b.live === true) - (a.live === true) || String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
-    mount(body, looseNote, h('div.grid', sorted.map((s) => showCard(s))));
+    const mine = bar.all() ? sorted : sorted.filter((s) => ofProfile(s.stream));
+    bar.update(sorted.length - mine.length);
+    mount(body, looseNote, mine.length ? h('div.grid', mine.map((s) => showCard(s))) : h('p.muted', 'No show of this profile.'));
   };
   const refresh = async () => {
     const [shows, overlays] = await Promise.all([api.all('/api/v1/shows'), loadAll('/api/v1/overlays')]);
@@ -481,7 +487,8 @@ export async function list(view, ctx) {
     const key = JSON.stringify([shows, loose(overlays)]);
     if (key === last) return;
     last = key;
-    draw(shows, overlays);
+    redraw = () => draw(shows, overlays);
+    redraw();
   };
   await refresh();
   // Live badges stay current while the page is open.
@@ -490,8 +497,14 @@ export async function list(view, ctx) {
     if (first) { first = false; return undefined; }
     return refresh();
   });
-  return () => stop();
+  const stopProfile = onProfileChange(() => redraw());
+  return () => { stop(); stopProfile(); };
 }
+
+// Whether it is live, as Live says it (streams.js airOf), so the two pages never disagree: on air
+// when what feeds it is; else its own word, that it started (its go-live, or REC).
+const airBadge = (s) => (s.stream?.onAir === true ? badge(airOf(s.stream).text, 'live') : s.live ? badge('Live now', 'live') : badge('Not live'));
+const isLive = (s) => s.live || s.stream?.onAir === true;
 
 function showCard(s) {
   const href = `#/shows/${api.seg(s.id)}`;
@@ -499,9 +512,9 @@ function showCard(s) {
   const acts = Array.isArray(s.lineup) ? s.lineup.length : 0;
   return h('div.card.stack',
     h('div.card-head',
-      statusDot(s.live ? 'ok' : undefined, s.live ? 'Live' : 'Not live'),
+      statusDot(isLive(s) ? 'ok' : undefined, isLive(s) ? 'Live' : 'Not live'),
       h('h2', h('a', { href }, s.name || 'Untitled show')),
-      h('div.actions', s.live ? badge('Live now', 'live') : badge('Not live'))),
+      h('div.actions', airBadge(s))),
     h('p',
       h('strong', dateLabel(s.date)),
       s.goLiveAt ? ` · goes live ${clock(s.goLiveAt, s.timezone)}${zoneNote(s.timezone)}` : ' · no go-live time',
@@ -631,7 +644,7 @@ export async function detail(view, ctx) {
         actions: [h('a.btn', { href: `#/live?show=${encodeURIComponent(show.id)}` }, 'Open in Live'), more].filter(Boolean),
       }),
       h('p.row',
-        show.live ? badge('Live now', 'live') : badge('Not live'),
+        airBadge(show),
         h('span', dateLabel(show.date, true)),
         h('span.muted', show.goLiveAt ? `goes live ${clock(show.goLiveAt, tz())}${zoneNote(tz())}` : 'no go-live time'),
         h('span.muted', `· ${plural(acts, 'act')}`)),

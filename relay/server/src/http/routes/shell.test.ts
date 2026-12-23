@@ -3,6 +3,7 @@
 // the live side of the header (profiles, pairing requests) for a page without Relay's live socket.
 
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -10,7 +11,7 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
 import type { ServerObsStatus } from '../../../../shared/server-obs.js';
-import { SHELL_NAV, shellAccountLinks, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
+import { SETTINGS_TABS, SHELL_NAV, SHELL_NAV_MAX, settingsTabsOf, shellAccountLinks, shellCurrent, shellFiles, shellNav, shellSettings, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
 import type { PairingRequest, ProfileSummary, Role } from '../../../../shared/types.js';
 import { API_REVISION } from '../../api/openapi.js';
 import type { AppConfig } from '../../config.js';
@@ -121,19 +122,40 @@ describe('GET /api/pro/shell', () => {
       nav: [
         { id: 'dashboard', label: 'Dashboard', href: '/' },
         { id: 'live', label: 'Live', href: '/studio/#/live' },
+        { id: 'chat', label: 'Chat', href: '/chat' },
         { id: 'shows', label: 'Shows', href: '/studio/#/shows' },
         { id: 'overlays', label: 'Overlays', href: '/studio/#/overlays' },
         { id: 'templates', label: 'Templates', href: '/studio/#/templates' },
         { id: 'media', label: 'Media', href: '/studio/#/media' },
-        { id: 'chat', label: 'Chat', href: '/chat' },
-        { id: 'reports', label: 'Reports', href: '/reports' },
         { id: 'destinations', label: 'Destinations', href: '/destinations' },
         { id: 'accounts', label: 'Accounts', href: '/accounts' },
-        { id: 'assets', label: 'Assets', href: '/assets' },
+        { id: 'reports', label: 'Reports', href: '/reports' },
         { id: 'settings', label: 'Settings', href: '/settings' },
         { id: 'profile', label: 'My account', href: '/profile' },
       ],
       account: [],
+      // One Settings page and one Media page: the Studio's pages are tabs among Relay's.
+      settings: [
+        { id: 'general', label: 'General', href: '/settings?tab=general' },
+        { id: 'remote', label: 'Remote access', href: '/settings?tab=remote' },
+        { id: 'https', label: 'HTTPS', href: '/settings?tab=https' },
+        { id: 'obs', label: 'OBS setup', href: '/settings?tab=obs' },
+        { id: 'apps', label: 'Developer apps', href: '/settings?tab=apps' },
+        { id: 'users', label: 'Users', href: '/settings?tab=users' },
+        { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' },
+        { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
+        { id: 'overlay', label: 'Basic chat overlay', href: '/settings?tab=overlay' },
+        { id: 'spotify', label: 'Spotify', href: '/settings?tab=spotify' },
+        { id: 'transcoding', label: 'Transcoding', href: '/settings?tab=transcoding' },
+        { id: 'api', label: 'API', href: '/settings?tab=api' },
+        { id: 'audit', label: 'Audit log', href: '/settings?tab=audit' },
+        { id: 'advanced', label: 'Advanced', href: '/settings?tab=advanced' },
+        { id: 'about', label: 'About', href: '/settings?tab=about' },
+      ],
+      files: [
+        { id: 'media', label: 'For overlays', href: '/studio/#/media' },
+        { id: 'assets', label: 'For OBS', href: '/assets' },
+      ],
       logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
       studio: { enabled: true },
       live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' },
@@ -141,8 +163,9 @@ describe('GET /api/pro/shell', () => {
     });
   });
 
-  // Relay Max: the CTD OBS item, which the Studio's header draws from this answer.
-  describe('the CTD OBS item (Relay Max)', () => {
+  // Relay Max: five items, the Library's tabs and the sections of Settings, and where the Switcher is.
+  describe('Relay Max', () => {
+    const FIVE = ['Studio', 'Shows', 'Library', 'Reports', 'Settings'];
     /** R1's CTD OBS service, bound as main() binds it; never started (no process, no file). */
     const obs = (env: NodeJS.ProcessEnv = {}) => bindObs(services, createObs({ config: { dataDir: '/nonexistent/relay-shell-test', logLevel: 'info' }, log: pino({ level: 'silent' }), env, settings: repos.settings }));
     beforeEach(() => {
@@ -165,36 +188,104 @@ describe('GET /api/pro/shell', () => {
       obs({ RELAY_PRO_OBS: '1' });
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
       expect((await shell(admin)).body).toBe(before);
-      expect(before).not.toMatch(/obs/i);
+      // (Its Settings has "OBS setup" and its Media "For OBS": the OBS on a person's own computer.)
+      expect(before).not.toMatch(/\/obs|Switcher|tab=video|tab=health/);
       expect(JSON.parse(before)).toMatchObject({ brand: 'Relay Pro', edition: 'pro' });
     });
 
-    it('with CTD OBS off the answer is byte for byte what it is with none on this server', async () => {
+    it('with video off the answer is byte for byte what it is with none on this server: nothing of the Switcher in it', async () => {
       studio(true);
       const admin = login('admin', 'alex');
       const op = login('operator');
       const before = [(await shell(admin)).body, (await shell(op)).body];
       obs(); // bound, switched off
       expect([(await shell(admin)).body, (await shell(op)).body]).toEqual(before);
-      expect(before.join()).not.toMatch(/obs/i);
+      for (const body of before) expect(JSON.parse(body)).not.toHaveProperty('video');
     });
 
-    it('while it is on (RELAY_PRO_OBS=1 or the Settings switch), admins and operators get it: after Media, before Chat, a page at /obs/', async () => {
+    it('the menu is five items for everyone, video on or off, each with the addresses it is marked on', async () => {
       studio(true);
       obs({ RELAY_PRO_OBS: '1' });
       const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
-      expect(labels(admin)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
-      expect(admin.nav.find((i) => i.id === 'obs')).toEqual({ id: 'obs', label: 'Switcher', href: '/obs/' });
-      // With video on, the account menu has what Record has recorded, for both roles. It is not an
-      // item of the main menu, which fills its row at 1280 px as it is.
-      expect(admin.account).toContainEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      expect(admin.nav.map((i) => i.id)).not.toContain('recordings');
       const operator = (await shell(login('operator'))).json<ShellResponse>();
-      expect(labels(operator)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Assets', 'My account']);
-      expect(operator.account[0]).toEqual({ id: 'recordings', label: 'Recordings', href: '/recordings' });
-      // Nothing else in the answer changes with it, but where the Studio's overlays are for the Switcher (below).
-      const { nav: _nav, ...rest } = admin;
-      expect(Object.keys(rest).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'studio', 'user', 'version', 'videoOverlays', 'words']);
+      expect(labels(admin)).toEqual(FIVE);
+      expect(operator.nav).toEqual(admin.nav);
+      expect(admin.nav.map((i) => i.href)).toEqual(['/', '/studio/#/shows', '/library', '/reports', '/settings']);
+      // The Switcher's own page (another repository) marks the item called "obs" as the one it is on.
+      expect(admin.nav[0]).toEqual({ id: 'obs', label: 'Studio', href: '/', covers: ['/status', '/chat', '/obs', '/studio/#/live'] });
+      expect(admin.video).toEqual({ href: '/obs/' });
+      expect(operator.video).toEqual({ href: '/obs/' });
+      // The account menu, the same on every page: the person's own page, which the menu has no item for.
+      for (const who of [admin, operator]) expect(who.account).toEqual([{ id: 'profile', label: 'Account & security', href: '/profile' }]);
+      // The status pill goes to the page with the feeds and the destinations.
+      expect(admin.live.home).toBe('/status');
+      expect(Object.keys(admin).sort()).toEqual(['account', 'brand', 'edition', 'files', 'live', 'logout', 'nav', 'settings', 'studio', 'user', 'version', 'video', 'videoOverlays', 'words']);
+    });
+
+    it('the Library\'s tabs (`files`) and the sections of the one Settings (`settings`), for this person', async () => {
+      studio(true);
+      const admin = (await shell(login('admin', 'alex'))).json<ShellResponse>();
+      const operator = (await shell(login('operator'))).json<ShellResponse>();
+      const list = (items: { label: string; href: string }[]) => items.map((i) => `${i.label} ${i.href}`);
+      expect(list(admin.files)).toEqual(['Overlays /studio/#/overlays', 'Templates /studio/#/templates', 'Media /studio/#/media', 'Assets /assets', 'Recordings /recordings']);
+      expect(operator.files).toEqual(admin.files);
+      expect(list(admin.settings)).toEqual([
+        'Destinations /destinations',
+        'Accounts /accounts',
+        'Streaming profiles /profiles',
+        'Spotify /settings?tab=spotify',
+        'Video /settings?tab=video',
+        'Transcoding /settings?tab=transcoding',
+        'Health and logs /settings?tab=health',
+        'Overlays /studio/#/settings',
+        'Connections /studio/#/connections',
+        'Basic chat overlay /settings?tab=overlay',
+        'General /settings?tab=general',
+        'Users /settings?tab=users',
+        'Remote access /settings?tab=remote',
+        'HTTPS /settings?tab=https',
+        'API /settings?tab=api',
+        'Developer apps /settings?tab=apps',
+        'Advanced /settings?tab=advanced',
+        'Audit log /settings?tab=audit',
+        'About /settings?tab=about',
+        'My account /profile',
+      ]);
+      expect([...new Set(admin.settings.map((i) => i.group))]).toEqual(['Streaming', 'Picture', 'Overlays', 'Server', 'You']);
+      // Someone who is not an admin: what they may open, and nothing that would refuse them.
+      expect(list(operator.settings)).toEqual(['Overlays /studio/#/settings', 'Connections /studio/#/connections', 'My account /profile']);
+      // The overlays' settings are one page: an old address of a tab there is a part of it.
+      for (const tab of ['appearance', 'templates', 'integrations', 'about', 'tokens', 'users', 'account']) expect(shellCurrent(admin.settings, `/studio/#/settings/${tab}`)?.label).toBe('Overlays');
+    });
+
+    it('every tab of the one list of settings tabs has its place among the sections', () => {
+      const sections = shellSettings('admin', true, 'max').map((s) => s.id);
+      expect(settingsTabsOf('max').map((t) => t.id).filter((id) => !sections.includes(id))).toEqual([]);
+      expect(SETTINGS_TABS.map((t) => t.id).filter((id) => !sections.includes(id))).toEqual(['obs']);
+      expect(new Set(sections).size).toBe(sections.length);
+    });
+
+    it('with the Studio off: what is left without it', async () => {
+      studio(false);
+      const { nav, files, settings } = (await shell(login('operator'))).json<ShellResponse>();
+      expect(nav.map((i) => i.label)).toEqual(['Studio', 'Library', 'Reports', 'Settings']);
+      expect(files.map((i) => i.label)).toEqual(['Assets', 'Recordings']);
+      expect(settings.map((i) => i.label)).toEqual(['My account']);
+    });
+
+    // Overlay's tests draw their pages with a copy of this answer (it has no TypeScript to import it with).
+    const copy = new URL('../../../../../overlay/test/relay-max-shell.js', import.meta.url);
+    it.skipIf(!existsSync(copy))('is what Overlay\'s tests stand in for it with (overlay/test/relay-max-shell.js)', async () => {
+      const { maxShell } = (await import(/* @vite-ignore */ copy.href)) as { maxShell: (pro: ShellResponse) => ShellResponse };
+      studio(true);
+      obs({ RELAY_PRO_OBS: '1' });
+      for (const who of [login('admin', 'alex'), login('operator')]) {
+        (services.config as { edition?: string }).edition = 'pro';
+        const pro = (await shell(who)).json<ShellResponse>();
+        (services.config as { edition?: string }).edition = 'max';
+        const { videoOverlays: _, ...max } = (await shell(who)).json<ShellResponse & { videoOverlays?: unknown }>();
+        expect(maxShell(pro)).toEqual(max);
+      }
     });
 
     it('says where the Studio\'s overlays are for the Switcher ("Add to the Switcher"): only while the Studio and video are both on', async () => {
@@ -221,12 +312,11 @@ describe('GET /api/pro/shell', () => {
     it('follows the Settings switch at once, with the Studio on or off', async () => {
       obs();
       const admin = login('admin');
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
-      expect((await shell(admin)).json<ShellResponse>().account.map((i) => i.id)).not.toContain('recordings');
+      expect((await shell(admin)).json<ShellResponse>().video).toBeUndefined();
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: true });
-      expect(labels((await shell(admin)).json<ShellResponse>())).toEqual(['Dashboard', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
+      expect((await shell(admin)).json<ShellResponse>().video).toEqual({ href: '/obs/' });
       repos.settings.set(OBS_SETTINGS_KEY, { enabled: false });
-      expect(labels((await shell(admin)).json<ShellResponse>())).not.toContain('Switcher');
+      expect((await shell(admin)).json<ShellResponse>().video).toBeUndefined();
     });
   });
 
@@ -240,18 +330,17 @@ describe('GET /api/pro/shell', () => {
     studio(true);
     const res = (await shell(login('operator'))).json<ShellResponse>();
     expect(res.user).toEqual({ username: 'operator', role: 'operator' });
-    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
-    // No Settings item and no Settings page for them: the Studio's own Settings and Connections
-    // pages are in their account menu instead. The pages for admins are not offered.
-    expect(res.account).toEqual([
-      { id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' },
-      { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
-    ]);
+    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Chat', 'Shows', 'Overlays', 'Templates', 'Media', 'Reports', 'My account']);
+    // No Settings item for them: their settings (the overlays' two tabs) are in their account menu
+    // instead. The tabs for admins are not offered.
+    expect(res.account).toEqual([{ id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }]);
+    expect(res.settings.map((t) => t.label)).toEqual(['Overlays', 'Connections']);
+    expect(res.files.map((t) => t.href)).toEqual(['/studio/#/media', '/assets']);
     expect(res.live).toMatchObject({ home: '/', profiles: null, pairings: null });
   });
 
   it('drops the Studio items when the Studio is off, or none runs here', async () => {
-    const withoutStudio = ['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account'];
+    const withoutStudio = ['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account'];
     const admin = login('admin');
     const none = (await shell(admin)).json<ShellResponse>();
     expect(none.studio).toEqual({ enabled: false });
@@ -262,7 +351,7 @@ describe('GET /api/pro/shell', () => {
     expect(off.studio).toEqual({ enabled: false });
     expect(labels(off)).toEqual(withoutStudio);
     const operator = (await shell(login('operator'))).json<ShellResponse>();
-    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Reports', 'Assets', 'My account']);
+    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Assets', 'Reports', 'My account']);
     expect(operator.account).toEqual([]);
     expect(shellAccountLinks('admin', true)).toEqual([]);
   });
@@ -273,15 +362,15 @@ describe('GET /api/pro/shell', () => {
     const res = await shell(cookieHeader);
     const body = res.json<ShellResponse>();
     const operator = (await shell(login('operator'))).json<ShellResponse>();
-    const hrefs = [...body.nav, ...operator.nav, ...operator.account].map((item) => item.href);
-    expect(operator.account).toHaveLength(2);
+    const hrefs = [...body.nav, ...body.settings, ...body.files, ...operator.nav, ...operator.account, ...operator.settings].map((item) => item.href);
+    expect(operator.account).toHaveLength(1);
     for (const href of [...hrefs, body.logout.path, body.logout.csrf.from, body.logout.next, body.live.path, body.live.home, body.live.profiles, body.live.pairings]) {
       expect(href).toMatch(/^\/(?!\/)[^\\\u0000-\u001f]*$/);
     }
     const session = repos.authSessions.touch(cookieHeader.split('=')[1]!)!;
     expect(res.body).not.toContain(session.csrfToken);
     expect(res.body).not.toContain(cookieHeader.split('=')[1]!);
-    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'edition', 'live', 'logout', 'nav', 'studio', 'user', 'version']);
+    expect(Object.keys(body).sort()).toEqual(['account', 'brand', 'edition', 'files', 'live', 'logout', 'nav', 'settings', 'studio', 'user', 'version']);
     expect(Object.keys(body.user).sort()).toEqual(['role', 'username']);
   });
 
@@ -399,5 +488,50 @@ describe('the menu (shared/shell.ts)', () => {
       // Overlay enforces its own permissions: a Studio item is never hidden by Relay's role.
       if (item.studio) expect(item.adminOnly).toBe(false);
     }
+  });
+
+  it('Relay Max: every address a person may have kept is marked on one of the five, and on one tab or section', () => {
+    const nav = (address: string) => shellCurrent(SHELL_NAV_MAX, address)?.label;
+    const marked: Record<string, string> = {
+      '/': 'Studio',
+      '/status': 'Studio',
+      '/chat': 'Studio',
+      '/obs': 'Studio',
+      '/obs/scenes': 'Studio',
+      '/studio/#/live': 'Studio',
+      '/studio/#/shows/12': 'Shows',
+      '/library': 'Library',
+      '/studio/#/overlays': 'Library',
+      '/studio/#/overlays/takeover': 'Library',
+      '/studio/#/templates': 'Library',
+      '/studio/#/media': 'Library',
+      '/assets': 'Library',
+      '/recordings': 'Library',
+      '/reports': 'Reports',
+      '/settings': 'Settings',
+      '/destinations': 'Settings',
+      '/accounts': 'Settings',
+      '/profile': 'Settings',
+      '/profiles': 'Settings',
+      '/studio/#/connections': 'Settings',
+      '/studio/#/connections/twitch': 'Settings',
+      '/studio/#/settings': 'Settings',
+      '/studio/#/settings/templates': 'Settings',
+    };
+    for (const [address, label] of Object.entries(marked)) expect([address, nav(address)]).toEqual([address, label]);
+    expect(nav('/nope')).toBeUndefined();
+    expect(nav('/studio/#/nope')).toBeUndefined();
+    for (const list of [shellFiles(true, 'max'), shellSettings('admin', true, 'max')]) {
+      expect(new Set(list.map((i) => i.id)).size).toBe(list.length);
+      for (const item of list) expect(shellCurrent(list, item.href)).toBe(item);
+    }
+  });
+
+  it('Relay Pro\'s menu knows nothing of Relay Max\'s: no item says where else it is marked', () => {
+    for (const role of ['admin', 'operator'] as const) {
+      for (const item of shellNav(role, true)) expect(Object.keys(item)).toEqual(['id', 'label', 'href']);
+      expect(shellNav(role, true, 'pro')).toEqual(shellNav(role, true));
+    }
+    expect(SHELL_NAV.map((i) => i.id)).toEqual(['dashboard', 'live', 'chat', 'shows', 'overlays', 'templates', 'media', 'destinations', 'accounts', 'assets', 'reports', 'settings', 'profile']);
   });
 });

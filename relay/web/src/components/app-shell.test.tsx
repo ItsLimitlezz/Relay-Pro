@@ -3,10 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellNav, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { PRODUCT_NAME, REPO_URL, shellAccountLinks, shellFiles, shellNav, shellSettings } from '@shared/shell';
 import { API_DOCS_URL } from '../pages/settings/ApiTab';
 import { API_SCOPE_INFO } from '../pages/settings/settings-helpers';
-import { StudioSettingsSection } from '../pages/settings/StudioSection';
 import { AuthProvider } from '../state/auth';
 import { LiveProvider } from '../state/live';
 import { AppShell, MainNav, UserMenu } from './AppShell';
@@ -30,15 +29,14 @@ describe('the header menu (MainNav)', () => {
     expect(links(out)).toEqual([
       ['Dashboard', '/', null],
       ['Live', '/studio/#/live', null],
+      ['Chat', '/chat', 'page'],
       ['Shows', '/studio/#/shows', null],
       ['Overlays', '/studio/#/overlays', null],
       ['Templates', '/studio/#/templates', null],
       ['Media', '/studio/#/media', null],
-      ['Chat', '/chat', 'page'],
-      ['Reports', '/reports', null],
       ['Destinations', '/destinations', null],
       ['Accounts', '/accounts', null],
-      ['Assets', '/assets', null],
+      ['Reports', '/reports', null],
       ['Settings', '/settings', null],
       ['My account', '/profile', null],
     ]);
@@ -46,12 +44,12 @@ describe('the header menu (MainNav)', () => {
 
   it('hides the Studio items while the Studio is off, and admin pages from operators', () => {
     const off = links(html(<MainNav items={shellNav('admin', false)} currentPath="/" open={false} />));
-    expect(off.map(([label]) => label)).toEqual(['Dashboard', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
+    expect(off.map(([label]) => label)).toEqual(['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account']);
     expect(off[0]).toEqual(['Dashboard', '/', 'page']);
     expect(off.some(([, href]) => href.startsWith('/studio'))).toBe(false);
 
     const operator = links(html(<MainNav items={shellNav('operator', true)} currentPath="/profiles" open={false} />));
-    expect(operator.map(([label]) => label)).toEqual(['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
+    expect(operator.map(([label]) => label)).toEqual(['Dashboard', 'Live', 'Chat', 'Shows', 'Overlays', 'Templates', 'Media', 'Reports', 'My account']);
     // A page outside the menu (streaming profiles) marks nothing.
     expect(operator.every(([, , current]) => current === null)).toBe(true);
   });
@@ -110,18 +108,17 @@ describe('the frame while the session is being read (AppShell with someone pendi
 describe('the account menu (UserMenu)', () => {
   const items = (out: string) => [...out.matchAll(/<(a|button) ([^>]*role="menuitem"[^>]*)>([^<]*)</g)].map((m) => [m[3], /href="([^"]*)"/.exec(m[2] ?? '')?.[1] ?? null]);
 
-  it('gives someone with no Settings page the Studio\'s own Settings and Connections, as page loads', () => {
+  it('gives someone with no Settings item their settings, as a page load', () => {
     const out = html(<UserMenu username="alex" role="operator" links={shellAccountLinks('operator', true)} onLogout={() => {}} defaultOpen />);
     expect(items(out)).toEqual([
       ['Account &amp; security', '/profile'],
-      ['Overlay settings', '/studio/#/settings'],
-      ['Connections', '/studio/#/connections'],
+      ['Settings', '/studio/#/settings'],
       ['Log out', null],
     ]);
     expect(out).toContain('<div class="muted small">Operator</div>');
   });
 
-  it('is Profile and Log out for an admin (Settings has the section), and for everyone while the Studio is off', () => {
+  it('is Profile and Log out for an admin (the menu has Settings), and for everyone while the Studio is off', () => {
     for (const links of [shellAccountLinks('admin', true), shellAccountLinks('operator', false), shellAccountLinks('admin', false)]) {
       expect(links).toEqual([]);
       const out = html(<UserMenu username="alex" role="admin" links={links} onLogout={() => {}} defaultOpen />);
@@ -157,13 +154,32 @@ describe('the product name', () => {
   });
 });
 
-describe('Settings: Overlays and shows', () => {
-  it('links to the Studio\'s own settings and connections', () => {
-    const out = html(<StudioSettingsSection />);
-    expect(out).toContain('<h2 id="settings-studio-title">Overlays and shows</h2>');
-    expect(STUDIO_SETTINGS_LINKS.map((l) => l.href)).toEqual(['/studio/#/settings', '/studio/#/connections']);
-    for (const link of STUDIO_SETTINGS_LINKS) expect(out).toContain(`<a href="${link.href}" class="btn btn-secondary btn-sm"`);
-    expect(out).toContain('>Overlay settings</a>');
-    expect(out).toContain('>Connections</a>');
+describe('one Settings page, one Media page', () => {
+  it('has the overlays\' settings among the tabs of Settings, as pages', () => {
+    const admin = shellSettings('admin', true);
+    expect(admin.map((t) => t.label)).toEqual([
+      'General', 'Remote access', 'HTTPS', 'OBS setup', 'Developer apps', 'Users', 'Overlays', 'Connections', 'Basic chat overlay',
+      'Spotify', 'Transcoding', 'API', 'Audit log', 'Advanced', 'About',
+    ]);
+    expect(admin.find((t) => t.id === 'api')?.href).toBe('/settings?tab=api');
+    const max = shellSettings('admin', true, 'max').map((t) => t.label);
+    expect(max).toEqual(expect.arrayContaining(['Video', 'Health and logs', 'Overlays']));
+    expect(max).not.toContain('OBS setup');
+    // Someone who is not an admin has the overlays' two; nobody has them while the Studio is off.
+    expect(shellSettings('operator', true)).toEqual([
+      { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' },
+      { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
+    ]);
+    expect(shellSettings('operator', false)).toEqual([]);
+    expect(shellSettings('admin', false).some((t) => t.href.startsWith('/studio/'))).toBe(false);
+  });
+
+  it('keeps the files under one item, Media, marked on both of its tabs; Assets is on its own while the Studio is off', () => {
+    const on = shellNav('admin', true);
+    expect(on.map((i) => i.id)).not.toContain('assets');
+    expect(shellNav('admin', false).map((i) => i.id)).toContain('assets');
+    expect(shellFiles(true).map((t) => [t.label, t.href])).toEqual([['For overlays', '/studio/#/media'], ['For OBS', '/assets']]);
+    expect(shellFiles(false)).toEqual([]);
+    expect(html(<MainNav items={on} currentPath="/assets" open={false} />)).toMatch(/aria-current="page">Media</);
   });
 });

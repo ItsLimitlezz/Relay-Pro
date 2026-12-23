@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { ASSET_KINDS, type AssetItem, type AssetKind, type AssetsResponse } from '@shared/api';
+import { SHELL_ASSETS_ID } from '@shared/shell';
 import type { ProfileSummary } from '@shared/types';
 import { api } from '../api';
+import { IS_MAX } from '../edition';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialogButton } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
+import { FileTabs } from '../components/FileTabs';
 import { Field } from '../components/Field';
 import { PlusIcon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -32,7 +35,6 @@ import { useProfileContext } from '../state/profile';
 import { useStudioEnabled } from '../state/shell';
 import './settings/admin.css';
 import './assets.css';
-import { IS_MAX } from '../edition';
 
 /** A file waiting for (or going through) upload. */
 export interface PendingUpload {
@@ -87,7 +89,7 @@ export default function AssetsPage() {
       loadError={loadError}
       onReload={() => void load()}
       onDelete={remove}
-      studio={studio}
+      studio={studio && !IS_MAX}
     />
   );
 }
@@ -100,7 +102,7 @@ export interface AssetsViewProps {
   loadError: string | null;
   onReload: () => void;
   onDelete: (a: AssetItem) => Promise<void>;
-  /** The Studio is on: say that an overlay's own files go to its Media page. */
+  /** The Studio is on: this is a tab of Media, beside the overlays' own files. (Relay Max: a tab of the Library, whose tabs are above the page already.) */
   studio?: boolean;
 }
 
@@ -109,26 +111,20 @@ export interface AssetsViewProps {
 export const ASSETS_INTRO = IS_MAX
   ? 'Files your scenes use, kept on this server: colour LUTs, fonts, pictures, video and sound.'
   : 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
-/** The Studio's Media page (a full page load): where an overlay's pictures, video and sounds go. */
-export const STUDIO_MEDIA_HREF = '/studio/#/media';
 
 export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Assets</h1>
+          <h1>{studio ? 'Media' : 'Assets'}</h1>
           <p>
             {ASSETS_INTRO}{' '}
             {isAdmin ? 'Upload a file, name it and choose which profile it is for.' : 'Only admins can upload or delete files.'}
           </p>
-          {studio && (
-            <p>
-              Pictures, video and sounds for overlays go to <a href={STUDIO_MEDIA_HREF}>Media</a>.
-            </p>
-          )}
         </div>
       </div>
+      {studio && <FileTabs current={SHELL_ASSETS_ID} />}
 
       {isAdmin && <UploadCard profiles={profiles} onUploaded={onReload} />}
 

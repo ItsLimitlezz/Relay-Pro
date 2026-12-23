@@ -49,8 +49,9 @@ export function createFirstStartStore(fetchState: () => Promise<FirstStartRespon
     },
     load: async (userId) => {
       if (askedFor === userId) return;
+      // Someone else: what was done here was not theirs. Nobody before: opened from Settings, it stands.
+      if (askedFor !== null) decided = false;
       askedFor = userId;
-      decided = false;
       try {
         const { show } = await fetchState();
         if (askedFor === userId && !decided) set({ known: true, show: show === true });

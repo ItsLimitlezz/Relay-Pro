@@ -29,7 +29,7 @@ each table decides to keep, move or hide. Where a table names a place, read it s
 | Dashboard | The **Studio** (`/`) runs the show; the feed cards, the ingest details and the numbers are at `/status`, one click from the header's status chip |
 | Record, "next to Go live" on the dashboard | The Studio's top bar, next to Go live |
 | Menu item **Switcher** (`/obs/`) | No item of its own: the Studio's left and middle columns. The address still opens |
-| The Studio, meaning Overlay's pages (`/studio/`) | **Overlays**, **Templates** and **Media** in the Library; **Overlay settings** and **Connections** in Settings. "The Studio" is the one screen now, and nothing else |
+| The Studio, meaning Overlay's pages (`/studio/`) | **Overlays**, **Templates** and **Media** in the Library; **Overlays** and **Connections** in Settings. "The Studio" is the one screen now, and nothing else |
 | Recordings page, Assets | Tabs of the **Library** (`/library`) |
 | Destinations, Accounts, My account | Sections of **Settings** |
 
@@ -44,7 +44,7 @@ the show goes, and the Studio opens with a scene that has the camera and the ove
 step can be skipped, and so can the whole guide. It shows until an admin has finished
 or skipped it, and to admins only. Only a server that was set up (its first admin account made) on a
 version that has the guide shows it; one that was set up before and then updated never shows it by
-itself. **Open the set-up guide** in Settings opens it on either.
+itself. **Open the set-up guide** in Settings › General opens it on either.
 
 The server decides this once and keeps it, with what was done or skipped (`GET`/`PUT /api/system/first-start`, admins only;
 `404` in Relay Pro), so it is not asked again in another browser.

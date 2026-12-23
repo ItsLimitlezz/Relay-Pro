@@ -6,44 +6,20 @@ import { ADMIN_ONLY_SCOPES, API_SCOPES } from '@shared/types';
 import { cleanValues, type FormErrors, type FormValues } from '../../components/dynamic-form';
 import type { Tone } from '../../components/utils';
 import { IS_MAX, PRODUCT_NAME } from '../../edition';
+import { SETTINGS_TABS, settingsTabsOf, type SettingsTabDef } from '@shared/shell';
 import { SWITCHER, VIDEO_CAP } from '@shared/words';
 
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
 
-export const SETTINGS_TABS = [
-  { id: 'general', label: 'General' },
-  { id: 'remote', label: 'Remote access' }, // Relay Pro §5
-  { id: 'https', label: 'HTTPS' },
-  { id: 'obs', label: 'OBS setup' }, // Relay Pro only (settingsTabs)
-  { id: 'video', label: VIDEO_CAP }, // Relay Max only
-  { id: 'health', label: 'Health and logs' }, // Relay Max only (settingsTabs)
-  { id: 'apps', label: 'Developer apps' },
-  { id: 'users', label: 'Users' },
-  // "Basic": the plain combined chat. Designed chat overlays are the Studio's (Templates).
-  { id: 'overlay', label: 'Basic chat overlay' },
-  { id: 'spotify', label: 'Spotify' },
-  { id: 'transcoding', label: 'Transcoding' },
-  { id: 'api', label: 'API' },
-  { id: 'audit', label: 'Audit log' },
-  { id: 'advanced', label: 'Advanced' },
-  { id: 'about', label: 'About' },
-] as const;
+// Defined once for both halves (shared/shell.ts): the Studio's settings pages show the same row.
+export { SETTINGS_TABS };
+export type SettingsTabId = SettingsTabDef['id'];
 
-export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
-
-/** The tabs only Relay Max has: Relay Pro neither lists them nor opens them. */
-const MAX_ONLY_TABS: ReadonlySet<string> = new Set(['video', 'health']);
-/**
- * The tabs only Relay Pro has. OBS setup is what an OBS on a person's own computer is told (the
- * server address, the stream keys): Relay Max has no such OBS, its video is the server's own.
- */
-const PRO_ONLY_TABS: ReadonlySet<string> = new Set(['obs']);
-
-/** The tabs this product has, in order. */
-export function settingsTabs(max: boolean = IS_MAX): readonly (typeof SETTINGS_TABS)[number][] {
-  return SETTINGS_TABS.filter((t) => !(max ? PRO_ONLY_TABS : MAX_ONLY_TABS).has(t.id));
+/** Relay's own tabs in this product, in order. */
+export function settingsTabs(max: boolean = IS_MAX): readonly SettingsTabDef[] {
+  return settingsTabsOf(max ? 'max' : 'pro');
 }
 
 /** Tab id from `?tab=` (unknown, missing, or not a tab of this product -> 'general'). */

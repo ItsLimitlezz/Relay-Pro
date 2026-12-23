@@ -4,18 +4,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
+import type { Page } from 'playwright';
+import { FORBIDDEN } from '../../../../scripts/max-words-scan.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..');
 
-/**
- * Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. `main`:
- * the source of another start file than main.tsx, as if it were in web/src (a page on its own).
- */
-export async function bundleWebUi(dir: string, main?: string): Promise<void> {
+/** Relay's web UI as its build makes it: one script, one stylesheet, the fonts beside them. */
+export async function bundleWebUi(dir: string): Promise<void> {
   await build({
-    ...(main === undefined ? { entryPoints: [path.join(ROOT, 'web/src/main.tsx')] } : { stdin: { contents: main, resolveDir: path.join(ROOT, 'web/src'), loader: 'tsx' as const } }),
+    entryPoints: { app: path.join(ROOT, 'web/src/main.tsx') },
     bundle: true,
-    outfile: path.join(dir, 'app.js'),
+    outdir: dir,
     format: 'iife',
     jsx: 'automatic',
     platform: 'browser',
@@ -31,4 +30,14 @@ export async function bundleWebUi(dir: string, main?: string): Promise<void> {
     path.join(dir, 'index.html'),
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css"><title>Relay Pro</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>',
   );
+}
+
+/** The lines of a page with a word Relay Max never says: what is shown, closed parts included, and what a pointer or a screen reader gets. */
+export async function forbiddenOn(page: Page): Promise<string[]> {
+  const said = (await page.evaluate(
+    `[document.title,
+      ...[...document.querySelectorAll('body, details, dialog')].map((e) => e.innerText + '\\n' + [...e.querySelectorAll('details:not([open])')].map((d) => d.textContent).join('\\n')),
+      ...[...document.querySelectorAll('[aria-label],[title],[placeholder],[alt]')].flatMap((e) => ['aria-label', 'title', 'placeholder', 'alt'].map((a) => e.getAttribute(a) || ''))].join('\\n').split('\\n')`,
+  )) as string[];
+  return [...new Set(said.map((line) => line.trim()).filter((line) => FORBIDDEN.test(line)))];
 }

@@ -4,6 +4,7 @@
 // with a Log out that signs out of Relay; the answer is untrusted (only same-origin paths, labels
 // as text); with no shell to be had it keeps its own header; outside managed mode nothing is asked
 // and nothing changes. In a real browser, behind a stand-in for Relay at /studio/.
+import { maxShell } from './relay-max-shell.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -32,28 +33,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const NAV = [
   ['dashboard', 'Dashboard', '/'],
   ['live', 'Live', '/studio/#/live'],
+  ['chat', 'Chat', '/chat'],
   ['shows', 'Shows', '/studio/#/shows'],
   ['overlays', 'Overlays', '/studio/#/overlays'],
   ['templates', 'Templates', '/studio/#/templates'],
   ['media', 'Media', '/studio/#/media'],
-  ['chat', 'Chat', '/chat'],
-  ['reports', 'Reports', '/reports'],
   ['destinations', 'Destinations', '/destinations'],
   ['accounts', 'Accounts', '/accounts'],
-  ['assets', 'Assets', '/assets'],
+  ['reports', 'Reports', '/reports'],
   ['settings', 'Settings', '/settings'],
   ['profile', 'My account', '/profile'],
 ].map(([id, label, href]) => ({ id, label, href }));
+// The tabs of the one Settings page and of the one Media page: Relay's own, and the Studio's pages among them.
+const SETTINGS = [
+  { id: 'general', label: 'General', href: '/settings?tab=general' },
+  { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' },
+  { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
+  { id: 'api', label: 'API', href: '/settings?tab=api' },
+];
+const FILES = [{ id: 'media', label: 'For overlays', href: '/studio/#/media' }, { id: 'assets', label: 'For OBS', href: '/assets' }];
 const LOGOUT = { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' };
 const LIVE = { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: '/profiles', pairings: '/settings?tab=api' };
 const VERSION = { version: '0.2.120', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: '1.22' };
-const SHELL = { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], logout: LOGOUT, studio: { enabled: true }, live: LIVE, version: VERSION };
-// What Relay serves an operator: no admin pages, the Studio's own Settings and Connections in the account menu.
+const SHELL = { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], settings: SETTINGS, files: FILES, logout: LOGOUT, studio: { enabled: true }, live: LIVE, version: VERSION };
+// What Relay serves an operator: no admin pages, and their Settings (the Studio's two tabs) in the account menu.
 const OPERATOR_SHELL = {
   ...SHELL,
   user: { username: 'alex', role: 'operator' },
   nav: NAV.filter((item) => !['destinations', 'accounts', 'settings'].includes(item.id)),
-  account: [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' }],
+  account: [{ id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }],
+  settings: SETTINGS.filter((item) => item.id.startsWith('studio-')),
   live: { ...LIVE, profiles: null, pairings: null },
 };
 // The live side as Relay serves it (GET /api/pro/status): one profile, nothing on air.
@@ -64,7 +73,6 @@ const STATUS = { profiles: [MAIN], pairings: [] };
 const FONTS = fileURLToPath(new URL('../../relay/web/public/fonts/', import.meta.url));
 const RELAY_CSS = fileURLToPath(new URL('../../relay/web/src/styles.css', import.meta.url));
 const RELAY_SHELL = fileURLToPath(new URL('../../relay/shared/shell.ts', import.meta.url));
-const RELAY_WORDS = fileURLToPath(new URL('../../relay/shared/words.ts', import.meta.url));
 const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#1e6bff"/></svg>';
 
 function sign(secret, claims) {
@@ -276,7 +284,7 @@ test('safePath: only a path of this origin', () => {
 });
 
 test('readShell: Relay\'s answer checked; items with another origin\'s address, no id or no label are left out', () => {
-  assert.deepEqual(readShell(SHELL), { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], logout: LOGOUT, live: LIVE, version: VERSION });
+  assert.deepEqual(readShell(SHELL), { brand: 'Relay Pro', user: { username: 'juan', role: 'admin' }, nav: NAV, account: [], settings: SETTINGS, files: FILES, logout: LOGOUT, live: LIVE, version: VERSION });
   assert.deepEqual(readShell(OPERATOR_SHELL).account, OPERATOR_SHELL.account);
   assert.deepEqual(readShell(OPERATOR_SHELL).live, { ...LIVE, profiles: undefined, pairings: undefined });
   const shell = readShell({
@@ -303,6 +311,8 @@ test('readShell: Relay\'s answer checked; items with another origin\'s address, 
     user: { username: 'sam', role: 'operator' },
     nav: [{ id: 'dashboard', label: 'Dashboard', href: '/' }, { id: 'live', label: '<b>Live</b>', href: '/studio/#/live' }],
     account: [],
+    settings: [],
+    files: [],
     logout: { method: 'POST', path: '/api/auth/logout', next: undefined },
     live: undefined,
     version: undefined,
@@ -311,6 +321,11 @@ test('readShell: Relay\'s answer checked; items with another origin\'s address, 
   // only as far as they can be: a path of this origin, a commit of hex digits, a date that is one.
   assert.deepEqual(readShell({ ...SHELL, account: [{ id: 'a', label: 'Elsewhere', href: 'https://evil.example/' }, { id: 'b', label: 'Script', href: 'javascript:alert(1)' }, { id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }, 'x', null] }).account, [{ id: 'studio-settings', label: 'Overlay settings', href: '/studio/#/settings' }]);
   assert.equal(readShell({ ...SHELL, account: 'x' }).account.length, 0);
+  // So are the tabs of the Settings page and of Media.
+  for (const of of ['settings', 'files']) {
+    assert.deepEqual(readShell({ ...SHELL, [of]: [{ id: 'a', label: 'Elsewhere', href: 'https://evil.example/' }, { id: 'b', label: 'Script', href: 'javascript:alert(1)' }, FILES[1], null] })[of], [FILES[1]], of);
+    assert.deepEqual(readShell({ ...SHELL, [of]: 'x' })[of], [], of);
+  }
   for (const live of [undefined, null, 'x', {}, { ...LIVE, path: '//evil.example/status' }, { ...LIVE, path: 'https://evil.example/status' }]) assert.equal(readShell({ ...SHELL, live }).live, undefined, JSON.stringify(live));
   assert.deepEqual(readShell({ ...SHELL, live: { path: '/api/pro/status', everyMs: 1, profileKey: 'a b<script>', home: '//evil.example', profiles: 'javascript:alert(1)', pairings: 'https://evil.example/' } }).live,
     { path: '/api/pro/status', everyMs: 2000, profileKey: undefined, home: '/', profiles: undefined, pairings: undefined });
@@ -442,9 +457,9 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.match(served, /<title>Loading…<\/title>/);
   // Nor its mark: CTD Overlay's icon would show in the tab until the header is drawn.
   assert.doesNotMatch(served, /rel="(?:icon|apple-touch-icon)"/);
-  assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
+  assert.deepEqual(first.labels, ['Dashboard', 'Live', 'Chat', 'Shows', 'Overlays', 'Templates', 'Media', 'Destinations', 'Accounts', 'Reports', 'Settings', 'My account']);
   // Relay's pages by their paths (a page load), this app's own by their routes (the router's links).
-  assert.deepEqual(first.hrefs, ['/', '#/live', '#/shows', '#/overlays', '#/templates', '#/media', '/chat', '/reports', '/destinations', '/accounts', '/assets', '/settings', '/profile']);
+  assert.deepEqual(first.hrefs, ['/', '#/live', '/chat', '#/shows', '#/overlays', '#/templates', '#/media', '/destinations', '/accounts', '/reports', '/settings', '/profile']);
   assert.deepEqual(first.current, ['Live']);
   assert.equal(await page.eval('[...document.querySelectorAll("[data-pro-shell] a")].every((a) => new URL(a.href).origin === location.origin)'), true);
   assert.equal(relay.asked('/api/pro/shell').length, 1);
@@ -501,7 +516,7 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
     };
   })()`);
   assert.deepEqual([box.header.top, box.header.height, box.bar.height, box.nav.height, box.nav.top], [0, 96, 55, 40, 55], 'a 56 px top bar (its line under the menu row) and a 40 px menu row: 96 px');
-  assert.deepEqual([box.tops, box.linkHeight, box.fits, box.sideways], [1, 30, true, false], 'thirteen items on one row at 1280 px');
+  assert.deepEqual([box.tops, box.linkHeight, box.fits, box.sideways], [1, 30, true, false], 'twelve items on one row at 1280 px');
   assert.deepEqual([box.position, box.toggle], ['sticky', 'none']);
   assert.deepEqual(box.type, ['11.2px', '700', 'uppercase', 'Space Mono']);
   assert.equal(box.brandType, 'Chakra Petch');
@@ -560,7 +575,7 @@ test('through Relay Pro the header is Relay Pro\'s: its name, its menu in order,
   assert.deepEqual([small.header, small.nav, small.toggle, small.expanded, small.label, small.sideways, small.scrollPadding], [56, 'none', 'flex', 'false', 'Open menu', false, '64px']);
   await page.eval('document.querySelector(".pro-nav-toggle").click()');
   small = await phone();
-  assert.deepEqual([small.nav, small.navTop, small.expanded, small.label, small.stacked, small.sideways], ['block', 56, 'true', 'Close menu', 13, false]);
+  assert.deepEqual([small.nav, small.navTop, small.expanded, small.label, small.stacked, small.sideways], ['block', 56, 'true', 'Close menu', 12, false]);
   assert.deepEqual([small.footerShown, small.footer], ['flex', 'Signed in as juan (admin)Log out']);
   // Choosing a page closes it.
   await click(page, '[data-pro-shell] .pro-nav-link', 'Overlays');
@@ -606,36 +621,37 @@ test('a template\'s live preview through Relay Pro is asked for under /studio/, 
   assert.deepEqual(page.problems.filter((p) => !(p.includes('401') && p.includes(`${relay.url}/o/`))), []);
 });
 
-test('an operator\'s menu is Relay\'s for them: no Settings item to mark, the Studio\'s Settings and Connections pages in the account menu', opts, async (t) => {
+test('an operator\'s menu is Relay\'s for them: no Settings item to mark, their Settings, with its two tabs, in the account menu', opts, async (t) => {
   const relay = await relayPro(t);
   relay.shell = OPERATOR_SHELL;
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
   await drawn(page);
   const header = await headerOf(page);
-  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Chat', 'Reports', 'Assets', 'My account']);
+  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Chat', 'Shows', 'Overlays', 'Templates', 'Media', 'Reports', 'My account']);
   assert.deepEqual(header.current, ['Live']);
-  // The way to the Studio's own Settings and Connections, for someone with no Settings page in
-  // Relay: the account menu, on every page of both halves. Links of this app: no page load.
+  // The way to their settings (the Studio's two tabs), for someone with no Settings page in Relay:
+  // the account menu, on every page of both halves. A link of this app: no page load.
   const accountMenu = () => page.eval('(() => { const m = document.querySelector(".pro-user-menu .pro-menu"); return { hidden: m.hidden, items: [...m.querySelectorAll("[role=menuitem]")].map((i) => [i.textContent, i.getAttribute("href")]) }; })()');
   await page.eval('window.__same = true; document.querySelector(".pro-user-button").click()');
-  assert.deepEqual(await accountMenu(), { hidden: false, items: [['Account & security', '/profile'], ['Overlay settings', '#/settings'], ['Connections', '#/connections'], ['Log out', null]] });
-  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Overlay settings');
+  assert.deepEqual(await accountMenu(), { hidden: false, items: [['Account & security', '/profile'], ['Settings', '#/settings'], ['Log out', null]] });
+  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Settings');
   await drawn(page, '/settings');
-  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Appearance[\s\S]*Account[\s\S]*API tokens/i);
+  const tabRow = () => page.eval('[...document.querySelectorAll("[data-view] nav.tabs a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])');
+  assert.deepEqual(await tabRow(), [['Overlays', '#/settings', 'page'], ['Connections', '#/connections', null]]);
   assert.equal((await accountMenu()).hidden, true, 'closed as it goes');
-  await page.eval('document.querySelector(".pro-user-button").click()');
-  await click(page, '.pro-user-menu .pro-menu [role=menuitem]', 'Connections');
+  await click(page, '[data-view] nav.tabs a', 'Connections');
   await drawn(page, '/connections');
+  assert.deepEqual(await tabRow(), [['Overlays', '#/settings', null], ['Connections', '#/connections', 'page']]);
   assert.equal(await page.eval('window.__same'), true, 'no page load');
   assert.deepEqual((await headerOf(page)).current, [], 'no Settings item in their menu to mark');
-  // An admin has Relay's Settings page for these (its "Overlays and shows"): none here.
   await go(page, '/settings/account');
   assert.deepEqual((await headerOf(page)).current, []);
   await page.eval('document.querySelector(".pro-user-button").click()');
   assert.deepEqual(await page.eval('document.querySelector(".pro-user-menu .pro-menu-header").innerText.split("\\n").map((s) => s.trim()).filter(Boolean)'), ['alex', 'Operator']);
-  // The Account tab leaves signing out to Relay Pro's header.
-  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /signed in through Relay Pro[\s\S]*Log out is in the menu under your name/);
+  // The old address of the Account tab says where the account is; signing out is the header's.
+  await page.waitFor('document.querySelector("[data-part=account] a")', 10000);
+  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-part=account] a")].map((a) => [a.textContent, a.getAttribute("href")])'), [['Open My account', '/profile']]);
   assert.equal(await page.eval('[...document.querySelectorAll("[data-view] button")].some((b) => /sign out/i.test(b.textContent))'), false);
   assert.deepEqual(page.problems, []);
 });
@@ -833,11 +849,12 @@ test('the menu is read again when the session is: a change made in Relay shows, 
   const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
   await drawn(page);
   await go(page, '/settings');
-  assert.equal((await headerOf(page)).labels.length, 13);
+  await page.waitFor('document.querySelector("[data-part=appearance] button")', 10000);
+  assert.equal((await headerOf(page)).labels.length, 12);
   // Made an operator in Relay meanwhile; a look saved here reads the session, and the menu, again.
   relay.shell = { ...SHELL, user: { username: 'juan', role: 'operator' }, nav: NAV.filter((item) => !['destinations', 'accounts', 'settings'].includes(item.id)) };
   await click(page, '[data-view] button', 'Compact');
-  await page.waitFor('document.querySelectorAll("header[data-pro-shell] .pro-nav-link").length === 10', 10000);
+  await page.waitFor('document.querySelectorAll("header[data-pro-shell] .pro-nav-link").length === 9', 10000);
   assert.deepEqual((await headerOf(page)).current, [], 'no Settings item left to mark');
   // Relay not answering the next time: the header stays as it is.
   relay.shell = undefined;
@@ -847,7 +864,7 @@ test('the menu is read again when the session is: a change made in Relay shows, 
   while (relay.asked('/api/pro/shell').length === asked && Date.now() < until) await sleep(50);
   await sleep(300);
   const header = await headerOf(page);
-  assert.deepEqual([header.pro, header.own, header.labels.length, header.title], [true, false, 10, 'Overlay settings · Appearance · Relay Pro']);
+  assert.deepEqual([header.pro, header.own, header.labels.length, header.title], [true, false, 9, 'Settings · Overlays · Relay Pro']);
 });
 
 test('Relay\'s answer is untrusted: an address of another origin or with a script is left out, markup in a label or a name shows as text', opts, async (t) => {
@@ -991,7 +1008,7 @@ test('outside managed mode nothing is asked of Relay and nothing changes, behind
   assert.deepEqual(relay.requests.map((r) => r.path).filter((p) => !p.startsWith('/studio/') && p !== '/favicon.ico'), [], 'nothing outside /studio/: no shell, no font, no mark');
   // Its own sign-out is where it was.
   await go(page, '/settings/account');
-  assert.equal(await page.eval('[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Sign out")'), true);
+  await page.waitFor('[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Sign out")', 10000);
 
   // And on its own port, as CTD Overlay always was.
   const direct = await browser.open(`${platform.url}/`, { width: 1280, height: 900 });
@@ -1154,61 +1171,16 @@ test('a session that ends under Relay Pro\'s header goes to Relay\'s sign-in and
   assert.equal(relay.asked('/login').length, 3, 'sent to Relay\'s sign-in once for it');
 });
 
-// Relay Max: while CTD OBS runs on the server, Relay's menu has one more item, "CTD OBS", after
-// Media and before Chat (relay/shared/shell.ts). The Studio draws what Relay serves, so it has it too.
-const OBS_ITEM = { id: 'obs', label: 'Switcher', href: '/obs/' };
-const NAV_WITH_OBS = [...NAV.slice(0, NAV.findIndex((item) => item.id === 'chat')), OBS_ITEM, ...NAV.slice(NAV.findIndex((item) => item.id === 'chat'))];
-
-test('the menu Relay serves is the menu it defines: with the engine on, the Switcher item in its place', { skip: existsSync(RELAY_SHELL) ? false : 'Relay\'s shell is not beside overlay/ (not Relay Pro\'s checkout)' }, () => {
+// (Relay Max's menu, and the lists beside its pages: ui-sections.test.js.)
+test('the menu Relay serves is the menu it defines', { skip: existsSync(RELAY_SHELL) ? false : 'Relay\'s shell is not beside overlay/ (not Relay Pro\'s checkout)' }, () => {
   const source = readFileSync(RELAY_SHELL, 'utf8');
-  // Relay's one word for the item (relay/shared/words.ts), which the menu's definition names.
-  const word = /export const SWITCHER = '([^']+)';/.exec(readFileSync(RELAY_WORDS, 'utf8'))?.[1];
-  // The menu's definition, in its order: relay('id', 'Label', '/href'…), studio('id', 'Label'), and the CTD OBS item.
-  const defined = [...source.slice(source.indexOf('export const SHELL_NAV'), source.indexOf('];', source.indexOf('export const SHELL_NAV'))).matchAll(/^\s+(?:relay\('([\w-]+)', '([^']+)', '([^']+)'|studio\('([\w-]+)', '([^']+)'\)|\{ id: SHELL_OBS_ID, label: (SWITCHER), href: '([^']+)')/gm)]
-    .map((m) => (m[1] ? { id: m[1], label: m[2], href: m[3] } : m[4] ? { id: m[4], label: m[5], href: `/studio/#/${m[4]}` } : { id: /export const SHELL_OBS_ID = '([\w-]+)';/.exec(source)?.[1], label: word, href: m[7] }));
-  assert.deepEqual(defined, NAV_WITH_OBS, 'an admin\'s menu with the Studio and CTD OBS on');
-  assert.deepEqual(defined.filter((item) => item.id !== 'obs'), NAV, 'and without CTD OBS, the menu as it was');
-});
-
-test('with the engine on, the menu has its item, the Switcher: after Media and before Chat, a page load to /obs/, and fourteen items still fit one row at 1280 px and down to the menu button', opts, async (t) => {
-  const relay = await relayPro(t);
-  relay.shell = { ...SHELL, nav: NAV_WITH_OBS };
-  const browser = await launchBrowser(t);
-  const page = await browser.open(`${relay.url}/studio/`, { width: 1280, height: 900 });
-  await drawn(page);
-  const header = await headerOf(page);
-  assert.deepEqual(header.labels, ['Dashboard', 'Live', 'Shows', 'Overlays', 'Templates', 'Media', 'Switcher', 'Chat', 'Reports', 'Destinations', 'Accounts', 'Assets', 'Settings', 'My account']);
-  // CTD OBS Web is another page of Relay's origin, not a page of this app: its own path, a page load.
-  assert.deepEqual(header.hrefs.slice(5, 8), ['#/media', '/obs/', '/chat']);
-  assert.deepEqual(header.current, ['Live'], 'it is never the page shown here');
-  assert.equal(await page.eval('[...document.querySelectorAll(".pro-nav-link")].find((a) => a.textContent === "Switcher").dataset.proItem'), 'obs');
-  assert.equal(await page.eval('new URL([...document.querySelectorAll(".pro-nav-link")].find((a) => a.textContent === "Switcher").href).origin === location.origin'), true);
-
-  const row = () => page.eval(`(async () => {
-    await document.fonts.ready;
-    const inner = document.querySelector('.pro-nav-inner');
-    const links = [...document.querySelectorAll('.pro-nav-link')].map((a) => a.getBoundingClientRect());
-    return {
-      items: links.length, tops: [...new Set(links.map((b) => Math.round(b.top)))].length, height: Math.round(links[0].height),
-      fits: inner.scrollWidth <= inner.clientWidth, inside: Math.max(...links.map((b) => b.right)) <= innerWidth, sideways: document.documentElement.scrollWidth > innerWidth + 1,
-      toggle: getComputedStyle(document.querySelector('.pro-nav-toggle')).display,
-    };
-  })()`);
-  // 1280 px, the narrowest width before the menu's tighter spacing (1279), and the narrowest with a menu row at all (1101).
-  for (const width of [1440, 1280, 1260, 1240, 1101]) {
-    await page.resize(width, 900);
-    assert.deepEqual(await row(), { items: 14, tops: 1, height: 30, fits: true, inside: true, sideways: false, toggle: 'none' }, `fourteen items on one row at ${width} px`);
-  }
-  // Below that the menu is behind its button, as before, with the item in it.
-  await page.resize(1000, 800);
-  assert.equal((await row()).toggle, 'flex');
-
-  // Without it (CTD OBS off) the Studio's menu is the thirteen it always was.
-  relay.shell = SHELL;
-  await page.goto(`${relay.url}/studio/`);
-  await drawn(page);
-  assert.equal((await headerOf(page)).labels.includes('Switcher'), false);
-  assert.deepEqual(page.problems, []);
+  // The menu's definition, in its order: relay('id', 'Label', '/href'…) and studio('id', 'Label').
+  const from = source.indexOf('export const SHELL_NAV:');
+  const defined = [...source.slice(from, source.indexOf('];', from)).matchAll(/^\s+(?:relay\((?:'([\w-]+)'|SHELL_ASSETS_ID), '([^']+)', '([^']+)'|studio\('([\w-]+)', '([^']+)'\))/gm)]
+    .map((m) => (m[2] ? { id: m[1] ?? 'assets', label: m[2], href: m[3] } : { id: m[4], label: m[5], href: `/studio/#/${m[4]}` }));
+  // Assets is an item only while the Studio is off: with it on it is a tab of Media.
+  assert.deepEqual(defined.filter((item) => item.id === 'assets').map((item) => item.href), ['/assets']);
+  assert.deepEqual(defined.filter((item) => item.id !== 'assets'), NAV, 'an admin\'s menu with the Studio on');
 });
 
 // Relay's own page frame, as its web UI draws it (relay/web/src/components/AppShell.tsx,
@@ -1284,6 +1256,13 @@ const LOOK = ['display', 'position', 'zIndex', 'boxSizing', 'marginTop', 'margin
   'flexDirection', 'flexGrow', 'flexShrink', 'flexBasis', 'alignItems', 'justifyContent', 'columnGap', 'rowGap', 'overflowX', 'overflowY', 'maxWidth', 'maxHeight', 'minWidth', 'minHeight', 'cursor', 'stroke', 'fill'];
 const lookOf = (page, parts) => page.eval(`(async () => {
   await document.fonts.ready;
+  // Colours on their way to the theme are there: a busy machine draws no frame for a while. A
+  // link's follows its text's, so again until nothing moves.
+  for (let i = 0; i < 10; i += 1) {
+    const moving = document.getAnimations().filter((a) => a instanceof CSSTransition && a.playState !== 'finished');
+    if (i && !moving.length) break;
+    for (const a of moving) a.finish();
+  }
   const out = {};
   for (const [name, selector] of Object.entries(${JSON.stringify(parts)})) {
     const el = document.querySelector(selector);
@@ -1375,7 +1354,7 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   const browser = await launchBrowser(t);
   const page = await browser.open(`${relay.url}/studio/#/settings/appearance`, { width: 1280, height: 900 });
   await drawn(page, '/settings/appearance');
-  await page.waitFor('document.querySelector("[data-view] .card h2")', 10000);
+  await page.waitFor('document.querySelector("[data-part=appearance] .card button")', 10000);
   const look = () => page.eval(`(async () => {
     await document.fonts.ready;
     const css = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
@@ -1408,7 +1387,7 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   assert.deepEqual([chosenLight.page, chosenLight.ink, chosenLight.bar], [night.page, night.ink, night.bar], 'Light chosen, the system dark: Night');
   await page.eval('delete document.documentElement.dataset.theme');
   // So Settings → Appearance offers neither a theme nor an accent here; the density stays.
-  const offered = await page.eval('({ buttons: [...document.querySelectorAll("[data-view] .card button")].map((b) => b.textContent), text: document.querySelector("[data-view] .card").innerText, accent: !!document.querySelector("[data-view] input[type=color]") })');
+  const offered = await page.eval('({ buttons: [...document.querySelectorAll("[data-part=appearance] .card button")].map((b) => b.textContent), text: document.querySelector("[data-part=appearance] .card").innerText, accent: !!document.querySelector("[data-view] input[type=color]") })');
   assert.deepEqual(offered.buttons.filter((b) => ['System', 'Light', 'Dark', 'Default'].includes(b)), [], 'no theme and no accent to choose');
   assert.match(offered.text, /Light or dark follows this device's setting\./);
   assert.doesNotMatch(offered.text, /Theme|Accent colour/i, 'only what works here is shown');
@@ -1423,7 +1402,7 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
     return {
       own: root.dataset.accent ?? null, inline: root.style.getPropertyValue('--accent'),
       token: css(root).getPropertyValue('--accent').trim(),
-      chosen: css(document.querySelector('[data-view] button.btn[aria-pressed="true"]')).backgroundColor,
+      chosen: css(document.querySelector('[data-part=appearance] button.btn[aria-pressed="true"]')).backgroundColor,
       current: css(document.querySelector('.pro-nav-link[aria-current="page"]')).color,
     };
   })()`);
@@ -1432,7 +1411,7 @@ test('under Relay Pro\'s header the page has Relay\'s look: its faces, and Night
   assert.equal(await page.eval(`fetch('/studio/api/v1/auth/session').then((r) => r.json()).then((s) => fetch('/studio/api/v1/auth/preferences', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-skp-csrf': s.csrf }, body: JSON.stringify({ accent: '#ff8800' }) })).then((r) => r.status)`), 200);
   await page.goto(`${relay.url}/studio/?accent#/settings/appearance`);
   await drawn(page, '/settings/appearance');
-  await page.waitFor('document.querySelector("[data-view] button.btn[aria-pressed]")', 10000);
+  await page.waitFor('document.querySelector("[data-part=appearance] button.btn[aria-pressed]")', 10000);
   assert.equal(await page.eval('fetch("/studio/api/v1/auth/session").then((r) => r.json()).then((s) => s.user.preferences.accent)'), '#ff8800', 'kept');
   assert.deepEqual(await accents(), cyan, 'not applied under Relay Pro\'s header');
   assert.deepEqual(page.problems, []);
@@ -1532,7 +1511,7 @@ test('what is remembered is untrusted when read back: checked as Relay\'s answer
   assert.deepEqual(readKept(kept()), { id: 'usr_1', role: 'owner', shell });
   // Checking what was checked changes nothing: the frame drawn from memory is the frame Relay's
   // answer draws, so the answer finds nothing to redraw.
-  for (const answer of [SHELL, OPERATOR_SHELL, { ...SHELL, nav: NAV_WITH_OBS, brand: 'Relay Max' }]) assert.deepEqual(readShell(readShell(answer)), readShell(answer));
+  for (const answer of [SHELL, OPERATOR_SHELL, maxShell(SHELL), maxShell(OPERATOR_SHELL)]) assert.deepEqual(readShell(readShell(answer)), readShell(answer));
   const junk = {
     'nothing': null, 'not text': { v: 1 }, 'not JSON': '{"v":1,', 'a list': '[]', 'a word': '"frame"', 'empty': '',
     'another version': kept({ v: 2 }), 'no version': kept({ v: undefined }),
@@ -1721,7 +1700,7 @@ test('back in the Studio from a page of Relay\'s, the header is there from the f
   relay.shell = { ...SHELL, nav: NAV.filter((item) => item.id !== 'reports') };
   await page.goto(`${relay.url}/studio/?changed#/shows`);
   await drawn(page, '/shows');
-  await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 12', 10000);
+  await page.waitFor('document.querySelectorAll("[data-pro-shell] .pro-nav-link").length === 11', 10000);
   const changed = afterHeld(await frames(page));
   assert.deepEqual(changed[0].links, LABELS, 'what was remembered, first');
   assert.deepEqual(changed.at(-1).links, LABELS.filter((l) => l !== 'Reports'));

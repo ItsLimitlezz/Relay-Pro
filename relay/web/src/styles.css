@@ -1018,6 +1018,12 @@ img {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* With room for more than one row (a mouse has no sideways scroll), every tab is in view. */
+@media (min-width: 900px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
 .tabs::-webkit-scrollbar {
   display: none;
 }
@@ -1041,8 +1047,10 @@ img {
 }
 .tab:hover {
   color: var(--text);
+  text-decoration: none;
 }
-.tab[aria-selected='true'] {
+.tab[aria-selected='true'],
+.tab[aria-current='page'] {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
@@ -1536,6 +1544,11 @@ img {
   justify-content: space-between;
   gap: 12px;
 }
+.page-header > :first-child {
+  /* A long line under the title wraps beside the page's button, not over it. */
+  flex: 1 1 320px;
+  min-width: 0;
+}
 .page-header p {
   margin-top: 4px;
   color: var(--text-muted);
@@ -1812,6 +1825,27 @@ img {
 }
 .page-profile {
   margin-top: 8px;
+}
+.dash-shows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dash-shows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-show-text {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  min-width: 0;
 }
 .dash-profile {
   display: flex;

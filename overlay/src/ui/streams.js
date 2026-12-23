@@ -5,7 +5,7 @@
 // src/streams.js): onAir true, false, or absent when nothing says, which is "Unknown", never
 // "Offline"; viewers absent when no count is known, never 0 (H6).
 import { badge, field, h, mount } from './dom.js';
-import { relayName } from './names.js';
+import { connectionName, inRelayPro, relayName } from './names.js';
 import { obsStrip } from './obs.js';
 
 export const PLATFORMS = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', facebook: 'Facebook', x: 'X', instagram: 'Instagram', tiktok: 'TikTok', custom: 'Other' };
@@ -56,7 +56,7 @@ export function profileChip(p) {
 // A connection as a chip: its dot, its name and status in words; what is wrong, when something is.
 export function connectionChip(c) {
   const [kind, words] = connectionWords(c?.status);
-  return h('span.chip', h('span.dot', { class: kind, 'aria-hidden': 'true' }), `${c?.name || 'A connection'}: ${words}${c?.detail && c?.status !== 'connected' ? ` (${c.detail})` : ''}`);
+  return h('span.chip', h('span.dot', { class: kind, 'aria-hidden': 'true' }), `${connectionName(c?.name) || 'A connection'}: ${words}${c?.detail && c?.status !== 'connected' ? ` (${c.detail})` : ''}`);
 }
 
 // A stream's status, drawn again only when it changed: { el, update(stream, { rec, compact }) }.
@@ -71,6 +71,8 @@ export function streamStatus({ compact = false } = {}) {
     const air = airOf(stream);
     const platforms = list(stream?.platforms);
     const connections = list(stream?.connections);
+    // Under Relay Pro's header its own streams feed everything: said only when something is wrong.
+    const shown = connections.filter((c) => c.status !== 'connected' || connectionName(c.name) === c.name);
     const profiles = list(stream?.profiles);
     const title = platforms.find((p) => p.title)?.title;
     mount(el,
@@ -83,7 +85,7 @@ export function streamStatus({ compact = false } = {}) {
       platforms.length ? h('div.chips', { role: 'list', 'aria-label': 'Platforms' }, platforms.map((p) => h('span.chip', { role: 'listitem' }, platformText(p)))) : null,
       obsStrip(stream),
       connections.length
-        ? h('div.chips', { role: 'list', 'aria-label': 'Fed by' }, connections.map((c) => { const chip = connectionChip(c); chip.setAttribute('role', 'listitem'); return chip; }))
+        ? shown.length ? h('div.chips', { role: 'list', 'aria-label': 'Fed by' }, shown.map((c) => { const chip = connectionChip(c); chip.setAttribute('role', 'listitem'); return chip; })) : null
         : h('p.small.muted', 'No connection feeds it, so whether it is on air is unknown.'),
       connections.length && !platforms.length ? h('p.small.muted', 'Its connections haven\'t said whether it is live yet.') : null);
   }
@@ -102,9 +104,9 @@ const partsOf = (entry) => {
 export function bindingName(connections, entry) {
   const { conn, profile } = partsOf(entry);
   const c = list(connections).find((x) => x.id === conn);
-  if (!profile) return c?.name || conn;
+  if (!profile) return connectionName(c?.name) || conn;
   const p = list(c?.profiles).find((x) => x.id === profile);
-  return `${c?.name || conn} · ${p?.name || profile}`;
+  return connectionName(`${c?.name || conn} · ${p?.name || profile}`);
 }
 
 // "Fed by": every connection (made later too), or only some; a CTD Relay connection that
@@ -132,10 +134,10 @@ export function fedByForm({ connections, value, disabled = false, legend = 'Fed 
     const named = chosen.filter((e) => partsOf(e).conn === c.id && partsOf(e).profile !== undefined).map((e) => partsOf(e).profile);
     const profiles = list(c.profiles);
     const split = c.everyProfile === true || named.length > 0;
-    if (!split) return { c, whole, profiles: [], el: field(`${c.name} (${words})`, whole) };
+    if (!split) return { c, whole, profiles: [], el: field(`${connectionName(c.name)} (${words})`, whole) };
     // A profile named in the bindings that the connection doesn't follow now (deleted there): kept.
-    const rows = [...profiles.map((p) => ({ id: p.id, label: `${c.name} · ${p.name || p.id} (${profileWords(p.status)})` })),
-      ...named.filter((id) => !profiles.some((p) => p.id === id)).map((id) => ({ id, label: `${c.name} · ${id} (not in ${relayName()} any more)` }))];
+    const rows = [...profiles.map((p) => ({ id: p.id, label: `${connectionName(`${c.name} · ${p.name || p.id}`)} (${profileWords(p.status)})` })),
+      ...named.filter((id) => !profiles.some((p) => p.id === id)).map((id) => ({ id, label: `${connectionName(`${c.name} · ${id}`)} (not in ${relayName()} any more)` }))];
     const boxes = rows.map((r) => {
       const input = h('input', { type: 'checkbox', value: `${c.id}/${r.id}`, checked: named.includes(r.id) });
       const hint = h('span.small.muted', { hidden: true }, ' — included');
@@ -143,8 +145,8 @@ export function fedByForm({ connections, value, disabled = false, legend = 'Fed 
       el.querySelector('label')?.append(hint);
       return { id: r.id, input, own: named.includes(r.id), hint, el };
     });
-    const el = h('div.fed-by-group', { role: 'group', 'aria-label': c.name },
-      h('p.fed-by-name', h('strong', c.name), ` (${words})`),
+    const el = h('div.fed-by-group', { role: 'group', 'aria-label': connectionName(c.name) },
+      h('p.fed-by-name', h('strong', connectionName(c.name)), ` (${words})`),
       field('All its profiles, including new ones', whole),
       boxes.length ? h('div.fed-by-list', boxes.map((b) => b.el)) : h('p.small.muted', 'It follows no profile now.'));
     return { c, whole, profiles: boxes, el };
@@ -179,7 +181,7 @@ export function fedByForm({ connections, value, disabled = false, legend = 'Fed 
     groups.length
       ? h('div.fed-by-list', groups.map((g) => g.el))
       : h('p.small.muted', 'There are no connections yet: an owner or admin adds them in Connections.'),
-    h('p.small.muted', `Two streams at once: feed each stream's overlays from its own ${relayName()} profile ("Relay · DPRTMNT") or connection, so each shows its own chat, alerts and viewers.`));
+    h('p.small.muted', `Two streams at once: feed each stream's overlays from its own ${relayName()} profile${inRelayPro() ? '' : ' ("Relay · DPRTMNT")'} or connection, so each shows its own chat, alerts and viewers.`));
   const current = () => {
     if (all.checked) return 'all';
     return groups.flatMap((g) => (g.whole.checked ? [g.c.id] : g.profiles.filter((b) => b.input.checked).map((b) => b.input.value)));
@@ -196,7 +198,7 @@ export function fedByForm({ connections, value, disabled = false, legend = 'Fed 
 // (bound: the overlay's `bound`, connections and profiles of one, by name).
 export function fedByWords(binding, bound) {
   if (binding === 'all') return 'Every connection, including new ones.';
-  const names = list(bound).map((c) => (c.missing ? `${c.name} (not in ${relayName()} any more)` : c.name)).filter(Boolean);
+  const names = list(bound).map((c) => (c.missing ? `${connectionName(c.name)} (not in ${relayName()} any more)` : connectionName(c.name))).filter(Boolean);
   if (!list(binding).length) return 'No connection: it shows sample data and the show only.';
   return `Only ${names.length ? names.join(', ') : `${list(binding).length} connection${list(binding).length === 1 ? '' : 's'}`}.`;
 }

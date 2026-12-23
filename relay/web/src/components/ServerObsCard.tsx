@@ -29,6 +29,7 @@ import {
   formatFps,
   profileWords,
   refreshServerObs,
+  rememberedFedProfile,
   repeatedFrames,
   repeatedFramesText,
   repeatedFramesValue,
@@ -211,7 +212,8 @@ export function ServerObsCardView({ on, snap, isAdmin, profileName, autoGoLive, 
           <dt>Restarts</dt>
           <dd>—</dd>
         </dl>
-        <AutoNoteSpace name="this profile" />
+        {/* The name this browser remembers: a longer or shorter one may take a line more or less. */}
+        <AutoNoteSpace name={profileWords(rememberedFedProfile() ?? '', profileName)} />
         {isAdmin && (
           <div className="row server-obs-actions">
             <Button size="sm" disabled>

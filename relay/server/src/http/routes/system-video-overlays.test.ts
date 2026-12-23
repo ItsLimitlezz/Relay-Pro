@@ -1,5 +1,7 @@
-// Relay Max: "Add to the Switcher" (GET /api/system/video/overlays and POST …/:id/add), and the
-// repair of the sources it made. Relay as main() builds it (createServices), with:
+// Relay Max: the overlays in the Switcher: the list with where each is on air (GET
+// /api/system/video/overlays), "Add to the Switcher" (POST …/:id/add), on air and off (POST …/:id/show
+// and …/:id/hide), one made from a template (GET …/templates, POST), and the repair of the sources
+// Relay made. Relay as main() builds it (createServices), with:
 // - the real CTD Overlay (../overlay) as the Studio, started by Relay's own supervisor, so the
 //   overlay's address, key and size are what the Studio really answers;
 // - the engine's obs-websocket played by FakeObs (api/obs-fake) with a small model of scenes and
@@ -22,7 +24,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '../../../../shared/api.js';
 import type { ApiScope, Role } from '../../../../shared/types.js';
-import { VIDEO_OVERLAY_MARK, VIDEO_OVERLAYS_PATH, type VideoOverlay } from '../../../../shared/video-overlays.js';
+import { VIDEO_OVERLAY_MARK, VIDEO_OVERLAYS_PATH, type VideoOverlayCreateResponse, type VideoOverlaysResponse, type VideoOverlayTemplatesResponse } from '../../../../shared/video-overlays.js';
 import { FakeObs } from '../../api/obs-fake/test-helpers.js';
 import { loadConfig } from '../../config.js';
 import { logBufferOf } from '../../log-view.js';
@@ -41,6 +43,8 @@ const skip = process.env.SKIP_STUDIO_E2E === '1' || !fs.existsSync(path.join(OVE
 interface Item {
   sceneItemId: number;
   sourceName: string;
+  /** Not said: visible. */
+  sceneItemEnabled?: boolean;
 }
 interface Scene {
   sceneName: string;
@@ -80,7 +84,7 @@ class Engine {
         return { data: { currentProgramSceneName: this.program, scenes: this.scenes.filter((s) => s.listed).map((s, i) => ({ sceneName: s.sceneName, sceneUuid: s.sceneUuid, sceneIndex: i })) } };
       case 'GetSceneItemList': {
         const scene = this.find(d);
-        return scene ? { data: { sceneItems: scene.items.map((item, i) => ({ ...item, sceneItemIndex: i })) } } : { code: 600 };
+        return scene ? { data: { sceneItems: scene.items.map((item, i) => ({ ...item, sceneItemEnabled: item.sceneItemEnabled !== false, sceneItemIndex: i })) } } : { code: 600 };
       }
       case 'GetInputList':
         return { data: { inputs: [...this.inputs].map(([inputName, input]) => ({ inputName, inputKind: input.kind, unversionedInputKind: input.kind })) } };
@@ -118,6 +122,12 @@ class Engine {
         if (!scene || at < 0) return { code: 600 };
         const [item] = scene.items.splice(at, 1);
         scene.items.splice(Math.min(Number(d.sceneItemIndex), scene.items.length), 0, item!);
+        return {};
+      }
+      case 'SetSceneItemEnabled': {
+        const item = this.find(d)?.items.find((i) => i.sceneItemId === d.sceneItemId);
+        if (!item || typeof d.sceneItemEnabled !== 'boolean') return { code: 600 };
+        item.sceneItemEnabled = d.sceneItemEnabled;
         return {};
       }
       case 'GetVideoSettings':
@@ -177,6 +187,12 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
   }
   const list = (headers: Record<string, string>) => app.inject({ method: 'GET', url: VIDEO_OVERLAYS_PATH, headers });
   const add = (headers: Record<string, string>, id: string, payload: unknown = {}) => app.inject({ method: 'POST', url: `${VIDEO_OVERLAYS_PATH}/${id}/add`, headers, payload: payload as object });
+  const show = (headers: Record<string, string>, id: string, payload: unknown = {}) => app.inject({ method: 'POST', url: `${VIDEO_OVERLAYS_PATH}/${id}/show`, headers, payload: payload as object });
+  const hide = (headers: Record<string, string>, id: string, payload: unknown = {}) => app.inject({ method: 'POST', url: `${VIDEO_OVERLAYS_PATH}/${id}/hide`, headers, payload: payload as object });
+  const make = (headers: Record<string, string>, payload: unknown) => app.inject({ method: 'POST', url: VIDEO_OVERLAYS_PATH, headers, payload: payload as object });
+  /** Where the list says an overlay is. */
+  const onProgram = async (id: string) => (await list(login('operator').headers)).json<VideoOverlaysResponse>().overlays.find((o) => o.id === id)?.onProgram;
+  const lastAudit = () => services.repos.audit.list({ limit: 50 }).find((e) => e.action === 'obs.overlay')?.detail;
   const asked = (type: string): number => fake.requests.filter((r) => r === type).length;
   /** Everything Relay keeps for people to read: its log (Settings › Logs) and the audit trail. */
   const kept = (): string => `${logBufferOf(services)!.tail(5000).join('\n')}\n${JSON.stringify(services.repos.audit.list({ limit: 500 }))}`;
@@ -243,9 +259,12 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
       const res = await list(login(role).headers);
       expect(res.statusCode, res.body).toBe(200);
       expect(res.headers['cache-control']).toBe('no-store');
-      const body = res.json<{ overlays: VideoOverlay[] }>();
-      expect(Object.keys(body)).toEqual(['overlays']);
-      expect(body.overlays).toEqual([{ id: overlay.id, name: SLUG, width: want.width, height: want.height, updatedAt: null }]);
+      const body = res.json<VideoOverlaysResponse>();
+      expect(body).toEqual({
+        overlays: [{ id: overlay.id, name: SLUG, width: want.width, height: want.height, updatedAt: null, onProgram: 'absent', problem: null }],
+        scene: 'Live',
+        videoProblem: null,
+      });
       expect(res.body).not.toContain(key);
       expect(res.body).not.toMatch(/key=|\/o\/|127\.0\.0\.1|http/);
     }
@@ -474,6 +493,198 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     }
   });
 
+  // -- on air and off (the Studio's right column) ---------------------------------------------------
+
+  it('on air and off: one click each way in the scene on Program; hidden, it stays in the scene; both are on record', async () => {
+    engine.program = 'Break';
+    engine.named('Break').items = engine.named('Break').items.filter((i) => i.sourceName !== SOURCE);
+    const headers = login('operator').headers;
+    expect(await onProgram(overlay.id)).toBe('absent');
+
+    const first = await show(headers, overlay.id);
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    expect(first.json()).toEqual({ result: 'added', scene: 'Break', source: SOURCE });
+    expect(engine.named('Break').items.map((i) => i.sourceName)).toEqual(['Logo', SOURCE]);
+    expect(await onProgram(overlay.id)).toBe('on-air');
+    expect(lastAudit()).toBe(`"${SLUG}" put on air in scene "Break" as "${SOURCE}"`);
+    expect((await show(headers, overlay.id)).json()).toEqual({ result: 'already', scene: 'Break', source: SOURCE });
+
+    const off = await hide(headers, overlay.id);
+    expect(off.statusCode, off.body).toBe(200);
+    expect(off.json()).toEqual({ result: 'hidden', scene: 'Break', source: SOURCE });
+    expect(engine.named('Break').items.map((i) => [i.sourceName, i.sceneItemEnabled !== false])).toEqual([['Logo', true], [SOURCE, false]]);
+    expect(await onProgram(overlay.id)).toBe('hidden');
+    expect(lastAudit()).toBe(`"${SLUG}" taken off air in scene "Break"`);
+    expect((await hide(headers, overlay.id)).json()).toEqual({ result: 'already', scene: 'Break', source: SOURCE });
+
+    // Back on: the same item, where it is; nothing is made or moved.
+    const creates = asked('CreateInput') + asked('CreateSceneItem') + asked('SetSceneItemIndex');
+    expect((await show(headers, overlay.id)).json()).toEqual({ result: 'shown', scene: 'Break', source: SOURCE });
+    expect(asked('CreateInput') + asked('CreateSceneItem') + asked('SetSceneItemIndex')).toBe(creates);
+    expect(await onProgram(overlay.id)).toBe('on-air');
+    // Only the scene on Program was touched.
+    expect(engine.named('Live').items.every((i) => i.sceneItemEnabled !== false)).toBe(true);
+    for (const res of [first, off]) expect(res.body).not.toMatch(/key=|\/o\/|127\.0\.0\.1|http/);
+  });
+
+  it('the address the engine was given is one that answers on this machine with the overlay\'s page', async () => {
+    const url = String(engine.inputs.get(SOURCE)!.settings.url);
+    expect(url.startsWith(`http://127.0.0.1:${studio.config.port}/o/${SLUG}?`)).toBe(true);
+    const page = await fetch(url);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    await page.body?.cancel();
+  });
+
+  it('the list follows what is changed elsewhere, over one connection to the engine', async () => {
+    await onProgram(overlay.id);
+    const before = fake.sockets.length;
+    const item = engine.named('Break').items.find((i) => i.sourceName === SOURCE)!;
+    item.sceneItemEnabled = false; // somebody hid it in the Switcher
+    expect(await onProgram(overlay.id)).toBe('hidden');
+    item.sceneItemEnabled = true;
+    expect(await onProgram(overlay.id)).toBe('on-air');
+    engine.program = 'Guests'; // somebody changed the scene
+    const listed = (await list(login('admin').headers)).json<VideoOverlaysResponse>();
+    expect(listed.scene).toBe('Guests');
+    expect(listed.overlays.find((o) => o.id === overlay.id)?.onProgram).toBe('not-drawing'); // only 'My overlay', by hand
+    expect(fake.sockets.length).toBe(before);
+    // The engine went away and came back: the next read opens a new one and answers all the same.
+    for (const s of fake.open()) s.terminate();
+    await waitFor(() => fake.open().length === 0, 5000, 'the connections to close');
+    expect(await onProgram(overlay.id)).toBe('not-drawing');
+    expect(fake.sockets.length).toBe(before + 1);
+  });
+
+  it('only a source made by hand at the public address is there: it is said not to draw, and Show puts one there that does', async () => {
+    const byHand = { ...engine.inputs.get('My overlay')!.settings };
+    const headers = login('operator').headers;
+    const res = await show(headers, overlay.id);
+    expect(res.json()).toEqual({ result: 'added', scene: 'Guests', source: SOURCE });
+    // Once on air: Relay's own is visible, the person's is hidden and has kept its settings.
+    const guests = () => engine.named('Guests').items.filter((i) => ['My overlay', SOURCE].includes(i.sourceName)).map((i) => [i.sourceName, i.sceneItemEnabled !== false]);
+    expect(guests()).toEqual([['My overlay', false], [SOURCE, true]]);
+    expect(engine.inputs.get('My overlay')!.settings).toEqual(byHand);
+    expect(await onProgram(overlay.id)).toBe('on-air');
+    // One made by hand at the overlay half's own address on this machine draws: it counts.
+    engine.inputs.get('My overlay')!.settings.url = `http://localhost:${studio.config.port}/o/${SLUG}?key=${key}`;
+    engine.named('Guests').items = engine.named('Guests').items.filter((i) => i.sourceName !== SOURCE);
+    expect(await onProgram(overlay.id)).toBe('hidden');
+    expect((await show(headers, overlay.id)).json()).toEqual({ result: 'shown', scene: 'Guests', source: 'My overlay' });
+    expect((await hide(headers, overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Guests', source: 'My overlay' });
+    engine.inputs.get('My overlay')!.settings = byHand;
+    engine.named('Guests').items.find((i) => i.sourceName === 'My overlay')!.sceneItemEnabled = true;
+    engine.program = 'Live';
+  });
+
+  it('shown by several people at the same moment: it is there once', async () => {
+    const made = await studioApi('POST', '/overlays', { slug: 'at-once', template: (await studioApi('GET', `/overlays/${SLUG}`)).json.template });
+    const id = String(made.json.id);
+    const res = await Promise.all([login('admin'), login('operator'), login('operator')].map(({ headers }) => show(headers, id)));
+    expect(res.map((r) => r.json().result).sort()).toEqual(['added', 'already', 'already']);
+    expect(engine.named('Live').items.filter((i) => i.sourceName === 'Overlay: at-once')).toHaveLength(1);
+    engine.named('Live').items = engine.named('Live').items.filter((i) => i.sourceName !== 'Overlay: at-once');
+    engine.inputs.delete('Overlay: at-once');
+    expect((await studioApi('DELETE', '/overlays/at-once')).status).toBe(200);
+  });
+
+  it('show and hide: signed in, with the CSRF token, by id, and with nothing else; the engine is never asked otherwise', async () => {
+    const { headers } = login('operator');
+    await onProgram(overlay.id);
+    const before = fake.requests.length;
+    for (const act of [show, hide]) {
+      expect((await act({}, overlay.id)).statusCode).toBe(401);
+      expect((await act({ cookie: headers.cookie }, overlay.id)).json()).toMatchObject({ code: 'csrf' });
+      expect((await act(headers, overlay.id, { url: 'http://192.0.2.7/o/evil' })).json()).toMatchObject({ code: 'invalid' });
+      expect((await act(headers, overlay.id, { scene: 'Live' })).statusCode).toBe(400);
+      for (const id of [SLUG === overlay.id ? 'x' : 'a.b', '..%2f..%2fsystem%2finfo']) expect((await act(headers, id)).statusCode).toBe(404);
+    }
+    expect((await show(headers, SLUG)).statusCode).toBe(404); // a name in place of the id
+    expect(fake.requests.length).toBe(before);
+    const gone = await hide(headers, 'ovl_01ARZ3NDEKTSV4RRFFQ69G5FAA');
+    expect(gone.statusCode).toBe(404);
+    expect(gone.json()).toMatchObject({ code: 'overlay_not_found' });
+  });
+
+  it('no scene on Program, a refusal of the engine: said in words, without what the engine said', async () => {
+    const headers = login('operator').headers;
+    engine.program = '';
+    const none = await show(headers, overlay.id);
+    expect(none.statusCode).toBe(409);
+    expect(none.json()).toEqual({ error: 'The Switcher has no scene on air. Make a scene first.', code: 'no_program_scene' });
+    expect((await list(headers)).json()).toMatchObject({ scene: null, videoProblem: 'The Switcher has no scene on air. Make a scene first.' });
+    engine.program = 'Live';
+    fake.respond = (type, d) => (type === 'SetSceneItemEnabled' ? { code: 703 } : engine.respond(type, d));
+    const refused = await hide(headers, overlay.id);
+    expect(refused.statusCode).toBe(502);
+    expect(refused.json()).toEqual({ error: 'Video could not hide the overlay. Try again.', code: 'obs_refused' });
+    fake.respond = engine.respond;
+  });
+
+  // -- one from a template --------------------------------------------------------------------------
+
+  it('the templates: those offered for a new overlay, by name, with a picture of this origin where there is one', async () => {
+    expect((await app.inject({ method: 'GET', url: `${VIDEO_OVERLAYS_PATH}/templates` })).statusCode).toBe(401);
+    const { headers } = login('operator');
+    const read = async () => (await app.inject({ method: 'GET', url: `${VIDEO_OVERLAYS_PATH}/templates`, headers })).json<VideoOverlayTemplatesResponse>().templates;
+    const all = await read();
+    expect(all.length).toBeGreaterThan(2);
+    expect(all.map((t) => t.name)).toEqual([...all.map((t) => t.name)].sort((a, b) => a.localeCompare(b, 'en')));
+    const pictured = all.find((t) => t.preview)!;
+    expect(pictured.preview).toMatch(/^\/studio\/api\/v1\/templates\/[^/]+\/versions\/[^/]+\/previews\//);
+    // It opens at Relay's own address for whoever is signed in, as the page's <img> asks for it.
+    const picture = await fetch(`http://127.0.0.1:${relayPort}${pictured.preview}`, { headers: { cookie: headers.cookie } });
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get('content-type')).toMatch(/^image\//);
+    await picture.body?.cancel();
+    // One an admin hid from the new-overlay list is not offered here either.
+    const admin = services.repos.apiTokens.create({ name: 'Admin', scopes: ['studio:admin'] as ApiScope[], createdBy: 'test', profileId: null }).secret;
+    const hidden = (value: boolean) =>
+      fetch(`http://127.0.0.1:${relayPort}/api/v1/studio/templates/${all[0]!.id}`, { method: 'PATCH', headers: { authorization: `Bearer ${admin}`, 'content-type': 'application/json' }, body: JSON.stringify({ hidden: value }) });
+    expect((await hidden(true)).status).toBe(200);
+    expect((await read()).map((t) => t.id)).not.toContain(all[0]!.id);
+    expect((await hidden(false)).status).toBe(200);
+  });
+
+  it('an overlay from a template: made as the person who asked, named by them, and on air, in one request', async () => {
+    const template = (await studioApi('GET', `/overlays/${SLUG}`)).json.template as { id: string };
+    const { headers, user } = login('operator');
+    const res = await make(headers, { template: template.id, name: '  Résumé of the Night! ' });
+    expect(res.statusCode, res.body).toBe(201);
+    const body = res.json<VideoOverlayCreateResponse>();
+    expect(body).toEqual({ overlay: { id: expect.stringMatching(/^ovl_/), name: 'resume-of-the-night' }, shown: { result: 'added', scene: 'Live', source: 'Overlay: resume-of-the-night' }, problem: null });
+    expect(res.body).not.toMatch(/key=|\/o\/|127\.0\.0\.1|http/);
+    expect(engine.named('Live').items.at(-1)!.sourceName).toBe('Overlay: resume-of-the-night');
+    expect(await onProgram(body.overlay.id)).toBe('on-air');
+    const audits = services.repos.audit.list({ limit: 5 }).filter((e) => e.action === 'obs.overlay' && e.username === user.username).map((e) => e.detail);
+    expect(audits).toContain(`"resume-of-the-night" made from template "${template.id}"`);
+
+    // The same name again: said, and nothing is made.
+    const count = (await list(headers)).json<VideoOverlaysResponse>().overlays.length;
+    const taken = await make(headers, { template: template.id, name: 'resume of the night' });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toEqual({ error: 'There is already an overlay called "resume-of-the-night". Choose another name.', code: 'name_taken' });
+    for (const [payload, status, code] of [
+      [{ template: template.id, name: '¡!' }, 400, 'invalid_name'],
+      [{ template: template.id }, 400, 'invalid'],
+      [{ template: template.id, name: 'x', settings: {} }, 400, 'invalid'],
+      [{ template: 'com.example.gone', name: 'x' }, 404, 'template_not_found'],
+      [{ template: '../overlays', name: 'x' }, 404, 'template_not_found'],
+    ] as const) {
+      const no = await make(headers, payload);
+      expect([no.statusCode, no.json().code], JSON.stringify(payload)).toEqual([status, code]);
+    }
+    expect((await make({ cookie: headers.cookie }, { template: template.id, name: 'x' })).statusCode).toBe(403);
+    expect((await list(headers)).json<VideoOverlaysResponse>().overlays).toHaveLength(count);
+
+    // Deleted while it is on air: it can still be taken off, by Relay's own mark.
+    expect((await studioApi('DELETE', '/overlays/resume-of-the-night')).status).toBe(200);
+    expect((await hide(headers, body.overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Live', source: 'Overlay: resume-of-the-night' });
+    engine.inputs.delete('Overlay: resume-of-the-night');
+    engine.named('Live').items.pop();
+  });
+
   it('the overlay\'s key is in nothing Relay keeps: not its log, not the audit trail', async () => {
     const all = kept();
     expect(all).toContain('obs.overlay'); // the audit trail was read
@@ -481,6 +692,20 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     for (const secret of [key, 'a-key-from-before-0000', 'an-old-key-000000']) expect(all).not.toContain(secret);
     expect(all).not.toMatch(/[?&]key=/);
   });
+
+  it('the overlay half is not running: the list says so, and an overlay can still be taken off air', async () => {
+    engine.program = 'Live';
+    const headers = login('operator').headers;
+    process.kill(studio.status().pid!, 'SIGKILL'); // it restarts by itself, a second later at the earliest
+    await waitFor(() => studio.status().state !== 'running', 5000, 'the overlay half to be gone');
+    const listed = await list(headers);
+    expect(listed.statusCode).toBe(503);
+    expect(listed.json()).toMatchObject({ code: 'studio_unavailable' });
+    expect((await show(headers, overlay.id)).statusCode).toBe(503);
+    expect((await hide(headers, overlay.id)).json()).toEqual({ result: 'hidden', scene: 'Live', source: SOURCE });
+    await waitFor(() => studio.status().state === 'running', 30_000, 'the overlay half to run again');
+    expect(await onProgram(overlay.id)).toBe('hidden');
+  }, 60_000);
 
   it('video is not running: said plainly, nothing is added, and no address is in the answer', async () => {
     await child.crash();
@@ -494,7 +719,15 @@ describe.skipIf(skip)('Relay Max: an overlay of the Studio is put into the Switc
     expect(fake.requests.length).toBe(before);
     expect(engine.inputs.has('Overlay: clock')).toBe(false);
     // The list still answers: it is the Studio's, and the page can say what is wrong on the click.
-    expect((await list(login('operator').headers)).statusCode).toBe(200);
+    const listed = (await list(login('operator').headers)).json<VideoOverlaysResponse>();
+    expect(listed).toMatchObject({ scene: null, videoProblem: 'Video is not running.' });
+    expect(listed.overlays.map((o) => o.onProgram)).toEqual(listed.overlays.map(() => null));
+    expect((await show(login('operator').headers, overlay.id)).json()).toEqual({ error: 'Video is not running.', code: 'obs_unavailable' });
+    // One from a template is made all the same, and the answer says it is not on air.
+    const template = (await studioApi('GET', `/overlays/${SLUG}`)).json.template as { id: string };
+    const made = await make(login('operator').headers, { template: template.id, name: 'later' });
+    expect(made.statusCode).toBe(201);
+    expect(made.json()).toMatchObject({ overlay: { name: 'later' }, shown: null, problem: 'Video is not running.' });
   });
 });
 
@@ -520,7 +753,7 @@ describe('Relay Pro has none of it', () => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }, 60_000);
 
-  it('both routes answer 404 to an admin', async () => {
+  it('every route answers 404 to an admin', async () => {
     const user = services.repos.users.create({ username: 'admin-pro', passwordHash: 'x', role: 'admin' });
     const { record, token } = services.repos.authSessions.create(user.id, { ip: null, userAgent: null });
     const headers = { cookie: `${SESSION_COOKIE}=${token}`, [CSRF_HEADER]: record.csrfToken };
@@ -528,5 +761,14 @@ describe('Relay Pro has none of it', () => {
     expect(listed.statusCode).toBe(404);
     const added = await app.inject({ method: 'POST', url: `${VIDEO_OVERLAYS_PATH}/ovl_01ARZ3NDEKTSV4RRFFQ69G5FAV/add`, headers, payload: {} });
     expect(added.statusCode).toBe(404);
+    for (const [method, url] of [
+      ['GET', '/templates'],
+      ['POST', ''],
+      ['POST', '/ovl_01ARZ3NDEKTSV4RRFFQ69G5FAV/show'],
+      ['POST', '/ovl_01ARZ3NDEKTSV4RRFFQ69G5FAV/hide'],
+    ] as const) {
+      const res = await app.inject({ method, url: `${VIDEO_OVERLAYS_PATH}${url}`, headers, ...(method === 'POST' ? { payload: {} } : {}) });
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
+    }
   });
 });

@@ -24,7 +24,7 @@ const KINDS: Readonly<Record<string, KindName>> = {
   dshow_input: { label: 'Camera', group: 'camera' },
   av_capture_input: { label: 'Camera', group: 'camera' },
   // Sound.
-  ctd_live_audio_source: { label: 'Camera sound', group: 'camera' },
+  ctd_live_audio_source: { label: 'Camera sound', group: 'other' },
   alsa_input_capture: { label: 'Microphone', group: 'other' },
   pulse_input_capture: { label: 'Microphone', group: 'other' },
   wasapi_input_capture: { label: 'Microphone', group: 'other' },

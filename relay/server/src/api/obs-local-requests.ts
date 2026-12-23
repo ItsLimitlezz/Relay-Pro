@@ -121,7 +121,8 @@ export const LOCAL_ALLOWED_REQUESTS: ReadonlySet<string> = new Set([
  * vendor request is refused like any request that is not on the list. Adding one is the same
  * security decision as above.
  *
- * The pairs are the documented contract of the CTD OBS side (ctd-obs-plugin docs/api.md "vertical
+ * The pairs are the documented contract of the CTD OBS side (ctd-obs
+ * plugins/ctd-live-source/docs/api.md "vertical
  * preview", and the vertical canvas), 2026-12-16. None takes a file path, none writes to disk or
  * to a configuration:
  * - `ctd`: GetProgramScenes and GetKeepScenesLive read. KeepScenesLive and ReleaseScenesLive hold

@@ -177,10 +177,9 @@ Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page o
 have the same header, the same menu and the same look, and each item of the menu leads to its
 page in whichever half it is.
 
-**Relay Max has another menu:** five items, Studio, Shows, Library, Reports and Settings
-([ONE-SCREEN.md](ONE-SCREEN.md)). There "the Studio" is the one screen that runs a show, and this half's
-pages are Overlays, Templates, Media, Overlay settings and Connections. What follows describes Relay
-Pro's menu, and what both products share: the header, and how it reaches this half's pages.
+(Relay Max has another menu: [Relay Max: five items](#relay-max-five-items), below. There "the Studio"
+is the one screen that runs a show, [ONE-SCREEN.md](ONE-SCREEN.md), and this half's pages are part of
+the Library and of the one Settings.)
 
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
 Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
@@ -200,20 +199,12 @@ apiRevision } }`. `nav` is already filtered for the person's role and the Studio
 (`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
 answer also has `words: { switcher, video }`, its two words for the video engine
 ([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
-**Relay Max only:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
-`{ "id": "obs", "label": "Switcher", "href": "/obs/" }`, after Media and before Chat: with the
-Studio's pages it is what makes the picture, and like them it is another program's page behind
-Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
-`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
-off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
-on by its menu having the item (`shellHasObs`). Fourteen items fit the menu row at 1280 px and
-down to 1101 px, where the menu goes behind its button, in both halves
-(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
-Also Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
+Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
 Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
 are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
 (`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
-`account` is more links of the account menu for this person. `live` says where the live side of
+`account` is more links of the account menu for this person; `settings` and `files` are the tabs of
+the Settings and Media pages (below). `live` says where the live side of
 the header is read from (below); `version` is the build, for the footer. The whole answer for an
 admin is in the plan, section 9.
 
@@ -231,11 +222,21 @@ read more. Never the reason of a problem.
 instead of its own brand and menu. It uses only `href`s that start with one `/` and have no
 backslash or control character, and sets labels as text. When the fetch fails (Overlay opened on
 its own port 4848, the owner's break-glass sign-in) it keeps its own header. Its own Settings and
-Connections pages are not items of the menu: an admin reaches them from Relay's Settings page
-(**Overlays and shows**, shown while the Studio is on), and on them the menu marks Settings (the
-item with id `settings`). Someone who is not an admin has no Settings item and no Settings page:
-for them the two pages are in the account menu under their name (**Overlay settings**,
-**Connections**: the shell's `account`), in both halves, and the menu marks nothing on them.
+Connections pages are not items of the menu: they are two tabs (**Overlays**, **Connections**) of the
+product's one Settings page. The shell's `settings` is that page's row of tabs for this person,
+Relay's and these two in one order; both halves draw it under the title "Settings", each tab a link,
+and the menu marks Settings (the item with id `settings`) on all of them. Under Relay's header the
+Studio's Settings page is one page with everything on it (addresses, templates, integrations, how
+the pages look, tokens, what is running), and the addresses its own tabs have (`#/settings/about`…)
+lead to that part of it, or say where in Relay the thing is. Someone who is not an admin has the two
+tabs alone and gets to them by **Settings** in the account menu (the shell's `account`), as their
+menu has no Settings item. In the same way `files` is the row of tabs of the one Media page: the
+Studio's Media and Relay's Assets, which is an item of the menu only while the Studio is off.
+
+Live, Shows and Overlays are of the profile on screen (`overlay/src/ui/profile.js`): they show what
+it feeds (a stream's `profiles`), say "Profile: …" under the title, and have "Show N from other
+profiles". What no profile of this Relay is known to feed is always shown. On its own port there is
+no profile, and every page shows everything.
 
 The live side of the header (the profile switcher, who is live, test mode, the stream's status
 with the time on air, the pairing banner) is drawn from `GET /api/pro/status`, checked like the
@@ -345,6 +346,41 @@ that is sent to Relay's sign-in like any signed-out page load.
 fonts from `/fonts/*.woff2`, which Relay serves on the same origin; with fallbacks for when the
 admin UI is opened on Overlay's own port. Overlay pages for OBS (`/o/`, `/sdk/`, templates) keep
 their own styles.
+
+### Relay Max: five items
+
+Relay Max ([ONE-SCREEN.md](ONE-SCREEN.md)) has five items for everyone who signs in (`SHELL_NAV_MAX`):
+**Studio** (`/`), **Shows** (`/studio/#/shows`), **Library** (`/library`), **Reports** (`/reports`)
+and **Settings** (`/settings`). Its answer differs from Relay Pro's in this:
+
+- An item of `nav` can have `covers`: the other addresses it is marked on, each with everything
+  under it. `/status`, `/chat`, `/obs` and `/studio/#/live` are the Studio's. `shellCurrent`
+  (Relay's pages) and `currentOf` (`overlay/src/ui/pro-shell.js`) read it the same way.
+- `files` has the tabs of the Library, which are Media's and more, and `settings` the sections of
+  Settings for this person: the same tabs as Relay Pro's, with Destinations, Accounts, Streaming
+  profiles and My account among them, each with the `group` it is listed under (`shellFiles`,
+  `shellSettings`).
+- `video: { href: "/obs/" }` while video is on, for admins and operators. The Switcher is no item of
+  the menu, so this is how a page knows video is on (`shellHasObs`) and where the Switcher is.
+- `account` is **Account & security** (`/profile`), and `live.home` is `/status`: the old
+  dashboard, which the header's status chip opens.
+- The Studio's item has the id `obs`. The Switcher's own page, built in another repository, draws
+  this menu too and marks the item with that id as the page shown.
+
+**The Library and Settings are made of pages with an address each**, some Relay's and some the
+overlay pages'. Both halves draw the same list beside such a page: the Library's tabs above it, the
+sections of Settings at its left, or behind one button at 900 px and below
+(`relay/web/src/components/SectionFrame.tsx`, `overlay/src/ui/sections.js`; one block of styles in
+both, `section-frame.css` and "SECTIONS" in `overlay/src/ui/styles.css`, compared by
+`overlay/test/ui-sections.test.js`). So there is one header, no page inside a page, and every old
+address is still the page's own. `/library` opens the first tab. The Library's tabs are drawn by what
+draws Media's in Relay Pro (`FileTabs.tsx`, `linkTabs`). A new settings tab is one line in
+`SETTINGS_TABS` and its place in `MAX_SETTINGS_GROUPS`, and both halves list it.
+
+What the overlays need is the section **Overlays** (`/studio/#/settings`), the same page as Relay
+Pro's tab of that name; `/studio/#/settings/users`, `security`, `audit` and `account` say there where
+those settings are. An address with no page says "Page not found" in both halves; in Relay Pro it
+opens the dashboard or Live, as it always did.
 
 ## Settings
 

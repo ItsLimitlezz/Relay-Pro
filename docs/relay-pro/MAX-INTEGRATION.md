@@ -480,7 +480,8 @@ Detail for people: [OBS.md](OBS.md) → In the web UI.
   only what it last read. `relay/shared/server-obs.ts` is the web UI's view of `ObsStatus`
   (`ServerObsStatus`: the same fields without `pid`, the ports and `lastExit`); a test holds the
   server's type assignable to it.
-- **One menu.** The item is in `SHELL_NAV` (`relay/shared/shell.ts`):
+- **One menu.** (As it was built then. Since [ONE-SCREEN.md](ONE-SCREEN.md) Relay Max's menu has no
+  such item: [STUDIO.md](STUDIO.md) → Relay Max: five items.) The item is in `SHELL_NAV` (`relay/shared/shell.ts`):
   `{ id: "obs", label: "CTD OBS", href: "/obs/" }`, after Media and before Chat, for admins and
   operators (`SHELL_OBS_ROLES`, as `obsRoleOf`), only while CTD OBS is on, a full page load.
   Relay's web UI draws it from that file; the Studio from `GET /api/pro/shell`, whose `nav` has it

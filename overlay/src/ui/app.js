@@ -3,10 +3,11 @@
 // route, render(view, ctx), which may return a cleanup function (or a promise of one). A page with
 // edits not saved yet says so (ctx.guardLeave), and leaving it asks first.
 import * as api from './api.js';
-import { confirm, h, holdsFocus, mount, q, toast } from './dom.js';
+import { confirm, empty, h, holdsFocus, mount, pageHead, q, toast } from './dom.js';
 import { setRelayPro } from './names.js';
 import { setSwitcher } from './switcher.js';
 import * as pro from './pro-shell.js';
+import { framePage, sectionsAt } from './sections.js';
 
 const ROUTES = [
   { path: '/login', page: 'auth', fn: 'login', open: true, title: 'Sign in' },
@@ -58,6 +59,7 @@ function match(hashPath) {
 // The page's address in the app, its query too ("/live?show=…&overlay=…", a show's "?tab=lineup"):
 // where signing in again comes back to (auth.js takes it only when it is one of ours).
 const here = () => location.hash.replace(/^#/, '') || '/';
+const routePath = () => here().split('?')[0] || '/';
 
 export function navigate(hash, { replace } = {}) {
   const target = hash.startsWith('#') ? hash : `#${hash}`;
@@ -297,7 +299,20 @@ function setShell(shell, { bare = false } = {}) {
   setRelayPro(Boolean(shell), shell?.brand, shell?.words); // names.js: the pages' own words name one product
   setSwitcher(shell); // switcher.js: Relay Max's "Add to the Switcher", when Relay offers it
   applyPreferences(lookPrefs); // the accent goes with the header
+  syncSections();
   updateShell();
+}
+
+// Relay Max: the sections beside the page shown go with the header too. A page that is still only
+// loading gets its place beside them now, so the first paint has the whole frame; one already drawn
+// keeps its own element, and the next page is framed as it comes (freshView).
+function syncSections() {
+  const view = q('[data-view]');
+  if (!view) return;
+  const framed = view.querySelector(':scope > .sections > .sections-page');
+  const at = sectionsAt(state.shell, routePath());
+  if (at && (framed || (view.childElementCount === 1 && view.firstElementChild.classList.contains('loading-page')))) framePage(view, at, framed ?? h('div', [...view.childNodes]));
+  else if (!at && framed) view.querySelector(':scope > .sections > nav')?.remove();
 }
 
 // The session has answered: is the frame drawn from memory this person's? Signed out, or not
@@ -443,6 +458,13 @@ function context(route, params, seq) {
     setTitle: (t) => { if (alive()) document.title = `${t} · ${productName()}`; },
     // Relay Pro's header is the one shown: the installation's own name and logo are not.
     proShell: Boolean(state.shell),
+    // Its rows of tabs, for the pages that are one with a page of Relay's: Settings, Media. None in
+    // Relay Max, where they are beside the page already (sections.js).
+    tabsOf: (what) => (state.shell?.edition === 'max' ? [] : state.shell?.[what] || []),
+    // Relay Max: what its Settings calls this section, which is the page's title there.
+    sectionName: (id) => (state.shell?.edition === 'max' ? state.shell.settings.find((item) => item.id === id)?.label : undefined),
+    // Relay Max: the page finds there is nothing at this address, and says so. False anywhere else.
+    notFound: (view) => { if (!saysNotFound()) return false; if (alive()) notFound(view); return true; },
     // Edits not saved yet: fn() says what leaving the page now would lose, in words ('' for
     // nothing), and leaving asks first. Returns a function that takes it back; it goes with the page.
     guardLeave: (fn) => {
@@ -514,15 +536,39 @@ function updateShell() {
 // Each page draws in a <main> of its own. A page left while it was still loading (slow requests)
 // draws, when they arrive, into the one it was given, which is out of the document by then: it
 // can't cover the page the user went to, nor leave a console there whose buttons no longer work.
+// In Relay Max a page of the Library or of Settings draws in an element of its own beside their
+// tabs or sections (sections.js), in the same way. → { main, view }: the <main>, and what the page
+// draws in (the same element, but for such a page).
 function freshView() {
   const old = q('[data-view]');
-  if (!old) return undefined;
-  const view = old.cloneNode(false); // id, data-view, tabindex: the skip link and styles still find it
-  view.className = 'main';
+  if (!old) return {};
+  const main = old.cloneNode(false); // id, data-view, tabindex: the skip link and styles still find it
+  main.className = 'main';
   // As index.html has it: the words, and under Relay Pro's header its spinner (styles.css).
-  view.append(h('p.loading.loading-page', h('span.loading-ring', { 'aria-hidden': 'true' }), h('span.loading-words', 'Loading…')));
-  old.replaceWith(view);
-  return view;
+  const loading = h('p.loading.loading-page', h('span.loading-ring', { 'aria-hidden': 'true' }), h('span.loading-words', 'Loading…'));
+  const at = sectionsAt(state.shell, routePath());
+  if (at) {
+    // From one section to the next the list stays scrolled as it was.
+    const top = old.querySelector(':scope > .sections > nav')?.scrollTop ?? 0;
+    const view = framePage(main, at, h('div', loading));
+    old.replaceWith(main);
+    view.previousElementSibling.scrollTop = top;
+    return { main, view };
+  }
+  main.append(loading);
+  old.replaceWith(main);
+  return { main, view: main };
+}
+
+// Relay Max: an address with no page says so, with the way to the Studio, as Relay's own pages do
+// (relay/web/src/pages/NotFoundPage.tsx). Relay Pro and the Studio on its own open Live for one, as
+// they always did.
+const saysNotFound = () => Boolean(state.session && state.shell?.edition === 'max');
+function notFound(view) {
+  document.title = `Page not found · ${productName()}`;
+  mount(view,
+    pageHead('Page not found'),
+    empty('There is nothing at this address', 'It may have been mistyped, or the link to it is wrong.', h('a.btn.primary', { href: '/' }, 'Open the Studio')));
 }
 
 function closeNav() {
@@ -534,7 +580,7 @@ function closeNav() {
 async function render() {
   const seq = ++state.seq;
   dropGuards(); // the page left, its edits with it
-  const view = freshView();
+  const { main, view } = freshView();
   if (!view) return;
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/';
   closeNav();
@@ -546,6 +592,13 @@ async function render() {
   if (seq !== state.seq) return;
 
   let found = match(path);
+  if (!found && saysNotFound()) {
+    updateShell();
+    notFound(view);
+    window.scrollTo(0, 0);
+    main.focus({ preventScroll: true });
+    return;
+  }
   if (!found) {
     navigate(state.session ? '/live' : '/login', { replace: true });
     return;
@@ -589,7 +642,7 @@ async function render() {
   // A new page starts at its top, and a screen reader starts reading it (unless it focused a field,
   // or the user already pressed one of its buttons, busy now, before it finished loading).
   window.scrollTo(0, 0);
-  if (!holdsFocus(view)) view.focus({ preventScroll: true });
+  if (!holdsFocus(view)) main.focus({ preventScroll: true });
 }
 
 function wireShell() {

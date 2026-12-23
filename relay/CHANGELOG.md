@@ -14,7 +14,8 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
 - **The first-start guide.** A new Relay Max opens with a short guide in place of an empty page: a
   template for the first overlay, the first camera (it waits until the picture arrives), where the show
   goes. It ends in a scene with the camera and the overlay in it. Every step can be skipped, and
-  Settings opens it again. A server that was already set up before this update doesn't show it by itself.
+  Settings › General opens it again. A server that was already set up before this update doesn't show it by itself.
+- **Add to scene** beside each camera in the Studio puts it into the scene on Preview.
 
 ### Changed
 - **Relay Max names only itself.** No page, message, tooltip or example names OBS, CTD Relay,
@@ -22,6 +23,35 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
   addresses are ones nobody has. The OBS dock is the **live panel** there.
 - **An authenticator app added from now on** lists a Relay Max account under "Relay Max", where it said
   "CTD Relay". Codes set up before keep working.
+
+**Relay Max: five menu items and one Settings.** No API revision, no database schema change. Relay
+Pro is unchanged.
+
+### Changed
+- **The menu is Studio, Shows, Library, Reports and Settings,** the same on every page, for everyone.
+- **The dashboard is at `/status`,** opened from the status chip in the header. The first page is the
+  Studio.
+- **The Library** has Overlays, Templates, Media, Assets and Recordings as tabs of one page.
+- **There is one Settings.** Its sections, in a list beside the page, include Destinations, Accounts,
+  Streaming profiles, Overlays, Connections and My account. Someone who is not an admin has a
+  Settings too, with the sections that are theirs.
+- **Every old address still opens its page.** An address with no page now says so and leads to the
+  Studio.
+
+**One app, not two side by side.** No API revision, no database schema change.
+
+### Changed
+- **One Settings page.** What the overlays need is two of its tabs, Overlays and Connections, in the
+  same row as the rest, instead of links to other pages with their own title and tabs. An operator
+  has those two, under Settings in the menu under their name.
+- **One place for files.** Assets is a tab of Media ("For overlays", "For OBS") while overlays are
+  on; its address is what it was.
+- **The menu is in the order of a show**: Dashboard, Live, Chat, Shows, Overlays, Templates, Media,
+  Destinations, Accounts, Reports, Settings, My account.
+- **The Dashboard lists the shows** of the profile on screen, with a way to each.
+
+### Added
+- `GET /api/pro/shell` also says the tabs of those two pages (`settings`, `files`).
 
 **The header stays between pages.** No API revision, no database schema change.
 

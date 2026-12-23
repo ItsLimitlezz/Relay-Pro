@@ -167,7 +167,7 @@ test('a new profile shows up by itself and can be bound; a deleted one is report
     platforms: [],
   });
   await until(() => get().info.profiles.length === 3, 5000, 'the new profile');
-  assert.ok(ms.requests.slice(n).some((r) => r.path === '/api/v1/status' && r.query.profile === 'p-club'), 'its status read');
+  await until(() => ms.requests.slice(n).some((r) => r.path === '/api/v1/status' && r.query.profile === 'p-club'), 5000, 'its status read');
   await until(() => get().feeds?.some((f) => f.profile === 'p-club' && f.state['viewers.youtube'] === 7), 5000, 'its viewers');
   const h = (await api('GET', '/system/health')).body.connections.find((c) => c.id === conn.id);
   assert.deepEqual(h.profiles.map((p) => p.name), ['Miami or Bust', 'DPRTMNT', 'Club']);

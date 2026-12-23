@@ -241,18 +241,38 @@ In Relay Max an overlay goes on stream with one click. Nobody copies a URL, and 
 - When video is not running, or the person may not use the Switcher, the page says so in Relay's
   own sentence and nothing is added.
 
-The routes (a signed-in web session; the POST with its CSRF token; never cached; `404` in Relay
+**In the Studio's right column** (tab **Overlays**, `relay/web/src/components/desk/DeskSide.tsx`)
+each overlay says whether it is on air in the scene that is on air, with one button: **Show** puts
+it there (and adds it to the scene first when it isn't in it), **Hide** takes it off air and leaves
+it in the scene. **Overlay from a template** makes a new one: a template, a name, and it is made and
+on air. An overlay that can't draw says why in words. What somebody else changes, in the Switcher or
+in another browser, shows within a few seconds.
+
+The routes (a signed-in web session; the POSTs with its CSRF token; never cached; `404` in Relay
 Pro; `403` for a role that is neither admin nor operator):
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/system/video/overlays` | `{ overlays: [{ id, name, width, height, updatedAt }] }`: the Studio's overlays as this person may read them. No URL and no key. `updatedAt` is always `null` today (the Studio keeps no such time). `width` and `height` are the landscape canvas' and `null` when the template names none |
+| `GET /api/system/video/overlays` | `{ overlays: [{ id, name, width, height, updatedAt, onProgram, problem }], scene, videoProblem }`: the Studio's overlays as this person may read them. No URL and no key. `updatedAt` is always `null` today (the Studio keeps no such time). `width` and `height` are the landscape canvas' and `null` when the template names none |
 | `POST /api/system/video/overlays/:id/add` | Body `{ "scene"?: "<a scene's name>" }` and nothing else (anything more is `400 invalid`). Without `scene`: the scene that is on air. `200 { result: "added" \| "already", scene, source }`, `source` being the source's name in the engine |
+| `POST /api/system/video/overlays/:id/show` | No body. Puts it on air in the scene that is on air. `200 { result: "added" \| "shown" \| "already", scene, source }`: it was not in the scene, it was there and hidden, it was on air |
+| `POST /api/system/video/overlays/:id/hide` | No body. Hides it in that scene; it stays in it. `200 { result: "hidden" \| "already", scene, source }`. Works while the Studio's overlay half is down, and for an overlay that was deleted |
+| `GET /api/system/video/overlays/templates` | `{ templates: [{ id, name, description, preview }] }`: what a new overlay can be made from. `preview` is a picture's path on this origin, or `null` |
+| `POST /api/system/video/overlays` | Body `{ "template": "<id>", "name": "<what the person typed>" }`. Makes the overlay in the Studio as the person who asked, then shows it. `201 { overlay: { id, name }, shown, problem }`; when it was made but is not on air, `shown` is `null` and `problem` says why |
 
-What the POST answers when it adds nothing: `404 overlay_not_found` (no overlay with that id; a
+In the list, `onProgram` is `on-air`, `hidden` (in the scene, not visible), `absent`, `not-drawing`
+(only as a source made by hand from the overlay's public address, which can't be relied on to draw
+in the engine; showing it puts Relay's own in and hides that one), or `null` when video could not be
+asked: then `videoProblem` says why, and the list answers all the same. `scene` is the scene that is
+on air. `problem` is why the overlay can't draw (its template is missing or can't be used), else
+`null`. An overlay inside a group or a nested scene is not seen as being in the scene.
+
+What the POSTs answer when they change nothing: `404 overlay_not_found` (no overlay with that id; a
 name in place of the id is not taken), `404 scene_not_found` (the engine lists no scene with that
 name), `409 overlay_no_page`, `503 studio_unavailable`, `503 obs_unavailable` (video is not
-running), `502 obs_refused`. Each with one sentence for a person in `error`.
+running), `502 obs_refused`, `409 no_program_scene`, `409 overlay_cannot_draw`; for a new one also
+`400 invalid_name`, `404 template_not_found`, `409 name_taken`, `502 overlay_not_made`. Each with one
+sentence for a person in `error`.
 
 How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
 
@@ -272,6 +292,9 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   `height`) or `CreateSceneItem`, and `SetSceneItemIndex` to put it on top. Every request is
   written in Relay's code; nothing from the browser is part of one except the scene's name, and
   only after the engine's own list had it.
+- **The list is read over one connection that is kept** (`obs-kept.ts`) while somebody has the page
+  open, and closed 20 seconds after the last read: the engine writes two lines in its log for every
+  connection, and the list is asked every few seconds. Changes use a connection of their own.
 - **Relay marks each source it makes** with the overlay's id in the source's own settings:
   `relay_overlay_id`. By that mark it finds the source again. The source is named
   `Overlay: <the overlay's name>` (with ` 2`, ` 3` … when that name is taken).
@@ -312,6 +335,29 @@ the real Overlay as the Studio, a pretend engine behind `api/obs-fake`), `shell.
 `relay/server/src/api/obs-builtin.test.ts`, and for the Studio's side
 `overlay/test/ui-switcher-add.test.js` (Chromium) and `overlay/test/relay-max-share.test.js`.
 
+## The Studio's scenes, screens and sound
+
+Relay Max's page `/` ([ONE-SCREEN.md](ONE-SCREEN.md)) works the engine through Relay's own routes
+under `/api/system/desk` (shapes and list: `relay/shared/desk.ts`), for admins and operators; a Relay
+without the engine answers 404. The browser never speaks to the engine for it.
+
+- **One connection.** Relay opens one loopback obs-websocket connection when the page first asks and
+  closes it 20 s after the last question (`studio/desk-link.ts`). Over it the engine says what
+  changed and how loud each source is. The page asks for the state once a second and for the meters
+  four times a second; both are answered from memory, so what someone changes in the Switcher shows
+  without a reload and an idle page costs the engine next to nothing. Pictures of the scenes are
+  taken at most once a second each, for everyone who looks.
+- **Preview** is Relay's own choice, the same for everyone, while the engine's two-screen mode is
+  off (as it comes): a change to the scene on Program then shows at once. With that mode on (set in
+  the Switcher) the engine's Preview is used, and the page says that changes wait for the next take.
+  After a take the two screens change places.
+- **What is added** is made hidden, put in its place, then shown. A camera is the Extra feed's source
+  under the feed's name, over the whole picture and behind the overlays; the same camera or file in a
+  second scene is the same source. An overlay goes through the route of the section above.
+- **What a person reads** are names they gave (`studio/desk-names.ts`); no answer, log line or audit
+  entry holds an address, a path or a key. Audit: `obs.scene`, `obs.preview`, `obs.take`,
+  `obs.source`, `obs.sound` (one entry when a slider comes to rest).
+
 ## Recordings
 
 What Record has recorded is on the **Recordings** page (`/recordings`), for admins and operators
@@ -322,8 +368,8 @@ What Record has recorded is on the **Recordings** page (`/recordings`), for admi
   is marked and has neither, until the recording is stopped.
 - **The disk:** how much is free of how much. Under 8 GiB free (about three hours of a 6,000 kbps
   recording) the page warns: a recording stops when the disk is full.
-- **Where it is reached from:** the **Library**'s Recordings tab ([ONE-SCREEN.md](ONE-SCREEN.md)) and
-  the Recording row at `/status`. The address `/recordings` keeps opening it.
+- **Where it is reached from:** the Library, whose Recordings tab it is ([ONE-SCREEN.md](ONE-SCREEN.md)),
+  and the Recording row at `/status` ("Recordings"). The address `/recordings` keeps opening it.
 - **The routes** (`relay/server/src/http/routes/system-recordings.ts`; `404` in Relay Pro):
   `GET /api/system/recordings` (anyone signed in), `GET /api/system/recordings/<name>` (anyone
   signed in; one byte range, so a download resumes), `DELETE /api/system/recordings/<name>`
@@ -815,9 +861,9 @@ In the code: `serverObsFeeds(services, profileId)` and `serverObsFeedChanged(ser
   and the engine's settings (Settings › Video, above). No switch to run or stop it.
 - Dashboard: no card for the engine (the Video chip, and Settings › Health and logs). The input
   cards of the profile it feeds say where their picture comes from (The feed cards, above).
-- Navigation: a **CTD OBS** item in the one menu (`shared/shell.ts`, so the Studio's header has it
-  too, from `GET /api/pro/shell`): after Media and before Chat, for admins and operators, a full
-  page load to `/obs/`, while CTD OBS is on ([STUDIO.md](STUDIO.md) → One interface).
+- Navigation: the Switcher is no item of the menu. Its page is at `/obs/`, for admins and operators,
+  and belongs to the Studio, whose item is marked there; `GET /api/pro/shell` says where it is while
+  video is on (`video`: [STUDIO.md](STUDIO.md) → Relay Max: five items).
 
 What each state says (`web/src/state/server-obs.ts`):
 

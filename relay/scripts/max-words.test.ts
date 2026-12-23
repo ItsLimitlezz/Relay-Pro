@@ -39,8 +39,8 @@ const PRO_ONLY: Readonly<Record<string, readonly string[]>> = {
 const ALLOWED: readonly { file: string; text: RegExp; why: string }[] = [
   { file: 'shared/shell.ts', text: /^Relay Pro$/, why: "the other product's name; PRODUCT_NAME picks" },
   { file: 'shared/types.ts', text: /OBS/, why: 'why a permission is sensitive, in Relay Pro; Relay Max has its own (ScopeUpgradesCard)' },
-  { file: 'web/src/pages/SettingsPage.tsx', text: /^Server, security, OBS/, why: 'SETTINGS_INTRO.pro' },
-  { file: 'web/src/pages/settings/settings-helpers.ts', text: /^OBS setup$/, why: 'the tab is Relay Pro only (settingsTabs)' },
+  { file: 'web/src/pages/SettingsPage.tsx', text: /^What is set once: the server, OBS/, why: 'SETTINGS_INTRO: only Relay Pro’s page has such a line' },
+  { file: 'shared/shell.ts', text: /^(OBS setup|For OBS)$/, why: 'tabs of Relay Pro only (settingsTabsOf, shellFiles)' },
   { file: 'server/src/platforms/*/index.ts', text: /./, why: 'the platforms describe themselves in Relay Pro’s words; platforms/max-words.test.ts checks what Relay Max sends' },
   { file: 'server/src/platforms/instagram/chat.ts', text: /^CTD Relay chat test/, why: 'TEST_COMMENT; Relay Max posts TEST_COMMENT_MAX' },
   { file: 'server/src/security/totp.ts', text: /^CTD Relay$/, why: 'TOTP_ISSUER, asked for in Relay Pro only' },

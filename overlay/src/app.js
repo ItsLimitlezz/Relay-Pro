@@ -49,7 +49,7 @@ import { templateRoutes } from './templates/api.js';
 import { createTemplateListing } from './templates/listing.js';
 import { createGithub, githubRoutes } from './templates/github.js';
 import { createTemplateSources } from './templates/sources.js';
-import { relayName, setProductName } from './product.js';
+import { productName, productNamed, relayName, setProductName } from './product.js';
 import { VERSION } from './version.js';
 
 // code: 'locked' when another process holds the data directory, else 'startup'.
@@ -425,8 +425,9 @@ export function shareBase(config, { scheme, port }) {
 
 // The local network address of shareBase: { url } or { problem }.
 function localBase(config, { scheme, port, publicHost }) {
+  const platform = productNamed() ? productName() : 'This platform';
   if (config.exposure === 'local') {
-    return { problem: 'This platform answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can\'t open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine\'s address (like 192.0.2.50:4850).' };
+    return { problem: `${platform} answers on this computer only (SKP_EXPOSURE=local), so OBS on another machine can't open its overlays: set SKP_EXPOSURE=lan and SKP_HOSTS to this machine's address (like 192.0.2.50:4850).` };
   }
   const hosts = config.hosts || [];
   const first = hosts.find((h) => {
@@ -436,7 +437,7 @@ function localBase(config, { scheme, port, publicHost }) {
   if (!first) {
     return { problem: hosts.length
       ? 'SKP_HOSTS names no address on the local network (a public one is never shared over plain http://): add this machine\'s LAN address (like 192.0.2.50:4850).'
-      : 'This platform doesn\'t know the address the network reaches it at: set SKP_HOSTS to it (like 192.0.2.50:4850), or SKP_PUBLIC_URL.' };
+      : `${platform} doesn't know the address the network reaches it at: set SKP_HOSTS to it (like 192.0.2.50:4850), or SKP_PUBLIC_URL.` };
   }
   const withPort = /:\d+$/.test(first) && !first.endsWith(']') ? first : `${first}:${port}`;
   const bare = (scheme === 'https' && withPort.endsWith(':443')) || (scheme === 'http' && withPort.endsWith(':80')) ? withPort.replace(/:\d+$/, '') : withPort;

@@ -1,5 +1,5 @@
 // Playwright UI test of Relay Max's words (docs/relay-pro/ONE-SCREEN.md: "Every word is checked"):
-// every page of the web UI and every Settings tab, as an admin and as an operator, read the way a
+// every page of the web UI and every section of Settings, as an admin and as an operator, read the way a
 // person reads them. Nothing on them names the engine, the two products Relay Max is made of, a
 // plugin, or an address that could be somebody's own (FORBIDDEN, scripts/max-words-scan.ts).
 //
@@ -13,7 +13,6 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FORBIDDEN } from '../../../../scripts/max-words-scan.js';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
 import type { Role } from '../../../../shared/types.js';
 import { wordsFor } from '../../../../shared/words.js';
@@ -21,7 +20,7 @@ import { loadConfig } from '../../config.js';
 import { closeAppDatabase, createServices } from '../../main.js';
 import type { AppServices } from '../../services.js';
 import { buildApp } from '../app.js';
-import { bundleWebUi } from './web-ui-test-helpers.js';
+import { bundleWebUi, forbiddenOn } from './web-ui-test-helpers.js';
 
 const PAGES = ['/', '/status', '/library', '/recordings', '/chat', '/reports', '/destinations', '/accounts', '/assets', '/profiles', '/profile'];
 
@@ -69,21 +68,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Ev
     return context.newPage();
   }
 
-  /** Every word on the page: what is shown, closed parts included, and what a pointer or a screen reader gets. */
-  const words = async (page: Page): Promise<string[]> =>
-    (await page.evaluate(
-      `[document.title,
-        ...[...document.querySelectorAll('body, details, dialog')].map((e) => e.innerText + '\\n' + [...e.querySelectorAll('details:not([open])')].map((d) => d.textContent).join('\\n')),
-        ...[...document.querySelectorAll('[aria-label],[title],[placeholder],[alt]')].flatMap((e) => ['aria-label', 'title', 'placeholder', 'alt'].map((a) => e.getAttribute(a) || ''))].join('\\n').split('\\n')`,
-    )) as string[];
-
   async function clean(page: Page, where: string): Promise<void> {
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
-    const bad = [...new Set((await words(page)).map((line) => line.trim()).filter((line) => FORBIDDEN.test(line)))];
-    expect([where, bad]).toEqual([where, []]);
+    expect([where, await forbiddenOn(page)]).toEqual([where, []]);
   }
 
-  it('an admin: every page and every Settings tab', async () => {
+  it('an admin: every page and every section of Settings', async () => {
     const page = await signIn('admin');
     for (const address of PAGES) {
       await page.goto(`${base}${address}`);
@@ -91,12 +81,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Ev
       await clean(page, address);
     }
     await page.goto(`${base}/settings`);
-    const tabs = page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
-    await tabs.first().waitFor();
-    const names = (await tabs.allTextContents()).map((name) => name.trim());
-    expect(names.length).toBeGreaterThanOrEqual(12);
+    const sections = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link');
+    await sections.first().waitFor();
+    const names = (await sections.allTextContents()).map((name) => name.trim());
+    expect(names.length).toBeGreaterThanOrEqual(15);
     for (const name of names) {
-      await tabs.filter({ hasText: new RegExp(`^${name}$`) }).click();
+      await sections.filter({ hasText: new RegExp(`^${name}$`) }).click();
       await clean(page, `Settings › ${name}`);
     }
   }, 120_000);

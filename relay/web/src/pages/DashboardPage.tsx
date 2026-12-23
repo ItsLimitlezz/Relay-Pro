@@ -26,6 +26,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { EmptyState } from '../components/EmptyState';
 import { FeedThumbnail } from '../components/FeedThumbnail';
 import { GuestFeedsCard } from '../components/GuestFeedsCard';
+import { ShowsCard } from '../components/ShowsCard';
 import { IS_MAX } from '../edition';
 import { SWITCHER, VIDEO, VIDEO_CAP } from '@shared/words';
 import { ROUTE_POLL_MS, usePoll } from '../components/GuestRoutes';
@@ -99,7 +100,7 @@ export function blockedLabel(block: DestinationBlock): string {
   if (block.reason === 'feed-video-codec') return `Blocked: ${codecLabel(block.codec ?? 'unknown')} feed`;
   return 'Blocked: no AAC audio';
 }
-const BANDWIDTH_TEST_TITLE =
+export const BANDWIDTH_TEST_TITLE =
   'This destination has "Bandwidth test" on: Twitch receives the video but nobody sees it and the channel stays offline. Turn it off in Destinations for a real stream.';
 // Every phase except these counts towards "N of M": 'idle' and 'waiting-for-feed' are enabled
 // destinations that are not sending yet, 'disabled' is off or skipped by test mode.
@@ -141,6 +142,7 @@ export default function DashboardPage() {
         {testMode && <TestModeBanner plan={plan} running={running} loadError={dests.data ? null : dests.error} />}
         <IssuesStrip issues={issues} />
         <StatusCard session={session} />
+        <ShowsCard profileId={profileId} />
         <FeedsRow feeds={session?.feeds ?? null} issues={issues} linked={session?.linkedToServerObs ?? NO_LINKED} live={!!session && session.status !== 'offline'} />
         <GuestFeedsCard profileId={profileId} isAdmin={isAdmin} />
         <TitleCard session={session} destinations={dests.data ?? []} />
@@ -167,7 +169,7 @@ export default function DashboardPage() {
  * Platform info (test-mode support) and, for admins, accounts (Facebook Page vs profile), loaded only
  * while test mode is on.
  */
-function useTestModeInfo(enabled: boolean, isAdmin: boolean, profileId: string): Pick<TestModeContext, 'platforms' | 'accounts'> {
+export function useTestModeInfo(enabled: boolean, isAdmin: boolean, profileId: string): Pick<TestModeContext, 'platforms' | 'accounts'> {
   const accountsVersion = useAccountsVersion();
   const platforms = useApi(() => (enabled ? api.platforms() : Promise.resolve(null)), [enabled]);
   const accounts = useApi(
@@ -322,7 +324,8 @@ export function AutoGoLiveConfirm({ name, busy, onConfirm, onCancel }: { name: s
   );
 }
 
-export function StatusCard({ session }: { session: SessionState | null }) {
+/** `bar` (Relay Max, the Studio): one row with Record in it, without auto go-live and the alert switch, which stay on the status page. */
+export function StatusCard({ session, bar = false }: { session: SessionState | null; bar?: boolean }) {
   const actions = useLiveActions();
   const profileId = useProfileId();
   const [busy, setBusy] = useState<SessionAction | null>(null);
@@ -371,7 +374,7 @@ export function StatusCard({ session }: { session: SessionState | null }) {
   const running = session.status !== 'offline';
   const viewers = totalViewers(session.destinations);
   return (
-    <Card className={cx('status-card', `is-${session.status}`, testMode && 'is-test')} aria-label="Stream status">
+    <Card className={cx('status-card', `is-${session.status}`, testMode && 'is-test', bar && 'is-bar')} aria-label="Stream status">
       <div className="status-row">
         <div className="status-main">
           <StatusDot tone={ui.tone} pulse={ui.pulse} />
@@ -436,13 +439,15 @@ export function StatusCard({ session }: { session: SessionState | null }) {
         </div>
       </div>
       {/* Relay Max, the profile the Switcher feeds: its recording, next to Go live. */}
-      {fed && <RecordControl />}
-      <div className="status-auto status-toggles">
-        <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive, session.autoGoLiveWaits === true)} inline>
-          <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
-        </Field>
-        <AlertToggle help="Sound + notification in this browser when a platform ends the live" />
-      </div>
+      {(fed || bar) && <RecordControl />}
+      {!bar && (
+        <div className="status-auto status-toggles">
+          <Field label="Auto go-live" help={autoGoLiveHelp(fed, session.autoGoLive, session.autoGoLiveWaits === true)} inline>
+            <Toggle checked={session.autoGoLive} busy={busy === 'auto'} onChange={setAuto} />
+          </Field>
+          <AlertToggle help="Sound + notification in this browser when a platform ends the live" />
+        </div>
+      )}
       {askAuto && !session.autoGoLive && (
         <AutoGoLiveConfirm name={profileName} busy={busy === 'auto'} onConfirm={() => void run('auto', () => api.setAutoGoLive(true, profileId, true))} onCancel={() => setAskAuto(false)} />
       )}

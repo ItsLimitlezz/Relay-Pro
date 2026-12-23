@@ -132,8 +132,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   }
   type Tab = Awaited<ReturnType<typeof signedIn>>;
 
+  /** The dashboard: Relay Max has it at /status (the Studio is at /). */
   const dashboard = async (t: Tab) => {
-    await t.page.goto(base);
+    await t.page.goto(`${base}/status`);
     await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
   };
   const menu = (page: Page) => page.locator('#main-nav a.nav-link').allTextContents();
@@ -157,7 +158,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   it('off (RELAY_PRO_OBS=0): nothing of it on any page, nothing asked for it; Settings › Video asks once and says why', async () => {
     const t = await signedIn('admin');
     await dashboard(t);
-    expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), false).map((i) => i.label));
+    expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), 'max').map((i) => i.label));
     expect(await menu(t.page)).not.toContain('Switcher');
     expect(await card(t.page).count()).toBe(0);
     expect(await t.page.locator('#server-obs-card-title').count()).toBe(0);
@@ -167,7 +168,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
 
     // A minute on the dashboard, then on two other pages: not one request for it.
     await t.pass(60_000);
-    for (const label of ['Chat', 'Reports']) {
+    for (const label of ['Reports', 'Settings']) {
       await t.page.locator('#main-nav').getByRole('link', { name: label, exact: true }).click();
       await t.pass(30_000);
     }
@@ -175,30 +176,25 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.asked.filter((r) => r.path.startsWith(OBS_STATUS))).toEqual([]);
 
     // Settings › Video says why it is off and the way back: the one read that asks whether it is on, and no more.
-    // There is no switch to turn it on with, and no OBS setup tab.
+    // There is no switch to turn it on with, and no OBS setup section.
     await t.page.goto(`${base}/settings?tab=video`);
     await t.page.getByText('Video is switched off for this server: RELAY_PRO_OBS=0 is set in its environment.').waitFor();
     expect(await t.page.getByRole('switch').count()).toBe(0);
     expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
-    expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
+    expect(await t.page.getByRole('link', { name: 'OBS setup' }).count()).toBe(0);
     await t.pass(120_000);
     expect(t.reads()).toBe(1);
     expect(await menu(t.page)).not.toContain('Switcher');
     expect(t.errors).toEqual([]);
   }, 120_000);
 
-  it('switched on: the menu has it; the status is read every 5 s on every page (the Video chip), not while the tab is hidden', async () => {
+  it('switched on: the menu is the same; the status is read every 5 s on every page (the Video chip), not while the tab is hidden', async () => {
     const t = await signedIn('admin');
     await obs.setEnabled(true);
     await t.page.goto(`${base}/settings?tab=video`);
     await t.page.getByRole('button', { name: 'Restart video' }).waitFor();
-    // One menu: the item is a page load to /obs/ (a plain link, not one of this app's routes), in its place.
-    await expect.poll(() => menu(t.page)).toEqual(shellNav('admin', studioOn(), true).map((i) => i.label));
-    const item = t.page.locator('#main-nav a.nav-link', { hasText: 'Switcher' });
-    expect(await item.getAttribute('href')).toBe('/obs/');
-    const labels = await menu(t.page);
-    expect(labels[labels.indexOf('Switcher') + 1]).toBe('Chat');
-    if (studioOn()) expect(labels[labels.indexOf('Switcher') - 1]).toBe('Media');
+    // The menu is the same with video on as with it off.
+    await expect.poll(() => menu(t.page)).toEqual(shellNav('admin', studioOn(), 'max').map((i) => i.label));
 
     await waitFor(() => obs.status().state === 'running', 20_000, 'the stand-in CTD OBS to run');
     await t.pass(5000);
@@ -221,12 +217,12 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     expect(t.reads() - before).toBe(3);
     // Every page has the Video chip in its header, so every page reads the status while video is
     // on: still one request each 5 s for the whole page, whatever else on it shows the status.
-    await t.page.locator('#main-nav').getByRole('link', { name: 'Chat', exact: true }).click();
+    await t.page.locator('#main-nav').getByRole('link', { name: 'Reports', exact: true }).click();
     await t.settled();
     before = t.reads();
     await t.pass(60_000);
     expect(t.reads() - before).toBe(12);
-    expect(await menu(t.page)).toContain('Switcher');
+    expect(await menu(t.page)).toEqual(shellNav('admin', studioOn(), 'max').map((i) => i.label));
     expect(await chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
     expect(await chip(t.page).getAttribute('href')).toBe('/settings?tab=health'); // an admin's way to the rest
     expect(t.errors).toEqual([]);
@@ -390,20 +386,18 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const rows = (page: Page) => page.locator('[data-testid="recording-row"]');
     const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 
-    // An operator: the menu's item, the list, Download, no Delete.
+    // An operator: the Library's tab, the list, Download, no Delete.
     const op = await signedIn('operator');
     await dashboard(op);
     // The Recording row on the dashboard leads here too.
     expect(await op.page.locator('[data-testid="record-control"]').getByRole('link', { name: 'Recordings' }).getAttribute('href')).toBe('/recordings');
-    // Not in the main menu (it fills its row as it is); in the account menu, for both roles.
-    expect(await op.page.locator('#main-nav').getByRole('link', { name: 'Recordings' }).count()).toBe(0);
-    await op.page.locator('.user-menu [aria-haspopup="menu"]').click();
-    expect(await op.page.getByRole('menuitem', { name: 'Recordings' }).getAttribute('href')).toBe('/recordings');
-    await op.page.keyboard.press('Escape');
     await op.page.locator('[data-testid="record-control"]').getByRole('link', { name: 'Recordings' }).click();
     await rows(op.page).first().waitFor({ timeout: 20_000 });
     expect(new URL(op.page.url()).pathname).toBe('/recordings');
     expect(await op.page.getByRole('heading', { level: 1, name: 'Recordings' }).count()).toBe(1);
+    // It is a tab of the Library.
+    expect(await op.page.locator('#main-nav a[aria-current="page"]').textContent()).toBe('Library');
+    expect(await op.page.locator('.sections-library .tabs a[aria-current="page"]').textContent()).toBe('Recordings');
     const big = (await row(op.page, '2026-12-18 02-00-00.mkv').innerText()).replace(/\s+/g, ' ');
     expect(big).toContain('1:02:03');
     expect(big).toContain('3 GB');
@@ -487,11 +481,11 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
   it('an operator has the chip and the menu item, with no card and no Restart; a problem the engine reports is one word on the chip and said in words to an admin', async () => {
     const t = await signedIn('operator');
     await dashboard(t);
-    // An operator has the chip (a status, not a link: Settings is the admins') and the menu item.
+    // An operator has the chip (a status, not a link: that section of Settings is the admins') and the same menu.
     await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
     expect(await chip(t.page).getAttribute('href')).toBeNull();
     expect(await chip(t.page).getAttribute('role')).toBe('status');
-    expect(await menu(t.page)).toEqual(shellNav('operator', studioOn(), true).map((i) => i.label));
+    expect(await menu(t.page)).toEqual(shellNav('operator', studioOn(), 'max').map((i) => i.label));
     expect(await card(t.page).count()).toBe(0);
     expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
     const admin = await signedIn('admin');
@@ -576,9 +570,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     await expect.poll(() => chip(t.page).getAttribute('aria-label')).toBe('Video: Running');
     expect(await statusHeight()).toBe(before);
 
-    // Every time the menu was drawn it was the whole menu, CTD OBS in it.
+    // Every time the menu was drawn it was the whole menu.
     const menus = await t.js<string[]>('[...new Set(window.__menus)]');
-    expect(menus).toEqual([shellNav('admin', studioOn(), true).map((i) => i.label).join('|')]);
+    expect(menus).toEqual([shellNav('admin', studioOn(), 'max').map((i) => i.label).join('|')]);
 
     // 1280 px: every item on one row, nothing cut off or scrolled sideways.
     const row = await t.js<{ rows: number; fits: boolean; right: number; width: number; sideways: boolean }>(`(() => {
@@ -791,8 +785,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const form = t.page.getByRole('form', { name: 'Video settings' });
     await form.waitFor();
     // The tab is Video, where Relay Pro has OBS setup; nothing here is about an OBS on a person's computer.
-    expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).getAttribute('aria-selected')).toBe('true');
-    expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
+    expect(await t.page.locator('.sections-list a[aria-current="page"]').textContent()).toBe('Video');
+    expect(await t.page.getByRole('link', { name: 'OBS setup' }).count()).toBe(0);
     expect(await t.page.locator('[data-testid="video-fed-profile"]').innerText()).toMatch(/^The Switcher feeds .+’s landscape and vertical inputs\.$/);
     expect(await t.page.getByRole('switch', { name: /Run video/ }).count()).toBe(0);
     const save = form.getByRole('button', { name: 'Save' });
@@ -982,8 +976,8 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
       expect(await t.page.getByRole('link', { name: 'Open Settings' }).count()).toBe(0);
       expect(await t.page.getByRole('button', { name: 'Restart video' }).count()).toBe(0);
       expect(new URL(t.page.url()).pathname).toBe('/obs/'); // the address is not rewritten
-      // Switched off, the menu has no Switcher item (it is there while video is on).
-      expect(await t.page.locator('#main-nav a.nav-link[aria-current="page"]').count()).toBe(0);
+      // It is the Studio's: that item of the menu is marked.
+      expect(await t.page.locator('#main-nav a.nav-link[aria-current="page"]').allTextContents()).toEqual(['Studio']);
       expect(await t.js<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true);
       expect((await t.page.locator('main, #root').first().innerText()).match(/CTD OBS/)).toBeNull();
       await shot(t.page, `max-${name}-switcher-off`);
@@ -1016,8 +1010,6 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('CT
     const said = await down.page.locator('.switcher-wait').innerText();
     expect(said).toContain('Stopped by an administrator. Restart video to run it again.');
     expect(said).toContain('A show the Switcher feeds has no picture until video is back.');
-    // The menu's Switcher item is the page shown.
-    await expect.poll(() => down.page.locator('#main-nav a.nav-link[aria-current="page"]').allTextContents()).toEqual(['Switcher']);
     await shot(down.page, 'max-desktop-switcher-not-running');
     // An operator at the same address: told who can, with no button.
     const opDown = await signedIn('operator', { width: 390, height: 844 });

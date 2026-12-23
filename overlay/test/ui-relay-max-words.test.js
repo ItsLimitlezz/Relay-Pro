@@ -97,20 +97,12 @@ async function walk(relay, page, show, built, descriptions = true) {
   await go('an overlay in a show', '#/overlays/room-h', 'document.querySelector("#role")');
   await go('Templates', '#/templates', 'document.querySelector("[data-view] .tpl-card, [data-view] .grid .card")');
   await go('a template', `#/templates/${CLOCK}`, hasH2('About'));
-  await go('Media', '#/media');
+  await go('Media', '#/media', '/Phone videos/.test(document.querySelector("[data-view]").textContent)');
   await go('Connections', '#/connections', 'document.querySelector("[data-view] article.card dl.kv")');
   await go('the built-in connection', `#/connections/${built.id}`, hasH2('What it feeds now'));
-  await go('Overlay settings', '#/settings', 'document.querySelector("[data-view] [role=tab]")');
-  for (const tab of ['appearance', 'account', 'tokens', 'templates', 'integrations', 'about']) {
-    await go(`Overlay settings, ${tab}`, `#/settings/${tab}`, 'document.querySelector("[data-view] [role=tab]")');
-  }
-  // Users, Security and the audit log are Relay's here: each says where it went.
-  for (const tab of ['users', 'security', 'audit']) {
-    await page.eval(`location.hash = ${JSON.stringify(`#/settings/${tab}`)}`);
-    await new Promise((r) => setTimeout(r, 400));
-    await page.waitFor('document.querySelector("[data-view] h1") && !document.querySelector("[data-view] .loading")', 20000);
-    pages.push([`Overlay settings, ${tab}`, await wordsOn(page)]);
-  }
+  await go('Settings, Overlays', '#/settings', '["about", "templates", "integrations", "appearance", "details"].every((id) => document.querySelector(`[data-part=${id}] section, [data-part=${id}] details`))');
+  // The account, users, security and the audit log are Relay's here: each says where it went.
+  for (const tab of ['account', 'users', 'security', 'audit']) await go(`Settings, ${tab}`, `#/settings/${tab}`, `document.querySelector("[data-part=${tab}] section")`);
   return new Map(pages.map(([where, words]) => [where, own(words)]));
 }
 
@@ -120,7 +112,7 @@ test('the words for what shows the overlays: OBS on its own and in Relay Pro, th
   setRelayPro(false);
   assert.deepEqual(all(), obs, 'CTD Overlay on its own');
   setRelayPro(true, 'Relay Pro');
-  assert.deepEqual(all(), obs, 'Relay Pro: OBS is on the person\'s own computer');
+  assert.deepEqual(all(), [...obs.slice(0, -1), 'Relay Pro'], 'Relay Pro: OBS is on the person\'s own computer');
   setRelayPro(true, 'Relay Max', { switcher: 'Switcher' });
   try {
     assert.deepEqual(all(), ['the Switcher', 'The Switcher', 'Switcher', 'a Switcher', 'a browser source in the Switcher', 'the Switcher', 'Relay Max']);
@@ -185,8 +177,9 @@ test('Relay Max: no page of the Studio says OBS, CTD Relay, CTD Overlay or Relay
   // What they say in its place.
   assert.equal(built.name, 'Relay Max (built in)');
   const connections = pages.get('Connections');
-  assert.match(connections, /Relay Max \(built in\)/);
-  assert.match(connections, /Relay Max · feeds chat, alerts, viewer count, live status, scenes, now playing/);
+  assert.match(connections, /Your streams/, 'its own streams, not the product as something it connects to');
+  assert.doesNotMatch(connections, /built in/);
+  assert.match(connections, /What Relay Max is streaming feeds your overlays by itself/);
   assert.match(connections, /Switcher scene \(landscape\)\s*BRB/);
   assert.match(connections, /Sending video\s*Yes/);
   assert.match(pages.get('Overlays'), /An overlay is a page the Switcher shows over your stream/);
@@ -231,13 +224,15 @@ test('Relay Pro: the same pages keep their words about OBS, and what feeds the o
 
   assert.equal(built.name, 'Relay Pro (built in)');
   const connections = pages.get('Connections');
-  assert.match(connections, /Relay Pro · feeds chat, alerts, viewer count, live status, obs scenes, now playing/);
+  assert.match(connections, /Your streams/);
+  assert.doesNotMatch(connections, /built in/);
+  assert.match(connections, /What Relay Pro is streaming feeds your overlays by itself/);
   assert.match(connections, /OBS scene \(landscape\)\s*BRB/);
   assert.match(connections, /OBS streaming\s*Yes/);
   assert.match(pages.get('Overlays'), /An overlay is a page OBS shows over your stream: a template with your settings, at its own URL\./);
   assert.match(pages.get('Templates'), /A template is a design for your stream\. Pick one, preview it with sample data, then use it to make an overlay you add to OBS\./);
   const template = pages.get('a template');
-  assert.match(template, /Made by\s*CTD Overlay/);
+  assert.match(template, /Made by\s*Relay Pro/);
   assert.match(template, /Works with\s*OBS 30 or newer/);
   const overlay = pages.get('an overlay, Settings');
   assert.match(overlay, /Role in OBS/);

@@ -7,6 +7,8 @@ export interface TabItem {
   /** Small trailing element (count, badge). */
   badge?: ReactNode;
   disabled?: boolean;
+  /** The tab is another page (a page load): the arrow keys only move to it, Enter or a click opens it. */
+  page?: boolean;
 }
 
 export interface TabsProps {
@@ -28,7 +30,10 @@ export function Tabs({ tabs, value, onChange, idPrefix = 'tabs', className, ...a
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const enabled = tabs.filter((t) => !t.disabled);
-    const i = enabled.findIndex((t) => t.id === value);
+    // From the tab that has the focus: it is not the selected one after an arrow onto another page.
+    const at = document.activeElement?.id;
+    const focused = enabled.findIndex((t) => tabId(idPrefix, t.id) === at);
+    const i = focused >= 0 ? focused : enabled.findIndex((t) => t.id === value);
     let next: TabItem | undefined;
     if (e.key === 'ArrowRight') next = enabled[(i + 1) % enabled.length];
     else if (e.key === 'ArrowLeft') next = enabled[(i - 1 + enabled.length) % enabled.length];
@@ -36,7 +41,7 @@ export function Tabs({ tabs, value, onChange, idPrefix = 'tabs', className, ...a
     else if (e.key === 'End') next = enabled[enabled.length - 1];
     if (!next) return;
     e.preventDefault();
-    onChange(next.id);
+    if (!next.page && next.id !== value) onChange(next.id);
     listRef.current?.querySelector<HTMLButtonElement>(`#${CSS.escape(tabId(idPrefix, next.id))}`)?.focus();
   };
 

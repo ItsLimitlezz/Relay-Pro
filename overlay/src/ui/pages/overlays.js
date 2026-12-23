@@ -18,6 +18,7 @@ import { actsCard } from '../acts-tonight.js';
 import { anObsWord, farBrowserSource, farProgram, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, relayName, settingsName, switcherName, thisPlatform } from '../names.js';
 import { addCard } from '../switcher.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
+import { ofProfile, onProfileChange, profileBar } from '../profile.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -259,9 +260,18 @@ export async function list(view, ctx) {
       h('div.row', copyBtn, h('a.btn', { href: overlayHref(o.slug), 'aria-label': `Open ${o.slug}` }, 'Open')));
   };
 
+  const grid = h('div.grid');
+  const bar = profileBar({ onToggle: () => draw() });
+  function draw() {
+    const mine = bar.all() ? overlays : overlays.filter((o) => ofProfile(o.stream));
+    bar.update(overlays.length - mine.length);
+    mount(grid, mine.length ? mine.map(card) : h('p.muted', 'No overlay of this profile.'));
+  }
   mount(view,
     pageHead('Overlays', { intro: intro(), actions: [canWrite ? h('button.btn.primary', { type: 'button', onclick: create }, 'New overlay') : null].filter(Boolean) }),
-    h('div.grid', overlays.map(card)));
+    bar.el, grid);
+  draw();
+  return onProfileChange(draw);
 }
 
 // ---- one overlay ---------------------------------------------------------------------------

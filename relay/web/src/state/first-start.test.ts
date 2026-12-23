@@ -43,4 +43,13 @@ describe('whether the first-start guide is on screen', () => {
     await store.load('a'); // not asked again: it would only say the same
     expect(store.get().show).toBe(false);
   });
+
+  it('opened from Settings before anything was asked, it stays open; the next person has their own answer', async () => {
+    const store = createFirstStartStore(async () => DONE);
+    store.open();
+    await store.load('a');
+    expect(store.get().show).toBe(true);
+    await store.load('b');
+    expect(store.get().show).toBe(false);
+  });
 });

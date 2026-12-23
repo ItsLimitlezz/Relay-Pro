@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SHELL_NAV, shellAccountLinks, STUDIO_SETTINGS_LINKS } from '@shared/shell';
-import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
+import { SHELL_NAV, SHELL_NAV_MAX, shellFiles, shellSettings, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { settingsTabs } from './pages/settings/settings-helpers';
+import { buildSearch, isServerPage, MAX_ROUTES, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
 
 describe('router helpers', () => {
   it('matches known routes and falls back to the dashboard', () => {
@@ -24,26 +25,55 @@ describe('router helpers', () => {
     expect(ROUTES.find((r) => r.name === 'profiles')?.nav).toBe(false);
   });
 
-  it('Relay Max has the Recordings page at /recordings, outside the main menu; in Relay Pro that address is an unknown one', () => {
-    expect(matchRoute('/recordings', true)).toBe(RECORDINGS_ROUTE);
-    expect(matchRoute('/recordings/', true)).toBe(RECORDINGS_ROUTE);
-    expect(matchRoute('/recordings', false).name).toBe('dashboard');
-    expect(matchRoute('/recordings/x', true).name).toBe('dashboard');
-    expect(RECORDINGS_ROUTE.nav).toBe(false);
-    expect(SHELL_NAV.map((i) => i.href)).not.toContain(RECORDINGS_ROUTE.path);
-    // Its link is in the account menu while video is on, for admins and operators.
-    for (const role of ['admin', 'operator'] as const) {
-      expect(shellAccountLinks(role, false, true)).toEqual([{ id: 'recordings', label: 'Recordings', href: '/recordings' }]);
-      expect(shellAccountLinks(role, false, false)).toEqual([]);
+  it('Relay Max: the Studio at /, the dashboard at /status, the Library; every page of Relay Pro at the address it has there', () => {
+    expect(matchRoute('/', true).name).toBe('studio');
+    expect(matchRoute('/status', true)).toMatchObject({ name: 'dashboard', path: '/status', adminOnly: false });
+    expect(matchRoute('/Library/', true).name).toBe('library');
+    for (const r of ROUTES.filter((r) => r.path !== '/')) expect(matchRoute(r.path, true)).toMatchObject({ name: r.name, path: r.path });
+    // Everyone has a Settings (their own account is in it); each of its sections says who may open it.
+    expect(MAX_ROUTES.filter((r) => r.adminOnly).map((r) => r.name)).toEqual(['destinations', 'accounts', 'profiles']);
+    // The five of the menu that are pages of this app.
+    expect(MAX_ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(['/', '/library', '/reports', '/settings']);
+    // Relay Pro has none of the new addresses: they are its dashboard, as any unknown one.
+    for (const path of ['/status', '/library']) expect(matchRoute(path, false)).toMatchObject({ name: 'dashboard', path: '/' });
+  });
+
+  it('Relay Max says an unknown address is one; Relay Pro opens its dashboard for it, as it always did', () => {
+    for (const path of ['/nope', '/destinations/123', '/recordings/x', '/studios']) {
+      expect(matchRoute(path, true)).toMatchObject({ name: 'notfound', label: 'Page not found' });
+      expect(matchRoute(path, false).name).toBe('dashboard');
     }
-    expect(shellAccountLinks('operator', true, true).map((i) => i.id)).toEqual(['recordings', 'studio-settings', 'studio-connections']);
+  });
+
+  it('Relay Max has the Recordings page at /recordings; in Relay Pro that address is an unknown one', () => {
+    expect(matchRoute('/recordings', true)).toEqual(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings/', true)).toEqual(RECORDINGS_ROUTE);
+    expect(matchRoute('/recordings', false).name).toBe('dashboard');
+    expect(SHELL_NAV.map((i) => i.href)).not.toContain(RECORDINGS_ROUTE.path);
     expect(isServerPage(RECORDINGS_ROUTE.path)).toBe(false);
+  });
+
+  it('Relay Max: every item of the menu, tab of the Library and section of Settings opens a page that exists, for whom the page is', () => {
+    const admins = shellSettings('admin', true, 'max');
+    const everyones = [...SHELL_NAV_MAX, ...shellFiles(true, 'max'), ...shellSettings('operator', true, 'max')].map((item) => item.id);
+    for (const item of [...SHELL_NAV_MAX, ...shellFiles(true, 'max'), ...admins]) {
+      const [path = '', query = ''] = item.href.split(/[?#]/);
+      expect([item.id, isServerPage(path)]).toEqual([item.id, path.startsWith('/studio/')]);
+      if (isServerPage(path)) continue;
+      const page = matchRoute(path, true);
+      expect([item.id, page.path]).toEqual([item.id, path]);
+      const tab = settingsTabs(true).find((t) => `tab=${t.id}` === query);
+      if (query) expect([item.id, tab?.label, everyones.includes(item.id)]).toEqual([item.id, item.label, false]);
+      else expect([item.id, page.adminOnly]).toEqual([item.id, !everyones.includes(item.id)]);
+    }
+    // And no tab of Relay's settings is left out of the list.
+    expect(admins.filter((s) => s.href.startsWith('/settings?')).map((s) => s.id).sort()).toEqual(settingsTabs(true).map((t) => t.id).sort());
   });
 
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
     for (const item of SHELL_NAV) {
-      if (item.studio || item.obs) {
-        // A Studio page, or CTD OBS Web (Relay Max): served by Relay's server, never a page of this app.
+      if (item.studio) {
+        // A Studio page: served by Relay's server, never a page of this app.
         expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
         continue;
       }
@@ -54,7 +84,7 @@ describe('router helpers', () => {
       expect(page?.nav).toBe(true);
     }
     // In the menu's order, and nothing in the menu the definition doesn't have.
-    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio && !i.obs).map((i) => i.href));
+    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio).map((i) => i.href));
     for (const link of STUDIO_SETTINGS_LINKS) expect(isServerPage(link.href.split('#')[0] ?? '')).toBe(true);
   });
 
