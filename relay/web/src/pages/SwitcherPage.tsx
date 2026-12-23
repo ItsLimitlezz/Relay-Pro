@@ -1,9 +1,9 @@
-// Relay Max: what a person sees at /obs/ while the Switcher can't be shown (docs/relay-pro/
-// ONE-APP.md, build step 3). The Switcher itself is the video engine's own page, behind Relay's
+// Relay Max: what a person sees at /obs/ while OBS can't be shown (docs/relay-pro/
+// ONE-APP.md, build step 3). OBS itself is the video engine's own page, behind Relay's
 // proxy; while video is switched off, starting or not running, the proxy answers with Relay's web
 // UI instead (server/src/studio/obs-proxy.ts: sendHttp), and this page says, inside Relay's own
 // header, what the state is and what can be done: wait, or for an admin Restart video. It reads
-// the same status as the dashboard card, every 5 s, and opens the Switcher by itself as soon as
+// the same status as the dashboard card, every 5 s, and opens OBS by itself as soon as
 // video runs again.
 //
 // Never reached in Relay Pro: it has no /obs/ and no such route (router.tsx).
@@ -30,7 +30,7 @@ export function switcherWait(snap: Pick<ServerObsSnapshot, 'data' | 'available'>
   if (!status) return snap.available ? 'checking' : 'off';
   if (!status.enabled) return 'off';
   const ui = serverObsUiState(status, now);
-  // Running, also with a problem of its own to report: the Switcher's page can be shown, and says it itself.
+  // Running, also with a problem of its own to report: the OBS page can be shown, and says it itself.
   if (ui === 'running' || ui === 'problem') return 'back';
   if (ui === 'off') return 'off';
   if (ui === 'silent') return 'silent';
@@ -46,7 +46,7 @@ export const SWITCHER_HEADINGS: Record<SwitcherWait, string> = {
   back: `${VIDEO_CAP} is running`,
 };
 
-/** A reload opens the Switcher once video answers again. Not more often than this, so a page that comes back here does not spin. */
+/** A reload opens OBS once video answers again. Not more often than this, so a page that comes back here does not spin. */
 export const SWITCHER_REOPEN_MS = 10_000;
 const REOPENED_KEY = 'relay.switcher.reopened';
 
@@ -99,7 +99,7 @@ export function SwitcherPageView({ snap, isAdmin, fedStatus = null, onRestart, o
         <div className="stack">
           {wait === 'checking' && (
             <p className="muted" role="status">
-              <Spinner /> {snap.error ? `Couldn’t read the ${VIDEO} status: ${snap.error}. Trying again.` : `The ${SWITCHER} opens here as soon as ${VIDEO} answers.`}
+              <Spinner /> {snap.error ? `Couldn’t read the ${VIDEO} status: ${snap.error}. Trying again.` : `${SWITCHER} opens here as soon as ${VIDEO} answers.`}
             </p>
           )}
           {wait === 'off' && (
@@ -109,13 +109,13 @@ export function SwitcherPageView({ snap, isAdmin, fedStatus = null, onRestart, o
           )}
           {status && wait !== 'off' && (
             <p className={cx(alert ? 'text-danger' : 'muted')} role={alert ? 'alert' : 'status'}>
-              {wait === 'back' ? `Opening the ${SWITCHER}…` : serverObsHealth(status, now)}
+              {wait === 'back' ? `Opening ${SWITCHER}…` : serverObsHealth(status, now)}
             </p>
           )}
-          {wait === 'starting' && <p className="small muted">The {SWITCHER} opens here by itself as soon as {VIDEO} runs. Nothing to do but wait.</p>}
+          {wait === 'starting' && <p className="small muted">{SWITCHER} opens here by itself as soon as {VIDEO} runs. Nothing to do but wait.</p>}
           {alert && (
             <p className="small muted">
-              A show the {SWITCHER} feeds has no picture until {VIDEO} is back. {isAdmin ? `Restart ${VIDEO} to bring it back.` : `An administrator can restart ${VIDEO}.`}
+              A show fed by {SWITCHER} has no picture until {VIDEO} is back. {isAdmin ? `Restart ${VIDEO} to bring it back.` : `An administrator can restart ${VIDEO}.`}
             </p>
           )}
           <div className="row">
@@ -125,7 +125,7 @@ export function SwitcherPageView({ snap, isAdmin, fedStatus = null, onRestart, o
               </ConfirmButton>
             )}
             <Button size="sm" variant="secondary" onClick={onOpen}>
-              {wait === 'back' ? `Open the ${SWITCHER}` : 'Try again'}
+              {wait === 'back' ? `Open ${SWITCHER}` : 'Try again'}
             </Button>
           </div>
         </div>
@@ -149,7 +149,7 @@ export function SwitcherPage() {
     }, SERVER_OBS_POLL_MS);
     return () => clearInterval(timer);
   }, [wait]);
-  // Video answers again: the same address is the Switcher now.
+  // Video answers again: the same address is OBS now.
   useEffect(() => {
     if (back && mayReopen(typeof sessionStorage === 'undefined' ? null : sessionStorage)) reopen();
   }, [back]);

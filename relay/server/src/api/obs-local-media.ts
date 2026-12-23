@@ -38,7 +38,7 @@ import { isLoopbackPeer } from '../tunnel/trust.js';
 import { guestFeedsOf } from './guest-feeds.js';
 import { params, query, sendProblem } from './http.js';
 import type { V1Context } from './v1.js';
-import { SWITCHER } from '../../../shared/words.js';
+import { SWITCHER, VIDEO_CAP } from '../../../shared/words.js';
 
 export const ObsLocalInputsBody = z.strictObject({ landscape: z.boolean().optional(), vertical: z.boolean().optional() });
 
@@ -87,8 +87,8 @@ export function obsLocalMayReadInput(obsLocal: ObsLocal, profileId: string, feed
 /** Why an output has no address, in plain words for the page of CTD OBS; null when it has one. */
 export type ObsLocalOutputAddress = { url: string; reason: null } | { url: null; reason: string };
 
-export const OUTPUT_NOT_MARKED = 'This input is not marked as fed by CTD OBS (server). An admin marks it in Relay (Settings, or PUT /api/v1/profiles/{id}/obs/local).';
-export const OUTPUT_SERVER_MODE_OFF = 'CTD OBS on this server is switched off.';
+export const OUTPUT_NOT_MARKED = `This input is not fed by ${SWITCHER}. An admin links it in Relay (Settings, or PUT /api/v1/profiles/{id}/obs/local).`;
+export const OUTPUT_SERVER_MODE_OFF = `${VIDEO_CAP} is switched off on this server.`;
 
 /**
  * Where the local OBS publishes one canvas: SRT to 127.0.0.1 with its own key for that input
@@ -223,7 +223,7 @@ function auditApi(services: AppServices, req: FastifyRequest, token: ApiTokenInf
     userId: null,
     username: null,
     action: 'obs_local.inputs',
-    detail: `profile=${profileId} fed by the ${SWITCHER}: ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
+    detail: `profile=${profileId} fed by ${SWITCHER}: ${obsLocal.marked(profileId).join(', ') || 'none'}, by API token ${JSON.stringify(token.name)} (${token.prefix}…)`,
     ip: req.ip ?? null,
   });
 }

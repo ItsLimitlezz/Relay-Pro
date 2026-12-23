@@ -170,7 +170,9 @@ export class GuestRoutes {
     if (!run || !run.active) return;
     const profile = this.opts.profiles.get(profileId)?.name ?? profileId;
     this.log.info({ route: run.row.id, profileId, feed }, 'OBS started sending to a routed input; stopping the route');
-    void this.halt(run, 'blocked', `OBS started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces OBS's own feed). Start it again once OBS stops.`);
+    void this.halt(run, 'blocked', wordsAreMax()
+        ? `Another source started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces a feed that comes in by itself). Start it again once that source stops.`
+        : `OBS started sending ${feedLabel(feed)} to "${profile}", so this route stopped (Relay never replaces OBS's own feed). Start it again once OBS stops.`);
   }
 
   /** Is this profile input fed by a guest route right now? (the orchestrator ignores it for auto go-live) */
@@ -415,7 +417,7 @@ export class GuestRoutes {
     const verb = what === 'start' ? 'start' : what === 'stop' ? 'stop' : 'remove';
     return {
       code: 'session_live',
-      message: `"${profile}" is live: Relay can't ${verb} a route into its ${feedLabel(run.row.targetFeed ?? 'landscape')} input without a cut on every destination. End the live first, or ${what === 'start' ? 'send the guest from OBS' : 'stop the guest sending'}.`,
+      message: `"${profile}" is live: Relay can't ${verb} a route into its ${feedLabel(run.row.targetFeed ?? 'landscape')} input without a cut on every destination. End the live first, or ${what === 'start' ? wordsAreMax() ? `show the guest in ${SWITCHER}` : 'send the guest from OBS' : 'stop the guest sending'}.`,
     };
   }
 
@@ -439,14 +441,14 @@ export class GuestRoutes {
     if (online && holder !== run.row.id && this.opts.madeByRelay?.(pid, feed)) {
       return {
         code: 'input_busy',
-        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because this server has no graphics card. To change what the vertical shows, turn on the vertical canvas in Settings › ${VIDEO_CAP}: the ${SWITCHER} then draws the vertical itself, and a guest feed goes in as one of its sources.`,
+        message: `Relay makes ${feedLabel(feed)} of "${profile.name}" from its landscape input, because this server has no graphics card. To change what the vertical shows, turn on the vertical canvas in Settings › ${VIDEO_CAP}: ${SWITCHER} then draws the vertical itself, and a guest feed goes in as one of its sources.`,
       };
     }
     if (online && holder !== run.row.id) {
       return {
         code: 'input_busy',
         message: wordsAreMax()
-          ? `"${profile.name}" already has a ${feedLabel(feed).toLowerCase()} picture coming in, and Relay won't replace it. In Relay Max a guest feed goes into the picture as a source in the ${SWITCHER}.`
+          ? `"${profile.name}" already has a ${feedLabel(feed).toLowerCase()} picture coming in, and Relay won't replace it. In Relay Max a guest feed goes into the picture as a source in ${SWITCHER}.`
           : `OBS is already sending ${feedLabel(feed)} to "${profile.name}". Relay won't replace OBS's own feed: stop that output in OBS first, then start the route.`,
       };
     }

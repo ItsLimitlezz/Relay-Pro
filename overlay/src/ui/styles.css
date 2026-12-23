@@ -599,7 +599,7 @@ div.countdown { font-family: var(--font-display); font-size: 2.1rem; line-height
 .thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-elev-2); display: block; }
 .thumb.contain { object-fit: contain; }
 .thumb.icon { display: flex; align-items: center; justify-content: center; }
-.main.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.main.dropping, .sections-page.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 
 /* ---- tabs -------------------------------------------------------------------------------- */
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--gap); overflow-x: auto; scrollbar-width: none; }
@@ -812,6 +812,56 @@ dialog.has-close .dialog-body > h2:first-child {
 :root[data-header="pro"] .field:has(:required:not(:disabled)) > .label::after {
   content: '*'; content: '*' / ''; margin-left: 3px; color: var(--danger);
 }
+
+/* Relay Max: the Library's tabs and the sections of Settings, beside their pages (sections.js). The
+   block is relay/web/src/components/section-frame.css word for word (test/ui-sections.test.js
+   compares them): a change to one is made in both. */
+.sections { --sections-top: calc(var(--pro-topbar-h) + 20px); }
+/* ==== SECTIONS: BEGIN ==== */
+.sections-page { min-width: 0; }
+/* A page loading beside its sections: the spinner, not a whole screen of room for it. */
+.sections .sections-page > .full-center,
+.sections .sections-page > .loading-page.loading-page { min-height: 50vh; padding-top: 0; padding-bottom: 0; }
+
+/* The Library: the row of tabs (.tabs), above the page. */
+.sections-library > .tabs { margin-bottom: 20px; }
+
+/* Settings: the sections at the left of the page, in groups, staying there while it scrolls. */
+.sections-settings { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 32px; align-items: start; }
+.sections-list { position: sticky; top: var(--sections-top); max-height: calc(100vh - var(--sections-top) - 20px); overflow-y: auto; scrollbar-width: thin; }
+.sections-toggle { display: none; }
+.sections-group + .sections-group { margin-top: 14px; }
+.sections-group-name {
+  padding: 0 10px 4px; color: var(--text-faint);
+  font-family: var(--mono); font-weight: 700; font-size: 0.66rem; line-height: 1.55; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.sections-list .sections-link {
+  display: flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm);
+  color: var(--text-muted); text-decoration: none; font-size: 0.9rem; line-height: 1.4;
+}
+.sections-list .sections-link:hover { background: var(--bg-hover); color: var(--text); }
+.sections-list .sections-link[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); }
+.sections-list .sections-link:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* A small screen: the list is behind one button that names the section shown. */
+@media (max-width: 900px) {
+  .sections-settings { display: block; }
+  .sections-list { position: static; max-height: none; overflow: visible; margin-bottom: 20px; }
+  .sections-toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 8px 14px;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text-muted);
+    font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer;
+  }
+  .sections-toggle strong { margin-left: 6px; color: var(--text); }
+  .sections-toggle svg { flex: none; width: 18px; height: 18px; }
+  .sections-list.is-open .sections-toggle svg { transform: rotate(180deg); }
+  .sections-groups { display: none; margin-top: 6px; padding: 12px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }
+  .sections-list.is-open .sections-groups { display: block; }
+}
+@media (pointer: coarse), (max-width: 759.98px) {
+  .sections-list .sections-link { min-height: 44px; }
+}
+/* ==== SECTIONS: END ==== */
 
 /* ==== RELAY PRO HEADER: BEGIN ==================================================================
    The header the admin UI draws when it is opened through Relay Pro (pro-shell.js), in place of

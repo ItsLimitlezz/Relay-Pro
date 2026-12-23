@@ -12,6 +12,17 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **In Relay Max, "OBS" in place of "the Switcher".** "Add to OBS", "Role in OBS", "Follow OBS": the OBS
+  inside Relay Max. The word comes with Relay's header, as before. Entries further down that say "the
+  Switcher" are about the same page.
+- **In Relay Max the pages say only Relay Max's words.** A template's description, a setting's help and
+  an error message are written once for every edition; Relay Max reads them with its own names (OBS,
+  Relay Max), and leaves out references to this project's specification. Links for another
+  computer are under **For another computer**. Relay Pro and CTD Overlay on its own are unchanged.
+- **Inside Relay Max, these pages are part of the Library and of the one Settings.** Overlays,
+  Templates and Media have the Library's tabs above them; Overlays and Connections are sections of
+  Settings, in a list beside the page. An address with no page says so. Inside Relay Pro and on its
+  own nothing of this changes anything.
 - **In Relay Pro, one app instead of two side by side.** Live, Shows and Overlays follow the profile
   chosen in the header, and what other profiles feed is one click away. Settings and Connections are
   tabs of Relay Pro's one Settings page, everything about overlays on one of them; Media has Relay's

@@ -6,6 +6,7 @@ import type { Profile, ProfileSummary } from '@shared/types';
 import { PROFILE_STORAGE_KEY } from '@shared/shell';
 import { DEFAULT_PROFILE_ID } from '@shared/types';
 import { plural } from '../components/format';
+import { IS_MAX } from '../edition';
 
 /** Query parameter that carries the current profile (kept on every in-app link, see router.tsx). */
 export const PROFILE_QUERY = 'profile';
@@ -246,7 +247,9 @@ export function profileCountsText(p: Pick<ProfileSummary, 'status' | 'destinatio
 
 /** Why a profile can't be deleted right now (null = it can). */
 export function deleteBlockedReason(p: Pick<ProfileSummary, 'id' | 'status'>): string | null {
-  if (p.id === DEFAULT_PROFILE_ID) return "The default profile can't be deleted: it keeps your original OBS stream keys.";
+  if (p.id === DEFAULT_PROFILE_ID) {
+    return IS_MAX ? "The default profile can't be deleted: it keeps your original stream keys." : "The default profile can't be deleted: it keeps your original OBS stream keys.";
+  }
   if (p.status !== 'offline') return 'End this profile’s stream before deleting it.';
   return null;
 }

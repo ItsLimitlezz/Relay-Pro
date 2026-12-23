@@ -49,6 +49,7 @@ import { serverObsFeeds } from '../studio/obs.js'; // Relay Max
 import { inputSourceOf } from '../media/obs-local.js'; // Relay Max: inputs linked to CTD OBS on this server
 import { requiredFeedsOf } from './feeds.js';
 import { TEST_MODE_CHANNEL_TITLE, TEST_MODE_SETTING, testModeLockedError } from './test-mode.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export { DEFAULT_TIMINGS, type OrchestratorTimings } from './destination-runner.js';
 
@@ -123,7 +124,7 @@ function stopNotice(reason: string, graceSec: number): string {
     case 'manual':
       return 'Session stopped';
     case 'obs-disconnected':
-      return `Session ended: no feed from OBS for ${graceSec} s`;
+      return wordsAreMax() ? `Session ended: no feed came in for ${graceSec} s` : `Session ended: no feed from OBS for ${graceSec} s`;
     case 'shutdown':
       return 'Session stopped: server shutting down';
     case 'profile-deleted':

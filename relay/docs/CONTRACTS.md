@@ -117,7 +117,11 @@ Both halves of Relay Pro show one header and one menu. Design and the full answe
 Rules: a change of the menu, or of the tabs of Settings and Media, is made in `shared/shell.ts` only. Item ids are stable (the Studio marks the
 current item by them; `settings` also stands for its own Settings and Connections pages, `media` for Relay's Assets page, `profile`
 is the user menu's "Account & security"). New fields in the answer are additive; nothing secret goes
-in it (the CSRF token stays on `/api/auth/me`). The page frame's elements and rules in
+in it (the CSRF token stays on `/api/auth/me`). Relay Max has its own menu (`SHELL_NAV_MAX`, five
+items) in the same file; there `shellFiles` gives the tabs of its Library and `shellSettings` the
+sections of its Settings, each with a `group`. Its answer adds `video` and an item's `covers`
+(STUDIO.md → Relay Max: five items). Its Studio item keeps the id `obs`: OBS's own page,
+built in another repository, marks that item. The page frame's elements and rules in
 `AppShell.tsx` / `styles.css` (the header, the pairing banner, the footer) are mirrored by Overlay:
 the same structure, each class with `pro-` before it and each token with `--pro-` before it, in the
 block "RELAY PRO HEADER" of `overlay/src/ui/styles.css`, drawn by `overlay/src/ui/pro-shell.js`.

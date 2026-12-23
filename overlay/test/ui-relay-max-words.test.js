@@ -1,22 +1,22 @@
 // The Studio's words in the two editions of the one product (docs/relay-pro/ONE-APP.md).
 //
-// Relay Max puts the picture together itself, in the Switcher: a person using it has no OBS of
-// their own, no "CTD Relay" and no "CTD Overlay", and the product is Relay Max. So its pages never
-// send them to one: every page of the Studio is walked here as Relay Max, and none of those words
-// is on it. Relay Pro's pages keep theirs (OBS is on the person's own computer), except that what
+// Relay Max puts the picture together itself, in the OBS inside it: a person using it has no OBS of
+// their own, no plugin in it, no "CTD Relay" and no "CTD Overlay", and the product is Relay Max. So
+// its pages never send them to one: every page of the Studio is walked here as Relay Max, and none of
+// those words is on it, nor what is only said of an OBS on a person's own computer. Relay Pro's pages keep theirs (OBS is on the person's own computer), except that what
 // feeds the overlays is Relay Pro itself, never "CTD Relay".
 //
 // In a real browser, behind a stand-in for Relay at /studio/ (relay-stand-in.js), with the
 // built-in connection to a pretend Relay (fixtures/fake-multistream.mjs) whose OBS reports scenes.
 //
-// One part of the pages is not read here: the URLs to copy "For OBS on another computer", the one
-// OBS a person using Relay Max may have.
+// What a page writes from somewhere else (a template's description, a setting's help, an answer of
+// the server) is written once for every edition: names.js inMaxWords() reads it in Relay Max's words.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from '../src/config.js';
-import { anObsWord, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, ownName, setRelayPro } from '../src/ui/names.js';
+import { anObsWord, inMaxWords, obsBrowserSource, obsName, obsNameCap, obsPlugin, obsWord, ownName, setRelayPro } from '../src/ui/names.js';
 import { browserSkip, launchBrowser } from './cdp.js';
 import { until } from './connector-helpers.js';
 import { startFakeMultistream } from './fixtures/fake-multistream.mjs';
@@ -27,28 +27,26 @@ const opts = { skip: browserSkip, timeout: 240000 };
 const SHOW = { date: '2026-10-17', timezone: 'America/Toronto' };
 const CLOCK = 'com.ctd.text-clock'; // a template that comes with the app: made by "CTD Overlay", for OBS 30 or newer
 
-// Everything a person can read on the page: its words, and what a box, a button or a picture is
-// called (placeholder, aria-label, title, alt). Without the parts that are not read here (above).
-// whole: with those parts too (Relay Pro's pages, where they are as they always were).
-const wordsOn = (page, whole = false) => page.eval(`(() => {
+// Everything a person can read on the page: its words, closed parts included, and what a box, a
+// button or a picture is called (placeholder, aria-label, title, alt).
+const wordsOn = (page) => page.eval(`(() => {
   const view = document.querySelector('[data-view]').cloneNode(true);
-  if (!${whole}) for (const card of view.querySelectorAll('section.card')) if (/^For OBS on another computer$/.test(card.querySelector('h2')?.textContent || '')) card.remove();
-  const shared = /SKP_PUBLIC_URL for OBS outside|Only OBS on another computer needs it/;
-  if (!${whole}) for (const el of [...view.querySelectorAll('*')].reverse()) if (view.contains(el) && shared.test(el.textContent) && ![...el.children].some((c) => shared.test(c.textContent))) el.remove();
   const named = [...view.querySelectorAll('[placeholder], [aria-label], [title], [alt]')].flatMap((el) => ['placeholder', 'aria-label', 'title', 'alt'].map((a) => el.getAttribute(a)).filter(Boolean));
   const over = [...document.querySelectorAll('dialog[open], .toast')].map((el) => el.textContent);
   return [view.textContent, ...named, ...over, document.title].join('\\n');
 })()`);
-const open = async (page, hash, ready = 'document.querySelector("[data-view] h1")', whole = false) => {
+const open = async (page, hash, ready = 'document.querySelector("[data-view] h1")') => {
   await page.eval(`location.hash = ${JSON.stringify(hash)}`);
   await page.waitFor(`location.hash === ${JSON.stringify(hash)} && !document.querySelector("[data-view] .loading") && (${ready})`, 20000);
-  return wordsOn(page, whole);
+  return wordsOn(page);
 };
 const hasH2 = (title) => `[...document.querySelectorAll("[data-view] h2")].some((h) => h.textContent === ${JSON.stringify(title)})`;
 
-// The words Relay Max never shows. "OBS" alone covers "OBS plugin", "OBS scenes", "paste into
-// OBS", "Role in OBS", "Works with OBS 30 or newer" and the rest.
-const NEVER = [/\bOBS\b/, /CTD Relay/, /CTD Overlay/, /Relay Pro/, /\bthe Studio\b/];
+// The words Relay Max never shows. "OBS" is its word for the page the picture is put together in, a
+// name with no article ("the OBS scene Live" is a scene of it); "OBS 30 or
+// newer", "whose OBS" and the others are about one of the person's own.
+const NEVER = [/CTD OBS/, /\bthe OBS\b(?! (?:page|scene)\b)/i, /\bSwitcher\b/, /\bOBS \d/, /\bwhose OBS\b/i, /\bSeveral OBS\b/, /\bNo OBS\b/, /running OBS\b/, /\bOBS (?:dock|browser source)/, /CTD Relay/, /CTD Overlay/, /Relay Pro/, /\bthe Studio\b/, /\bAitum\b/, /\bplug-?ins?\b/i, /\(\d\d §/,
+  /(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])/];
 const clean = (words, where) => {
   for (const re of NEVER) {
     const at = words.search(re);
@@ -80,15 +78,15 @@ async function studio(t, edition) {
   return { relay, platform, page, show, built: built() };
 }
 
-// Every page of the Studio, as [where, its words]. A template's description is its maker's own
-// words, as a connection's name is a person's: they are data, and are taken out before reading.
-async function walk(relay, page, show, built, whole = false) {
+// Every page of the Studio, as [where, its words]. Relay Max reads a template's description in its
+// own words too; in Relay Pro it is its maker's own words, and is taken out before reading.
+async function walk(relay, page, show, built, descriptions = true) {
   const templates = (await (await fetch(`${relay.url}${PREFIX}/api/v1/templates?limit=200`)).json()).items;
   const described = templates.map((t) => t.description).filter((d) => typeof d === 'string' && d);
   assert.ok(described.length >= 3, 'the templates that come with the app are listed');
-  const own = (words) => described.reduce((text, d) => text.replaceAll(d, ''), words);
-  const pages = [['Live', await wordsOn(page, whole)]];
-  const go = async (where, hash, ready) => pages.push([where, await open(page, hash, ready, whole)]);
+  const own = (words) => (descriptions ? words : described.reduce((text, d) => text.replaceAll(d, ''), words));
+  const pages = [['Live', await wordsOn(page)]];
+  const go = async (where, hash, ready) => pages.push([where, await open(page, hash, ready)]);
   await go('Shows', '#/shows');
   await go('a show, Details', `#/shows/${show.id}?tab=details`, 'document.querySelector("#follow-obs")');
   await go('a show, Lineup', `#/shows/${show.id}?tab=lineup`, 'document.querySelector("[data-view] [role=tablist]")');
@@ -109,22 +107,49 @@ async function walk(relay, page, show, built, whole = false) {
   return new Map(pages.map(([where, words]) => [where, own(words)]));
 }
 
-test('the words for what shows the overlays: OBS on its own and in Relay Pro, the Switcher in Relay Max', () => {
+test('the words for what shows the overlays: OBS on its own and in Relay Pro, the word Relay gave in Relay Max', () => {
   const all = () => [obsName(), obsNameCap(), obsWord(), anObsWord(), obsBrowserSource(), obsPlugin(), ownName()];
   const obs = ['OBS', 'OBS', 'OBS', 'an OBS', 'an OBS browser source', 'the CTD OBS plugin', 'CTD Overlay'];
   setRelayPro(false);
   assert.deepEqual(all(), obs, 'CTD Overlay on its own');
   setRelayPro(true, 'Relay Pro');
   assert.deepEqual(all(), [...obs.slice(0, -1), 'Relay Pro'], 'Relay Pro: OBS is on the person\'s own computer');
-  setRelayPro(true, 'Relay Max', { switcher: 'Switcher' });
+  setRelayPro(true, 'Relay Max', { switcher: 'OBS' });
   try {
-    assert.deepEqual(all(), ['the Switcher', 'The Switcher', 'Switcher', 'a Switcher', 'a browser source in the Switcher', 'the Switcher', 'Relay Max']);
+    assert.deepEqual(all(), ['OBS', 'OBS', 'OBS', 'an OBS', 'a browser source in OBS', 'OBS', 'Relay Max']);
   } finally {
     setRelayPro(false);
   }
-  // At the Studio's own address there is no header, so no Switcher's word either: as on its own.
-  setRelayPro(false, 'Relay Max', { switcher: 'Switcher' });
+  // At the Studio's own address there is no header, so no word from Relay either: as on its own.
+  setRelayPro(false, 'Relay Max', { switcher: 'OBS' });
   assert.deepEqual(all(), obs);
+});
+
+test('words written for every edition are read in Relay Max\'s, and left alone anywhere else', () => {
+  const said = [
+    ['The live viewer count, never shown as 0 (04 §4.12, H6).', 'The live viewer count, never shown as 0.'],
+    ['a frame-accurate timecode from CTD Relay.', 'a frame-accurate timecode from Relay Max.'],
+    ['Empty: the computer running OBS.', 'Empty: this server.'],
+    ['Used to test the transport in OBS.', 'Used to test the transport in OBS.'],
+    ['An OBS source that reloads meanwhile', 'An OBS source that reloads meanwhile'],
+    ['Copy the URL again into the OBS browser source.', 'Copy the URL again into the browser source.'],
+    ['sharing overlays with the OBS plugin', 'sharing overlays with OBS'],
+    ['Several OBS feed this overlay (a, b)', 'Several profiles feed this overlay (a, b)'],
+    ['OBS shows nothing', 'OBS shows nothing'],
+    ['The CTD OBS plugin reads them', 'OBS reads them'],
+    ['like (192.168.1.20, 192.168.1.0/24)', 'like (198.51.100.20, 198.51.100.0/24)'],
+    ['Three lines (H and V), 5 (max)', 'Three lines (H and V), 5 (max)'],
+  ];
+  for (const [text] of said) assert.equal(inMaxWords(text), text, 'on its own');
+  setRelayPro(true, 'Relay Pro');
+  for (const [text] of said) assert.equal(inMaxWords(text), text, 'Relay Pro');
+  setRelayPro(true, 'Relay Max', { switcher: 'OBS' });
+  try {
+    for (const [text, max] of said) assert.equal(inMaxWords(text), max);
+    assert.equal(inMaxWords(undefined), undefined);
+  } finally {
+    setRelayPro(false);
+  }
 });
 
 test('SKP_PRODUCT_NAME: short plain text, only together with Relay\'s own variables, and never a reason not to start', () => {
@@ -146,7 +171,7 @@ test('SKP_PRODUCT_NAME: short plain text, only together with Relay\'s own variab
   assert.ok(alone.warnings.some((w) => /SKP_PRODUCT_NAME is only for a platform that Relay runs/.test(w)));
 });
 
-test('Relay Max: no page of the Studio says OBS, CTD Relay, CTD Overlay or Relay Pro; the connection, the Switcher and the product are named', opts, async (t) => {
+test('Relay Max: no page of the Studio says CTD OBS, CTD Relay, CTD Overlay or Relay Pro; the connection, OBS and the product are named', opts, async (t) => {
   const { relay, page, show, built } = await studio(t, 'max');
   const pages = await walk(relay, page, show, built);
   for (const [where, words] of pages) clean(words, where);
@@ -157,22 +182,22 @@ test('Relay Max: no page of the Studio says OBS, CTD Relay, CTD Overlay or Relay
   assert.match(connections, /Your streams/, 'its own streams, not the product as something it connects to');
   assert.doesNotMatch(connections, /built in/);
   assert.match(connections, /What Relay Max is streaming feeds your overlays by itself/);
-  assert.match(connections, /Switcher scene \(landscape\)\s*BRB/);
+  assert.match(connections, /OBS scene \(landscape\)\s*BRB/);
   assert.match(connections, /Sending video\s*Yes/);
-  assert.match(pages.get('Overlays'), /An overlay is a page the Switcher shows over your stream/);
-  assert.match(pages.get('Templates'), /then use it to make an overlay you add to the Switcher\./);
+  assert.match(pages.get('Overlays'), /An overlay is a page OBS shows over your stream/);
+  assert.match(pages.get('Templates'), /then use it to make an overlay you add to OBS\./);
   const template = pages.get('a template');
   assert.match(template, /Made by\s*Relay Max/);
   assert.doesNotMatch(template, /Works with/, 'no OBS of the person\'s own to need a version of');
   const overlay = pages.get('an overlay, Settings');
-  assert.match(overlay, /Role in the Switcher/);
-  assert.match(overlay, /so the Switcher can switch its sources between Relay Max profiles/);
-  assert.match(overlay, /change this preview only, never the Switcher\./);
+  assert.match(overlay, /Role in OBS/);
+  assert.match(overlay, /so OBS can switch its sources between Relay Max profiles/);
+  assert.match(overlay, /change this preview only, never OBS\./);
   assert.match(overlay, /Fed by/);
   const scenes = pages.get('an overlay, Scenes');
-  assert.match(scenes, /Follow the Switcher/);
-  assert.match(scenes, /Follow Switcher scenes/);
-  assert.match(pages.get('a show, Details'), /When the scene changes in the Switcher/);
+  assert.match(scenes, /Follow OBS/);
+  assert.match(scenes, /Follow OBS scenes/);
+  assert.match(pages.get('a show, Details'), /When the scene changes in OBS/);
   assert.equal(await page.eval('document.title.endsWith("Relay Max")'), true);
 
   // A link copied from the list: where to paste it.
@@ -181,7 +206,7 @@ test('Relay Max: no page of the Studio says OBS, CTD Relay, CTD Overlay or Relay
   await page.waitFor('document.querySelector(".toast, dialog[open]")', 20000);
   const copied = await wordsOn(page);
   clean(copied, 'copying an overlay\'s link');
-  assert.match(copied, /paste it into a browser source in the Switcher\./);
+  assert.match(copied, /paste it into a browser source in OBS\./);
 
   // What the server says itself: an answer's message, the test of the connection, the log's actor.
   const refused = await page.eval(`import(new URL('ui/api.js', document.baseURI)).then(({ request }) => request('DELETE', ${JSON.stringify(`/api/v1/connections/${built.id}`)}).then(() => null, (err) => ({ status: err.status, message: err.message })))`);
@@ -189,14 +214,14 @@ test('Relay Max: no page of the Studio says OBS, CTD Relay, CTD Overlay or Relay
   assert.match(refused.message, /Relay Max \(built in\) is built into Relay Max and can't be deleted/);
   const connectors = { text: await (await fetch(`${relay.url}${PREFIX}/api/v1/connectors`)).text() };
   // The server knows the product's name, not which edition it is: where its words name the OBS
-  // plugin, the page says the Switcher in Relay Max (connections.js inMaxWords), read above.
-  clean(connectors.text.replace(/the (CTD )?OBS plugin/gi, ''), 'the connectors\' own words');
+  // plugin, the page says OBS in Relay Max (connections.js inMaxWords), read above.
+  clean(connectors.text.replace(/the (CTD )?OBS plugin/gi, '').replace(/\((\d\d §|H\d)[^)]*\)/g, ''), 'the connectors\' own words');
   assert.equal(JSON.parse(connectors.text).items.find((d) => d.id === 'ctd-multistream').name, 'Relay Max', 'its id is what it was; its name is the product\'s');
 });
 
 test('Relay Pro: the same pages keep their words about OBS, and what feeds the overlays is Relay Pro, never CTD Relay', opts, async (t) => {
   const { relay, page, show, built } = await studio(t, 'pro');
-  const pages = await walk(relay, page, show, built, true);
+  const pages = await walk(relay, page, show, built, false);
   for (const [where, words] of pages) assert.doesNotMatch(words, /CTD Relay|Relay Max|Switcher/, where);
 
   assert.equal(built.name, 'Relay Pro (built in)');

@@ -198,7 +198,7 @@ export function renderAnswer(a: ObsAnswer, asPage: boolean): { headers: Outgoing
 </head><body><main><h1>${title}</h1><p>${escapeHtml(a.error)}</p><p><a href="/">Back to ${escapeHtml(BRAND)}</a></p><details><summary>Details</summary><p><small>Code: <code>${escapeHtml(a.code)}</code> (HTTP ${a.status})</small></p></details></main></body></html>
 `;
   return {
-    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'" },
+    headers: { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'self'" },
     body,
   };
 }
@@ -214,7 +214,7 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
       code: 'obs_disabled',
       title: `${VIDEO_CAP} is turned off`,
       // No "streaming is not affected" here or below: the engine is what feeds the show it runs.
-      error: `${VIDEO_CAP} is turned off on this server, so the ${SWITCHER} is not available. An admin turns it on in Settings.`,
+      error: `${VIDEO_CAP} is turned off on this server, so ${SWITCHER} is not available. An admin turns it on in Settings.`,
     };
   }
   const state = status.state === 'running' ? 'not answering' : status.state;
@@ -231,14 +231,14 @@ export function unavailableAnswer(status: ObsWebStatus | null): ObsAnswer {
     status: 502,
     code: 'obs_unavailable',
     title: status.state === 'starting' || status.state === 'restarting' ? `${VIDEO_CAP} is starting` : `${VIDEO_CAP} is not running`,
-    error: `The ${SWITCHER} can't be reached right now (${VIDEO} is ${state}). ${hint} A show it feeds has no picture until it is back; Relay itself keeps running.`,
+    error: `${SWITCHER} can't be reached right now (${VIDEO} is ${state}). ${hint} A show it feeds has no picture until it is back; Relay itself keeps running.`,
     headers: { 'retry-after': '5' },
     extra: { obs: { state: status.state, restarts: status.restarts ?? 0 } },
   };
 }
 
 const PROXY_ERROR: ObsAnswer = { status: 500, code: 'obs_proxy', title: 'Internal error', error: 'Internal error' };
-const TOO_BUSY: ObsAnswer = { status: 503, code: 'obs_busy', error: `Too many connections to the ${SWITCHER} are open. Close a ${SWITCHER} tab and try again.`, headers: { 'retry-after': '5' } };
+const TOO_BUSY: ObsAnswer = { status: 503, code: 'obs_busy', error: `Too many connections to ${SWITCHER} are open. Close an ${SWITCHER} tab and try again.`, headers: { 'retry-after': '5' } };
 
 /** Write an answer on a raw HTTP response (the request's body, if any, is dropped and the connection closed). */
 export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean, ownPage?: OwnPage): void {
@@ -252,6 +252,12 @@ export function sendHttp(res: http.ServerResponse, a: ObsAnswer, asPage: boolean
   // have (its content policy among them) are already on the response and stay.
   const own = asPage && ownPage && OWN_PAGE_CODES.has(a.code) ? ownPage() : null;
   if (own !== null) {
+    // Relay's pages can't be framed. At this one address they can, by Relay itself: the Studio has
+    // OBS in a frame, and video can go away under it. (A browser that says it is loading a
+    // frame gets JSON instead, which the Studio reads; an older one gets this page.)
+    const policy = res.getHeader('content-security-policy');
+    if (typeof policy === 'string') res.setHeader('content-security-policy', policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+    if (res.hasHeader('x-frame-options')) res.setHeader('x-frame-options', 'SAMEORIGIN');
     const unread = res.req && !res.req.complete;
     res.writeHead(a.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...a.headers, 'content-length': Buffer.byteLength(own), ...(unread ? { connection: 'close' } : {}) });
     res.end(own);
@@ -363,7 +369,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
       if (refused(identity)) return sendHttp(res, identity, fwd.asPage, opts.ownPage);
       const declared = Number(req.headers['content-length'] ?? 0);
       if (Number.isFinite(declared) && declared > maxBody) {
-        return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to the ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
+        return sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
       }
       const headers = obsUpstreamHeaders(req, opts.target, identity);
       // A connection of its own: a kept one can be closed by the child just as it is used again, and
@@ -432,7 +438,7 @@ export function createObsProxy(opts: ObsProxyOptions): ObsProxy {
           clearTimeout(tooSlow);
           req.raw.unpipe(upstream);
           upstream.destroy();
-          sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to the ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
+          sendHttp(res, { status: 413, code: 'too_large', title: 'Too large', error: `A request to ${SWITCHER} may carry at most ${maxBody} bytes.` }, fwd.asPage, opts.ownPage);
         }
       });
       req.raw.on('error', () => upstream.destroy());

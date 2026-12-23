@@ -16,6 +16,8 @@ import type { Logger } from 'pino';
 import WebSocket, { type RawData } from 'ws';
 import type { ObsUplinkInfo } from '../../../shared/api.js';
 import { DEFAULT_PROFILE_ID } from '../../../shared/types.js';
+import { wordsAreMax } from '../../../shared/words.js';
+import { UPLINK_DROPPED_TEXT, UPLINK_NO_HELLO_TEXT, UPLINK_UNREACHABLE_TEXT, UPLINK_FULL_TEXT } from './obs-reasons.js';
 
 /** The subprotocol the plugin must offer (versioned: a v2 framing gets a new name). */
 export const OBS_UPLINK_SUBPROTOCOL = 'ctd-obs-uplink.1';
@@ -62,10 +64,7 @@ const CHANNEL_PREFIX_RE = /^(0|[1-9]\d{0,8})$/;
 const MAX_PREFIX_BYTES = 10;
 const REASON_MAX_BYTES = 123;
 
-export const UPLINK_DROPPED_TEXT = "The CTD OBS plugin's connection to Relay dropped (OBS closed or offline).";
-export const UPLINK_NO_HELLO_TEXT = "OBS didn't answer through the CTD OBS plugin in time.";
-export const UPLINK_UNREACHABLE_TEXT = "The CTD OBS plugin can't reach OBS's WebSocket server: turn it on in OBS, Tools → WebSocket Server Settings.";
-export const UPLINK_FULL_TEXT = 'Too many OBS sessions through the CTD OBS plugin at once; close one first.';
+export { UPLINK_DROPPED_TEXT, UPLINK_NO_HELLO_TEXT, UPLINK_UNREACHABLE_TEXT, UPLINK_FULL_TEXT } from './obs-reasons.js';
 
 /** A close reason from the plugin, made safe to pass on (≤ 123 bytes, no control characters). */
 export function cleanReason(v: unknown, fallback: string): string {
@@ -471,7 +470,7 @@ export class ObsUplinks {
   /** The route accepted a plugin's upgrade (token, scope, app ownership and subprotocol checked); null when there is no room (closed with 4304). */
   accept(socket: WebSocket, owner: UplinkOwner): ObsUplink | null {
     if (!this.hasRoomFor(owner)) {
-      socket.close(UPLINK_CLOSE.full, `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once.`);
+      socket.close(UPLINK_CLOSE.full, wordsAreMax() ? `At most ${UPLINK_MAX_UPLINKS} other computers at once.` : `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once.`);
       return null;
     }
     const before = this.replacedBy(owner);

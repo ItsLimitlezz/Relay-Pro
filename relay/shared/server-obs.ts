@@ -29,7 +29,7 @@ export const AUTO_GO_LIVE_CONFIRM_CODE = 'confirm_required';
  * 409 answer, and of the question the web UI asks before it sends `confirm: true`.
  */
 export const AUTO_GO_LIVE_CONFIRM_MEANING =
-  `The ${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. With auto go-live on, the show goes live to every enabled destination the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on never starts a show by itself, also not while ${VIDEO} is being sent now.`;
+  `${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. With auto go-live on, the show goes live to every enabled destination the next time ${VIDEO} starts being sent (after ${VIDEO} is restarted, for example). Turning it on never starts a show by itself, also not while ${VIDEO} is being sent now.`;
 
 /** The supervisor's state: `stopped` is on but unable to run (see `problem`), `disabled` is off. */
 export type ServerObsState = 'starting' | 'running' | 'restarting' | 'stopped' | 'disabled';

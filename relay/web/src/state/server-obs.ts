@@ -32,6 +32,7 @@ import type { Tone } from '../components/utils';
 import { useAuth } from './auth';
 import { errorMessage, isApiError } from './errors';
 import { setServerObsOn, useServerObsOn } from './shell';
+import { IS_MAX } from '../edition';
 
 /** How often the status is re-read while something on screen shows it (the server reads CTD OBS every 5 s). */
 export const SERVER_OBS_POLL_MS = 5000;
@@ -283,10 +284,10 @@ function problemText(status: ServerObsStatus): string {
   const health = status.health;
   if (!health) return `${VIDEO_CAP} reports a problem.`;
   if (health.obs === 'starting') return `${VIDEO_CAP} is starting. Its outputs are not sending yet.`;
-  if (health.obs === 'unknown') return `${VIDEO_CAP} answered its health check with something Relay couldn’t read, so its state is unknown. Open the ${SWITCHER} to see it.`;
+  if (health.obs === 'unknown') return `${VIDEO_CAP} answered its health check with something Relay couldn’t read, so its state is unknown. Open ${SWITCHER} to see it.`;
   const failed = (['landscape', 'vertical'] as const).filter((f) => typeof health.outputs[f] === 'string' && String(health.outputs[f]).toLowerCase() === 'error');
-  if (failed.length > 0) return `${VIDEO_CAP} reports a problem: the ${failed.join(' and ')} ${failed.length === 1 ? 'output has' : 'outputs have'} an error. Open the ${SWITCHER} to see it.`;
-  return `${VIDEO_CAP} reports a problem: its health check says it is not OK. Open the ${SWITCHER} to see it.`;
+  if (failed.length > 0) return `${VIDEO_CAP} reports a problem: the ${failed.join(' and ')} ${failed.length === 1 ? 'output has' : 'outputs have'} an error. Open ${SWITCHER} to see it.`;
+  return `${VIDEO_CAP} reports a problem: its health check says it is not OK. Open ${SWITCHER} to see it.`;
 }
 
 /**
@@ -341,7 +342,7 @@ function runningText(status: Pick<ServerObsStatus, 'restarts' | 'crashes'>): str
 export const SOFTWARE_RENDERING_TEXT = 'Software rendering (no GPU)';
 export function softwareRenderingTitle(rendererName: string | null | undefined): string {
   const what = rendererName ? ` (${rendererName})` : '';
-  return `The picture is drawn on the CPU${what}: this server has no graphics card that can be used. Frame rate and the number of scenes the ${SWITCHER} can hold depend on the CPU alone.`;
+  return `The picture is drawn on the CPU${what}: this server has no graphics card that can be used. Frame rate and the number of scenes ${SWITCHER} can hold depend on the CPU alone.`;
 }
 
 /** The card's "Restarts" value: "3 (1 crash)", so it never reads 0 right after an admin pressed Restart. */
@@ -426,31 +427,31 @@ export function outputBadge(v: ServerObsOutputHealth): { label: string; tone: To
 }
 
 // ---------------------------------------------------------------------------
-// The feed cards of the profile the Switcher feeds: where each picture comes from
+// The feed cards of the profile OBS feeds: where each picture comes from
 // ---------------------------------------------------------------------------
 
-export const FEED_FROM_SWITCHER = `From the ${SWITCHER}.`;
+export const FEED_FROM_SWITCHER = `From ${SWITCHER}.`;
 /** While Relay makes the vertical input itself (a server without a graphics card, the vertical canvas off). */
 export const FEED_MADE_BY_RELAY = 'Made by Relay from the landscape picture (no graphics card).';
 /** The vertical canvas is off and Relay is not making the picture either: where it is turned on. */
-export const FEED_CANVAS_OFF = `From the ${SWITCHER}, whose vertical canvas is off. Turn on the vertical canvas in Settings › ${VIDEO_CAP}.`;
+export const FEED_CANVAS_OFF = `From ${SWITCHER}, whose vertical canvas is off. Turn on the vertical canvas in Settings › ${VIDEO_CAP}.`;
 /**
- * An input the Switcher was told not to send to (the link an earlier version had on this card, or
+ * An input OBS was told not to send to (the link an earlier version had on this card, or
  * the API). Relay Max has nothing to link: this is said so the input is not a riddle, with the way back.
  */
-export const FEED_NOT_FROM_SWITCHER = `Not fed by the ${SWITCHER}: this input was unlinked from it.`;
+export const FEED_NOT_FROM_SWITCHER = `Not fed by ${SWITCHER}: this input was unlinked from it.`;
 
 export interface FeedSourceUi {
   text: string;
   tone: 'muted' | 'warn' | 'danger';
-  /** The input is not the Switcher's right now: an admin can give it back. */
+  /** The input is not OBS's right now: an admin can give it back. */
   unlinked: boolean;
   /** What the card says under it while no picture arrives: what it waits for, from this source. */
   waiting: string;
 }
 
 /**
- * The source line of an input card of the profile the Switcher feeds. What the Switcher says of
+ * The source line of an input card of the profile OBS feeds. What OBS says of
  * its own output is added only when it is neither sending nor idle (an error, reconnecting):
  * whether a picture arrives is the card's own Online or Offline, which Relay measures.
  */
@@ -467,15 +468,15 @@ export function feedSource(feed: Feed, status: ServerObsStatus | null | undefine
   const badge = health ? outputBadge(health.outputs[feed]) : null;
   if (badge?.tone === 'danger') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output reports an error.`, tone: 'danger', unlinked: false, waiting };
   if (badge?.tone === 'warn') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output says: ${badge.label.toLowerCase()}.`, tone: 'warn', unlinked: false, waiting };
-  // Stopped by a person in the Switcher: it does not start again by itself, so it is said.
-  if (badge?.label === 'Stopped') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output is stopped.`, tone: 'warn', unlinked: false, waiting: `The ${SWITCHER}’s ${feed} output is stopped.` };
+  // Stopped by a person in OBS: it does not start again by itself, so it is said.
+  if (badge?.label === 'Stopped') return { text: `${FEED_FROM_SWITCHER} Its ${feed} output is stopped.`, tone: 'warn', unlinked: false, waiting: `${SWITCHER}’s ${feed} output is stopped.` };
   return { text: FEED_FROM_SWITCHER, tone: 'muted', unlinked: false, waiting };
 }
 
-/** What an offline input card says under it. Relay Max: by whether the Switcher feeds this profile. */
+/** What an offline input card says under it. Relay Max: by whether OBS feeds this profile. */
 export function feedHint(feed: Feed, fed: boolean): string {
-  if (!fed) return `The ${SWITCHER} does not feed this profile.`;
-  return feed === 'landscape' ? `Waiting for the picture from the ${SWITCHER}.` : `Waiting for the vertical picture from the ${SWITCHER}.`;
+  if (!fed) return `${SWITCHER} does not feed this profile.`;
+  return feed === 'landscape' ? `Waiting for the picture from ${SWITCHER}.` : `Waiting for the vertical picture from ${SWITCHER}.`;
 }
 
 /**
@@ -604,7 +605,7 @@ export function autoGoLiveNote(autoGoLive: boolean | null, profileId: string, pr
         tone: 'warn',
       }
     : {
-        text: `Auto go-live is off for ${name} (the default for the profile the ${SWITCHER} feeds). ${VIDEO_CAP} is sent all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
+        text: `Auto go-live is off for ${name} (the default for the profile ${SWITCHER} feeds). ${VIDEO_CAP} is sent all the time, so Relay doesn’t go live by itself: press Go live when you’re ready. To have it go live by itself, turn on ${AUTO_GO_LIVE_WHERE} (${name}); you are asked to confirm.`,
         tone: 'muted',
       };
 }
@@ -616,9 +617,9 @@ export function fedByServerObs(status: ServerObsStatus | null | undefined, profi
 
 /** The help under the dashboard's auto go-live switch: as it always was, except for the profile CTD OBS on this server feeds. */
 export function autoGoLiveHelp(fed: boolean, autoGoLive: boolean, waits = false): string {
-  if (!fed) return 'Start automatically when OBS starts streaming';
+  if (!fed) return IS_MAX ? 'Start automatically when video starts arriving' : 'Start automatically when OBS starts streaming';
   if (autoGoLive && waits) return `On. ${VIDEO_CAP} is being sent now, so nothing starts: the show goes live the next time ${VIDEO} starts being sent`;
   return autoGoLive
     ? `On: the show goes live the next time ${VIDEO} starts being sent`
-    : `Off because the ${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. Turn it on to go live the next time ${VIDEO} starts being sent; turning it on never starts a show by itself`;
+    : `Off because ${SWITCHER} feeds this profile and ${VIDEO} is sent all the time. Turn it on to go live the next time ${VIDEO} starts being sent; turning it on never starts a show by itself`;
 }

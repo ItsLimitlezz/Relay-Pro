@@ -3,7 +3,7 @@ import { GUEST_NAME_MAX, guestOrientation, type GuestFeed, type GuestFeedList } 
 import { api } from '../api';
 import { errorMessage } from '../state/errors';
 import { applyGuestFeed, bitrateWarning, guestFeedState, guestMediaLine, guestSource, guestStatus, ingestText } from '../state/guest-feeds';
-import { useApi } from '../state/hooks';
+import { useApi, type ApiResource } from '../state/hooks';
 import { useLiveEvent } from '../state/live';
 import { Badge } from './Badge';
 import { Button } from './Button';
@@ -20,22 +20,38 @@ import { copyText } from './utils';
 import { SWITCHER } from '@shared/words';
 import { IS_MAX } from '../edition';
 
-/**
- * Guest feeds (docs/GUEST-FEEDS.md): remote guests send video to Relay, CTD OBS pulls it in as a
- * "CTD Relay Feed" source. Everyone sees the slots, thumbnails and Watch; admins add, rename and
- * remove slots, copy a slot's ingest details and rotate or revoke its key.
- */
-export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAdmin: boolean }) {
+/** A profile's extra feeds, kept up to date by the live socket. */
+export function useGuestFeeds(profileId: string): ApiResource<GuestFeedList> {
   const list = useApi(() => api.guestFeeds(profileId), [profileId]);
-  const [watching, setWatching] = useState<GuestFeed | null>(null);
-  const [showHelp, setShowHelp] = useState(false);
-
   useLiveEvent('guest-feed', (msg) => {
     if (msg.profileId === profileId) list.setData((l) => applyGuestFeed(l ?? null, msg.guestFeed) ?? l);
   });
   useLiveEvent('guest-feeds-changed', (msg) => {
     if (msg.profileId === profileId) list.reload();
   });
+  return list;
+}
+
+/** "Copy ingest details" of one extra feed (admins): puts them on the clipboard and says what happened. */
+export async function copyGuestIngest(profileId: string, g: Pick<GuestFeed, 'slot' | 'name'>): Promise<void> {
+  const text = ingestText(g.name, await api.guestIngest(profileId, g.slot));
+  if (!text) {
+    toast.warn('This slot has no key. Rotate it to make a new one.');
+    return;
+  }
+  if (await copyText(text)) toast.success('Ingest details copied. Send them only to whoever sends this feed: the key works like a password.');
+  else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
+}
+
+/**
+ * Guest feeds (docs/GUEST-FEEDS.md): remote guests send video to Relay, CTD OBS pulls it in as a
+ * "CTD Relay Feed" source. Everyone sees the slots, thumbnails and Watch; admins add, rename and
+ * remove slots, copy a slot's ingest details and rotate or revoke its key.
+ */
+export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAdmin: boolean }) {
+  const list = useGuestFeeds(profileId);
+  const [watching, setWatching] = useState<GuestFeed | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
 
   const data = list.data;
   if (data && data.maxSlots === 0) return null; // turned off on this server (GUEST_FEEDS_MAX=0)
@@ -47,7 +63,7 @@ export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAd
       title="Extra feeds"
       subtitle={
         IS_MAX
-          ? `Extra video sent to Relay (a remote guest, a second camera, another computer), to use as a source in the ${SWITCHER}. Not sent to your platforms unless you route it into a profile's input.`
+          ? `Extra video sent to Relay (a remote guest, a second camera, another computer), to use as a source in ${SWITCHER}. Not sent to your platforms unless you route it into a profile's input.`
           : "Extra video sent to Relay (a remote guest, a second camera, another computer), for CTD OBS to use as a source (CTD Relay Feed). Not sent to your platforms unless you route it into a profile's input."
       }
       actions={
@@ -147,16 +163,7 @@ function GuestRow({
     }
   };
 
-  const copyIngest = () =>
-    run('copy', async () => {
-      const text = ingestText(g.name, await api.guestIngest(profileId, g.slot));
-      if (!text) {
-        toast.warn('This slot has no key. Rotate it to make a new one.');
-        return;
-      }
-      if (await copyText(text)) toast.success('Ingest details copied. Send them only to whoever sends this feed: the key works like a password.');
-      else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
-    });
+  const copyIngest = () => run('copy', () => copyGuestIngest(profileId, g));
 
   const saveName = (e: FormEvent) => {
     e.preventDefault();
@@ -312,11 +319,28 @@ export function GuestHelp() {
       </p>
       <ul>
         <li>
-          <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
+          {IS_MAX ? (
+            <>
+              <strong>A streaming program on a computer:</strong> a custom stream service, with Server
+            </>
+          ) : (
+            <>
+              <strong>OBS:</strong> Settings → Stream → Service <em>Custom…</em>, Server
+            </>
+          )} <code>rtmp://&lt;relay host&gt;:&lt;RTMP port&gt;/guest</code>, Stream
           Key <code>&lt;slot&gt;?key=&lt;key&gt;</code>. Output: x264 or hardware H.264, CBR, 2500–6000 kbps, keyframe interval 2 s, AAC 160 kbps.
         </li>
         <li>
-          <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server = the <em>SRT</em> address from the ingest
+          {IS_MAX ? (
+            <>
+              <strong>The same over SRT (lower delay):</strong> Server
+            </>
+          ) : (
+            <>
+              <strong>OBS over SRT (lower delay):</strong> Settings → Stream → Service <em>Custom…</em>, Server
+            </>
+          )}{' '}
+          = the <em>SRT</em> address from the ingest
           details (<code>srt://&lt;relay host&gt;:&lt;SRT port&gt;?streamid=publish:guest/&lt;slot&gt;:key=&lt;key&gt;&amp;latency=500000&amp;passphrase=…</code>;
           the passphrase is there while SRT encryption is on), Stream Key empty. <code>latency=500000</code> (500 ms) suits the internet and can go
           lower on a good link; the server's SRT UDP port must be forwarded.
@@ -337,8 +361,8 @@ export function GuestHelp() {
       </ul>
       <p className="small muted">
         A sender outside your network sends over SRT (or SRTLA), encrypted with the server's SRT passphrase: forward only UDP 8890 (and 5000 for
-        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with OBS's own feeds. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
-        {IS_MAX ? `In the ${SWITCHER}, an extra feed is added as a source.` : (
+        SRTLA). Never forward Relay's RTMP port to the internet: it is shared with {IS_MAX ? "this server's own video" : "OBS's own feeds"}. Rotate or revoke a key any time; the sender is disconnected at once.{' '}
+        {IS_MAX ? `In ${SWITCHER}, an extra feed is added as a source.` : (
           <>
             CTD OBS adds an extra feed with the <em>CTD Relay Feed</em> source.
           </>

@@ -4,6 +4,8 @@
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Repos } from '../services.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 // No 0/O, 1/I: easy to read off a log. 32 symbols -> 5 bits each, 12 symbols = 60 bits.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -36,7 +38,7 @@ export function announceSetupCodeIfNeeded(repos: Repos, log: Logger): void {
   const banner = [
     '',
     line,
-    '  CTD Relay: first-run setup',
+    `  ${wordsAreMax() ? PRODUCT_NAMES.max : 'CTD Relay'}: first-run setup`,
     '',
     `  Setup code:  ${current}`,
     '',

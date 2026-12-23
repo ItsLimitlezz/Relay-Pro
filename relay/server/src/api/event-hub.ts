@@ -302,6 +302,7 @@ export class EventHub {
         this.guard(() => this.publish('show.changed', coreSource(c.profileId), { profileId: c.profileId, revision: c.revision, parentRevision: c.parentRevision, byAppId: c.byAppId })),
       ),
       bus.on('library-changed', (c) => this.guard(() => this.publish('library.changed', coreSource(c.profileId), {}))),
+      bus.on('video-overlays-changed', () => this.guard(() => this.publish('video.overlays.changed', coreSource(null), {}))),
       // Guest feeds (§18): state per slot (GuestFeeds already throttles bitrate-only changes to 2 s).
       bus.on('guest-feed', (g) =>
         this.guard(() => {

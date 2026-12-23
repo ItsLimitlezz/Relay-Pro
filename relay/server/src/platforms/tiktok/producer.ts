@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page } from 'playwright';
 import { abortable, clickWhenEnabled, fillField, humanPause, readTextValue, waitForAny } from '../../browser/helpers.js';
 import { truncateTitle } from '../common/http.js';
 import { DriverError } from '../types.js';
+import { wordsAreMax } from '../../../../shared/words.js';
 import {
   ingestScript,
   sel,
@@ -432,7 +433,7 @@ async function waitUntilReady(page: Page, deadline: number, sec: number, signal:
     const left = deadline - Date.now();
     if (left <= 0) {
       throw new DriverError(
-        `TikTok didn't receive the video within ${sec} s ("Go LIVE" stayed unavailable). Check that the vertical feed from OBS reaches the app, then retry.`,
+        `TikTok didn't receive the video within ${sec} s ("Go LIVE" stayed unavailable). Check that the vertical feed${wordsAreMax() ? '' : ' from OBS'} reaches the app, then retry.`,
         'timeout',
       );
     }
@@ -484,7 +485,7 @@ export async function goLive(page: Page, timeoutMs: number, timing: ProducerTimi
     if (attempt >= 3 || deadline - Date.now() < 5000) {
       throw new DriverError(
         outcome === 'no-stream'
-          ? "TikTok reports it isn't receiving the video. Check that the vertical feed from OBS reaches the app, then retry."
+          ? `TikTok reports it isn't receiving the video. Check that the vertical feed${wordsAreMax() ? '' : ' from OBS'} reaches the app, then retry.`
           : `Clicked "Go LIVE", but TikTok didn't start the LIVE within ${sec} s`,
         'timeout',
       );

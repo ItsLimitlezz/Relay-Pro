@@ -3,6 +3,7 @@ import { ASSET_KINDS, type AssetItem, type AssetKind, type AssetsResponse } from
 import { SHELL_ASSETS_ID } from '@shared/shell';
 import type { ProfileSummary } from '@shared/types';
 import { api } from '../api';
+import { IS_MAX } from '../edition';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -88,7 +89,7 @@ export default function AssetsPage() {
       loadError={loadError}
       onReload={() => void load()}
       onDelete={remove}
-      studio={studio}
+      studio={studio && !IS_MAX}
     />
   );
 }
@@ -101,13 +102,15 @@ export interface AssetsViewProps {
   loadError: string | null;
   onReload: () => void;
   onDelete: (a: AssetItem) => Promise<void>;
-  /** The Studio is on: this is a tab of Media, beside the overlays' own files. */
+  /** The Studio is on: this is a tab of Media, beside the overlays' own files. (Relay Max: a tab of the Library, whose tabs are above the page already.) */
   studio?: boolean;
 }
 
 /** The page body. Operators get the list only: no drop zone, no delete buttons. */
 /** What goes here: the files of the OBS set-ups CTD OBS saves per profile (shared/api.ts: Assets). */
-export const ASSETS_INTRO = 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
+export const ASSETS_INTRO = IS_MAX
+  ? 'Files your scenes use, kept on this server: colour LUTs, fonts, pictures, video and sound.'
+  : 'Files for your OBS set-ups, kept here so every computer that runs OBS can load them: colour LUTs, fonts, and pictures, video or sound that OBS sources use.';
 
 export function AssetsView({ isAdmin, profiles, data, loadError, onReload, onDelete, studio = false }: AssetsViewProps) {
   return (

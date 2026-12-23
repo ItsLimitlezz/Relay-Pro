@@ -12,6 +12,7 @@ import { TextInput } from './TextInput';
 import { toast } from './Toast';
 import { Toggle } from './Toggle';
 import type { Tone } from './utils';
+import { IS_MAX } from '../edition';
 
 /** How often route state is refreshed while the card is on screen. */
 export const ROUTE_POLL_MS = 3_000;
@@ -201,8 +202,9 @@ function AddRoute({ profileId, slot, onDone }: { profileId: string; slot: string
             />
           </div>
           <span className="small muted">
-            The profile then uses this extra feed exactly like a feed from OBS. Relay refuses while OBS is sending that feed, and never starts the profile's Go
-            live.
+            {IS_MAX
+              ? "The profile then uses this extra feed as its picture. Relay refuses while something else is sending that picture, and never starts the profile's Go live."
+              : "The profile then uses this extra feed exactly like a feed from OBS. Relay refuses while OBS is sending that feed, and never starts the profile's Go live."}
           </span>
         </>
       )}

@@ -145,6 +145,7 @@ Pure helpers, all exported from the barrel: `messageAlert(m)` (the alert of an e
 
 ### Other
 - `AppShell` is the top bar (brand, profile switcher, live indicators, nav, user menu) plus the main area. The nav collapses to a menu below 1100 px; the brand text and user name hide below 1360 px, the brand below 480 px.
+- `SectionFrame` (Relay Max) draws the Library's tabs or the sections of Settings beside a page that is one of them, from `shared/shell.ts`; `App.tsx` puts it around every page. The overlay pages draw the same (`overlay/src/ui/sections.js`): change `section-frame.css` and the "SECTIONS" block of `overlay/src/ui/styles.css` together.
 - `LiveIndicator` is the session status pill and shows "Reconnecting…" while the socket is down.
 - `TestModeIndicator` is the orange "TEST MODE" pill (just "TEST" below 480 px) shown in the top bar on every page while `session.testMode` is on.
 - `AuthLayout` is the centered card used by the sign-in and setup pages.

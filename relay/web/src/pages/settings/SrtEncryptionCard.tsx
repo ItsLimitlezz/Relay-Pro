@@ -13,12 +13,13 @@ import { toast } from '../../components/Toast';
 import { Toggle } from '../../components/Toggle';
 import { errorMessage, isApiError } from '../../state/errors';
 import { useApi } from '../../state/hooks';
+import { IS_MAX } from '../../edition';
 
 /** What a change asks first (and, when feeds are coming in, whether to apply it anyway). */
 export type SrtEncryptionAction = 'on' | 'off' | 'regenerate';
 
 export const SRT_UPDATE_SENDERS =
-  'Every SRT sender (OBS over SRT, BELABOX, Moblin, extra feeds sent over SRT) and every SRT pull link has to be updated with its new address from Relay; until then it can\'t connect. RTMP is not affected.';
+  `Every SRT sender (${IS_MAX ? 'cameras and programs' : 'OBS over SRT'}, BELABOX, Moblin, extra feeds sent over SRT) and every SRT pull link has to be updated with its new address from Relay; until then it can't connect. RTMP is not affected.`;
 
 export function srtActionQuestion(action: SrtEncryptionAction): string {
   switch (action) {
@@ -127,7 +128,7 @@ export function SrtEncryptionView({ data, onChange, initialAsk = null, initialBu
         />
         {data.enabled ? (
           <p className="small muted">
-            OBS, FFmpeg and pull link players get the passphrase inside the SRT address (<code>&amp;passphrase=…</code>), so copying the address
+            {IS_MAX ? 'Programs with one address field' : 'OBS'}, FFmpeg and pull link players get the passphrase inside the SRT address (<code>&amp;passphrase=…</code>), so copying the address
             from Relay is enough. BELABOX and Moblin have a passphrase field: paste it there (the SRTLA lines show it). A sender or player without
             it, or with an old one, is refused.
           </p>

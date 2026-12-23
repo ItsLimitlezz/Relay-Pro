@@ -134,7 +134,7 @@ export function RecordingsView({ list, error, loading, isAdmin, deleting, onRelo
               </p>
             )}
             {list.recordings.length === 0 ? (
-              <EmptyState title="No recordings yet" description={`Press Record on the dashboard to record what the ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
+              <EmptyState title="No recordings yet" description={`Press Record on the dashboard to record what ${SWITCHER} sends. The recording is listed here once it is stopped.`} />
             ) : (
               <ul className="item-list recordings-list" aria-label="Recordings">
                 {list.recordings.map((r) => (

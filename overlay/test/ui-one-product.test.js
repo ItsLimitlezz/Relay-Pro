@@ -95,7 +95,7 @@ test('the overlay half in a sentence: "this platform" on its own, the product\'s
   assert.deepEqual([inRelayPro(), thisPlatform(), thePlatform()], [false, 'this platform', 'the platform']);
   setRelayPro(true, 'Relay Pro');
   assert.deepEqual([inRelayPro(), thisPlatform(), thePlatform()], [true, 'Relay Pro', 'Relay Pro']);
-  setRelayPro(true, 'Relay Max', { switcher: 'Switcher' });
+  setRelayPro(true, 'Relay Max', { switcher: 'OBS' });
   assert.deepEqual([thisPlatform(), thePlatform()], ['Relay Max', 'Relay Max']);
   setRelayPro(false, 'Relay Max');
   assert.deepEqual([inRelayPro(), thisPlatform(), thePlatform()], [false, 'this platform', 'the platform']);

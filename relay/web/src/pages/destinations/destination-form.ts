@@ -18,12 +18,15 @@ import {
 import type { SelectOption } from '../../components/Select';
 import { fieldForMessage } from '../settings/settings-helpers';
 import { orientFor, transcodeChanged } from './transcode-form';
+import { IS_MAX } from '../../edition';
 
 export const FEED_LABEL: Record<Feed, string> = { landscape: 'Landscape', vertical: 'Vertical' };
-export const FEED_SOURCE: Record<Feed, string> = {
-  landscape: 'OBS main output',
-  vertical: 'Aitum Vertical plugin',
-};
+export const FEED_SOURCE: Record<Feed, string> = IS_MAX
+  ? { landscape: 'main picture', vertical: 'vertical picture' }
+  : {
+      landscape: 'OBS main output',
+      vertical: 'Aitum Vertical plugin',
+    };
 
 /** Same limit as the server. */
 export const MAX_DESTINATION_NAME = 100;

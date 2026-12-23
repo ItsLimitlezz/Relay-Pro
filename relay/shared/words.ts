@@ -1,13 +1,15 @@
-// The two words Relay Max has for its video engine (docs/relay-pro/ONE-APP.md, rule 2). A person
-// using Relay Max never reads the engine's own name: the page where the picture is put together
-// is the Switcher, and in messages the engine is "video" ("Video is starting", "Restart video").
-// Each word is written here once, so changing one changes it everywhere.
+// The two words Relay Max has for its video engine (docs/relay-pro/ONE-APP.md, rule 2). The page
+// where the picture is put together is OBS, because OBS is what is inside Relay Max, and in messages
+// the engine is "video" ("Video is starting", "Restart video"). Its own name, CTD OBS, is never read.
+// Each word is written here once. It is a name, so it takes no article: "in OBS", never "the OBS".
 //
 // Relay Pro never shows these: it has no engine. What Relay Pro says about an OBS on the
-// customer's own computer keeps its words.
+// customer's own computer keeps its words. In Relay Max a program on another computer is "a video
+// program", so "OBS" always means the one inside: write it with SWITCHER, never by hand
+// (relay/scripts/max-words.test.ts checks it).
 
-/** The menu item and the page at /obs/, and what feeds a profile's inputs: "the Switcher". */
-export const SWITCHER = 'Switcher';
+/** The page at /obs/, and what feeds a profile's inputs. (Until 2026-12-23 it was "the Switcher": the names in the code are from then.) */
+export const SWITCHER = 'OBS';
 /** The engine inside a sentence: "Restart video", "video is sent all the time". */
 export const VIDEO = 'video';
 /** The same at the start of a sentence or as a title: "Video is starting". */

@@ -561,7 +561,7 @@ export function ApprovePairingForm({
         label="Profile"
         help={
           profileId === null
-            ? 'Every profile: the app can read and pick any profile itself (e.g. the CTD OBS plugin’s profile picker).'
+            ? `Every profile: the app can read and pick any profile itself${IS_MAX ? '' : ' (e.g. the CTD OBS plugin’s profile picker)'}.`
             : 'Recommended for overlays and docks: the app only ever sees this profile.'
         }
       >
@@ -571,8 +571,9 @@ export function ApprovePairingForm({
       <ScopeChecklist scopes={scopes} onChange={setScopes} requested={requested} available={PAIRING_SCOPES} error={errors.scopes} />
       {secrets.length > 0 && (
         <div className="alert alert-warn">
-          This app will be able to read the OBS stream keys of {target}. Allow it only for an app that sets up OBS (the CTD OBS
-          plugin).
+          {IS_MAX
+            ? `This app will be able to read the stream keys of ${target}. Allow it only for an app that sends video here.`
+            : `This app will be able to read the OBS stream keys of ${target}. Allow it only for an app that sets up OBS (the CTD OBS plugin).`}
         </div>
       )}
       {formError && (
@@ -626,7 +627,7 @@ export function TokensCard({
     <Card
       id={API_TOKENS_ID}
       title="API tokens"
-      subtitle="Let other apps use your chat, stream status and profiles: CTD Overlay, the CTD OBS plugin, the OBS dock, bots and scripts. A token can never start, stop or change a stream."
+      subtitle={`Let other apps use your chat, stream status and profiles: ${IS_MAX ? 'CTD Live on a phone, a live panel' : 'CTD Overlay, the CTD OBS plugin, the OBS dock'}, bots and scripts. A token can never start, stop or change a stream.`}
       actions={
         <Button size="sm" variant="primary" icon={<PlusIcon width={14} height={14} />} onClick={onNew}>
           New token
@@ -807,7 +808,7 @@ export function NewTokenForm({
 
   return (
     <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
-      <Field label="Name" error={errors.name} required help="The app that will use it, e.g. CTD Overlay. Shown in the token list and the audit log.">
+      <Field label="Name" error={errors.name} required help={`The app that will use it, e.g. ${IS_MAX ? 'Chat bot' : 'CTD Overlay'}. Shown in the token list and the audit log.`}>
         <TextInput value={name} autoFocus autoComplete="off" spellCheck={false} maxLength={TOKEN_NAME_MAX} onValueChange={setName} />
       </Field>
       <Field
@@ -826,12 +827,12 @@ export function NewTokenForm({
       <ScopeChecklist scopes={scopes} onChange={setScopes} error={errors.scopes} />
       {scopes.includes('ingest:read') && (
         <div className="alert alert-warn">
-          {API_SCOPE_INFO['ingest:read'].label} hands out stream keys: give it only to an app that sets up OBS.
+          {API_SCOPE_INFO['ingest:read'].label} hands out stream keys: give it only to an app that {IS_MAX ? 'sends video here' : 'sets up OBS'}.
         </div>
       )}
       {scopes.includes('show:secrets') && (
         <div className="alert alert-warn">
-          {API_SCOPE_INFO['show:secrets'].label} hands out keys saved in OBS sources: give it only to machines you trust.
+          {API_SCOPE_INFO['show:secrets'].label} hands out keys saved in {IS_MAX ? 'scenes' : 'OBS sources'}: give it only to machines you trust.
         </div>
       )}
       {scopes.includes('system:admin') && (
@@ -920,7 +921,7 @@ export function ConnectedAppsCard({
       <EmptyState
         icon={<PlugIcon />}
         title="No apps connected yet"
-        description="CTD Overlay, the CTD OBS plugin and other apps show up here once they connect, with what they offer to each profile."
+        description={IS_MAX ? 'Apps show up here once they connect, with what they offer to each profile.' : 'CTD Overlay, the CTD OBS plugin and other apps show up here once they connect, with what they offer to each profile.'}
       />
     );
   } else {
@@ -935,7 +936,11 @@ export function ConnectedAppsCard({
   return (
     <Card
       title="Connected apps"
-      subtitle={`Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through ${PRODUCT_NAME} and can message each other.`}
+      subtitle={
+        IS_MAX
+          ? `Apps register here with what they offer, e.g. overlays for each profile, so other apps find them through ${PRODUCT_NAME} and can message each other.`
+          : `Apps register here with what they offer, e.g. the overlays CTD Overlay assigned to each profile, so other apps (the CTD OBS plugin) find them through ${PRODUCT_NAME} and can message each other.`
+      }
       flush
     >
       <div style={{ marginTop: 10 }}>{body}</div>
@@ -1041,34 +1046,37 @@ export function DockCard({
     profiles,
   );
   return (
-    <Card title="OBS dock" subtitle="Live status, bitrates, every destination, viewers and the merged chat of one profile, in a panel inside OBS.">
+    <Card
+      title={IS_MAX ? 'Live panel' : 'OBS dock'}
+      subtitle={`Live status, bitrates, every destination, viewers and the merged chat of one profile, in ${IS_MAX ? 'one small page to keep open beside other windows' : 'a panel inside OBS'}.`}
+    >
       <div className="stack">
         {access.lanBaseUrl === null && <LanHint />}
         {several && onProfileChange && (
-          <Field label="Profile" help="Each dock link shows one profile. Make one per profile you stream (e.g. one per OBS).">
+          <Field label="Profile" help={IS_MAX ? 'Each link shows one profile. Make one per profile you stream.' : 'Each dock link shows one profile. Make one per profile you stream (e.g. one per OBS).'}>
             <Select options={options} value={profileValue} onValueChange={onProfileChange} disabled={busy} />
           </Field>
         )}
         {created && (
           <>
             <div className="alert alert-warn" role="alert">
-              <strong>Copy the dock URL now — you won't see it again.</strong> It contains a new read-only token ("{created.token.name}"):
+              <strong>Copy the {IS_MAX ? "panel's" : 'dock'} URL now — you won't see it again.</strong> It contains a new read-only token ("{created.token.name}"):
               anyone with the URL can read {several ? `${profileName}'s` : 'your'} chat and stream status.
             </div>
             {link ? (
               <CopyField
-                label="Dock URL"
+                label={IS_MAX ? 'Panel URL' : 'Dock URL'}
                 value={link.url}
                 secret
                 help={
                   link.lan
-                    ? "Uses this server's LAN address: for OBS on the same network. Hidden so it can't show up on stream."
-                    : "Uses the HTTPS address. With a self-signed certificate OBS may refuse it; prefer a LAN link (see above). Hidden so it can't show up on stream."
+                    ? `Uses this server's LAN address: for ${IS_MAX ? 'a computer' : 'OBS'} on the same network. Hidden so it can't show up on stream.`
+                    : `Uses the HTTPS address. With a self-signed certificate ${IS_MAX ? 'a program' : 'OBS'} may refuse it; prefer a LAN link (see above). Hidden so it can't show up on stream.`
                 }
               />
             ) : (
               <CopyField
-                label="Dock token"
+                label={IS_MAX ? 'Panel token' : 'Dock token'}
                 value={created.secret}
                 secret
                 help="Couldn't build the URL from the server address: open this server's /dock page and add #token= followed by this token."
@@ -1079,25 +1087,31 @@ export function DockCard({
         <ol className="steps">
           <li>
             {created ? (
-              'Copy the dock URL above.'
+              IS_MAX ? 'Copy the URL above.' : 'Copy the dock URL above.'
             ) : (
               <>
-                Click <strong>Create dock link</strong>. It makes a read-only token named "
+                Click <strong>{IS_MAX ? 'Create a link' : 'Create dock link'}</strong>. It makes a read-only token named "
                 {dockTokenName(DOCK_TOKEN_NAME, several ? profileName : null)}" (status + chat{several ? `, ${profileName} only` : ''}).
               </>
             )}
           </li>
-          <li>
-            In OBS: <strong>Docks → Custom Browser Docks…</strong> (older OBS: <strong>View → Docks → Custom Browser Docks</strong>).
-          </li>
-          <li>
-            Dock Name: <strong>CTD Relay</strong>. URL: paste the dock URL. Click <strong>Apply</strong>.
-          </li>
-          <li>The dock opens as a panel; drag it next to your other docks.</li>
+          {IS_MAX ? (
+            <li>Open it in a browser window of its own, on this computer or another one, and keep it beside your other windows.</li>
+          ) : (
+            <>
+              <li>
+                In OBS: <strong>Docks → Custom Browser Docks…</strong> (older OBS: <strong>View → Docks → Custom Browser Docks</strong>).
+              </li>
+              <li>
+                Dock Name: <strong>CTD Relay</strong>. URL: paste the dock URL. Click <strong>Apply</strong>.
+              </li>
+              <li>The dock opens as a panel; drag it next to your other docks.</li>
+            </>
+          )}
         </ol>
         <div>
           <Button variant={created ? 'secondary' : 'primary'} loading={busy} onClick={onCreate}>
-            {created ? 'Create another dock link' : 'Create dock link'}
+            {IS_MAX ? (created ? 'Create another link' : 'Create a link') : created ? 'Create another dock link' : 'Create dock link'}
           </Button>
         </div>
         {created && (
@@ -1224,8 +1238,8 @@ export function PhoneConnectCard({
         )}
         {offer && state === 'expired' && <div className="alert">That code expired or was replaced. Show a new one.</div>}
         <p className="muted small">
-          The phone can control OBS through {PRODUCT_NAME} (scenes, previews, starting and stopping the stream; set up OBS below) and
-          read{several ? ' the profile you pick' : ''}: live status, viewers, chat and the feed previews. Never your stream keys or
+          The phone can control {IS_MAX ? SWITCHER : 'OBS'} through {PRODUCT_NAME} (scenes, previews, starting and stopping the stream
+          {IS_MAX ? '' : '; set up OBS below'}) and read{several ? ' the profile you pick' : ''}: live status, viewers, chat and the feed previews. Never your stream keys or
           settings.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -1255,7 +1269,7 @@ export function PhoneConnectCard({
 export function obsTestText(r: Extract<ObsRelayTestResult, { ok: true }>): string {
   const what = [r.obsVersion ? `OBS ${r.obsVersion}` : 'OBS', r.obsWebSocketVersion ? `(WebSocket ${r.obsWebSocketVersion})` : null].filter(Boolean).join(' ');
   if (r.via === 'uplink') return `Connected to ${what} through ${r.uplink?.name ?? 'the CTD OBS plugin'} (connected from OBS, no port needed).`;
-  if (r.via === 'local') return `Connected to ${what}: the ${SWITCHER} on this server.`;
+  if (r.via === 'local') return `Connected to ${what}: ${SWITCHER} on this server.`;
   return `Connected to ${what} at ${r.host}:${r.port}.`;
 }
 
@@ -1438,15 +1452,22 @@ export function AccessCard({ access }: { access: ApiAccessInfo }) {
     <Card title="Connect an app" subtitle="Where other apps reach the API (v1). Every request needs a token from the list above.">
       <div className="stack">
         <p className="small">
-          Apps with a <strong>Connect to CTD Relay</strong> option (CTD Overlay, the CTD OBS plugin) only need the address
-          below: they ask to connect, and you approve them on this page with the profile and permissions of your choice. No token
+          Apps with a{' '}
+          {IS_MAX ? (
+            'way to connect by themselves'
+          ) : (
+            <>
+              <strong>Connect to CTD Relay</strong> option (CTD Overlay, the CTD OBS plugin)
+            </>
+          )}{' '}
+          only need the address below: they ask to connect, and you approve them on this page with the profile and permissions of your choice. No token
           to copy.
         </p>
         {access.lanBaseUrl ? (
           <CopyField
             label="On your network (LAN)"
             value={access.lanBaseUrl}
-            help="For apps on the same network as this server: CTD Overlay on the NAS, OBS, local bots."
+            help={IS_MAX ? 'For apps on the same network as this server.' : 'For apps on the same network as this server: CTD Overlay on the NAS, OBS, local bots.'}
           />
         ) : (
           <LanHint />

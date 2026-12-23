@@ -3,6 +3,7 @@
 // Profile-scoped calls take an optional `profileId` and send it as `?profile=` (the server's
 // default profile when omitted); creates carry it in the body (`profileId`).
 
+import { FIRST_START_PATH, type FirstStartFinishRequest, type FirstStartFinishResponse, type FirstStartResponse, type FirstStartTemplatesResponse } from '@shared/first-start';
 import type { CreateGuestFeedResponse, GuestFeed, GuestFeedList, GuestIngestInfo } from '@shared/guest-feeds';
 import type { IssueHistoryResponse, OpenIssuesResponse } from '@shared/issues';
 import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Relay Pro §3
@@ -13,6 +14,17 @@ import type { ShellResponse } from '@shared/shell'; // Relay Pro §9
 import type { StudioStatusResponse } from '@shared/studio-status'; // Relay Pro: the Studio's state
 import type { RecordAction, RecordResponse, ServerObsStatus, SystemLogsResponse } from '@shared/server-obs'; // Relay Max
 import type { RecordingsResponse } from '@shared/recordings'; // Relay Max
+import { DESK_PATH, type DeskAdd, type DeskAdded, type DeskLevels, type DeskSceneAdded, type DeskSources, type DeskState } from '@shared/desk'; // Relay Max
+import {
+  VIDEO_OVERLAYS_PATH,
+  type VideoOverlayAddResponse,
+  type VideoOverlayCreateRequest,
+  type VideoOverlayCreateResponse,
+  type VideoOverlayHideResponse,
+  type VideoOverlayShowResponse,
+  type VideoOverlaysResponse,
+  type VideoOverlayTemplatesResponse,
+} from '@shared/video-overlays'; // Relay Max
 import type { VideoSettings, VideoSettingsChange, VideoSettingsSaved } from '@shared/video-settings'; // Relay Max
 import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
@@ -375,13 +387,42 @@ export const api = {
   /** Relay Pro's Studio (overlays and shows): whether it runs (Settings › About). */
   studioStatus: () => get<StudioStatusResponse>('/api/system/studio'),
   serverObs: () => get<ServerObsStatus>('/api/system/obs'),
+  // the first-start guide (shared/first-start.ts)
+  firstStart: () => get<FirstStartResponse>(FIRST_START_PATH),
+  setFirstStart: (state: 'done' | 'skipped') => put<FirstStartResponse>(FIRST_START_PATH, { state }),
+  firstStartTemplates: () => get<FirstStartTemplatesResponse>(`${FIRST_START_PATH}/templates`),
+  finishFirstStart: (body: FirstStartFinishRequest) => post<FirstStartFinishResponse>(`${FIRST_START_PATH}/finish`, body),
   restartServerObs: () => post<ServerObsStatus>('/api/system/obs/restart'),
   // Relay Max, Settings › Health and logs: Relay's log and the video engine's, masked. Admin only.
   // Relay Max, Record on the dashboard: start, stop, pause or resume the engine's recording (admins and operators).
   record: (action: RecordAction) => post<RecordResponse>('/api/system/record', { action }),
+  // Relay Max, the Studio's right column: the overlays and where each is on air (admins and operators).
+  videoOverlays: () => get<VideoOverlaysResponse>(VIDEO_OVERLAYS_PATH),
+  showVideoOverlay: (id: string) => post<VideoOverlayShowResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(id)}/show`),
+  hideVideoOverlay: (id: string) => post<VideoOverlayHideResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(id)}/hide`),
+  videoOverlayTemplates: () => get<VideoOverlayTemplatesResponse>(`${VIDEO_OVERLAYS_PATH}/templates`),
+  createVideoOverlay: (body: VideoOverlayCreateRequest) => post<VideoOverlayCreateResponse>(VIDEO_OVERLAYS_PATH, body),
   // Relay Max, the Recordings page: what the engine has recorded. A download is a plain link (pages/RecordingsPage.tsx).
   recordings: () => get<RecordingsResponse>('/api/system/recordings'),
   deleteRecording: (name: string) => del<{ deleted: true }>(`/api/system/recordings/${encodeURIComponent(name)}`),
+  // Relay Max, the Studio: scenes, what is in them, the two screens and the sound (shared/desk.ts).
+  desk: {
+    state: () => get<DeskState>(DESK_PATH),
+    levels: () => get<DeskLevels>(`${DESK_PATH}/levels`),
+    sources: () => get<DeskSources>(`${DESK_PATH}/sources`),
+    overlays: () => get<VideoOverlaysResponse>(VIDEO_OVERLAYS_PATH),
+    addScene: (name: string) => post<DeskSceneAdded>(`${DESK_PATH}/scenes`, { name }),
+    changeScene: (id: string, change: { name?: string; to?: number }) => patch<DeskState>(`${DESK_PATH}/scenes/${id}`, change),
+    removeScene: (id: string) => del<DeskState>(`${DESK_PATH}/scenes/${id}`),
+    preview: (scene: string) => post<DeskState>(`${DESK_PATH}/preview`, { scene }),
+    take: (scene: string, transition: string) => post<DeskState>(`${DESK_PATH}/take`, { scene, transition }),
+    add: (scene: string, what: DeskAdd) => post<DeskAdded>(`${DESK_PATH}/scenes/${scene}/items`, what),
+    /** An overlay goes in by the scene's name (the Studio's own route). */
+    addOverlay: (sceneName: string, overlay: string) => post<VideoOverlayAddResponse>(`${VIDEO_OVERLAYS_PATH}/${encodeURIComponent(overlay)}/add`, { scene: sceneName }),
+    changeItem: (scene: string, item: number, change: { shown?: boolean; to?: number }) => patch<DeskState>(`${DESK_PATH}/scenes/${scene}/items/${item}`, change),
+    removeItem: (scene: string, item: number) => del<DeskState>(`${DESK_PATH}/scenes/${scene}/items/${item}`),
+    sound: (id: string, change: { levelDb?: number; muted?: boolean }) => patch<DeskState>(`${DESK_PATH}/sound/${id}`, change),
+  },
   // Relay Max, Settings › Video: the engine's own settings, through Relay (admins).
   videoSettings: () => get<VideoSettings>('/api/system/video'),
   putVideoSettings: (change: VideoSettingsChange) => put<VideoSettingsSaved>('/api/system/video', change),
@@ -481,6 +522,11 @@ export function feedPreviewUrl(profileId: string, feed: Feed): string {
 }
 export function feedLiveUrl(profileId: string, feed: Feed): string {
   return `/api/profiles/${encodeURIComponent(profileId)}/feeds/${feed}/live.m3u8`;
+}
+
+/** Relay Max: a scene's picture as it is now (JPEG). */
+export function deskStillUrl(scene: string): string {
+  return `${DESK_PATH}/scenes/${encodeURIComponent(scene)}/still.jpg`;
 }
 
 /** A pull link's feed: a guest slot, or one of the profile's own feeds. */

@@ -65,9 +65,8 @@ describe('Settings › Video is Relay Max\'s, where Relay Pro has OBS setup', ()
     expect(settingsTab('obs', false)).toBe('obs');
   });
 
-  it('the line under Settings does not send a Relay Max admin looking for OBS', () => {
-    expect(SETTINGS_INTRO.max).not.toMatch(/OBS/);
-    expect(SETTINGS_INTRO.pro).toContain('OBS');
+  it('Relay Pro\'s line under Settings still names OBS setup; Relay Max\'s Settings have no such line', () => {
+    expect(SETTINGS_INTRO).toContain('OBS');
   });
 });
 
@@ -264,7 +263,7 @@ describe('the card', () => {
     const software = card({ settings: off, status: status(undefined, { renderer: 'software', verticalCanvas: false }) });
     expect(software).toContain('data-testid="video-vertical-note"');
     expect(software).toMatch(/role="switch"[^>]*aria-checked="false"/);
-    expect(software).toContain('Off: the Switcher draws the landscape picture only.');
+    expect(software).toContain('Off: OBS draws the landscape picture only.');
     expect(card()).not.toContain('data-testid="video-vertical-note"');
   });
 

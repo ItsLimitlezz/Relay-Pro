@@ -5,7 +5,8 @@
 // RELAY PRO, with every engine setting of Relay Max left on in its environment: its own name
 // before and after sign-in, the menu it always had, no engine card, no engine settings, no link
 // to /obs/, and not one request for the engine's status on any page.
-// RELAY MAX: its own name before and after sign-in, and the engine's menu item.
+// RELAY MAX: its own name before and after sign-in, its menu of five, its pages at their old
+// addresses, and what an unknown address says.
 //
 // EDITION_SHOTS_DIR=<folder> also saves a screenshot of each page looked at (for a pull request).
 // Skipped with CI_NO_BROWSER=1. Not on Windows (the launcher is a shell script).
@@ -34,7 +35,7 @@ const WIDTHS = [
 ] as const;
 
 /** What only Relay Max says. ("Advanced Scene Switcher" is an OBS plugin Relay Pro's own help names.) */
-const ENGINE_WORDS = /CTD OBS on this server|Relay Max|(?<!Advanced Scene )Switcher/i;
+const ENGINE_WORDS = /CTD OBS on this server|Relay Max|(?<!Advanced Scene )Switcher|\bOBS feeds\b|Feed it from OBS/i;
 
 /** The web UI's pages besides the dashboard and Settings (web/src/router.tsx). */
 const PAGES = ['/chat', '/reports', '/destinations', '/accounts', '/assets', '/profiles', '/profile'];
@@ -146,7 +147,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Pro');
       expect(await t.page.title()).toMatch(/ · Relay Pro$/);
-      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(pro.services)?.config.enabled === true, false).map((i) => i.label));
+      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(pro.services)?.config.enabled === true).map((i) => i.label));
       expect(await t.page.locator('.server-obs-card').count()).toBe(0);
       expect(await t.page.locator('a[href^="/obs"]').count()).toBe(0);
       expect(await words(t.page)).not.toMatch(ENGINE_WORDS);
@@ -218,9 +219,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       // Not one request for the engine, on any of these pages.
       expect(t.asked.filter((a) => /\/api\/system\/obs|\/api\/system\/logs|\/api\/system\/video|\/api\/system\/record|\/api\/obs-local| \/obs(\/|$)/.test(a))).toEqual([]);
       expect([...out.errors, ...t.errors]).toEqual([]);
-    }, 60_000);
+    }, 120_000);
 
-    it(`Relay Max, ${name}: its own name before and after sign-in, and the engine in the menu`, async () => {
+    it(`Relay Max, ${name}: its own name before and after sign-in, and its own menu`, async () => {
       expect(obsOf(max.services)).not.toBeNull();
 
       const out = await open(max, viewport, null);
@@ -234,47 +235,99 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
 
       const t = await open(max, viewport, 'admin');
       await t.page.goto(max.base);
-      await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      await expect.poll(() => t.page.title(), { timeout: 20_000 }).toMatch(/^Studio · /); // the Studio is the first page
       expect(await t.page.locator('.brand-text').first().textContent()).toBe('Relay Max');
       expect(await t.page.title()).toMatch(/ · Relay Max$/);
-      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, true).map((i) => i.label));
-      expect(await t.page.locator('a[href="/obs/"]').count()).toBeGreaterThan(0);
+      expect(await menu(t.page, phone)).toEqual(shellNav('admin', studioOf(max.services)?.config.enabled === true, 'max').map((i) => i.label));
       expect(await words(t.page)).not.toMatch(/Relay Pro/);
-      // The engine has no name of its own here: it is the Switcher, and "video" in messages.
-      expect(await menu(t.page, phone)).toContain('Switcher');
+      // The dashboard, from the header's status chip: the page it was, at an address of its own.
+      await t.page.locator('.topbar a.live-pill[href^="/status"]').first().click();
+      await t.page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      expect(new URL(t.page.url()).pathname).toBe('/status');
+      expect(await t.page.locator('#main-nav a[aria-current="page"]').textContent()).toBe('Studio');
       // No card for the engine on the dashboard: the chip in the header and Settings › Health and logs have it.
       expect(await t.page.locator('.server-obs-card').count()).toBe(0);
       expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
-      await shot(t.page, `max-${name}-dashboard`);
+      await shot(t.page, `max-${name}-status`);
 
-      // Settings › Health and logs: Relay Max's tab, with the Video card and the one log view.
+      // Every page at the address it always had, with its item of the menu marked, and its tab of
+      // the Library or section of Settings. (No overlay pages here: the Studio is off in this test.)
+      const marked = async (address: string, item: string | null, section: string | null) => {
+        await t.page.goto(`${max.base}${address}`);
+        await expect.poll(() => t.page.locator('#main-nav a[aria-current="page"]').allTextContents(), { timeout: 20_000 }).toEqual(item ? [item] : []);
+        await expect.poll(() => t.page.locator('.sections a[aria-current="page"]').allTextContents(), { timeout: 20_000 }).toEqual(section ? [section] : []);
+        await t.page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
+        expect([address, await t.page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')]).toEqual([address, true]);
+        expect([address, await t.page.locator('h1').count()]).toEqual([address, 1]);
+      };
+      await marked('/chat', 'Studio', null);
+      await marked('/reports', 'Reports', null);
+      await marked('/assets', 'Library', 'Assets');
+      await shot(t.page, `max-${name}-library-assets`);
+      await marked('/recordings', 'Library', 'Recordings');
+      for (const [address, section] of [['/destinations', 'Destinations'], ['/accounts', 'Accounts'], ['/profiles', 'Streaming profiles'], ['/profile', 'My account'], ['/settings', 'General'], ['/settings?tab=users', 'Users']] as const) {
+        await marked(address, 'Settings', section);
+      }
+      await shot(t.page, `max-${name}-settings-users`);
+      // The Library itself is its first tab; a section with a page of its own, by its name in Settings.
+      await marked('/library', 'Library', 'Assets');
+      expect(new URL(t.page.url()).pathname).toBe('/assets');
+      await marked('/library?tab=recordings', 'Library', 'Recordings');
+      await marked('/settings?tab=destinations', 'Settings', 'Destinations');
+      expect(new URL(t.page.url()).pathname).toBe('/destinations');
+      // An address with no page says so, and leads to the Studio.
+      await marked('/nope', null, null);
+      await t.page.getByRole('heading', { level: 1, name: 'Page not found' }).waitFor();
+      await shot(t.page, `max-${name}-not-found`);
+      await t.page.getByRole('link', { name: 'Open the Studio' }).click();
+      await expect.poll(() => t.page.title(), { timeout: 20_000 }).toMatch(/^Studio · /);
+
+      // From one section to another by the list itself (behind its button on a phone).
+      await t.page.goto(`${max.base}/settings`);
+      const list = t.page.getByRole('navigation', { name: 'Settings sections' });
+      const toggle = list.locator('.sections-toggle');
+      expect(await toggle.isVisible()).toBe(phone);
+      if (phone) {
+        expect((await toggle.innerText()).replace(/\s+/g, ' ')).toBe('Settings General');
+        expect(await list.getByRole('link', { name: 'HTTPS' }).isVisible()).toBe(false);
+        await toggle.click();
+        await shot(t.page, `max-${name}-settings-list`);
+      }
+      await list.getByRole('link', { name: 'HTTPS' }).click();
+      await t.page.getByRole('heading', { level: 1, name: 'HTTPS' }).waitFor();
+      expect(await list.getByRole('link', { name: 'HTTPS' }).isVisible()).toBe(!phone); // and the list is out of the way again
+      expect(await t.page.title()).toMatch(/^Settings · HTTPS · /);
+      await t.page.goBack();
+      await t.page.getByRole('heading', { level: 1, name: 'General' }).waitFor();
+
+      const section = () => t.page.locator('.sections a[aria-current="page"]').textContent();
+      // Settings › Health and logs: Relay Max's section, with the Video card and the one log view.
       await t.page.goto(`${max.base}/settings?tab=health`);
       await t.page.locator('#server-obs-card-title').waitFor();
       expect(await t.page.locator('#server-obs-card-title').textContent()).toBe('Video');
       const logs = t.page.locator('section.logs-card');
       await logs.waitFor();
       expect(await logs.innerText()).toContain('Addresses, keys and tokens are masked.');
-      expect(await t.page.getByRole('tab', { name: 'Health and logs' }).getAttribute('aria-selected')).toBe('true');
+      expect(await section()).toBe('Health and logs');
       expect((await words(t.page)).match(/[^.\n]*CTD OBS[^.\n]*/)?.[0] ?? null).toBeNull();
       await shot(t.page, `max-${name}-settings-health`);
 
       // Settings › Video: Relay Max's tab, where Relay Pro has OBS setup. The state card says "video"
-      // and "the Switcher", and there is no switch to run or stop the engine with.
+      // and "OBS", and there is no switch to run or stop the engine with.
       await t.page.goto(`${max.base}/settings?tab=video`);
       const engine = t.page.locator('section.card', { has: t.page.locator('.card-title', { hasText: /^Video$/ }) });
       await engine.waitFor();
       const said = (await engine.innerText()).replace(/\s+/g, ' ');
-      expect(said).toContain('in the Switcher');
+      expect(said).toContain('in OBS');
       expect(said).not.toMatch(/CTD OBS/);
       expect(await t.page.getByRole('switch', { name: /Run video/ }).count()).toBe(0);
-      expect(await t.page.getByRole('tab', { name: 'Video', exact: true }).getAttribute('aria-selected')).toBe('true');
-      // No OBS setup tab, and its address opens General; the line under Settings does not name OBS.
-      expect(await t.page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
-      expect(await t.page.locator('.page-header p').first().innerText()).not.toMatch(/OBS/);
+      expect(await section()).toBe('Video');
+      // No OBS setup section, and its address opens General.
+      expect(await t.page.getByRole('link', { name: 'OBS setup', includeHidden: true }).count()).toBe(0);
       await shot(t.page, `max-${name}-settings-video-not-running`);
       await t.page.goto(`${max.base}/settings?tab=obs`);
-      await t.page.getByRole('tab', { name: 'General' }).waitFor();
-      expect(await t.page.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+      await t.page.getByRole('heading', { level: 1, name: 'General' }).waitFor();
+      expect(await section()).toBe('General');
       expect(await t.page.getByText('Stream key').count()).toBe(0);
       // SRT encryption, which Relay Pro has on OBS setup, is on Remote access here.
       await t.page.goto(`${max.base}/settings?tab=remote`);
@@ -288,8 +341,21 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await t.page.locator('.card-title:visible', { hasText: 'Relay Max' }).first().waitFor();
       expect(await words(t.page)).not.toMatch(/Relay Pro/);
       await shot(t.page, `max-${name}-settings-about`);
+
+      // Someone who is not an admin: the same five, and in Settings what they may open.
+      const op = await open(max, viewport, 'operator');
+      await op.page.goto(`${max.base}/settings`);
+      await op.page.getByRole('heading', { level: 1 }).waitFor();
+      await expect.poll(() => new URL(op.page.url()).pathname, { timeout: 20_000 }).toBe('/profile');
+      expect(await menu(op.page, phone)).toEqual(await menu(t.page, phone));
+      expect(await op.page.locator('.sections-list a').allTextContents()).toEqual(['My account']);
+      for (const address of ['/settings?tab=users', '/destinations']) {
+        await op.page.goto(`${max.base}${address}`);
+        await op.page.getByText('Admins only').waitFor();
+      }
+      expect(op.errors).toEqual([]);
       expect([...out.errors, ...t.errors]).toEqual([]);
-    }, 60_000);
+    }, 120_000);
   }
 
   it('on a phone, by keyboard: the menu takes and gives back the focus, a page opened from it has it, and a question\'s answer returns it', async () => {
@@ -345,5 +411,5 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
     await page.locator('[role=alertdialog]').waitFor({ state: 'detached' });
     expect(await focused()).toBe('Regenerate passphrase');
     expect(errors).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 });

@@ -180,12 +180,12 @@ As built (`http/routes/system.ts`, `http/routes/health.ts`, `api/v1.ts`; types i
 - **`GET /api/system/video/overlays`** and **`POST /api/system/video/overlays/:id/add`** (admins
   and operators; the POST with CSRF, audited `obs.overlay`): the Studio's overlays, and one of
   them put into a scene of the engine as a browser source by Relay itself. The Studio's "Add to
-  the Switcher" and the Switcher's own page use them; `GET /api/pro/shell` says where they are
+  OBS" and OBS's own page use them; `GET /api/pro/shell` says where they are
   (`videoOverlays.path`). The browser names an overlay by its id; Relay reads its address from
   the Studio and gives the engine `http://127.0.0.1:<OVERLAY_PORT>/o/…` over the engine's
   loopback obs-websocket. Each source Relay makes has the overlay's id in its settings
   (`relay_overlay_id`), and Relay keeps those sources at their overlays' addresses.
-  [OBS.md](OBS.md) → Overlays in the Switcher.
+  [OBS.md](OBS.md) → Overlays in OBS.
 
 ## The `/obs/` proxy
 
@@ -480,7 +480,8 @@ Detail for people: [OBS.md](OBS.md) → In the web UI.
   only what it last read. `relay/shared/server-obs.ts` is the web UI's view of `ObsStatus`
   (`ServerObsStatus`: the same fields without `pid`, the ports and `lastExit`); a test holds the
   server's type assignable to it.
-- **One menu.** The item is in `SHELL_NAV` (`relay/shared/shell.ts`):
+- **One menu.** (As it was built then. Since [ONE-SCREEN.md](ONE-SCREEN.md) Relay Max's menu has no
+  such item: [STUDIO.md](STUDIO.md) → Relay Max: five items.) The item is in `SHELL_NAV` (`relay/shared/shell.ts`):
   `{ id: "obs", label: "CTD OBS", href: "/obs/" }`, after Media and before Chat, for admins and
   operators (`SHELL_OBS_ROLES`, as `obsRoleOf`), only while CTD OBS is on, a full page load.
   Relay's web UI draws it from that file; the Studio from `GET /api/pro/shell`, whose `nav` has it
@@ -658,9 +659,10 @@ it by hand: delete the file and restart CTD OBS in Settings.
 **The token.** Name "Relay Max video (built in)", every profile, these scopes and no others:
 
 `status:read` `chat:read` `ingest:read` `apps:read` `apps:write` `obs:write` `show:read`
-`show:write` `show:secrets` `feeds:watch`
+`show:write` `show:secrets` `feeds:watch` `overlays:render`
 
-That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview.
+That is what pairing gives a CTD OBS plugin today, with `feeds:watch` for the dock's live preview and
+`overlays:render`, which no other token can have ([OBS.md](OBS.md) → The engine's own Overlay source).
 It has no `obs:control`, `reports:read` or `system:admin`. It cannot turn auto go-live on, start
 or stop a show, mark inputs or reach `/obs/`: no token can. The list is fixed: `POST
 /pairing/upgrade` answers 403 `denied` for it, and at every start of the child its scopes are set
@@ -761,7 +763,7 @@ Tests: `relay/server/src/studio/obs-link.test.ts`, `relay/server/src/api/obs-bui
   measures on the landscape input): "26.3 fps drawn, 30 fps sent". Relay had no crop before this: a destination's re-encode fits and pads.
 - **Inputs linked to CTD OBS.** The session (`GET /api/session`, the `session` event) lists
   `linkedToServerObs` (the marked inputs of that profile, only while server mode is on; absent
-  otherwise). The dashboard's input card says "Linked to the Switcher. Anything else sending with
+  otherwise). The dashboard's input card says "Linked to OBS. Anything else sending with
   this profile's stream key is refused here; unlink to send from another OBS." An admin gets
   Unlink there (it disconnects CTD OBS from that input at once) and, on an unlinked input of that
   profile, "Link to CTD OBS" (refused while a show runs). Both are `PUT /api/obs-local/<profile>`.

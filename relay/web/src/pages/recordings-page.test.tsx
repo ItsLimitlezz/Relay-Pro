@@ -90,7 +90,7 @@ describe('the page', () => {
   it('none yet, not read yet, and a read that failed', () => {
     const none = view({ list: { recordings: [], freeBytes: 120 * GIB, totalBytes: 500 * GIB } });
     expect(text(none)).toContain('No recordings yet');
-    expect(text(none)).toContain('Press Record on the dashboard to record what the Switcher sends.');
+    expect(text(none)).toContain('Press Record on the dashboard to record what OBS sends.');
     expect(text(view({ list: null }))).toContain('Reading the recordings…');
     const failed = view({ list: null, error: 'Video is not running.' });
     expect(text(failed)).toContain('Couldn’t read the recordings');

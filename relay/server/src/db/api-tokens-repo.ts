@@ -2,9 +2,12 @@
 // only its SHA-256 is stored, so a database leak doesn't hand out working tokens.
 
 import crypto from 'node:crypto';
-import { API_SCOPES, type ApiScope, type ApiTokenInfo } from '../../../shared/types.js';
+import { API_SCOPES, BUILTIN_ONLY_SCOPES, type ApiScope, type ApiTokenInfo } from '../../../shared/types.js';
 import type { ApiTokensRepo } from '../services.js';
 import { str, strOrNull, type Row, type Stmt } from './rows.js';
+
+/** Every scope a token can have. Who may give which is decided by who creates it (the routes, pairing), not here. */
+const KNOWN_SCOPES: readonly ApiScope[] = [...API_SCOPES, ...BUILTIN_ONLY_SCOPES];
 
 export const API_TOKEN_PREFIX = 'ctd_pat_';
 /** `ctd_pat_` + 32 random bytes as base64url (43 characters). */
@@ -34,7 +37,7 @@ function parseScopes(value: unknown): ApiScope[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  return API_SCOPES.filter((s) => parsed.includes(s));
+  return KNOWN_SCOPES.filter((s) => parsed.includes(s));
 }
 
 function toInfo(row: Row): ApiTokenInfo {
@@ -65,7 +68,7 @@ export function createApiTokensRepo(stmt: Stmt, now: () => number = Date.now): A
     create({ name, scopes, createdBy, profileId }) {
       const id = crypto.randomUUID();
       const secret = generateApiTokenSecret();
-      const clean = API_SCOPES.filter((s) => scopes.includes(s));
+      const clean = KNOWN_SCOPES.filter((s) => scopes.includes(s));
       stmt(`INSERT INTO api_tokens (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`).run(
         id,
         name,
@@ -111,14 +114,14 @@ export function createApiTokensRepo(stmt: Stmt, now: () => number = Date.now): A
         stored = [];
       }
       const kept = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : [];
-      const added = API_SCOPES.filter((s) => scopes.includes(s) && !kept.includes(s));
+      const added = KNOWN_SCOPES.filter((s) => scopes.includes(s) && !kept.includes(s));
       if (added.length > 0) stmt('UPDATE api_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify([...kept, ...added]), id);
       return get(id);
     },
 
     setScopes(id, scopes) {
       if (!stmt('SELECT id FROM api_tokens WHERE id = ?').get(id)) return null;
-      stmt('UPDATE api_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify(API_SCOPES.filter((s) => scopes.includes(s))), id);
+      stmt('UPDATE api_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify(KNOWN_SCOPES.filter((s) => scopes.includes(s))), id);
       return get(id);
     },
   };

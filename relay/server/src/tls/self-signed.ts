@@ -7,6 +7,8 @@ import type { TlsMaterial } from '../services.js';
 import { coversNames, DAY, keyMatchesCert, readCertInfo, type CertInfo, type CertNames } from './cert-info.js';
 import { readPemPair, writePemPair } from './cert-store.js';
 import { normalizeIp } from './public-ip.js';
+import { PRODUCT_NAMES } from '../../../shared/shell.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export const SELF_SIGNED_VALIDITY_MS = 365 * DAY;
 /** Regenerate when less than this is left. */
@@ -52,7 +54,7 @@ export function isReusable(m: TlsMaterial, info: CertInfo, names: CertNames, now
 }
 
 export async function generateSelfSigned(names: CertNames, now = Date.now()): Promise<TlsMaterial> {
-  const pems = await generate([{ name: 'commonName', value: 'CTD Relay (self-signed)' }], {
+  const pems = await generate([{ name: 'commonName', value: `${wordsAreMax() ? PRODUCT_NAMES.max : 'CTD Relay'} (self-signed)` }], {
     keyType: 'ec',
     curve: 'P-256',
     algorithm: 'sha256',

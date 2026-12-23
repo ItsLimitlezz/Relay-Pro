@@ -53,7 +53,7 @@ const obsLocalRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services 
       if (err instanceof ObsLocalLiveError) return sendError(reply, 409, err.message, err.code);
       throw err;
     }
-    if (changed.length > 0) audit(services, req, 'obs_local.inputs', `profile=${id} fed by the ${SWITCHER}: ${obsLocal.marked(id).join(', ') || 'none'}`);
+    if (changed.length > 0) audit(services, req, 'obs_local.inputs', `profile=${id} fed by ${SWITCHER}: ${obsLocal.marked(id).join(', ') || 'none'}`);
     return reply.header('cache-control', 'no-store').send(obsLocal.inputs(id));
   });
 };

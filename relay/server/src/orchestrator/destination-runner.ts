@@ -66,6 +66,7 @@ import type { AppServices } from '../services.js';
 import { awaitBounded, errorMessage, redactText, SerialQueue, sleep, TimeoutError } from './async-utils.js';
 import { waitingForFeedMessage } from './feeds.js';
 import { hasChannelTitle, supportsTestMode, TEST_MODE_CHANNEL_TITLE, testModeSkipMessage } from './test-mode.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 export interface OrchestratorTimings {
   prepareTimeoutMs: number;
@@ -782,7 +783,7 @@ export class DestinationRunner {
     if (this.halted || this.failed || this.recovery || this.prepared !== prepared || !this.wentLive) return;
     if (!this.pushActive || this.pushStatus === 'running' || !this.feedsReady()) return;
     const detail = this.lastPushError ? `: ${cleanText(this.lastPushError, 120)}` : '';
-    await this.takedown(`relay down for ${secs(policy.pushDownConfirmMs)} while OBS is live${detail}`);
+    await this.takedown(`relay down for ${secs(policy.pushDownConfirmMs)} while ${wordsAreMax() ? 'the feed' : 'OBS'} is live${detail}`);
   }
 
   /** The platform ended the live: recover with a fresh one (or fail, without a recovery policy). */

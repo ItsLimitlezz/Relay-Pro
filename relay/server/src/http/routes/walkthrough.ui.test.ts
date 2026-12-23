@@ -2,8 +2,9 @@
 // at a desktop and a phone width, the way a person goes through it. From the sign-in page to a
 // test-mode live and back:
 //
-//   sign in → the dashboard → the Switcher (the menu's item) → Settings › Video → Settings ›
-//   Health and logs → back on the dashboard: Record, Test mode, Go live, End stream → sign out.
+//   sign in → the Studio → the dashboard (the header's status chip) → OBS → Settings ›
+//   Video → Settings › Health and logs → back on the dashboard: Record, Test mode, Go live, End
+//   stream → sign out.
 //
 // Relay as main() builds it, with the real stand-in engine (relay/tools/ctd-obs-stub) as its
 // supervised child, started the way the image starts it: with nothing set (Relay Max runs video
@@ -115,6 +116,18 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
         if (phone) await page.getByRole('button', { name: 'Open menu' }).click();
         await page.locator('#main-nav').getByRole('link', { name: label, exact: true }).click();
       };
+      /** A section of Settings: on a phone the list is behind its button too. */
+      const section = async (label: string) => {
+        const list = page.getByRole('navigation', { name: 'Settings sections' });
+        if (phone) await list.locator('.sections-toggle').click();
+        await list.getByRole('link', { name: label, exact: true }).click();
+      };
+      /** The dashboard: the header's status chip leads there, on every page. */
+      const status = async () => {
+        await page.locator('.topbar a.live-pill[href^="/status"]:not(.is-test)').click();
+        await page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+        expect(new URL(page.url()).pathname).toBe('/status');
+      };
 
       // 1. Sign in. The page says which product this is before anyone has signed in.
       await page.goto(base);
@@ -125,51 +138,52 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       await page.getByLabel('Password').fill(PASSWORD);
       await page.getByRole('button', { name: /sign in|log in/i }).click();
 
-      // 2. The dashboard: where a show is run. The chip says the state of video; the input cards
-      //    say where their picture comes from; Record is under Go live.
-      await page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      // 2. The Studio is the first page; the dashboard is behind the header's status chip. The Video
+      //    chip says the state of video; the input cards say where their picture comes from; Record
+      //    is under Go live.
+      await expect.poll(() => page.title(), { timeout: 20_000 }).toMatch(/^Studio · /);
+      await status();
       expect((await page.locator('.brand-text').first().textContent())?.trim()).toBe('Relay Max');
-      if (!phone) await expect.poll(() => page.locator('.topbar .video-chip').getAttribute('aria-label')).toBe('Video: Running');
-      await expect.poll(() => page.locator('[data-testid="feed-from-landscape"]').innerText()).toBe('From the Switcher.');
+      if (!phone) await expect.poll(() => page.locator('.topbar .video-chip').getAttribute('aria-label'), { timeout: 20_000 }).toBe('Video: Running');
+      await expect.poll(() => page.locator('[data-testid="feed-from-landscape"]').innerText(), { timeout: 20_000 }).toBe('From OBS.');
       // ("Not recording.", and after the first walk the last file's name too.)
-      await expect.poll(() => page.locator('[data-testid="record-control"] .status-record-state').innerText()).toMatch(/^Not recording\./);
-      expect(await page.locator('.status-auto').innerText()).toContain('Off because the Switcher feeds this profile');
+      await expect.poll(() => page.locator('[data-testid="record-control"] .status-record-state').innerText(), { timeout: 20_000 }).toMatch(/^Not recording\./);
+      expect(await page.locator('.status-auto').innerText()).toContain('Off because OBS feeds this profile');
       await at('dashboard');
 
-      // 3. The Switcher: the menu's item, one page load, and Relay signs the person in there.
-      await go('Switcher');
+      // 3. OBS: not in the menu, its address works as it did, and Relay signs the person in there.
+      await page.goto(`${base}/obs/`);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/obs/');
       await expect.poll(() => page.locator('#identity-name').textContent(), { timeout: 20_000 }).toBe(username);
       expect(errors).toEqual([]);
       await page.goBack();
       await page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
 
-      // 4. Settings › Video: what the engine draws and sends, read from it. No OBS setup tab.
+      // 4. Settings › Video: what the engine draws and sends, read from it. No OBS setup section.
       await go('Settings');
-      await page.getByRole('tab', { name: 'Video', exact: true }).click();
+      await section('Video');
       const form = page.getByRole('form', { name: 'Video settings' });
       await form.waitFor({ timeout: 20_000 });
       expect(await form.getByLabel('Canvas width').inputValue()).toBe('1920');
-      expect(await page.getByRole('tab', { name: 'OBS setup' }).count()).toBe(0);
+      expect(await page.getByRole('link', { name: 'OBS setup', includeHidden: true }).count()).toBe(0);
       await at('settings-video');
 
       // 5. Settings › Health and logs: the numbers and the logs.
-      await page.getByRole('tab', { name: 'Health and logs' }).click();
+      await section('Health and logs');
       await page.locator('.server-obs-card').getByText('30 fps').waitFor({ timeout: 20_000 });
       await page.locator('.logs-card').waitFor();
       await at('settings-health');
 
       // 6. A show, in test mode. The picture arrives; Record; Test mode; Go live; End stream.
-      await go('Dashboard');
-      await page.getByRole('switch', { name: 'Auto go-live' }).waitFor();
+      await status();
       landscape(true);
       await expect.poll(() => page.locator('.feed-card').first().innerText(), { timeout: 20_000 }).toContain('1920×1080');
       expect(session().status).toBe('offline'); // the picture arriving started nothing: auto go-live is off for this profile
       const record = page.locator('[data-testid="record-control"]');
       await record.getByRole('button', { name: 'Record' }).click();
-      await expect.poll(() => record.getAttribute('data-state')).toBe('recording');
+      await expect.poll(() => record.getAttribute('data-state'), { timeout: 20_000 }).toBe('recording');
       await page.getByRole('switch', { name: 'Test mode' }).click();
-      await expect.poll(() => session().testMode).toBe(true);
+      await expect.poll(() => session().testMode, { timeout: 20_000 }).toBe(true);
       await page.getByRole('button', { name: 'Go live' }).click();
       await expect.poll(() => session().status, { timeout: 20_000 }).toBe('live');
       await expect.poll(() => page.locator('.status-label').innerText(), { timeout: 20_000 }).toMatch(/LIVE/);
@@ -185,9 +199,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER || process.platform === 'win32')('Re
       expect(await record.getAttribute('data-state')).toBe('recording'); // ending the show did not end the recording
       await record.getByRole('button', { name: 'Stop recording' }).click();
       await record.getByRole('button', { name: 'Tap again to stop recording' }).click();
-      await expect.poll(() => record.getAttribute('data-state')).toBe('idle');
+      await expect.poll(() => record.getAttribute('data-state'), { timeout: 20_000 }).toBe('idle');
       await page.getByRole('switch', { name: 'Test mode' }).click();
-      await expect.poll(() => session().testMode).toBe(false);
+      await expect.poll(() => session().testMode, { timeout: 20_000 }).toBe(false);
       landscape(false);
       await at('back-offline');
       expect(obs.status()).toMatchObject({ state: 'running', restarts: 0 }); // video ran through all of it

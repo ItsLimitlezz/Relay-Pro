@@ -30,7 +30,7 @@ import type { Logger } from 'pino';
 import type { InputSource, ObsLocalInputs, ObsLocalInputState } from '../../../shared/obs-local.js';
 import { FEEDS, type Feed, type FeedState } from '../../../shared/types.js';
 import type { ScopedSecrets, SettingsRepo } from '../services.js';
-import { SWITCHER } from '../../../shared/words.js';
+import { SWITCHER, VIDEO_CAP } from '../../../shared/words.js';
 
 export const OBS_LOCAL_SECRET_SCOPE = 'obs-local';
 export const OBS_LOCAL_SECRET = 'secret';
@@ -79,13 +79,13 @@ export class ObsLocalLiveError extends Error {
   readonly statusCode = 409;
   readonly code = 'session_live';
   constructor() {
-    super(`This profile is live: an input can be linked to the ${SWITCHER} only while the profile is offline. End the stream first.`);
+    super(`This profile is live: an input can be linked to ${SWITCHER} only while the profile is offline. End the stream first.`);
     this.name = 'ObsLocalLiveError';
   }
 }
 
 /** RTSP is off because server mode is. */
-export const RTSP_OFF_WITH_SERVER_MODE = 'CTD OBS on this server is switched off.';
+export const RTSP_OFF_WITH_SERVER_MODE = `${VIDEO_CAP} is switched off on this server.`;
 
 export interface ObsLocalRtsp {
   enabled: boolean;

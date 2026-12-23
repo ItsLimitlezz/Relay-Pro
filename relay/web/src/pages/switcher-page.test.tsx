@@ -1,6 +1,6 @@
-// Relay Max: Relay's own page at /obs/ while the Switcher can't be shown (pages/SwitcherPage.tsx).
+// Relay Max: Relay's own page at /obs/ while OBS can't be shown (pages/SwitcherPage.tsx).
 // The view only, with fixed statuses: what it says for each state, what an admin and an operator
-// may do, when it opens the Switcher again, and that the address belongs to it in Relay Max only.
+// may do, when it opens OBS again, and that the address belongs to it in Relay Max only.
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -49,10 +49,10 @@ describe('what the page is waiting for', () => {
 describe('the page', () => {
   it('starting: says so, says it opens by itself, and an admin may still restart', () => {
     const out = view(st({ state: 'starting', health: null }), true);
-    expect(out).toContain('<h1>Switcher</h1>');
+    expect(out).toContain('<h1>OBS</h1>');
     expect(out).toContain('Video is starting');
     expect(out).toContain('Starting video…');
-    expect(out).toContain('The Switcher opens here by itself as soon as video runs.');
+    expect(out).toContain('OBS opens here by itself as soon as video runs.');
     expect(out).toContain('aria-busy="true"');
     expect(out).toMatch(/<button[^>]*>(<[^>]+>)*Restart video/);
     expect(out).toContain('Try again');
@@ -65,7 +65,7 @@ describe('the page', () => {
     expect(admin).toContain('Video is not running');
     expect(admin).toContain('role="alert"');
     expect(admin).toContain('Stopped by an administrator. Restart video to run it again.');
-    expect(admin).toContain('A show the Switcher feeds has no picture until video is back. Restart video to bring it back.');
+    expect(admin).toContain('A show fed by OBS has no picture until video is back. Restart video to bring it back.');
     expect(admin).toMatch(/<button[^>]*btn-primary[^>]*>(<[^>]+>)*Restart video/);
     const operator = view(held, false);
     expect(operator).toContain('Video is not running');
@@ -94,28 +94,28 @@ describe('the page', () => {
   it('not read yet, or the read failed: claims nothing', () => {
     const out = renderToStaticMarkup(<SwitcherPageView snap={snap(null)} isAdmin onRestart={noop} onOpen={noop} now={NOW} />);
     expect(out).toContain('Checking video…');
-    expect(out).toContain('The Switcher opens here as soon as video answers.');
+    expect(out).toContain('OBS opens here as soon as video answers.');
     expect(out).not.toContain('Restart video');
     const failed = renderToStaticMarkup(<SwitcherPageView snap={snap(null, 'Network error')} isAdmin onRestart={noop} onOpen={noop} now={NOW} />);
     expect(failed).toContain('Couldn’t read the video status: Network error. Trying again.');
   });
 
-  it('video is back: it is opening the Switcher, and the button does the same', () => {
+  it('video is back: it is opening OBS, and the button does the same', () => {
     const out = view(st(), true);
     expect(out).toContain('Video is running');
-    expect(out).toContain('Opening the Switcher…');
-    expect(out).toContain('Open the Switcher');
+    expect(out).toContain('Opening OBS…');
+    expect(out).toContain('Open OBS');
     expect(out).not.toContain('Restart video');
   });
 
   it('never names the engine', () => {
     for (const data of [null, st(), st({ state: 'starting', health: null }), st({ state: 'stopped', health: null, problem: 'exited' }), st({ enabled: false, state: 'disabled', health: null }), st({ health: null })]) {
-      for (const isAdmin of [true, false]) expect(view(data, isAdmin)).not.toMatch(/\bOBS\b/);
+      for (const isAdmin of [true, false]) expect(view(data, isAdmin)).not.toMatch(/CTD OBS|the OBS|Switcher/);
     }
   });
 });
 
-describe('opening the Switcher again by itself', () => {
+describe('opening OBS again by itself', () => {
   const stored = (value: string | null) => ({ getItem: () => value });
   it('at once the first time, then not again for ten seconds: a page that lands here again does not spin', () => {
     expect(mayReopen(null, NOW)).toBe(true);
@@ -141,10 +141,10 @@ describe('the address', () => {
   it('Relay Max: every address under /obs is this page, as it was typed', () => {
     for (const path of ['/obs', '/obs/', '/obs/scenes', '/obs/api/x', '/obs/Scenes']) expect(matchRoute(path, true)).toBe(SWITCHER_ROUTE);
     // The server's /obs/ is lower case only: /OBS/ is an unknown address there, and so it is here.
-    for (const path of ['/OBS', '/OBS/', '/Obs/scenes']) expect(matchRoute(path, true).name).toBe('dashboard');
-    expect(matchRoute('/obstacles', true).name).toBe('dashboard');
+    for (const path of ['/OBS', '/OBS/', '/Obs/scenes']) expect(matchRoute(path, true).name).toBe('notfound');
+    expect(matchRoute('/obstacles', true).name).toBe('notfound');
     expect(matchRoute('/chat', true).name).toBe('chat');
-    expect(SWITCHER_ROUTE).toEqual({ name: 'switcher', path: '/obs', label: 'Switcher', adminOnly: false, nav: false });
+    expect(SWITCHER_ROUTE).toEqual({ name: 'switcher', path: '/obs', label: 'OBS', adminOnly: false, nav: false });
   });
 
   it('Relay Pro has no such page: /obs is an unknown address like any other', () => {

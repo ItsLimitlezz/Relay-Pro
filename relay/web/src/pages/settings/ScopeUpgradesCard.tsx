@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ProfileSummary, ScopeUpgradeRequest } from '@shared/types';
-import { SENSITIVE_SCOPES as SENSITIVE_SCOPE_REASONS } from '@shared/types';
+import { SENSITIVE_SCOPES } from '@shared/types';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -13,6 +13,17 @@ import { cx } from '../../components/utils';
 import { knownScopes, pairingExpiresText, quotedReason, scopeUpgradeAppName } from '../../state/hub';
 import { profileLabel } from '../../state/profiles';
 import { API_SCOPE_INFO } from './settings-helpers';
+import { SWITCHER } from '@shared/words';
+import { IS_MAX } from '../../edition';
+
+const SENSITIVE_SCOPE_REASONS = IS_MAX
+  ? {
+      ...SENSITIVE_SCOPES,
+      'show:secrets': 'Hands out the keys saved in scenes (e.g. the key in a web page\'s address).',
+      'ingest:read': 'Hands out the stream keys.',
+      'obs:control': `Lets the app control ${SWITCHER}: scenes, streaming and recording.`,
+    }
+  : SENSITIVE_SCOPES;
 
 export interface ScopeUpgradesCardProps {
   /** Pending, unexpired requests (newest first). */

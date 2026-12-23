@@ -21,6 +21,7 @@ import type { ApiLibraryAsset, ApiShowProfile, ApiShowRevision, ApiShowSecret, A
 import type { V1Context } from './v1.js';
 import { isObsBuiltinToken } from './obs-builtin.js'; // Relay Max
 import { serverObsFeeds } from '../studio/obs.js'; // Relay Max
+import { SWITCHER, wordsAreMax } from '../../../shared/words.js';
 
 /** Manifest schema versions this server accepts. */
 export const SHOW_MANIFEST_SCHEMAS: readonly number[] = [1];
@@ -105,7 +106,7 @@ export function withoutSecretValues(manifest: unknown): { manifest: unknown; str
 /** Check what the server relies on in a manifest; the rest is the plugin's business. Returns a problem text or the parsed parts. */
 export function parseManifest(m: Record<string, unknown>): ParsedManifest | string {
   if (typeof m.schema !== 'number' || !SHOW_MANIFEST_SCHEMAS.includes(m.schema)) {
-    return `manifest.schema ${String(m.schema)} is not supported (this server reads ${SHOW_MANIFEST_SCHEMAS.join(', ')}); update CTD Relay`;
+    return `manifest.schema ${String(m.schema)} is not supported (this server reads ${SHOW_MANIFEST_SCHEMAS.join(', ')}); update ${wordsAreMax() ? 'Relay' : 'CTD Relay'}`;
   }
   const name = typeof m.name === 'string' ? m.name.trim() : '';
   if (!name || name.length > NAME_MAX || CONTROL_RE.test(name)) return `manifest.name: 1–${NAME_MAX} characters, no control characters`;
@@ -235,7 +236,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: V1Context): void {
   const showOf = (profileId: string, reply: FastifyReply) => {
     const sp = repos.showProfiles.getByProfile(profileId);
     if (!sp || sp.headRevision === 0) {
-      sendProblem(reply, 404, 'not_found', 'This profile has no show profile yet (save one from CTD OBS first).');
+      sendProblem(reply, 404, 'not_found', wordsAreMax() ? `This profile has no saved show yet (save one in ${SWITCHER} first).` : 'This profile has no show profile yet (save one from CTD OBS first).');
       return null;
     }
     return sp;
@@ -320,7 +321,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: V1Context): void {
     // Relay Max: the CTD OBS on this server holds an every-profile token, but runs ONE profile's
     // show; it gets the secrets of that one only.
     if (isObsBuiltinToken(services, authOf(req).token) && serverObsFeeds(services, found.profileId) !== true) {
-      return sendProblem(reply, 403, 'profile_forbidden', 'The CTD OBS on this server reads the secrets of the profile it runs only.');
+      return sendProblem(reply, 403, 'profile_forbidden', `${SWITCHER} reads only the secrets of the profile it runs.`);
     }
     const items = (await repos.secrets.scoped(showSecretScope(found.showProfileId)).getJson<ApiShowSecret[]>(`rev:${found.rev.revision}`)) ?? [];
     const { token } = authOf(req);

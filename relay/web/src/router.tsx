@@ -1,7 +1,7 @@
 // Tiny pushState router (no dependency): navigate(), useRoute(), useQuery(), <Link>.
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
-import { SHELL_NAV, SHELL_RECORDINGS_PATH } from '@shared/shell';
+import { SHELL_NAV, SHELL_NAV_MAX, SHELL_RECORDINGS_PATH, STATUS_PAGE_PATH } from '@shared/shell';
 import { SWITCHER } from '@shared/words';
 import { IS_MAX } from './edition';
 
@@ -17,6 +17,9 @@ export type RouteName =
   | 'profile'
   | 'switcher'
   | 'recordings'
+  | 'studio'
+  | 'library'
+  | 'notfound'
   | 'login'
   | 'setup';
 
@@ -49,23 +52,42 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
 export const ROUTES: readonly RouteDef[] = PAGES.map((page) => ({ ...page, nav: IN_MENU.has(page.path) }));
 
 /**
- * Relay Max only: Relay's own page at the Switcher's address, shown while the Switcher itself (the
+ * Relay Max only: Relay's own page at the address of OBS, shown while OBS itself (the
  * video engine's page, behind Relay's proxy) can't be: the server answers /obs/ with this app
  * then (pages/SwitcherPage.tsx). Every address under /obs is this page; none is rewritten, because
- * the same address is the Switcher again once video runs. Not in ROUTES: it is not a page of the
+ * the same address is OBS again once video runs. Not in ROUTES: it is not a page of the
  * menu's making, and Relay Pro has no such address.
  */
 export const SWITCHER_ROUTE: RouteDef = { name: 'switcher', path: '/obs', label: SWITCHER, adminOnly: false, nav: false };
 
 /**
- * Relay Max only: the Recordings page (what Record on the dashboard has recorded). Reached from the
- * dashboard's Recording row and the account menu (shared/shell.ts: shellAccountLinks), not the main
- * menu. Relay Pro has no such address: there it is an unknown one.
+ * Relay Max only: the Recordings page (what Record has recorded), a tab of the Library. Relay Pro has
+ * no such address: there it is an unknown one.
  */
 export const RECORDINGS_ROUTE: RouteDef = { name: 'recordings', path: SHELL_RECORDINGS_PATH, label: 'Recordings', adminOnly: false, nav: false };
 
+/**
+ * Relay Max only: an address with no page. It is said (pages/NotFoundPage.tsx), and stays in the
+ * address bar; Relay Pro opens its dashboard for it, as it always did.
+ */
+export const NOT_FOUND_ROUTE: RouteDef = { name: 'notfound', path: '', label: 'Page not found', adminOnly: false, nav: false };
+
+const IN_MAX_MENU = new Set(SHELL_NAV_MAX.map((item) => item.href));
+/**
+ * Relay Max's pages (docs/relay-pro/ONE-SCREEN.md): the Studio is at `/` and the dashboard at
+ * /status; the Library; Settings for everyone (its sections say who may open which). Every other
+ * address is Relay Pro's.
+ */
+const MAX_PAGES: readonly Omit<RouteDef, 'nav'>[] = [
+  { name: 'studio', path: '/', label: 'Studio', adminOnly: false },
+  { name: 'library', path: '/library', label: 'Library', adminOnly: false },
+  ...PAGES.map((page) => (page.name === 'dashboard' ? { ...page, path: STATUS_PAGE_PATH, label: 'Status' } : page.name === 'settings' ? { ...page, adminOnly: false } : page)),
+  RECORDINGS_ROUTE,
+];
+export const MAX_ROUTES: readonly RouteDef[] = MAX_PAGES.map((page) => ({ ...page, nav: IN_MAX_MENU.has(page.path) }));
+
 const BY_PATH = new Map(ROUTES.map((r) => [r.path, r]));
-const BY_NAME = new Map([...ROUTES, SWITCHER_ROUTE, RECORDINGS_ROUTE].map((r) => [r.name, r]));
+const BY_PATH_MAX = new Map(MAX_ROUTES.map((r) => [r.path, r]));
 
 /** Normalize a pathname: collapse duplicate slashes, drop a trailing slash. */
 export function normalizePath(pathname: string): string {
@@ -73,18 +95,14 @@ export function normalizePath(pathname: string): string {
   return p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p;
 }
 
-/** Route for a pathname. Unknown paths fall back to the dashboard. */
+/** Route for a pathname. An unknown one is the dashboard in Relay Pro, and "not found" in Relay Max. */
 export function matchRoute(pathname: string, max: boolean = IS_MAX): RouteDef {
   const exact = normalizePath(pathname);
-  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of the Switcher's
+  // As the server has it: its /obs/ is lower case only, so /OBS/ is no address of OBS's
   // and must not be taken for one here (a reload would never reach it).
   if (max && (exact === SWITCHER_ROUTE.path || exact.startsWith(`${SWITCHER_ROUTE.path}/`))) return SWITCHER_ROUTE;
-  if (max && exact.toLowerCase() === RECORDINGS_ROUTE.path) return RECORDINGS_ROUTE;
-  return BY_PATH.get(exact.toLowerCase()) ?? (BY_NAME.get('dashboard') as RouteDef);
-}
-
-export function routeDef(name: RouteName): RouteDef {
-  return BY_NAME.get(name) as RouteDef;
+  if (max) return BY_PATH_MAX.get(exact.toLowerCase()) ?? NOT_FOUND_ROUTE;
+  return BY_PATH.get(exact.toLowerCase()) ?? (BY_PATH.get('/') as RouteDef);
 }
 
 /**

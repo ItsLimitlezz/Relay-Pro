@@ -222,7 +222,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   // Relay Max only: CTD OBS Web under /obs/, for signed-in admins and operators (studio/obs-routes.ts).
   // In Relay Pro there is no such address: it is an unknown page like any other.
   // While video is off or can't be reached, a person who opens /obs/ gets Relay's own web UI page
-  // there (the Switcher page says what the state is and what can be done), not the proxy's bare one.
+  // there (the OBS page says what the state is and what can be done), not the proxy's bare one.
   if (isMax(services.config)) await app.register(obsRoutes, { ...opts, webPage: () => page });
 
   if (dir) {

@@ -237,7 +237,7 @@ one app, so it looks and behaves like one.
   Relay's tabs and under the same title, and on them the menu marks Settings. Relay's tabs are for
   admins; someone who is not an admin has the two, and gets to them by **Settings** in the account
   menu under their name. Relay's Assets page is a tab of Media in the same way (**For overlays**,
-  **For OBS**; "For the Switcher" in Relay Max). With the Studio off, Settings has Relay's tabs
+  **For OBS**). With the Studio off, Settings has Relay's tabs
   alone and Assets is an item of its own.
 - **One profile on screen.** The profile switcher is for the whole product: Live, Shows and Overlays
   show what the profile in the header feeds, say which one it is, and have what other profiles feed

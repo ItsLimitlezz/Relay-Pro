@@ -26,6 +26,7 @@ import type { V1Context } from './v1.js';
 import { brandOf } from '../edition.js';
 import { mediaHostname } from '../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 import { isTunnelRequest } from '../tunnel/trust.js'; // Relay Pro §5
+import { wordsAreMax } from '../../../shared/words.js';
 
 /** PUT /apps/{id}: 200 resources with URLs and meta fit easily. */
 export const APP_BODY_LIMIT = 256 * 1024;
@@ -325,7 +326,7 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
       reply.header('retry-after', '5');
       return sendProblem(reply, 503, 'unavailable', "Couldn't take a preview of the feed right now; retry in a few seconds.");
     }
-    if (!preview) return sendProblem(reply, 404, 'feed_offline', `The ${feed} feed is offline (OBS isn't sending it).`);
+    if (!preview) return sendProblem(reply, 404, 'feed_offline', `The ${feed} feed is offline (${wordsAreMax() ? 'nothing is sending it' : "OBS isn't sending it"}).`);
     return reply
       .header('content-type', 'image/jpeg')
       .header('cache-control', 'no-store')

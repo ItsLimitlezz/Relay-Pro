@@ -1,21 +1,25 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
-import { PRODUCT_NAME } from './edition';
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { SHELL_NAV_MAX, shellCurrent } from '@shared/shell';
+import type { Role } from '@shared/types';
+import { IS_MAX, PRODUCT_NAME } from './edition';
 import { AppShell } from './components/AppShell';
-import { Button, buttonClass } from './components/Button';
-import { EmptyState } from './components/EmptyState';
+import { Button } from './components/Button';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ShieldIcon } from './components/icons';
+import { sectionAddress, SectionFrame, useSections } from './components/SectionFrame';
 import { Spinner } from './components/Spinner';
 import { ToastProvider } from './components/Toast';
 import ChatPage from './pages/ChatPage';
 import DashboardPage from './pages/DashboardPage';
+import { AdminsOnly } from './pages/AdminsOnly';
 import LoginPage from './pages/LoginPage';
+import { NotFoundPage } from './pages/NotFoundPage'; // Relay Max
 import ProfilePage from './pages/ProfilePage';
 import { SwitcherPage } from './pages/SwitcherPage';
 import SetupPage from './pages/SetupPage';
-import { Link, navigate, nextFromQuery, useRoute, type RouteName } from './router';
+import { navigate, nextFromQuery, useRoute, type RouteName } from './router';
 import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/auth';
 import { reloadingImport } from './state/chunk-reload';
+import { useFirstStart } from './state/first-start'; // Relay Max
 import { forgetPerson, readPerson, storePerson } from './state/frame';
 import { LiveProvider, useSession } from './state/live';
 import { useStudioEnabled } from './state/shell';
@@ -29,6 +33,9 @@ const AssetsPage = lazy(reloadingImport(() => import('./pages/AssetsPage')));
 const SettingsPage = lazy(reloadingImport(() => import('./pages/SettingsPage')));
 const ProfilesPage = lazy(reloadingImport(() => import('./pages/ProfilesPage')));
 const ReportsPage = lazy(reloadingImport(() => import('./pages/ReportsPage')));
+const StudioDeskPage = lazy(reloadingImport(() => import('./pages/StudioDeskPage'))); // Relay Max
+const FirstStartPage = lazy(reloadingImport(() => import('./pages/FirstStartPage'))); // Relay Max
+const LibraryPage = lazy(reloadingImport(() => import('./pages/LibraryPage'))); // Relay Max
 const RecordingsPage = lazy(reloadingImport(() => import('./pages/RecordingsPage'))); // Relay Max
 
 const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
@@ -41,8 +48,11 @@ const PAGES: Record<Exclude<RouteName, 'login' | 'setup'>, ComponentType> = {
   settings: SettingsPage,
   profiles: ProfilesPage,
   profile: ProfilePage,
-  switcher: SwitcherPage, // Relay Max: at /obs/ while the Switcher can't be shown
+  switcher: SwitcherPage, // Relay Max: at /obs/ while OBS can't be shown
   recordings: RecordingsPage, // Relay Max: what Record has recorded
+  studio: StudioDeskPage, // Relay Max: the one screen that runs a show, at `/`
+  library: LibraryPage, // Relay Max
+  notfound: NotFoundPage, // Relay Max: an address with no page
 };
 
 export default function App() {
@@ -75,6 +85,9 @@ function Root() {
   const studioOn = useStudioEnabled();
   // Who the frame was last drawn for in this browser (state/frame.ts), as the page loaded.
   const [remembered] = useState(() => readPerson());
+  // Relay Max: whether the first-start guide takes the Studio's place. At `/` only, inside the
+  // header: the rest of the app stays reachable meanwhile. In Relay Pro it is never asked or shown.
+  const guide = useFirstStart();
 
   // Keep the URL in line with the auth state.
   useEffect(() => {
@@ -89,7 +102,7 @@ function Root() {
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && (route.name === 'login' || route.name === 'setup')) {
       navigate((route.name === 'login' ? nextFromQuery(route.search, location.hash) : null) ?? takeReturnTo(), { replace: true });
-    } else if (status === 'authenticated' && route.name !== 'switcher' && route.pathname !== route.path) {
+    } else if (status === 'authenticated' && route.name !== 'switcher' && route.name !== 'notfound' && route.pathname !== route.path) {
       // Unknown or non-canonical path (e.g. "/Chat/"): show the canonical URL.
       navigate(route.path + route.search, { replace: true });
     }
@@ -143,33 +156,44 @@ function Root() {
   if (route.name === 'login' || route.name === 'setup') return <FullPageSpinner />;
 
   const Page = PAGES[route.name];
+  // Keyed by profile too: switching profile starts the page fresh (no data from the other one).
+  const page = (
+    <ErrorBoundary key={`${route.name}:${profile.profileId}`}>
+      {early || !guide.known ? (
+        <FullPageSpinner />
+      ) : !profile.ready ? (
+        <FullPageSpinner label="Loading profiles…" />
+      ) : route.adminOnly && !auth.isAdmin ? (
+        <AdminsOnly />
+      ) : (
+        <Suspense fallback={<FullPageSpinner />}>
+          {guide.show ? <FirstStartPage onDone={guide.done} /> : <Page />}
+        </Suspense>
+      )}
+    </ErrorBoundary>
+  );
   return (
     <AppShell pending={early}>
-      <DocumentTitle label={route.name === 'assets' && studioOn ? 'Media' : route.label} />
-      {/* Keyed by profile too: switching profile starts the page fresh (no data from the other one). */}
-      <ErrorBoundary key={`${route.name}:${profile.profileId}`}>
-        {early ? (
-          <FullPageSpinner />
-        ) : !profile.ready ? (
-          <FullPageSpinner label="Loading profiles…" />
-        ) : route.adminOnly && !auth.isAdmin ? (
-          <EmptyState
-            icon={<ShieldIcon />}
-            title="Admins only"
-            description="Ask an administrator if you need access to this page."
-            action={
-              <Link to="/" className={buttonClass('primary')}>
-                Back to dashboard
-              </Link>
-            }
-          />
-        ) : (
-          <Suspense fallback={<FullPageSpinner />}>
-            <Page />
-          </Suspense>
-        )}
-      </ErrorBoundary>
+      {/* Relay Pro: with the Studio on, Assets is a tab of Media. */}
+      <DocumentTitle label={route.name === 'assets' && studioOn && !IS_MAX ? 'Media' : route.label} />
+      {IS_MAX ? <InSections role={user?.role ?? early?.role ?? null}>{page}</InSections> : page}
     </AppShell>
+  );
+}
+
+/**
+ * Relay Max: a page of the Library or of Settings has their tabs or sections beside it
+ * (components/SectionFrame.tsx), which stay where they are from one to the next.
+ */
+function InSections({ role, children }: { role: Role | null; children: ReactNode }) {
+  const route = useRoute();
+  const sections = useSections(role);
+  const item = shellCurrent(SHELL_NAV_MAX, route.path)?.id;
+  const kind = item === 'library' || item === 'settings' ? item : null;
+  return (
+    <SectionFrame kind={kind} items={kind ? sections[kind] : []} address={sectionAddress(route.path, route.search)}>
+      {children}
+    </SectionFrame>
   );
 }
 

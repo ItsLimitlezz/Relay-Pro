@@ -36,6 +36,25 @@ import type { AppServices } from '../services.js';
 import { obsOf } from '../studio/obs.js';
 import { assertLoopback, chooseObs, dialIsLocalChild, LOCAL_OBS_APP_ID, LOCAL_OBS_NAME, LocalObs, type ObsChoice } from './obs-local.js';
 import { screenLocalFrame } from './obs-local-requests.js';
+import { wordsAreMax } from '../../../shared/words.js';
+import { maxReason } from '../max-words.js';
+import {
+  AUTH_FAILED_TEXT,
+  IDENTIFY_TIMEOUT_TEXT,
+  LOCAL_AUTH_FAILED_TEXT,
+  LOCAL_NO_PASSWORD_TEXT,
+  LOCAL_OFF_TEXT,
+  LOCAL_UNREACHABLE_TEXT,
+  NEEDS_PASSWORD_TEXT,
+  NOT_CONFIGURED_TEXT,
+  OBS_CLOSED_TEXT,
+  PHONE_BEHIND_TEXT,
+  PICKED_GONE_TEXT,
+  RESTARTING_TEXT,
+  REVOKED_TEXT,
+  SHARING_OFF_TEXT,
+  UPLINK_AUTH_FAILED_TEXT,
+} from './obs-reasons.js';
 import { ObsUplinks, uplinkServes, type ObsUplink } from './obs-uplink.js';
 
 export const OBS_SUBPROTOCOL = 'obswebsocket.json';
@@ -74,23 +93,7 @@ export const OBS_RELAY_CLOSE = {
   restarting: 1001,
 } as const;
 
-// Close reasons are shown to people as they are (≤ 123 bytes, see closeReason).
-const NOT_CONFIGURED_TEXT = "Relay doesn't know OBS's address yet: stream to Relay once, or set it in Settings → API.";
-const SHARING_OFF_TEXT = "OBS isn't shared with Relay: turn sharing on in OBS's CTD Relay dock, and OBS's WebSocket server.";
-const AUTH_FAILED_TEXT = "OBS rejected Relay's OBS password. Fix it in Relay: Settings → API → OBS.";
-const NEEDS_PASSWORD_TEXT = 'OBS asks for a password: enter it in Relay, Settings → API → OBS.';
-const OBS_CLOSED_TEXT = 'OBS closed the connection (OBS quit or restarted).';
-const IDENTIFY_TIMEOUT_TEXT = "OBS didn't answer Relay in time.";
-const REVOKED_TEXT = 'This phone was disconnected in Relay. Scan a new code.';
-const UPLINK_AUTH_FAILED_TEXT = "OBS rejected the CTD OBS plugin's sign-in: check OBS's WebSocket password, then restart OBS.";
-const RESTARTING_TEXT = 'Relay is restarting.';
-// The local CTD OBS's own reasons. "Unreachable" is the dial-in's text adapted: no address in it
-// (it is always this server), and what to do is wait, not look for OBS.
-export const LOCAL_UNREACHABLE_TEXT = "CTD OBS on the server isn't answering (starting or restarting): try again in a moment.";
-export const LOCAL_AUTH_FAILED_TEXT = 'CTD OBS on the server rejected its WebSocket password: restart CTD OBS in Settings.';
-export const LOCAL_NO_PASSWORD_TEXT = "CTD OBS on the server has no usable WebSocket password file: restart CTD OBS in Settings.";
-const LOCAL_OFF_TEXT = "CTD OBS isn't running on the server (server mode is off): pick another OBS.";
-const PICKED_GONE_TEXT = "That OBS isn't connected to Relay right now: open OBS with the CTD OBS plugin, or pick another OBS.";
+export { LOCAL_AUTH_FAILED_TEXT, LOCAL_NO_PASSWORD_TEXT, LOCAL_UNREACHABLE_TEXT } from './obs-reasons.js';
 
 const OP = { hello: 0, identify: 1, identified: 2, request: 6, requestResponse: 7 } as const;
 
@@ -204,6 +207,7 @@ export function closeReason(text: string): string {
 }
 
 function unreachableText(target: { host: string; port: number }): string {
+  if (wordsAreMax()) return `Relay can't reach the video program at ${target.host}:${target.port}. Is it open, and does it accept connections?`;
   return `Relay can't reach OBS at ${target.host}:${target.port}. Is OBS open, with its WebSocket server on?`;
 }
 
@@ -678,12 +682,12 @@ export class ObsRelay {
     try {
       route = await this.route(null);
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
+      const error = maxReason(err instanceof Error ? err.message : String(err));
       // The server's CTD OBS is the one that would be reached, and it is down: say which OBS failed.
       if (asRelayError(err)?.closeCode === OBS_RELAY_CLOSE.unreachable && this.local.enabled) return { ok: false, via: 'local', ...this.local.target(), error };
       return { ok: false, via: null, host: null, port, error };
     }
-    if (!route) return { ok: false, via: null, host: null, port, error: NOT_CONFIGURED_TEXT };
+    if (!route) return { ok: false, via: null, host: null, port, error: maxReason(NOT_CONFIGURED_TEXT) };
     const where =
       route.via === 'uplink'
         ? { via: 'uplink' as const, host: null, port: null, uplink: { appId: route.uplink.owner.appId, name: route.uplink.owner.name } }
@@ -702,7 +706,7 @@ export class ObsRelay {
         obsWebSocketVersion: str(version.obsWebSocketVersion) ?? str(opened.hello.d.obsWebSocketVersion),
       };
     } catch (err) {
-      return { ok: false, via: where.via, host: where.host, port: where.port ?? port, error: err instanceof Error ? err.message : String(err) };
+      return { ok: false, via: where.via, host: where.host, port: where.port ?? port, error: maxReason(err instanceof Error ? err.message : String(err)) };
     } finally {
       socket?.close(1000);
     }
@@ -788,7 +792,7 @@ export class ObsRelay {
         phase = 'closed';
         if (identifyTimer) clearTimeout(identifyTimer);
         this.sessions.delete(session);
-        if (phone.readyState === WebSocket.OPEN || phone.readyState === WebSocket.CONNECTING) phone.close(code, closeReason(reason));
+        if (phone.readyState === WebSocket.OPEN || phone.readyState === WebSocket.CONNECTING) phone.close(code, closeReason(maxReason(reason)));
         const obs = session.obs;
         if (obs && obs.readyState === WebSocket.OPEN) obs.close(1000);
         else obs?.terminate();
@@ -801,7 +805,7 @@ export class ObsRelay {
       if (phone.readyState !== WebSocket.OPEN) return;
       if (phone.bufferedAmount > MAX_BUFFERED_BYTES) {
         phone.terminate();
-        session.finish(1008, 'Too far behind on frames from OBS.');
+        session.finish(1008, PHONE_BEHIND_TEXT);
         return;
       }
       phone.send(data, { binary: isBinary });

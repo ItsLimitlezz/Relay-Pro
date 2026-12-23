@@ -158,9 +158,9 @@ const obsRoutes: FastifyPluginAsync<RouteOptions & { webPage?: OwnPage }> = asyn
         return refuse({ status: 401, code: 'unauthenticated', title: `Sign in to ${BRAND}`, error: 'Not logged in' });
       }
       const role = obsRoleOf(user);
-      if (!role) return refuse({ status: 403, code: 'forbidden', title: `No access to the ${SWITCHER}`, error: `Your ${BRAND} account has no access to the ${SWITCHER}: ask an admin.` });
+      if (!role) return refuse({ status: 403, code: 'forbidden', title: `No access to ${SWITCHER}`, error: `Your ${BRAND} account has no access to ${SWITCHER}: ask an admin.` });
       if ((ws || !SAFE_METHODS.has(req.method)) && !fromRelayPage(req, Boolean(ws))) {
-        return refuse({ status: 403, code: 'origin', title: 'Not allowed', error: `Requests to the ${SWITCHER} must come from ${BRAND}'s own pages.` });
+        return refuse({ status: 403, code: 'origin', title: 'Not allowed', error: `Requests to ${SWITCHER} must come from ${BRAND}'s own pages.` });
       }
       const p = proxyFor();
       if (!p) return refuse(unavailableAnswer(null));

@@ -7,6 +7,7 @@ import { toast } from '../../components/Toast';
 import { copyText } from '../../components/utils';
 import { useNow } from '../../state/hooks';
 import { expiryTone, relativeTime, TLS_MODE_LABEL, TLS_SOURCE_INFO } from './settings-helpers';
+import { IS_MAX } from '../../edition';
 
 export interface HttpsTabProps {
   tls: TlsStatus;
@@ -91,7 +92,7 @@ export function HttpsTab({ tls, onRefresh, refreshing }: HttpsTabProps) {
               everything else on it redirects to HTTPS.
             </li>
             <li>
-              <strong>Never forward 1935.</strong> RTMP from OBS stays on your local network.
+              <strong>Never forward 1935.</strong> {IS_MAX ? 'RTMP' : 'RTMP from OBS'} stays on your local network.
             </li>
           </ol>
           {/* Relay Pro §5 */}

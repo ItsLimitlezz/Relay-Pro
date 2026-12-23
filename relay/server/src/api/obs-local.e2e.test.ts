@@ -260,8 +260,8 @@ describe.skipIf(process.platform === 'win32')('the OBS socket end to end: a phon
     expect(desktop.open()).toHaveLength(0);
     const status = await relay().status();
     expect(status.via).toBe('local');
-    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'Switcher', enabled: true, running: true, port: wsPort, sessions: 1 });
-    expect((await api('/obs/targets')).body).toEqual({ items: [{ appId: LOCAL_OBS_APP_ID, name: 'Switcher', kind: 'server', profileId: null, obsVersion: null, default: true }] });
+    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'OBS', enabled: true, running: true, port: wsPort, sessions: 1 });
+    expect((await api('/obs/targets')).body).toEqual({ items: [{ appId: LOCAL_OBS_APP_ID, name: 'OBS', kind: 'server', profileId: null, obsVersion: null, default: true }] });
     ph.ws.close();
 
     // On the LAN plain-HTTP port a phone opens both sockets too, and the token is as needed there as anywhere.

@@ -21,10 +21,10 @@ const shellRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     const studioEnabled = studioOf(services)?.config.enabled === true;
     const { version, build } = services.config;
     const running = { version, commit: build?.commit ?? null, buildDate: build?.date ?? null, apiRevision: API_REVISION };
-    // Relay Max: the CTD OBS item (/obs/) while CTD OBS on this server is on.
+    // Relay Max: where OBS is (/obs/) while video is on.
     const obsEnabled = obsOf(services)?.status().enabled === true;
     const edition = editionOf(services.config);
-    // Relay Max: where the Studio's overlays are for the Switcher (routes/system-video-overlays.ts),
+    // Relay Max: where the Studio's overlays are for OBS (routes/system-video-overlays.ts),
     // said only while both run on this server and only to those who may use it. Never in Relay Pro.
     const videoOverlays = edition === 'max' && studioEnabled && obsEnabled && SHELL_OBS_ROLES.includes(req.user.role) ? { videoOverlays: { path: VIDEO_OVERLAYS_PATH } } : {};
     return reply.header('cache-control', 'no-store').send({ ...shellResponse(req.user, studioEnabled, running, obsEnabled, edition), ...videoOverlays });

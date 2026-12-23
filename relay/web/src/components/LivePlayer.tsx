@@ -20,6 +20,7 @@ import { MuteIcon, VolumeIcon } from './icons';
 import { Modal } from './Modal';
 import { Spinner } from './Spinner';
 import { cx } from './utils';
+import { IS_MAX } from '../edition';
 
 const FEED_LABEL: Record<Feed, string> = { landscape: 'Landscape', vertical: 'Vertical' };
 
@@ -311,7 +312,7 @@ export function LivePlayer({ profileId, feed, state, source }: { profileId: stri
     setGeneration((g) => g + 1);
   };
 
-  const shownError: PlayerError | null = problem ? { kind: 'codec', message: problem.message } : offline ? { kind: 'offline', message: source?.offlineText ?? 'The feed is offline. The player starts when OBS sends it.' } : error;
+  const shownError: PlayerError | null = problem ? { kind: 'codec', message: problem.message } : offline ? { kind: 'offline', message: source?.offlineText ?? (IS_MAX ? 'The feed is offline. The player starts when video arrives.' : 'The feed is offline. The player starts when OBS sends it.') } : error;
   const delayText = phase === 'playing' ? formatDelay(delay) : null;
 
   return (
@@ -376,7 +377,7 @@ export function LivePlayer({ profileId, feed, state, source }: { profileId: stri
         </span>
       </div>
       <p className="faint small live-note">
-        {source?.note ?? 'What OBS sends to Relay, straight from the feed (not re-encoded). Muted until you turn the sound on. Closing this stops it.'}
+        {source?.note ?? `What ${IS_MAX ? 'is sent' : 'OBS sends'} to Relay, straight from the feed (not re-encoded). Muted until you turn the sound on. Closing this stops it.`}
       </p>
     </div>
   );

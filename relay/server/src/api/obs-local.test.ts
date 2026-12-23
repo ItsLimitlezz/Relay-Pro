@@ -393,7 +393,7 @@ describe('server mode: phones reach the local CTD OBS', () => {
 
     const status = await relay().status();
     expect(status.via).toBe('local');
-    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'Switcher', enabled: true, running: true, port: local.port, sessions: 1 });
+    expect(status.local).toEqual({ appId: LOCAL_OBS_APP_ID, name: 'OBS', enabled: true, running: true, port: local.port, sessions: 1 });
     expect(await relay().test()).toMatchObject({ ok: true, via: 'local', host: '127.0.0.1', port: local.port, uplink: null, obsVersion: '31.1.2' });
   });
 

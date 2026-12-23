@@ -177,6 +177,10 @@ Plan: [docs/PLAN.md](../PLAN.md) section 9. A page under `/studio/` and a page o
 have the same header, the same menu and the same look, and each item of the menu leads to its
 page in whichever half it is.
 
+(Relay Max has another menu: [Relay Max: five items](#relay-max-five-items), below. There "the Studio"
+is the one screen that runs a show, [ONE-SCREEN.md](ONE-SCREEN.md), and this half's pages are part of
+the Library and of the one Settings.)
+
 **The menu** is defined once, in `relay/shared/shell.ts` (`SHELL_NAV`): Dashboard, Live, Shows,
 Overlays, Templates, Media, Chat, Reports, Destinations, Accounts, Assets, Settings, My account.
 Live, Shows, Overlays, Templates and Media are Studio pages (`/studio/#/live` …), shown to every
@@ -195,18 +199,9 @@ apiRevision } }`. `nav` is already filtered for the person's role and the Studio
 (`overlay/src/ui/names.js`), and a page that gets no `edition` is Relay Pro's. Relay Max's
 answer also has `words: { switcher, video }`, its two words for the video engine
 ([OBS.md](OBS.md) → The words a person reads); Relay Pro's has no such field.
-**Relay Max only:** while CTD OBS runs on the server ([OBS.md](OBS.md)), `nav` has one more item,
-`{ "id": "obs", "label": "Switcher", "href": "/obs/" }`, after Media: with the
-Studio's pages it is what makes the picture, and like them it is another program's page behind
-Relay's sign-in. It is for admins and operators (those the `/obs/` proxy lets in:
-`SHELL_OBS_ROLES`), with the Studio on or off, and a full page load in both halves. With CTD OBS
-off the answer is byte for byte what it was, so there is no field for it: a page knows CTD OBS is
-on by its menu having the item (`shellHasObs`). Thirteen items fit the menu row at 1280 px and
-down to 1101 px, where the menu goes behind its button, in both halves
-(`relay/server/src/http/routes/server-obs.ui.test.ts`, `overlay/test/ui-pro-shell.test.js`).
-Also Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into the
-Switcher ([OBS.md](OBS.md) → Overlays in the Switcher). It is there while the Studio and video
-are both on, for admins and operators; the Studio's "Add to the Switcher" is drawn only with it
+Relay Max only: `videoOverlays: { path }`, where the Studio's overlays are put into
+OBS ([OBS.md](OBS.md) → Overlays in OBS). It is there while the Studio and video
+are both on, for admins and operators; the Studio's "Add to OBS" is drawn only with it
 (`overlay/src/ui/switcher.js`). Relay Pro's answer never has it.
 `account` is more links of the account menu for this person; `settings` and `files` are the tabs of
 the Settings and Media pages (below). `live` says where the live side of
@@ -352,6 +347,41 @@ fonts from `/fonts/*.woff2`, which Relay serves on the same origin; with fallbac
 admin UI is opened on Overlay's own port. Overlay pages for OBS (`/o/`, `/sdk/`, templates) keep
 their own styles.
 
+### Relay Max: five items
+
+Relay Max ([ONE-SCREEN.md](ONE-SCREEN.md)) has five items for everyone who signs in (`SHELL_NAV_MAX`):
+**Studio** (`/`), **Shows** (`/studio/#/shows`), **Library** (`/library`), **Reports** (`/reports`)
+and **Settings** (`/settings`). Its answer differs from Relay Pro's in this:
+
+- An item of `nav` can have `covers`: the other addresses it is marked on, each with everything
+  under it. `/status`, `/chat`, `/obs` and `/studio/#/live` are the Studio's. `shellCurrent`
+  (Relay's pages) and `currentOf` (`overlay/src/ui/pro-shell.js`) read it the same way.
+- `files` has the tabs of the Library, which are Media's and more, and `settings` the sections of
+  Settings for this person: the same tabs as Relay Pro's, with Destinations, Accounts, Streaming
+  profiles and My account among them, each with the `group` it is listed under (`shellFiles`,
+  `shellSettings`).
+- `video: { href: "/obs/" }` while video is on, for admins and operators. OBS is no item of
+  the menu, so this is how a page knows video is on (`shellHasObs`) and where OBS is.
+- `account` is **Account & security** (`/profile`), and `live.home` is `/status`: the old
+  dashboard, which the header's status chip opens.
+- The Studio's item has the id `obs`. OBS's own page, built in another repository, draws
+  this menu too and marks the item with that id as the page shown.
+
+**The Library and Settings are made of pages with an address each**, some Relay's and some the
+overlay pages'. Both halves draw the same list beside such a page: the Library's tabs above it, the
+sections of Settings at its left, or behind one button at 900 px and below
+(`relay/web/src/components/SectionFrame.tsx`, `overlay/src/ui/sections.js`; one block of styles in
+both, `section-frame.css` and "SECTIONS" in `overlay/src/ui/styles.css`, compared by
+`overlay/test/ui-sections.test.js`). So there is one header, no page inside a page, and every old
+address is still the page's own. `/library` opens the first tab. The Library's tabs are drawn by what
+draws Media's in Relay Pro (`FileTabs.tsx`, `linkTabs`). A new settings tab is one line in
+`SETTINGS_TABS` and its place in `MAX_SETTINGS_GROUPS`, and both halves list it.
+
+What the overlays need is the section **Overlays** (`/studio/#/settings`), the same page as Relay
+Pro's tab of that name; `/studio/#/settings/users`, `security`, `audit` and `account` say there where
+those settings are. An address with no page says "Page not found" in both halves; in Relay Pro it
+opens the dashboard or Live, as it always did.
+
 ## Settings
 
 On Relay (Relay Pro's container):
@@ -406,15 +436,15 @@ says it at every start, and `overlay/src/product.js` is where those words ask.
   Overlay, and CTD Overlay on its own keeps its words whatever the variable says.
 - **Without it** every word is what it was before Relay Max: "Relay Pro" where a sentence is about
   being run by Relay, "CTD Relay" and "CTD Overlay" elsewhere.
-- **OBS or the Switcher** is not decided here. Relay Max's pages say "the Switcher" where Relay
-  Pro's say "OBS" from the header's answer (`words.switcher`, `overlay/src/ui/names.js`): the
-  server's own words name the product only.
+- **Which OBS a sentence means** is not decided here. In Relay Max's pages it is the one inside it, by
+  the word in the header's answer (`words.switcher`, `overlay/src/ui/names.js`), and in Relay Pro's
+  the one on a person's own computer: the server's own words name the product only.
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
 in `studioChildEnv` (functions read at every start).
 
-**`SKP_RELAY_EDITION=max`: the overlays are shared with the Switcher with nothing set.** The
+**`SKP_RELAY_EDITION=max`: the overlays are shared with OBS with nothing set.** The
 video engine of Relay Max runs on the same machine as Overlay, so Overlay's own port on loopback
 always works for it. In Relay Max that address is one of the addresses Overlay shares
 (`addresses.builtin` beside `local` and `public`: `overlay/src/app.js` `shareBase`):
@@ -432,7 +462,7 @@ always works for it. In Relay Max that address is one of the addresses Overlay s
 
 In Relay Pro (`SKP_RELAY_EDITION=pro`) none of this exists: no `builtin` address, and what is
 shared and warned about is as it was. Putting an overlay into a scene is Relay's own doing in
-Relay Max: [OBS.md](OBS.md) → Overlays in the Switcher.
+Relay Max: [OBS.md](OBS.md) → Overlays in OBS.
 
 Moving over from regular CTD Overlay: `relay-pro import` puts its `/data` in `$DATA_DIR/overlay`
 and its `/config` (with its master key) in `$DATA_DIR/overlay-config`, and makes its paired CTD

@@ -2117,7 +2117,7 @@ img {
   margin: 0;
   padding: 10px 16px 0;
 }
-/* Relay Max: Record, the row under Go live on the dashboard of the profile the Switcher feeds. */
+/* Relay Max: Record, the row under Go live on the dashboard of the profile OBS feeds. */
 .status-record {
   display: flex;
   flex-wrap: wrap;
@@ -2338,7 +2338,7 @@ img {
   color: var(--text-muted);
   flex: none;
 }
-/* Relay Max: where the picture of an input comes from ("From the Switcher."), and for an input
+/* Relay Max: where the picture of an input comes from ("From OBS."), and for an input
    that was unlinked, the admin's button to give it back. Its colour is the tone's own class. */
 .feed-from {
   display: flex;

@@ -17,6 +17,7 @@ import {
 import type { PlatformDriver } from '../platforms/types.js';
 import type { AppServices } from '../services.js';
 import { sendError } from './guards.js';
+import { wordsAreMax } from '../../../shared/words.js';
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -298,7 +299,7 @@ export function normalizeIngestHost(value: string): string {
   const tld = host.split('.').at(-1) ?? '';
   // An all-numeric last label is never a hostname (e.g. 999.1.1.1 is a bad IPv4, not a name).
   if (host.length <= 253 && HOSTNAME_RE.test(host) && !/^\d+$/.test(tld)) return host;
-  throw badRequest('Ingest host must be a hostname or IP address without scheme or port, e.g. 192.168.1.20');
+  throw badRequest(`Ingest host must be a hostname or IP address without scheme or port, e.g. ${wordsAreMax() ? '198.51.100.20' : '192.168.1.20'}`);
 }
 
 // ---------------------------------------------------------------------------

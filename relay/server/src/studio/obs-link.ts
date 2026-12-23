@@ -59,11 +59,12 @@ import { SWITCHER, VIDEO } from '../../../shared/words.js';
 export const OBS_TOKEN_FILE = 'relay-internal.token';
 /**
  * What pairing gives the CTD OBS plugin today (docs/API.md §9.4 and §14: status, chat, ingest, the
- * hub, OBS events and show profiles; `feeds:watch` is what it asks for its dock's live preview).
+ * hub, OBS events and show profiles; `feeds:watch` is what it asks for its dock's live preview), and
+ * `overlays:render`, which no other token can have: where its Overlay sources draw from.
  * Not `obs:control` (it is the OBS that is controlled), `reports:read` or `system:admin`. No scope
  * here starts a show, changes auto go-live or reaches /obs/: no token can.
  */
-export const OBS_LINK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'show:read', 'show:write', 'show:secrets', 'feeds:watch'];
+export const OBS_LINK_SCOPES: readonly ApiScope[] = ['status:read', 'chat:read', 'ingest:read', 'apps:read', 'apps:write', 'obs:write', 'show:read', 'show:write', 'show:secrets', 'feeds:watch', 'overlays:render'];
 /** Settings key: `{ profileId }`, the profile an admin chose for the CTD OBS on this server. */
 export const OBS_PROFILE_SETTING = 'relayPro.obs.profile';
 /** Settings key: `{ profileId }`, the profile whose inputs Relay marked when server mode was switched on. No row while it is off. */
@@ -286,7 +287,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       repos.settings.set(OBS_MARKED_SETTING, { profileId: id });
       marksPending = false;
       if (added.length > 0) {
-        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by the ${SWITCHER}: ${obsLocal.marked(id).join(', ')} (${VIDEO} switched on for this profile)` });
+        repos.audit.log({ userId: null, username: null, action: 'obs_local.inputs', detail: `profile=${id} fed by ${SWITCHER}: ${obsLocal.marked(id).join(', ')} (${VIDEO} switched on for this profile)` });
       }
     } catch (err) {
       marksPending = err instanceof ObsLocalLiveError;
@@ -381,7 +382,7 @@ export function createObsLink(services: LinkServices, opts: ObsLinkOptions = {})
       }
       // The child is restarted for this, which takes its picture away: never under a show.
       for (const id of [current, next]) {
-        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile the ${SWITCHER} feeds can be changed only while both it and the new one are offline. End the stream first.`);
+        if (isLive(id)) throw new ObsProfileError(409, 'session_live', `Profile ${id} is live: the profile ${SWITCHER} feeds can be changed only while both it and the new one are offline. End the stream first.`);
       }
       repos.settings.set(OBS_PROFILE_SETTING, { profileId: next });
       const obsLocal = obsLocalOf(services);

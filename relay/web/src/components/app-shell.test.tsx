@@ -179,7 +179,6 @@ describe('one Settings page, one Media page', () => {
     expect(on.map((i) => i.id)).not.toContain('assets');
     expect(shellNav('admin', false).map((i) => i.id)).toContain('assets');
     expect(shellFiles(true).map((t) => [t.label, t.href])).toEqual([['For overlays', '/studio/#/media'], ['For OBS', '/assets']]);
-    expect(shellFiles(true, 'max')[1]?.label).toBe('For the Switcher');
     expect(shellFiles(false)).toEqual([]);
     expect(html(<MainNav items={on} currentPath="/assets" open={false} />)).toMatch(/aria-current="page">Media</);
   });

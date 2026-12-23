@@ -43,6 +43,7 @@ import {
   type TwitchDestinationOptions,
 } from './options.js';
 import { CUSTOM_GPU_EXAMPLE, CUSTOM_GPU_ID, DEFAULT_REPORTED_GPU_ID, REPORTED_GPU_PRESETS } from './reported-gpus.js';
+import { wordsAreMax } from '../../../../shared/words.js';
 
 /** Pending device authorization, stored encrypted at account key 'device'. */
 interface DeviceState {
@@ -182,6 +183,8 @@ export const twitchInfo: PlatformInfo = {
  */
 export const OBS_DIRECT_TEST_WARNING =
   "Not private: OBS streams to Twitch itself, so test mode can't hide it. Stop OBS's own Twitch output for a private rehearsal.";
+export const DIRECT_TEST_WARNING_MAX =
+  "Not private: another program streams to Twitch itself, so test mode can't hide it. Stop that program's own Twitch output for a private rehearsal.";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -525,7 +528,7 @@ export const twitchDriver: PlatformDriver = {
       }
 
       const { plan: push, warning: fallbackWarning } = await pushPlan(dest, options, client, info, ctx);
-      const standingWarning = publicInTest ? OBS_DIRECT_TEST_WARNING : fallbackWarning;
+      const standingWarning = publicInTest ? (wordsAreMax() ? DIRECT_TEST_WARNING_MAX : OBS_DIRECT_TEST_WARNING) : fallbackWarning;
       ctx.log.info(
         { destinationId: dest.id, mode: fallbackWarning ? 'landscape-fallback' : options.dualFormat, bandwidthTest: options.bandwidthTest, testMode },
         'twitch: live prepared',

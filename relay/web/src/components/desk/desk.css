@@ -1,0 +1,889 @@
+/* Relay Max: the Studio (pages/StudioDeskPage.tsx). As high as the window: the slim bar, then the
+   Switcher (or the simple view) with the dock beside it, then one line of footer. Only the simple
+   view on a phone is a page that scrolls. */
+
+.app:has(.desk.is-wide),
+.app:has(.desk.is-full) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.app:has(.desk) > .main {
+  max-width: none;
+}
+.app:has(.desk.is-wide) > .main,
+.app:has(.desk.is-full) > .main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+.app:has(.desk.is-wide) > .main > .pairing-banner,
+.app:has(.desk.is-full) > .main > .pairing-banner,
+.app:has(.desk.is-wide) > .main > .alert,
+.app:has(.desk.is-full) > .main > .alert {
+  flex: none;
+  margin: 6px 12px;
+  padding-block: 4px;
+}
+.app:has(.desk.is-wide) > .app-footer,
+.app:has(.desk.is-full) > .app-footer {
+  flex: none;
+  max-width: none;
+  padding: 0 12px;
+  font-size: 0.7rem;
+  line-height: 22px;
+}
+.app:has(.desk.is-wide) > .app-footer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.desk.is-wide,
+.desk.is-full {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.desk [hidden] {
+  display: none !important;
+}
+
+/* ---- the slim bar: the dashboard's status card in one row, and the two views */
+.desk-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-right: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.desk-bar > .status-card.is-bar {
+  flex: 1 1 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.status-card.is-bar .card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 46px;
+  padding: 0 0 0 14px;
+}
+/* One row of everything; what goes wrong with Record (its own line, 100% wide) comes under it. */
+.status-card.is-bar .status-row,
+.status-card.is-bar .status-record {
+  display: contents;
+}
+/* Never narrower than the state itself: a second row before one thing over another. */
+.status-card.is-bar .status-main {
+  flex: 1 1 0;
+  gap: 10px;
+  min-width: 116px;
+}
+.status-card.is-bar:is(.is-live, .is-stopping, .is-starting) .status-main {
+  min-width: 190px;
+}
+.status-card.is-bar .status-main .dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+.status-card.is-bar .status-main > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.status-card.is-bar .status-label {
+  flex: none;
+  flex-wrap: nowrap;
+  font-size: 1.05rem;
+}
+.status-card.is-bar .status-elapsed {
+  font-size: 1rem;
+}
+.status-card.is-bar .status-sub {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-card.is-bar .status-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.status-card.is-bar .status-actions .btn,
+.status-card.is-bar .status-record-actions .btn {
+  white-space: nowrap;
+}
+.status-card.is-bar .test-switch {
+  max-width: none;
+  padding: 1px 8px 1px 4px;
+  white-space: nowrap;
+}
+.status-card.is-bar .test-switch-text strong {
+  font-size: 0.82rem;
+}
+/* The help is read with the switch, and there is no room to show it. */
+.status-card.is-bar .test-switch-text span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.status-card.is-bar .status-record-text {
+  flex: 0 1 auto;
+  max-width: 300px;
+}
+.status-card.is-bar .status-record-label {
+  display: none;
+}
+.status-card.is-bar .status-record-state {
+  overflow: hidden;
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-card.is-bar .status-record-state.is-recording {
+  font-weight: 650;
+}
+/* Not recording: the button says it, and the header says how video is. For a screen reader it is still there. */
+.status-card.is-bar .status-record:not([data-trouble]):not([data-state='recording'], [data-state='paused']) .status-record-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.status-card.is-bar .status-record-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.status-card.is-bar .status-record-error {
+  padding: 2px 0 6px;
+}
+.desk-views {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--border-control, var(--border-strong));
+}
+.desk-views button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.desk-views button + button {
+  border-left: 1px solid var(--border);
+}
+.desk-views button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.desk-views button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+/* A small window: what the page says elsewhere too goes first. */
+@media (max-width: 1279.98px) {
+  .status-card.is-bar .status-record-actions a {
+    display: none;
+  }
+}
+@media (max-width: 1099.98px) {
+  .status-card.is-bar .status-sub,
+  /* Locked while the show runs, and the header says it is a test. */
+  .status-card.is-bar:not(.is-offline) .test-switch {
+    display: none;
+  }
+}
+
+.desk-notes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.is-wide > .desk-notes,
+.is-full > .desk-notes {
+  overflow-y: auto;
+  max-height: 25%;
+}
+.is-wide > .desk-notes:not(:empty),
+.is-full > .desk-notes:not(:empty) {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.desk-notes .alert {
+  padding-block: 4px;
+}
+.desk-notes .issues-strip.is-compact {
+  margin: 0;
+}
+.desk-notes .issue-row {
+  padding-block: 4px;
+}
+
+/* ---- the room under the bar: the Switcher or the simple view, and the dock beside it */
+.desk-room {
+  display: flex;
+  min-width: 0;
+}
+.is-wide > .desk-room,
+.is-full > .desk-room {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.desk-work {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.desk-switcher {
+  position: absolute;
+  inset: 0;
+}
+.desk-switcher-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.desk-switcher-frame.is-waiting {
+  visibility: hidden;
+}
+.desk-switcher-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+/* Video can't be worked: in the middle of the room, in both views. */
+.is-wide .desk-work > .desk-notice,
+.is-full .desk-work > .desk-notice,
+.is-wide .desk-screens-area > .desk-notice {
+  width: min(640px, 100% - 24px);
+  margin: 12vh auto 0;
+}
+
+.desk-dock {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+.desk-dock.is-open {
+  /* However wide it was made in a larger window, the Switcher keeps the larger part of this one. */
+  max-width: max(260px, 100% - 480px);
+}
+.desk-dock.is-rail {
+  width: 34px;
+}
+.desk-dock-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+.is-open > .desk-dock-toggle {
+  flex-direction: row-reverse;
+  border-bottom: 1px solid var(--border);
+}
+.is-rail > .desk-dock-toggle {
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+}
+.is-rail .desk-dock-name {
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.desk-dock-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.desk-dock-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.desk-dock-body {
+  flex: 1 1 0;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 8px;
+}
+.desk-dock-edge {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.desk-dock-edge::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: transparent;
+  content: '';
+}
+.desk-dock-edge:hover::after,
+.desk-dock-edge:focus-visible::after,
+.is-dragging > .desk-dock-edge::after {
+  background: var(--accent-text);
+}
+/* The frame would take the pointer from the edge. */
+.desk:has(.is-dragging) {
+  user-select: none;
+  cursor: col-resize;
+}
+.desk:has(.is-dragging) .desk-switcher-frame {
+  pointer-events: none;
+}
+
+/* ---- the simple view on a wide window: the two screens as large as the window lets them, the
+   docks in a row under them down to the bottom. Its own room is what the sizes are counted from:
+   the dock on the right can have any width. */
+.desk-columns > * {
+  min-width: 0;
+}
+.desk-screens-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.is-wide.is-simple .desk-work {
+  overflow: auto;
+  container: desk-work / size;
+}
+.is-wide .desk-columns {
+  /* A window too low for all of it scrolls here. */
+  --room-h: max(100cqh, 560px);
+  /* Under the pictures: their controls, the row of transitions, and docks of at least 180 px. */
+  --picture-w: min((100cqw - 24px) / 2, (var(--room-h) - 335px) * 16 / 9);
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(280px, 1.3fr) minmax(320px, 1.7fr);
+  grid-template-rows: auto minmax(180px, 1fr);
+  gap: 8px;
+  height: var(--room-h);
+  padding: 8px;
+}
+.is-wide .desk-screens-area {
+  grid-column: 1 / -1;
+}
+.is-wide .desk-take .btn {
+  min-height: 36px;
+}
+.is-wide .desk-left {
+  display: contents;
+}
+.is-wide .desk-columns .desk-panel:not(.desk-notice) {
+  overflow: auto;
+  padding-top: 0;
+}
+.is-wide .desk-columns .desk-panel-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-top: 6px;
+  background: var(--bg-elev);
+}
+@container desk-work (max-width: 879.98px) {
+  .is-wide .desk-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    height: auto;
+  }
+  .is-wide .desk-sound-area {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 1099.98px) {
+  .is-wide .desk-columns {
+    --picture-w: 100cqw - 16px;
+    grid-template-rows: none;
+    height: auto;
+  }
+  .is-wide .desk-screens {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* What is prepared and what puts it on Program are on screen together. */
+  .is-wide .desk-take {
+    order: 1;
+  }
+  .is-wide .desk-screen.is-program {
+    order: 2;
+  }
+}
+
+/* ---- on a phone: the screens, then the tabs */
+.is-phone .desk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.is-phone .desk-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.is-phone.is-simple {
+  gap: 10px;
+}
+.is-phone .desk-bar {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 12px;
+}
+.is-phone.is-simple .desk-bar {
+  margin: -14px calc(-1 * var(--gutter)) 0;
+}
+.is-phone .desk-views {
+  flex: 1 1 100%;
+}
+.is-phone .desk-views button {
+  flex: 1;
+  min-height: 44px;
+}
+
+/* ---- panels and lists */
+.desk-panel {
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.desk-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.desk-panel h2,
+.desk-screen h2 {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.desk-panel-note {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.desk-scene-name {
+  color: var(--text);
+}
+.desk .empty {
+  padding: 16px 4px;
+}
+.desk-list,
+.desk-sound-list,
+.desk-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.desk-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desk-row {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+.desk-row:hover {
+  background: var(--bg-hover);
+}
+.desk-row[aria-pressed='true'] {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.desk-row.is-program {
+  border-left-color: var(--live);
+}
+.desk-row.is-hidden .desk-row-name {
+  color: var(--text-muted);
+}
+.desk-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk-row-note {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+.desk-row-note.is-offline {
+  color: var(--warn);
+}
+.desk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.desk-tools .btn {
+  padding: 0 8px;
+}
+.desk-tools .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.desk .icon-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---- the two screens */
+.desk-screens {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, var(--picture-w, 1fr)));
+  justify-content: center;
+  gap: 8px;
+  align-items: start;
+}
+.desk-screen {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent-text);
+  background: var(--bg-elev);
+}
+.desk-screen.is-program {
+  border-top-color: var(--live);
+}
+.desk-screen-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+.desk-screen.is-preview h2 {
+  color: var(--accent-text);
+}
+.desk-screen.is-program h2 {
+  color: var(--live);
+}
+.desk-screen-scene {
+  overflow: hidden;
+  min-width: 0;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  color: #f2fbff;
+}
+.desk-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.desk-frame-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.desk-live {
+  position: relative;
+}
+/* Right after a take: the still over the live picture, which is a few seconds late. */
+.desk-live > .desk-frame {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.desk-live .live-note {
+  display: none;
+}
+.desk-live .live-controls {
+  gap: 6px;
+  margin-top: 6px;
+}
+.desk-live .live-volume,
+.desk-live .live-meter {
+  width: 70px;
+}
+.desk-take {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.desk-take-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.desk-take p {
+  flex: 1 1 200px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- sound */
+.desk-sound-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 8px 16px;
+}
+.desk-sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.desk-sound .icon-btn.is-muted {
+  color: var(--danger);
+}
+.desk-sound-main {
+  flex: 1;
+  min-width: 0;
+}
+.desk-sound-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.desk-sound-head .desk-row-note {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.desk-sound.is-off .desk-row-name {
+  color: var(--text-muted);
+}
+.desk-meter {
+  position: relative;
+  display: block;
+  height: 7px;
+  margin: 4px 0 2px;
+  border-radius: 2px;
+  background: var(--bg-elev-2);
+}
+.desk-meter-bar {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* From -60 to 0 dB: amber from -20, red from -9. */
+  background: linear-gradient(90deg, var(--success) 0 66.7%, var(--warn) 66.7% 85%, var(--danger) 85%);
+  transition: clip-path 0.12s linear;
+}
+.desk-level {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* ---- video can't be worked */
+.desk-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 20px;
+}
+.desk-notice h2 {
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- "+ Add…" */
+.desk-add-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 240px;
+}
+.desk-add-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+}
+.desk-add-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.desk-colour {
+  height: 40px;
+  padding: 4px;
+}
+
+@media (pointer: coarse), (max-width: 759.98px) {
+  .desk-tools .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .desk-row {
+    min-height: 44px;
+  }
+  .desk-level {
+    height: 44px;
+  }
+  .desk-colour,
+  .desk-add-forms .input {
+    min-height: 44px;
+  }
+}
+@media (max-width: 759.98px) {
+  .desk-screens {
+    gap: 8px;
+  }
+  .desk-screen {
+    padding: 6px;
+  }
+  .desk-screen-head {
+    flex-direction: column;
+    gap: 0;
+  }
+  .desk-screen-scene {
+    max-width: 100%;
+  }
+  /* Half a phone's width: the sound's button and its state, no slider. */
+  .desk-live .live-volume,
+  .desk-live .live-meter {
+    display: none;
+  }
+  .desk-take-buttons {
+    flex: 1 1 100%;
+  }
+  .desk-take-buttons .btn {
+    flex: 1 1 30%;
+  }
+  /* Test mode, Go live and Record in one row; the time and the buttons of a recording get the next one. The show's state is in the header right above. */
+  .status-card.is-bar .status-main {
+    position: absolute;
+    width: 1px;
+    min-width: 0 !important;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app:has(.desk.is-full) > .app-footer {
+    padding-block: 4px;
+    line-height: 1.4;
+  }
+  .status-card.is-bar .status-actions {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+  .desk-bar > .status-card.is-bar {
+    flex: 1 1 100%;
+  }
+  .status-card.is-bar .card-body {
+    gap: 6px 10px;
+    padding: 0;
+  }
+  .status-card.is-bar .status-actions,
+  .status-card.is-bar .status-actions .btn {
+    width: auto;
+  }
+  .status-card.is-bar .status-actions {
+    gap: 8px;
+  }
+  .status-card.is-bar .status-record-text {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  .status-card.is-bar .status-record-actions {
+    flex: 1 1 auto;
+  }
+  .status-card.is-bar .status-record-actions .btn {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-meter-bar {
+    transition: none;
+  }
+}
