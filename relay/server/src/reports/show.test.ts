@@ -92,9 +92,12 @@ describe('the show in a report', () => {
     const rig = createRig({ show: () => new Promise((r) => { say = r; }) });
     rig.startSession('s1');
     rig.stopSession();
+    // Looked at in between: what the list keeps of an ended stream must not keep "no show".
+    expect(listSessions(rig.reports.context(), {})[0]?.show).toBeNull();
     say({ id: 'sh1', name: 'Friday' });
     await settle();
     expect(sessionDetail(rig.reports.context(), 's1')?.show?.name).toBe('Friday');
+    expect(listSessions(rig.reports.context(), {})[0]?.show?.name).toBe('Friday');
     const without = createRig();
     without.startSession('s2');
     expect(sessionDetail(without.reports.context(), 's2')?.show).toBeNull();
