@@ -525,6 +525,30 @@ async function addNow(obs: Obs, studioPort: number, overlay: StudioOverlay, scen
   });
 }
 
+/** The picture templates are drawn for. A smaller one (a chat column, a counter) is a part of it. */
+const FRAME = { width: 1920, height: 1080 };
+
+/**
+ * Where a new overlay goes in the engine's picture. The engine puts a new source at the top left,
+ * one to one: right where the picture is as large as the frame templates are drawn for, and null
+ * says so. A smaller picture (1280x720 on a server without a graphics card) would lose what is at
+ * the right and at the bottom of the overlay, and a larger one would not be filled. There that frame
+ * is fitted into the picture, as a camera is, and the overlay keeps its place and its share of it.
+ */
+export function overlayPlace(overlay: { width: number | null; height: number | null }, picture: { width: number; height: number }): { positionX: number; positionY: number; scaleX: number; scaleY: number } | null {
+  const width = Math.max(overlay.width ?? 0, FRAME.width);
+  const height = Math.max(overlay.height ?? 0, FRAME.height);
+  const scale = Math.min(picture.width / width, picture.height / height);
+  const positionX = (picture.width - width * scale) / 2;
+  const positionY = (picture.height - height * scale) / 2;
+  return scale === 1 && positionX === 0 && positionY === 0 ? null : { positionX, positionY, scaleX: scale, scaleY: scale };
+}
+
+/** For a request whose refusal leaves the source where the engine put it; a broken link still ends the work. */
+function tolerate(err: unknown): void {
+  if (!(err instanceof ObsWsRefused)) throw err;
+}
+
 /**
  * The overlay into this open scene, unless a source for it or `instead` (a person's own browser
  * source) is there. `own`: the engine has an Overlay source of its own, and a new one is of that kind.
@@ -543,20 +567,21 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
   if (mine && items.some((i) => i.source === mine.name)) return { result: 'already', scene: sceneName, source: mine.name };
   if (instead) return { result: 'already', scene: sceneName, source: instead };
 
+  const video = await ask('GetVideoSettings').catch(() => ({}) as Record<string, unknown>);
+  const picture = { width: size(video.baseWidth) ?? FRAME.width, height: size(video.baseHeight) ?? FRAME.height };
+  // A template that names no size: a browser source for it is made as large as the picture.
+  const sized = canvas.width !== null && canvas.height !== null;
+  const { width, height } = sized ? canvas : picture;
+  const place = sized || (mine?.own ?? own) ? overlayPlace(canvas, picture) : null;
+  // One that has to be put in its place is seen once it is there: the scene may be on air.
+  const sceneItemEnabled = place === null;
+
   let source: string;
   let sceneItemId: unknown;
   if (mine) {
     source = mine.name;
-    sceneItemId = (await ask('CreateSceneItem', { ...inScene, sourceName: source, sceneItemEnabled: true })).sceneItemId;
+    sceneItemId = (await ask('CreateSceneItem', { ...inScene, sourceName: source, sceneItemEnabled })).sceneItemId;
   } else {
-    let width = canvas.width;
-    let height = canvas.height;
-    if (!own && (width === null || height === null)) {
-      // A template that names no size fills the picture.
-      const video = await ask('GetVideoSettings').catch(() => ({}) as Record<string, unknown>);
-      width = size(video.baseWidth) ?? 1920;
-      height = size(video.baseHeight) ?? 1080;
-    }
     // An engine's own Overlay source is told which overlay, and never an address.
     const inputKind = own ? OVERLAY_SOURCE_KIND : BROWSER_SOURCE;
     const inputSettings = own ? { overlay_id: overlay.id } : { url, width, height, [VIDEO_OVERLAY_MARK]: overlay.id };
@@ -564,20 +589,19 @@ async function putInScene(ask: ObsAsk, studioPort: number, overlay: StudioOverla
     for (let n = 1; ; n++) {
       source = overlaySourceName(overlay.name, n);
       try {
-        sceneItemId = (await ask('CreateInput', { ...inScene, inputName: source, inputKind, inputSettings, sceneItemEnabled: true })).sceneItemId;
+        sceneItemId = (await ask('CreateInput', { ...inScene, inputName: source, inputKind, inputSettings, sceneItemEnabled })).sceneItemId;
         break;
       } catch (err) {
         if (!(err instanceof ObsWsRefused) || err.code !== OBS_STATUS.alreadyExists || n >= 9) throw err;
       }
     }
   }
+  const item = { ...inScene, sceneItemId };
+  if (place) await ask('SetSceneItemTransform', { ...item, sceneItemTransform: place }).catch(tolerate);
   // On top: above everything the scene had. The engine puts a new source there by itself; this
-  // makes sure of it, and a "no" to it leaves the source where it is.
-  if (typeof sceneItemId === 'number' && items.length > 0) {
-    await ask('SetSceneItemIndex', { ...inScene, sceneItemId, sceneItemIndex: items.length }).catch((err: unknown) => {
-      if (!(err instanceof ObsWsRefused)) throw err;
-    });
-  }
+  // makes sure of it.
+  if (items.length > 0) await ask('SetSceneItemIndex', { ...item, sceneItemIndex: items.length }).catch(tolerate);
+  if (!sceneItemEnabled) await ask('SetSceneItemEnabled', { ...item, sceneItemEnabled: true });
   return { result: 'added', scene: sceneName, source };
 }
 

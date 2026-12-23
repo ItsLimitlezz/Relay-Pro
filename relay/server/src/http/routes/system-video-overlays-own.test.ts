@@ -5,7 +5,8 @@
 // - a new source is of that kind and is given the overlay's id: no address, no key, no size;
 // - it is found again by its kind and id, and a browser source Relay made before is used, not doubled;
 // - the repair never touches such a source;
-// - an engine without the kind gets browser sources, and an Overlay source left in it doesn't count.
+// - an engine without the kind gets browser sources, and an Overlay source left in it doesn't count;
+// - a new one is fitted into the engine's picture, whatever its size, before anyone sees it.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -27,13 +28,31 @@ import { bindObs } from '../../studio/obs.js';
 import { startTestObs, type TestObs } from '../../studio/obs-test-helpers.js';
 import { freePort } from '../../studio/test-helpers.js';
 import { Engine } from '../../studio/video-overlays-test-helpers.js';
-import { readStudioOverlay, repairOverlaySources, studioCallerForRelay } from '../../studio/video-overlays.js';
+import { overlayPlace, readStudioOverlay, repairOverlaySources, studioCallerForRelay } from '../../studio/video-overlays.js';
 import { buildApp } from '../app.js';
 
 const ID = 'ovl_01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const NAME = 'lower-third';
 const KEY = 'the-key-of-the-lower-third';
 const SOURCE = NAME;
+
+describe('where a new overlay goes in the picture', () => {
+  const whole = { width: 1920, height: 1080 };
+  it.each([
+    ['the picture overlays are drawn for: as the engine puts it', whole, [1920, 1080], null],
+    ['a smaller picture: all of it is seen', whole, [1280, 720], [0, 0, 0.667]],
+    ['a larger one: it is filled', whole, [3840, 2160], [0, 0, 2]],
+    ['a chat column keeps its share of the picture', { width: 560, height: 1000 }, [1280, 720], [0, 0, 0.667]],
+    ['one drawn in 4K is not cut off', { width: 3840, height: 2160 }, [1920, 1080], [0, 0, 0.5]],
+    ['a picture of another shape: in the middle, as a camera is', whole, [1080, 1920], [0, 656.25, 0.563]],
+    ['one that is only tall is seen whole', { width: 1080, height: 1920 }, [1920, 1080], [420, 0, 0.563]],
+    ['no size named: taken for a whole picture', { width: null, height: null }, [1280, 720], [0, 0, 0.667]],
+  ] as const)('%s', (_, overlay, [width, height], want) => {
+    const place = overlayPlace(overlay, { width, height });
+    expect(place && [place.positionX, place.positionY, Math.round(place.scaleX * 1000) / 1000]).toEqual(want);
+    if (place) expect(place.scaleY).toBe(place.scaleX);
+  });
+});
 
 describe('Relay Max: an engine with an Overlay source of its own', () => {
   let dir: string;
@@ -133,6 +152,30 @@ describe('Relay Max: an engine with an Overlay source of its own', () => {
     // Another scene gets the same source.
     expect((await act('add', { scene: 'Break' })).json()).toEqual({ result: 'added', scene: 'Break', source: SOURCE });
     expect(sent('CreateInput')).toHaveLength(1);
+  });
+
+  it('a picture of 1280x720 (a server without a graphics card): fitted into it, and only then seen', async () => {
+    engine.picture = { width: 1280, height: 720 };
+    const fitted = { positionX: 0, positionY: 0, scaleX: expect.closeTo(2 / 3, 10) as number, scaleY: expect.closeTo(2 / 3, 10) as number };
+    expect((await act('show')).json()).toEqual({ result: 'added', scene: 'Live', source: SOURCE });
+    expect(engine.named('Live').items.at(-1)).toMatchObject({ sourceName: SOURCE, sceneItemEnabled: true, transform: fitted });
+    const changes = fake.frames.map((f) => (JSON.parse(f) as { d: { requestType?: string } }).d.requestType ?? '').filter((t) => /^(Create|Set)/.test(t));
+    expect(changes).toEqual(['CreateInput', 'SetSceneItemTransform', 'SetSceneItemIndex', 'SetSceneItemEnabled']);
+    expect(sent('CreateInput')[0]).toMatchObject({ sceneItemEnabled: false });
+    // The same source in another scene is fitted there too.
+    expect((await act('add', { scene: 'Break' })).json()).toMatchObject({ result: 'added', source: SOURCE });
+    expect(engine.named('Break').items[0]).toMatchObject({ sourceName: SOURCE, sceneItemEnabled: true, transform: fitted });
+    // An engine that won't have it: the overlay is in the scene and seen all the same.
+    engine.scene('Later');
+    fake.respond = (type, d) => (type === 'SetSceneItemTransform' ? { code: 703 } : engine.respond(type, d));
+    expect((await act('add', { scene: 'Later' })).json()).toMatchObject({ result: 'added' });
+    expect(names('Later')).toEqual([[SOURCE, true]]);
+  });
+
+  it('a picture of 1920x1080, which overlays are drawn for: left as the engine puts it, seen at once', async () => {
+    await act('show');
+    expect(sent('CreateInput')[0]).toMatchObject({ sceneItemEnabled: true });
+    expect([...sent('SetSceneItemTransform'), ...sent('SetSceneItemEnabled')]).toEqual([]);
   });
 
   it('on air and off: found again by its kind and id, whatever it is called and whoever made it', async () => {

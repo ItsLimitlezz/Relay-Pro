@@ -235,8 +235,8 @@ In Relay Max an overlay goes on stream with one click. Nobody copies a URL, and 
 (`SKP_HOSTS` is not needed for it). For admins and operators.
 
 - On an overlay's page in the Studio the card is **Add to OBS**. The button puts the
-  overlay into the scene that is on air, as a browser source at the overlay's own size, on top of
-  what the scene has. The page then says what happened ("Added to "Live" in OBS, on
+  overlay into the scene that is on air, on top of what the scene has and fitted into OBS's picture.
+  The page then says what happened ("Added to "Live" in OBS, on
   top.", or that it is there already) with a link to OBS. **Choose a scene in
   OBS** opens `/obs/#add-overlay=<overlay id>`, where OBS asks which scene.
 - The URLs to copy are still on that page, closed, under **For OBS on another computer**.
@@ -291,10 +291,17 @@ How it is done (`relay/server/src/studio/video-overlays.ts`, `obs-ws.ts`):
   (`obs.overlay` names the overlay, the scene and the source).
 - **The engine is asked over its obs-websocket on loopback**, with the password the supervisor
   made, only while its state is `running`: `GetSceneList`, `GetSceneItemList`, `GetInputList`,
-  `GetInputSettings`, then `CreateInput` (kind `browser_source`, settings `url`, `width`,
-  `height`) or `CreateSceneItem`, and `SetSceneItemIndex` to put it on top. Every request is
+  `GetInputSettings`, `GetVideoSettings`, then `CreateInput` (kind `browser_source`, settings `url`,
+  `width`, `height`) or `CreateSceneItem`, `SetSceneItemTransform` where it needs a place (next point)
+  and `SetSceneItemIndex` to put it on top. Every request is
   written in Relay's code; nothing from the browser is part of one except the scene's name, and
   only after the engine's own list had it.
+- **Its place in the picture** (`overlayPlace`): templates are drawn for a frame of 1920x1080, and the
+  engine puts a new source at the top left, one to one. Where its picture has another size (a server
+  without a graphics card starts at 1280x720) that would cut off the right and the bottom. So the frame
+  is fitted into the picture, in the middle where the shape differs, and the overlay keeps its place in
+  it: a whole-frame one covers the picture, a chat column keeps its share of it. Such a source is made
+  hidden and shown once it is in its place. One that is in the scene already is never moved.
 - **The list is read over one connection that is kept** (`obs-kept.ts`) while somebody has the page
   open, and closed 20 seconds after the last read: the engine writes two lines in its log for every
   connection, and the list is asked every few seconds. Changes use a connection of their own.
@@ -387,7 +394,7 @@ It never holds an address, and Relay never sends it one.
   Not listed, or the request is not known: an engine from before the kind, which gets the marked
   browser source of the section above.
 - Listed: a new source is `CreateInput { inputKind: "ctd_overlay_source", inputSettings: { overlay_id } }`,
-  on top of the scene, named as above. No size: the source takes it from the canvas.
+  on top of the scene, named and placed as above. No size: the source takes it from the canvas.
 - An overlay is found in a scene by the kind and `overlay_id`, whoever made the source and whatever it
   is called, or by the old mark. **A marked browser source still counts as its overlay**: it is shown,
   hidden, used in other scenes and repaired, never swapped and never made a second time.

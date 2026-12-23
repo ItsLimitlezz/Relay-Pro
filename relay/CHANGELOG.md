@@ -7,7 +7,8 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
-**Relay Max: more picture.** No API revision, no database schema change. Relay Pro is unchanged.
+**Relay Max: more picture, and overlays that fit it.** No API revision, no database schema change.
+Relay Pro's header and pages are unchanged.
 
 ### Changed
 - **The header is one row.** On a window wider than 1100 px the five items stand in the top bar itself,
@@ -19,6 +20,14 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
 - **An overlay is called by its own name in OBS**: "text-clock" in its lists, where the narrow ones showed
   "Overlay…" for each of them. If something else has the name, "text-clock (overlay)". An overlay that is
   in a scene already keeps the name it has there.
+
+### Fixed
+- **An overlay put into OBS fits OBS's picture, whatever its size.** Overlays are drawn for 1920x1080 and
+  went in one to one. A server without a graphics card starts OBS at 1280x720: there the right and the
+  bottom third of a new overlay were outside the picture, and the guide's clock, at the bottom left, could
+  not be seen at all. A new one is fitted before it is seen; a chat column or a counter keeps its share of
+  the picture. One that is in a scene already stays as it is: in OBS, choose it and then Transform › Fit
+  to screen.
 
 **Relay Max: a new clock shows the time.** No API revision, no database schema change. Relay Pro is
 unchanged.
