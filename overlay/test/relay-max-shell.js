@@ -37,3 +37,27 @@ export function maxShell(pro) {
     live: { ...pro.live, home: '/status' },
   };
 }
+
+// Relay Pro's answer, the same way: a menu of seven, the Library without the recordings, and the
+// sections of Settings with "OBS" where Relay Max has "Picture".
+export const PRO_LIBRARY = MAX_LIBRARY.filter((item) => item.id !== 'recordings');
+export const PRO_SETTINGS = { Streaming: MAX_SETTINGS.Streaming, OBS: [tab('obs', 'OBS setup'), tab('transcoding', 'Transcoding')], Overlays: MAX_SETTINGS.Overlays, Server: MAX_SETTINGS.Server, You: MAX_SETTINGS.You };
+// The answer for this person: { user: { username, role } } and whatever else the answer carries.
+export function proShell(base) {
+  const admin = base.user.role === 'admin';
+  const all = Object.entries(PRO_SETTINGS).flatMap(([group, list]) => list.map((item) => ({ ...item, group })));
+  const nav = [
+    own('dashboard', 'Dashboard', '/'), own('live', 'Live', '/studio/#/live'), own('chat', 'Chat', '/chat'), own('shows', 'Shows', '/studio/#/shows'),
+    own('library', 'Library', '/library', PRO_LIBRARY.map((item) => item.href)), own('reports', 'Reports', '/reports'),
+    own('settings', 'Settings', '/settings', ['/studio/#/settings', '/studio/#/connections', '/destinations', '/accounts', '/profiles', '/profile']),
+  ];
+  return {
+    ...base,
+    brand: 'Relay Pro',
+    edition: 'pro',
+    nav,
+    account: [own('profile', 'Account & security', '/profile')],
+    settings: all.filter((item) => admin || EVERYONES.includes(item.id)),
+    files: PRO_LIBRARY,
+  };
+}

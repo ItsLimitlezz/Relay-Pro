@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { startPlatform } from '../src/app.js';
 import { IDENTITY_HEADER } from '../src/auth/relay-identity.js';
 import { loadConfig } from '../src/config.js';
-import { maxShell } from './relay-max-shell.js';
+import { maxShell, proShell } from './relay-max-shell.js';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, tempDir } from './helpers.js';
 
 export const PREFIX = '/studio';
@@ -34,33 +34,18 @@ export const OPERATOR = { uid: '6f1c3a2e-0000-4000-8000-000000000002', name: 'al
 const FONTS = fileURLToPath(new URL('../../relay/web/public/fonts/', import.meta.url));
 const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#1e6bff"/></svg>';
 
-// The header's answer as Relay serves it to this person (relay/shared/shell.ts): the admin pages
-// for an admin; for anyone else their settings (the Studio's two tabs) in the account menu.
+// The header's answer as Relay serves it to this person (relay/shared/shell.ts, by way of
+// relay-max-shell.js, which Relay's own test holds to it).
 function shellFor(who, edition = 'pro') {
   const admin = who.role === 'admin';
   if (edition === 'max') return maxShell(shellFor(who));
-  const nav = [
-    ['dashboard', 'Dashboard', '/'], ['live', 'Live', '/studio/#/live'], ['chat', 'Chat', '/chat'], ['shows', 'Shows', '/studio/#/shows'],
-    ['overlays', 'Overlays', '/studio/#/overlays'], ['templates', 'Templates', '/studio/#/templates'], ['media', 'Media', '/studio/#/media'],
-    ['destinations', 'Destinations', '/destinations'], ['accounts', 'Accounts', '/accounts'], ['reports', 'Reports', '/reports'], ['settings', 'Settings', '/settings'], ['profile', 'My account', '/profile'],
-  ].filter(([id]) => admin || !['destinations', 'accounts', 'settings'].includes(id)).map(([id, label, href]) => ({ id, label, href }));
-  return {
-    brand: PRODUCT[edition],
-    edition,
+  return proShell({
     user: { username: who.name, role: who.role },
-    nav,
-    account: admin ? [] : [{ id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }],
-    settings: [
-      ...(admin ? [{ id: 'general', label: 'General', href: '/settings?tab=general' }] : []),
-      { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' }, { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
-      ...(admin ? [{ id: 'api', label: 'API', href: '/settings?tab=api' }] : []),
-    ],
-    files: [{ id: 'media', label: 'For overlays', href: '/studio/#/media' }, { id: 'assets', label: 'For OBS', href: '/assets' }],
     logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
     studio: { enabled: true },
     live: { path: '/api/pro/status', everyMs: 5000, profileKey: 'ctd.profile', home: '/', profiles: admin ? '/profiles' : null, pairings: admin ? '/settings?tab=api' : null },
     version: { version: '0.2.120', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: '1.22' },
-  };
+  });
 }
 export const PRODUCT = { pro: 'Relay Pro', max: 'Relay Max' };
 const STATUS = { profiles: [{ id: 'default', name: 'Main', color: null, status: 'offline', startedAt: null, testMode: false }], pairings: [] };

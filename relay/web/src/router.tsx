@@ -1,7 +1,7 @@
 // Tiny pushState router (no dependency): navigate(), useRoute(), useQuery(), <Link>.
 
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
-import { SHELL_NAV, SHELL_NAV_MAX, SHELL_RECORDINGS_PATH, STATUS_PAGE_PATH } from '@shared/shell';
+import { SHELL_NAV_MAX, SHELL_NAV_PRO, SHELL_RECORDINGS_PATH, STATUS_PAGE_PATH } from '@shared/shell';
 import { SWITCHER } from '@shared/words';
 import { IS_MAX } from './edition';
 
@@ -32,7 +32,7 @@ export interface RouteDef {
   nav: boolean;
 }
 
-const IN_MENU = new Set(SHELL_NAV.map((item) => item.href));
+const IN_MENU = new Set(SHELL_NAV_PRO.map((item) => item.href));
 
 const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
   { name: 'dashboard', path: '/', label: 'Dashboard', adminOnly: false },
@@ -41,8 +41,10 @@ const PAGES: readonly Omit<RouteDef, 'nav'>[] = [
   { name: 'accounts', path: '/accounts', label: 'Accounts', adminOnly: true },
   { name: 'assets', path: '/assets', label: 'Assets', adminOnly: false },
   { name: 'reports', path: '/reports', label: 'Reports', adminOnly: false },
-  { name: 'settings', path: '/settings', label: 'Settings', adminOnly: true },
-  // Streaming profiles (reached from the profile switcher and Settings, not the main menu).
+  // For everyone: its sections say who may open which (shared/shell.ts shellSettings).
+  { name: 'settings', path: '/settings', label: 'Settings', adminOnly: false },
+  { name: 'library', path: '/library', label: 'Library', adminOnly: false },
+  // Streaming profiles: a section of Settings, and reached from the profile switcher.
   { name: 'profiles', path: '/profiles', label: 'Profiles', adminOnly: true },
   { name: 'profile', path: '/profile', label: 'My account', adminOnly: false },
   { name: 'login', path: '/login', label: 'Sign in', adminOnly: false },
@@ -75,13 +77,11 @@ export const NOT_FOUND_ROUTE: RouteDef = { name: 'notfound', path: '', label: 'P
 const IN_MAX_MENU = new Set(SHELL_NAV_MAX.map((item) => item.href));
 /**
  * Relay Max's pages (docs/relay-pro/ONE-SCREEN.md): the Studio is at `/` and the dashboard at
- * /status; the Library; Settings for everyone (its sections say who may open which). Every other
- * address is Relay Pro's.
+ * /status, and it has the Recordings. Every other address is Relay Pro's.
  */
 const MAX_PAGES: readonly Omit<RouteDef, 'nav'>[] = [
   { name: 'studio', path: '/', label: 'Studio', adminOnly: false },
-  { name: 'library', path: '/library', label: 'Library', adminOnly: false },
-  ...PAGES.map((page) => (page.name === 'dashboard' ? { ...page, path: STATUS_PAGE_PATH, label: 'Status' } : page.name === 'settings' ? { ...page, adminOnly: false } : page)),
+  ...PAGES.map((page) => (page.name === 'dashboard' ? { ...page, path: STATUS_PAGE_PATH, label: 'Status' } : page)),
   RECORDINGS_ROUTE,
 ];
 export const MAX_ROUTES: readonly RouteDef[] = MAX_PAGES.map((page) => ({ ...page, nav: IN_MAX_MENU.has(page.path) }));

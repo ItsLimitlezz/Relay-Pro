@@ -11,7 +11,7 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../../shared/api.js';
 import type { ServerObsStatus } from '../../../../shared/server-obs.js';
-import { SETTINGS_TABS, SHELL_NAV, SHELL_NAV_MAX, settingsTabsOf, shellAccountLinks, shellCurrent, shellFiles, shellNav, shellSettings, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
+import { SETTINGS_TABS, SHELL_NAV, SHELL_NAV_MAX, SHELL_NAV_PRO, settingsTabsOf, shellAccountLinks, shellCurrent, shellFiles, shellNav, shellSettings, shellStatus, type ShellResponse, type ShellStatusResponse } from '../../../../shared/shell.js';
 import type { PairingRequest, ProfileSummary, Role } from '../../../../shared/types.js';
 import { API_REVISION } from '../../api/openapi.js';
 import type { AppConfig } from '../../config.js';
@@ -124,37 +124,39 @@ describe('GET /api/pro/shell', () => {
         { id: 'live', label: 'Live', href: '/studio/#/live' },
         { id: 'chat', label: 'Chat', href: '/chat' },
         { id: 'shows', label: 'Shows', href: '/studio/#/shows' },
+        { id: 'library', label: 'Library', href: '/library', covers: ['/studio/#/overlays', '/studio/#/templates', '/studio/#/media', '/assets'] },
+        { id: 'reports', label: 'Reports', href: '/reports' },
+        { id: 'settings', label: 'Settings', href: '/settings', covers: ['/studio/#/settings', '/studio/#/connections', '/destinations', '/accounts', '/profiles', '/profile'] },
+      ],
+      account: [{ id: 'profile', label: 'Account & security', href: '/profile' }],
+      // One Settings: Relay's tabs, the overlays' two pages and the pages that had items of their own, in groups.
+      settings: [
+        { id: 'destinations', label: 'Destinations', href: '/destinations', group: 'Streaming' },
+        { id: 'accounts', label: 'Accounts', href: '/accounts', group: 'Streaming' },
+        { id: 'profiles', label: 'Streaming profiles', href: '/profiles', group: 'Streaming' },
+        { id: 'spotify', label: 'Spotify', href: '/settings?tab=spotify', group: 'Streaming' },
+        { id: 'obs', label: 'OBS setup', href: '/settings?tab=obs', group: 'OBS' },
+        { id: 'transcoding', label: 'Transcoding', href: '/settings?tab=transcoding', group: 'OBS' },
+        { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings', group: 'Overlays' },
+        { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections', group: 'Overlays' },
+        { id: 'overlay', label: 'Basic chat overlay', href: '/settings?tab=overlay', group: 'Overlays' },
+        { id: 'general', label: 'General', href: '/settings?tab=general', group: 'Server' },
+        { id: 'users', label: 'Users', href: '/settings?tab=users', group: 'Server' },
+        { id: 'remote', label: 'Remote access', href: '/settings?tab=remote', group: 'Server' },
+        { id: 'https', label: 'HTTPS', href: '/settings?tab=https', group: 'Server' },
+        { id: 'api', label: 'API', href: '/settings?tab=api', group: 'Server' },
+        { id: 'apps', label: 'Developer apps', href: '/settings?tab=apps', group: 'Server' },
+        { id: 'advanced', label: 'Advanced', href: '/settings?tab=advanced', group: 'Server' },
+        { id: 'audit', label: 'Audit log', href: '/settings?tab=audit', group: 'Server' },
+        { id: 'about', label: 'About', href: '/settings?tab=about', group: 'Server' },
+        { id: 'profile', label: 'My account', href: '/profile', group: 'You' },
+      ],
+      // The Library: what is made or kept, the overlays' pages and Relay's Assets.
+      files: [
         { id: 'overlays', label: 'Overlays', href: '/studio/#/overlays' },
         { id: 'templates', label: 'Templates', href: '/studio/#/templates' },
         { id: 'media', label: 'Media', href: '/studio/#/media' },
-        { id: 'destinations', label: 'Destinations', href: '/destinations' },
-        { id: 'accounts', label: 'Accounts', href: '/accounts' },
-        { id: 'reports', label: 'Reports', href: '/reports' },
-        { id: 'settings', label: 'Settings', href: '/settings' },
-        { id: 'profile', label: 'My account', href: '/profile' },
-      ],
-      account: [],
-      // One Settings page and one Media page: the Studio's pages are tabs among Relay's.
-      settings: [
-        { id: 'general', label: 'General', href: '/settings?tab=general' },
-        { id: 'remote', label: 'Remote access', href: '/settings?tab=remote' },
-        { id: 'https', label: 'HTTPS', href: '/settings?tab=https' },
-        { id: 'obs', label: 'OBS setup', href: '/settings?tab=obs' },
-        { id: 'apps', label: 'Developer apps', href: '/settings?tab=apps' },
-        { id: 'users', label: 'Users', href: '/settings?tab=users' },
-        { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings' },
-        { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections' },
-        { id: 'overlay', label: 'Basic chat overlay', href: '/settings?tab=overlay' },
-        { id: 'spotify', label: 'Spotify', href: '/settings?tab=spotify' },
-        { id: 'transcoding', label: 'Transcoding', href: '/settings?tab=transcoding' },
-        { id: 'api', label: 'API', href: '/settings?tab=api' },
-        { id: 'audit', label: 'Audit log', href: '/settings?tab=audit' },
-        { id: 'advanced', label: 'Advanced', href: '/settings?tab=advanced' },
-        { id: 'about', label: 'About', href: '/settings?tab=about' },
-      ],
-      files: [
-        { id: 'media', label: 'For overlays', href: '/studio/#/media' },
-        { id: 'assets', label: 'For OBS', href: '/assets' },
+        { id: 'assets', label: 'Assets', href: '/assets' },
       ],
       logout: { method: 'POST', path: '/api/auth/logout', csrf: { header: 'x-csrf-token', from: '/api/auth/me', field: 'csrfToken' }, next: '/login' },
       studio: { enabled: true },
@@ -326,21 +328,21 @@ describe('GET /api/pro/shell', () => {
     expect(res.version).toEqual({ version: 'test', commit: 'd6b0c9e', buildDate: '2026-12-10T21:00:00.000Z', apiRevision: API_REVISION });
   });
 
-  it('gives an operator Relay\'s items as its own menu does, and every Studio item', async () => {
+  it('gives an operator the same menu: what they may not open is not among their Settings sections', async () => {
     studio(true);
     const res = (await shell(login('operator'))).json<ShellResponse>();
     expect(res.user).toEqual({ username: 'operator', role: 'operator' });
-    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Chat', 'Shows', 'Overlays', 'Templates', 'Media', 'Reports', 'My account']);
-    // No Settings item for them: their settings (the overlays' two tabs) are in their account menu
-    // instead. The tabs for admins are not offered.
-    expect(res.account).toEqual([{ id: 'studio-settings', label: 'Settings', href: '/studio/#/settings' }]);
-    expect(res.settings.map((t) => t.label)).toEqual(['Overlays', 'Connections']);
-    expect(res.files.map((t) => t.href)).toEqual(['/studio/#/media', '/assets']);
+    expect(labels(res)).toEqual(['Dashboard', 'Live', 'Chat', 'Shows', 'Library', 'Reports', 'Settings']);
+    // Their Settings: the overlays' two pages (which keep their own permissions) and their own account.
+    expect(res.account).toEqual([{ id: 'profile', label: 'Account & security', href: '/profile' }]);
+    expect(res.settings.map((t) => [t.group, t.label])).toEqual([['Overlays', 'Overlays'], ['Overlays', 'Connections'], ['You', 'My account']]);
+    expect(res.files.map((t) => t.href)).toEqual(['/studio/#/overlays', '/studio/#/templates', '/studio/#/media', '/assets']);
     expect(res.live).toMatchObject({ home: '/', profiles: null, pairings: null });
   });
 
   it('drops the Studio items when the Studio is off, or none runs here', async () => {
-    const withoutStudio = ['Dashboard', 'Chat', 'Destinations', 'Accounts', 'Assets', 'Reports', 'Settings', 'My account'];
+    // No Library without the overlays' pages: the one page it would hold, Assets, is an item.
+    const withoutStudio = ['Dashboard', 'Chat', 'Assets', 'Reports', 'Settings'];
     const admin = login('admin');
     const none = (await shell(admin)).json<ShellResponse>();
     expect(none.studio).toEqual({ enabled: false });
@@ -351,9 +353,11 @@ describe('GET /api/pro/shell', () => {
     expect(off.studio).toEqual({ enabled: false });
     expect(labels(off)).toEqual(withoutStudio);
     const operator = (await shell(login('operator'))).json<ShellResponse>();
-    expect(labels(operator)).toEqual(['Dashboard', 'Chat', 'Assets', 'Reports', 'My account']);
-    expect(operator.account).toEqual([]);
-    expect(shellAccountLinks('admin', true)).toEqual([]);
+    expect(labels(operator)).toEqual(withoutStudio);
+    expect([off.files, operator.files]).toEqual([[], []]);
+    expect(operator.settings.map((t) => t.label)).toEqual(['My account']);
+    expect(off.settings.some((t) => t.id.startsWith('studio-'))).toBe(false);
+    expect(shellAccountLinks('admin', true)).toEqual([{ id: 'profile', label: 'Account & security', href: '/profile' }]);
   });
 
   it('carries only same-origin absolute paths and nothing secret', async () => {
@@ -527,11 +531,52 @@ describe('the menu (shared/shell.ts)', () => {
     }
   });
 
-  it('Relay Pro\'s menu knows nothing of Relay Max\'s: no item says where else it is marked', () => {
+  it('Relay Pro: every address a person may have kept is marked on one of the seven, and on one tab or section', () => {
+    expect(SHELL_NAV_PRO.map((i) => i.id)).toEqual(['dashboard', 'live', 'chat', 'shows', 'library', 'assets', 'reports', 'settings']);
     for (const role of ['admin', 'operator'] as const) {
-      for (const item of shellNav(role, true)) expect(Object.keys(item)).toEqual(['id', 'label', 'href']);
       expect(shellNav(role, true, 'pro')).toEqual(shellNav(role, true));
+      expect(shellNav(role, true).map((i) => i.label)).toEqual(['Dashboard', 'Live', 'Chat', 'Shows', 'Library', 'Reports', 'Settings']);
     }
-    expect(SHELL_NAV.map((i) => i.id)).toEqual(['dashboard', 'live', 'chat', 'shows', 'overlays', 'templates', 'media', 'destinations', 'accounts', 'assets', 'reports', 'settings', 'profile']);
+    const nav = (address: string) => shellCurrent(shellNav('admin', true), address)?.label;
+    const marked: Record<string, string> = {
+      '/': 'Dashboard',
+      '/studio/#/live': 'Live',
+      '/chat': 'Chat',
+      '/studio/#/shows/12': 'Shows',
+      '/library': 'Library',
+      '/studio/#/overlays/takeover': 'Library',
+      '/studio/#/templates': 'Library',
+      '/studio/#/media': 'Library',
+      '/assets': 'Library',
+      '/reports': 'Reports',
+      '/settings': 'Settings',
+      '/destinations': 'Settings',
+      '/accounts': 'Settings',
+      '/profile': 'Settings',
+      '/profiles': 'Settings',
+      '/studio/#/connections/twitch': 'Settings',
+      '/studio/#/settings/templates': 'Settings',
+    };
+    for (const [address, label] of Object.entries(marked)) expect([address, nav(address)]).toEqual([address, label]);
+    // Nothing of Relay Max's: no Studio screen, no Switcher, no recordings, no Video or Health.
+    for (const address of ['/status', '/obs', '/recordings', '/nope']) expect([address, nav(address)]).toEqual([address, undefined]);
+    for (const list of [shellFiles(true), shellSettings('admin', true)]) {
+      expect(new Set(list.map((i) => i.id)).size).toBe(list.length);
+      for (const item of list) expect(shellCurrent(list, item.href)).toBe(item);
+    }
+    const sections = shellSettings('admin', true).map((i) => i.id);
+    expect(sections).toContain('obs');
+    for (const id of ['video', 'health']) expect(sections).not.toContain(id);
+    expect([...new Set(shellSettings('admin', true).map((i) => i.group))]).toEqual(['Streaming', 'OBS', 'Overlays', 'Server', 'You']);
+  });
+
+  // Overlay's tests draw their pages with a copy of this answer too.
+  const copy = new URL('../../../../../overlay/test/relay-max-shell.js', import.meta.url);
+  it.skipIf(!existsSync(copy))('Relay Pro: is what Overlay\'s tests stand in for it with (overlay/test/relay-max-shell.js: proShell)', async () => {
+    const { proShell } = (await import(/* @vite-ignore */ copy.href)) as { proShell: (base: object) => { nav: unknown; account: unknown; settings: unknown; files: unknown } };
+    for (const role of ['admin', 'operator'] as const) {
+      const { nav, account, settings, files } = proShell({ user: { username: 'x', role } });
+      expect({ nav, account, settings, files }).toEqual({ nav: shellNav(role, true), account: shellAccountLinks(role, true), settings: shellSettings(role, true), files: shellFiles(true) });
+    }
   });
 });

@@ -1,18 +1,20 @@
-// Relay Max: the pages of the Library and of Settings, each read as one page (docs/relay-pro/
+// The pages of the Library and of Settings, each read as one page (docs/relay-pro/
 // ONE-SCREEN.md). Some of them are Relay's own pages and some are overlay pages (/studio/), and both
 // halves draw the same thing beside a page: the Library's tabs above it, or the sections of Settings
 // at its left (behind one button on a small screen). What is listed is defined once, in
-// shared/shell.ts (shellFiles, shellSettings: Relay Pro's rows of tabs come from the same two); the
+// shared/shell.ts (shellFiles, shellSettings); the
 // overlay pages draw it in overlay/src/ui/sections.js, with the same elements and classes, and
 // section-frame.css is also a block of overlay/src/ui/styles.css (overlay/test/ui-sections.test.js
 // holds the two together).
 //
 // Every entry is a link with an address of its own, so a page can be opened in a new tab, shared and
-// bookmarked, and the browser's Back goes where it should. Never drawn in Relay Pro.
+// bookmarked, and the browser's Back goes where it should. Relay Max had it first (December 2026)
+// and Relay Pro has the same, with its own lists.
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { shellCurrent, shellFiles, shellSettings, type ShellNavItem } from '@shared/shell';
 import type { Role } from '@shared/types';
+import { EDITION } from '../edition';
 import { isServerPage, Link, navigate } from '../router';
 import { useStudioState } from '../state/shell';
 import { FileTabs } from './FileTabs';
@@ -25,7 +27,7 @@ import './section-frame.css';
 export function useSections(role: Role | null): Record<'library' | 'settings', ShellNavItem[]> {
   const studio = useStudioState();
   if (!role || !studio.known) return { library: [], settings: [] };
-  return { library: shellFiles(studio.enabled, 'max'), settings: shellSettings(role, studio.enabled, 'max') };
+  return { library: shellFiles(studio.enabled, EDITION), settings: shellSettings(role, studio.enabled, EDITION) };
 }
 
 /** A page's address as the sections name it: a tab of Settings with its `?tab=`, any other page by its path. */
@@ -44,7 +46,8 @@ export interface SectionFrameProps {
 }
 
 export function SectionFrame({ kind, items, address, children }: SectionFrameProps) {
-  if (!kind) return <>{children}</>;
+  // A Library of nothing (Relay Pro while the Studio is off: Assets is alone) has no row of tabs.
+  if (!kind || (kind === 'library' && items.length === 0)) return <>{children}</>;
   // A tab there is none of is General, as the page shows it (settings-helpers.ts settingsTab).
   const current = shellCurrent(items, address) ?? (address.startsWith('/settings?') ? items.find((item) => item.id === 'general') : undefined);
   return (

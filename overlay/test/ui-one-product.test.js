@@ -159,7 +159,7 @@ test('under Relay Pro\'s header an admin\'s pages have Relay\'s page head, empty
   assert.deepEqual(media.empty, { title: 'No media yet', upper: 'uppercase', icon: true, card: true, nested: false });
   await shots(page, 'media');
   const connections = await open(page, '#/connections', 'document.querySelector("[data-view] details.more, [data-view] article.card")');
-  assert.equal(connections.h1, 'Settings', 'a tab of the one Settings page');
+  assert.equal(connections.h1, 'Connections', 'a section of the one Settings, by its name there');
   assert.equal(connections.title, 'Settings · Connections · Relay Pro');
   assert.equal(connections.intro, 'What feeds the overlays their chat, alerts and counts, and how each one is doing.');
   await shots(page, 'connections');
@@ -172,13 +172,13 @@ test('under Relay Pro\'s header an admin\'s pages have Relay\'s page head, empty
     [['Accounts', '/accounts'], ['Settings', '/settings?tab=spotify']]);
   await shots(page, 'template');
 
-  // Settings is the product's one Settings page, at its Overlays tab.
+  // Settings is the product's one Settings, at its Overlays section.
   const settings = await open(page, '#/settings', 'document.querySelector("[data-part=details] details") && document.querySelector("[data-part=appearance] button") && document.querySelector("[data-part=integrations] section")');
-  assert.equal(settings.h1, 'Settings');
+  assert.equal(settings.h1, 'Overlays');
   assert.equal(settings.title, 'Settings · Overlays · Relay Pro');
   assert.match(settings.text, /How the overlay pages look/);
   assert.doesNotMatch(settings.text, /How the admin looks|This platform|Overlay settings/);
-  assert.deepEqual(await page.eval('[...document.querySelectorAll("[data-view] nav.tabs a[aria-current=page]")].map((a) => a.textContent)'), ['Overlays']);
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".sections-settings > nav a[aria-current=page]")].map((a) => a.textContent)'), ['Overlays']);
   await shots(page, 'settings');
 
   // A toast: the page's own size, its words at Relay's size for them.

@@ -64,7 +64,7 @@ function readLogout(raw) {
 
 // Links as Relay lists them ([{ id, label, href }]), checked: one with an href that isn't a
 // same-origin path, or without an id or a label, is left out; so is a second one with an id
-// already seen. more: what Relay Max's have besides: covers, the other addresses an item is marked
+// already seen. more: what they have besides: covers, the other addresses an item is marked
 // on (currentOf), and group, the heading a section of Settings is listed under.
 function readItems(raw, max, { more = false } = {}) {
   const items = [];
@@ -144,7 +144,7 @@ export function readShell(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const username = text(body.user?.username, 64);
   if (!username || !Array.isArray(body.nav)) return undefined;
-  const more = body.edition === 'max';
+  const more = true; // both products say what is under an item and which group a section is in
   const nav = readItems(body.nav, MAX_ITEMS, { more });
   if (!nav.length) return undefined;
   return {
@@ -487,11 +487,11 @@ const roleLabel = (role) => (role === 'admin' ? 'Administrator' : 'Operator');
 export function header(shell, { onLogout, pathname = location.pathname, storage = browserStorage(), watch = true, from } = {}) {
   const { brand, user, nav, account = [], logout, live, version } = shell;
   const hrefOf = (href) => hrefIn(href, pathname);
-  // Relay Max: the Library is its first tab, and Settings, for someone who is not an admin, their
+  // The Library is its first tab, and Settings, for someone who is not an admin, their
   // first section. Where that is a page of this app the link goes straight to it: Relay's page at
   // the item's own address would only send the browser back here.
   const landing = (item) => {
-    if (shell.edition !== 'max') return item.href;
+    if (!item.covers) return item.href;
     const first = item.id === 'library' ? shell.files?.[0] : item.id === 'settings' && user.role !== 'admin' ? shell.settings?.[0] : undefined;
     return first && routeOf(first.href, pathname) ? first.href : item.href;
   };

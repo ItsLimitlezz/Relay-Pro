@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHELL_NAV, SHELL_NAV_MAX, shellFiles, shellSettings, STUDIO_SETTINGS_LINKS } from '@shared/shell';
+import { SHELL_NAV, SHELL_NAV_MAX, SHELL_NAV_PRO, shellFiles, shellSettings, STUDIO_SETTINGS_LINKS } from '@shared/shell';
 import { settingsTabs } from './pages/settings/settings-helpers';
 import { buildSearch, isServerPage, MAX_ROUTES, matchRoute, nextFromQuery, normalizePath, RECORDINGS_ROUTE, ROUTES, safeReturnPath, withStickyParams } from './router';
 
@@ -16,10 +16,11 @@ describe('router helpers', () => {
 
   it('marks admin routes', () => {
     const admin = ROUTES.filter((r) => r.adminOnly).map((r) => r.name);
-    expect(admin).toEqual(['destinations', 'accounts', 'settings', 'profiles']);
+    // Everyone has a Settings (their own account is in it); each of its sections says who may open it.
+    expect(admin).toEqual(['destinations', 'accounts', 'profiles']);
   });
 
-  it('has a profiles page outside the main nav (reached from the switcher and Settings)', () => {
+  it('has a profiles page outside the main nav (a section of Settings, and reached from the switcher)', () => {
     expect(matchRoute('/profiles').name).toBe('profiles');
     expect(matchRoute('/profile').name).toBe('profile'); // the user's own page is unchanged
     expect(ROUTES.find((r) => r.name === 'profiles')?.nav).toBe(false);
@@ -33,9 +34,10 @@ describe('router helpers', () => {
     // Everyone has a Settings (their own account is in it); each of its sections says who may open it.
     expect(MAX_ROUTES.filter((r) => r.adminOnly).map((r) => r.name)).toEqual(['destinations', 'accounts', 'profiles']);
     // The five of the menu that are pages of this app.
-    expect(MAX_ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(['/', '/library', '/reports', '/settings']);
-    // Relay Pro has none of the new addresses: they are its dashboard, as any unknown one.
-    for (const path of ['/status', '/library']) expect(matchRoute(path, false)).toMatchObject({ name: 'dashboard', path: '/' });
+    expect(MAX_ROUTES.filter((r) => r.nav).map((r) => r.path).sort()).toEqual(['/', '/library', '/reports', '/settings']);
+    // Relay Pro has the Library too; the addresses of what it has not are its dashboard, as any unknown one.
+    expect(matchRoute('/Library/', false).name).toBe('library');
+    for (const path of ['/status', '/recordings', '/obs']) expect(matchRoute(path, false)).toMatchObject({ name: 'dashboard', path: '/' });
   });
 
   it('Relay Max says an unknown address is one; Relay Pro opens its dashboard for it, as it always did', () => {
@@ -71,8 +73,8 @@ describe('router helpers', () => {
   });
 
   it('takes its menu from the one definition (shared/shell.ts): labels, admin pages and Studio pages agree', () => {
-    for (const item of SHELL_NAV) {
-      if (item.studio) {
+    for (const item of SHELL_NAV_PRO) {
+      if (item.studio && item.href.startsWith('/studio/')) {
         // A Studio page: served by Relay's server, never a page of this app.
         expect(isServerPage(item.href.split('#')[0] ?? '')).toBe(true);
         continue;
@@ -83,8 +85,10 @@ describe('router helpers', () => {
       expect(page?.adminOnly).toBe(item.adminOnly);
       expect(page?.nav).toBe(true);
     }
+    // What was an item until December 2026 is still a page, a section of Settings now.
+    for (const item of SHELL_NAV.filter((i) => !i.studio)) expect(ROUTES.find((r) => r.path === item.href)?.label, item.href).toBe(item.label);
     // In the menu's order, and nothing in the menu the definition doesn't have.
-    expect(ROUTES.filter((r) => r.nav).map((r) => r.path)).toEqual(SHELL_NAV.filter((i) => !i.studio).map((i) => i.href));
+    expect(ROUTES.filter((r) => r.nav).map((r) => r.path).sort()).toEqual(SHELL_NAV_PRO.filter((i) => !i.href.startsWith('/studio/')).map((i) => i.href).sort());
     for (const link of STUDIO_SETTINGS_LINKS) expect(isServerPage(link.href.split('#')[0] ?? '')).toBe(true);
   });
 
