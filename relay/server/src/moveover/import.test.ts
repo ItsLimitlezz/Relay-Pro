@@ -531,10 +531,13 @@ describe('relay-pro import: into place, all or nothing', () => {
       expect(fs.existsSync(target), name).toBe(false);
     }
     fs.mkdirSync(path.join(target, 'lost+found'), { recursive: true });
+    // Compared with what it was, not with a fixed mode: a new folder's mode is the machine's umask.
+    const before = snapshot(target);
+    expect(Object.keys(before)).toEqual(['lost+found/']);
     failRenames(intoPlace('tls'));
     await expect(runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet })).rejects.toThrow(/^EXDEV: /);
     vi.restoreAllMocks();
-    expect(snapshot(target)).toEqual({ 'lost+found/': 'dir 755' });
+    expect(snapshot(target)).toEqual(before);
   });
 
   it('when moving back fails too, the error says where the data is, and the command never says nothing changed', { timeout: 60_000 }, async () => {
