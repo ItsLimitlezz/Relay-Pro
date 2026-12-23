@@ -613,7 +613,7 @@ export function hideOverlayOnProgram(obs: Obs, studioPort: number, overlay: Want
  * overlay is gone or can't be read right now. Resolves with how many were changed.
  */
 export async function repairOverlaySources(obs: Obs, studioPort: number, overlayOf: (id: string) => Promise<StudioOverlay | null>): Promise<number> {
-  const marked = (await withObsWs(obs, browserInputs)).filter((i) => i.mark !== null);
+  const marked = (await withObsWs(obs, (ask) => browserInputs(ask))).filter((i) => i.mark !== null);
   const changes: { name: string; url: string }[] = [];
   const known = new Map<string, StudioOverlay | null>();
   for (const input of marked) {
