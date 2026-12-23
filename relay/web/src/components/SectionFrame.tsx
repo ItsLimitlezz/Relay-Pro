@@ -58,8 +58,10 @@ export interface SectionFrameProps {
 export function SectionFrame({ kind, items, address, children }: SectionFrameProps) {
   // A Library of nothing (Relay Pro while the Studio is off: Assets is alone) has no row of tabs.
   if (!kind || (kind === 'library' && items.length === 0)) return <>{children}</>;
-  // A tab there is none of is General, as the page shows it (settings-helpers.ts settingsTab).
-  const current = shellCurrent(items, address) ?? (address.startsWith('/settings?') ? items.find((item) => item.id === 'general') : undefined);
+  // The basic chat overlay, where it isn't listed, is reached from Overlays (shared/shell.ts). A tab
+  // there is none of is General, as the page shows it (settings-helpers.ts settingsTab).
+  const from = address === '/settings?tab=overlay' ? items.find((item) => item.id === 'studio-settings') : undefined;
+  const current = shellCurrent(items, address) ?? from ?? (address.startsWith('/settings?') ? items.find((item) => item.id === 'general') : undefined);
   return (
     <div className={cx('sections', `sections-${kind}`)}>
       {kind === 'library' ? <FileTabs items={items} current={current?.id} label="Library" /> : <SectionList items={items} current={current} />}

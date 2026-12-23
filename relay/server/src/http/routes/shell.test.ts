@@ -139,7 +139,6 @@ describe('GET /api/pro/shell', () => {
         { id: 'transcoding', label: 'Transcoding', href: '/settings?tab=transcoding', group: 'OBS' },
         { id: 'studio-settings', label: 'Overlays', href: '/studio/#/settings', group: 'Overlays' },
         { id: 'studio-connections', label: 'Connections', href: '/studio/#/connections', group: 'Overlays' },
-        { id: 'overlay', label: 'Basic chat overlay', href: '/settings?tab=overlay', group: 'Overlays' },
         { id: 'general', label: 'General', href: '/settings?tab=general', group: 'Server' },
         { id: 'users', label: 'Users', href: '/settings?tab=users', group: 'Server' },
         { id: 'remote', label: 'Remote access', href: '/settings?tab=remote', group: 'Server' },

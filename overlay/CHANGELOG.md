@@ -12,6 +12,9 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **In Relay Pro, one way to make a chat overlay: the Chat template.** The basic chat overlay is no
+  longer listed in Settings. Links to it keep working, and Settings → Overlays has the way to it for an
+  admin. In Relay Max, and on CTD Overlay's own address, nothing changes.
 - **Inside Relay Pro too, these pages are part of the Library and of the one Settings.** What the
   entry below says of Relay Max holds for Relay Pro: Overlays, Templates and Media under the
   Library's tabs, Overlays and Connections as sections of Settings. Its menu has seven items. An

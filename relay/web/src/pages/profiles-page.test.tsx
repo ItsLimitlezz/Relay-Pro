@@ -57,6 +57,9 @@ describe('profiles page (static render)', () => {
     expect(out).toContain('dprtmnt/landscape?key=…');
     expect(out).toContain('href="/accounts?profile=club"');
     expect(out).toContain('href="/settings?tab=obs&amp;profile=club"');
+    // The basic chat overlay is a way to make one only without the overlay half.
+    expect(out).toContain('href="/settings?tab=overlay&amp;profile=club"');
+    expect(html(<ProfilesList profiles={[main, live]} currentId="default" onSwitch={noop} onEdit={noop} onDelete={asyncNoop} studio />)).not.toContain('tab=overlay');
     // Only the other profile can be switched to.
     expect(out.match(/>Switch to</g)).toHaveLength(1);
   });
@@ -108,9 +111,9 @@ describe('deleting a profile, and the basic chat overlay', () => {
     expect(deleteProfileConsequence(true)).not.toContain('stream keys');
   });
 
-  it('the basic chat overlay tab points at the designed ones under Templates', () => {
+  it('the basic chat overlay tab says its links keep working, and leads to the Chat template for a new one', () => {
     expect(html(<DesignedOverlaysNote />)).toBe(
-      '<p class="muted small">This is the plain chat overlay. Designed chat overlays are under <a href="/studio/#/templates">Templates</a>.</p>',
+      '<p class="muted small">This is the plain chat overlay, and links to it keep working. For a new one, use the <a href="/studio/#/templates/com.dprtmnt.chat">Chat template</a>: you choose its colours, size and which chat it shows.</p>',
     );
   });
 });

@@ -155,10 +155,13 @@ describe('one Settings, one Library', () => {
     expect(sectionGroups(admin).map(([group, list]) => [group, list.map((t) => t.label)])).toEqual([
       ['Streaming', ['Destinations', 'Accounts', 'Streaming profiles', 'Spotify']],
       ['OBS', ['OBS setup', 'Transcoding']],
-      ['Overlays', ['Overlays', 'Connections', 'Basic chat overlay']],
+      ['Overlays', ['Overlays', 'Connections']],
       ['Server', ['General', 'Users', 'Remote access', 'HTTPS', 'API', 'Developer apps', 'Advanced', 'Audit log', 'About']],
       ['You', ['My account']],
     ]);
+    // A chat overlay is made from the Studio's template; the basic one is listed only without the Studio.
+    expect(shellSettings('admin', false).map((t) => t.id)).toContain('overlay');
+    expect(shellSettings('admin', true, 'max').map((t) => t.id)).toContain('overlay');
     expect(admin.find((t) => t.id === 'api')?.href).toBe('/settings?tab=api');
     const max = shellSettings('admin', true, 'max').map((t) => t.label);
     expect(max).toEqual(expect.arrayContaining(['Video', 'Health and logs', 'Overlays']));

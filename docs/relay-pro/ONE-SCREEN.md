@@ -83,8 +83,9 @@ Relay Pro's twelve items and row of fifteen tabs, so Relay Pro has the same.
 - Relay Pro has no Studio screen to hold Live and Chat, so they stay items of the menu.
 - The sections of Settings are in the same groups as Relay Max's, with **OBS** (OBS setup,
   Transcoding) where Relay Max has **Picture**: Streaming (Destinations, Accounts, Streaming
-  profiles, Spotify), OBS, Overlays (Overlays, Connections, Basic chat overlay), Server, You (My
-  account).
+  profiles, Spotify), OBS, Overlays (Overlays, Connections), Server, You (My account). Basic chat
+  overlay is listed only while the overlay pages are off: with them on, a chat overlay is made from
+  the Chat template, and its page is reached from Overlays.
 - The menu is the same for everyone. Someone who is not an admin has a Settings too: the overlays'
   two sections and their own account.
 - While the overlay pages are off there is no Library: Assets is an item of the menu, as before.

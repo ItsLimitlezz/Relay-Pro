@@ -228,7 +228,10 @@ with its `group`, Relay's and these two; both halves draw it beside the page, ea
 and the menu marks Settings (the item with id `settings`, by its `covers`) on all of them. Under Relay's header the
 Studio's Settings page is one page with everything on it (addresses, templates, integrations, how
 the pages look, tokens, what is running), and the addresses its own tabs have (`#/settings/about`…)
-lead to that part of it, or say where in Relay the thing is. Someone who is not an admin has the two
+lead to that part of it, or say where in Relay the thing is. Relay's **Basic
+chat overlay** is not listed while the Studio is on (Relay Pro): a chat overlay is made from the Chat
+template. Its address (`/settings?tab=overlay`) still opens, and the Studio's Settings page leads an
+admin to it. Someone who is not an admin has the two
 and their own account, and gets to them by **Settings** in the menu, which everyone has. In the same
 way `files` is the row of tabs of the Library: the Studio's Overlays, Templates and Media, and
 Relay's Assets, which is an item of the menu only while the Studio is off.

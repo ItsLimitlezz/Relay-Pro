@@ -317,6 +317,8 @@ async function overlaysTab(view, ctx) {
     manages ? { id: 'integrations', build: integrationsTab } : null,
     { id: 'appearance', build: appearanceTab },
     { id: 'tokens', build: tokensTab },
+    // Where it isn't one of the sections (Relay Max lists it).
+    opensRelaySettings(ctx.session) && !ctx.sectionName('overlay') ? { id: 'basic-chat', build: basicChat } : null,
     { id: 'details', build: (panel, c, life) => aboutTab(panel, c, life, 'last') },
   ].filter(Boolean);
   // The address of what is Relay Pro's own: where it is now, over the rest.
@@ -346,6 +348,15 @@ async function overlaysTab(view, ctx) {
     at.focus({ preventScroll: true });
   }));
   return () => { for (const stop of stops) stop(); };
+}
+
+// Relay Pro's own chat page, from before overlays were made here: the links to it are still in use.
+async function basicChat(panel) {
+  mount(panel, card('Basic chat overlay',
+    h('p', 'The plain chat page from before the Chat template. Links to it keep working. For a new chat overlay, use the template.'),
+    h('div.row',
+      h('a.btn', { href: '#/templates/com.dprtmnt.chat' }, 'Open the Chat template'),
+      h('a.btn', { href: relaySettings('overlay') }, 'Open the basic one'))));
 }
 
 async function accountMoved(panel) {

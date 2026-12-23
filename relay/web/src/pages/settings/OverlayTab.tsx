@@ -16,14 +16,15 @@ import { useStudioEnabled } from '../../state/shell';
 import { OVERLAY_DEFAULT_MAX, OVERLAY_FADE_MAX, OVERLAY_MAX_LIMIT, overlayUrlWithParams, parseWholeNumber } from './settings-helpers';
 import { IS_MAX } from '../../edition';
 
-/** The Studio's Templates page (a full page load): where the designed chat overlays are. */
-export const STUDIO_TEMPLATES_HREF = '/studio/#/templates';
+/** The Studio's Chat template (a full page load): what a new chat overlay is made from. */
+export const CHAT_TEMPLATE_HREF = '/studio/#/templates/com.dprtmnt.chat';
 
-/** "Basic" explained, while the Studio is on: this tab is the plain chat, the designed ones are elsewhere. */
+/** "Basic" explained, while the Studio is on: this is the plain chat, new ones are made from the template. */
 export function DesignedOverlaysNote() {
   return (
     <p className="muted small">
-      This is the plain chat overlay. Designed chat overlays are under <a href={STUDIO_TEMPLATES_HREF}>Templates</a>.
+      This is the plain chat overlay, and links to it keep working. For a new one, use the <a href={CHAT_TEMPLATE_HREF}>Chat template</a>: you
+      choose its colours, size and which chat it shows.
     </p>
   );
 }
