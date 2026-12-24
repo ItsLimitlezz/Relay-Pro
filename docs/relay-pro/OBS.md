@@ -367,6 +367,13 @@ own address, as before.
   outside: the frame is of its own origin, so the Studio adds a few style rules to the page
   (`switcher-embed.ts`). A browser without constructed style sheets shows the header twice; nothing
   else differs.
+- **Until it is there, the Studio says "Opening OBS…" over the frame.** The engine's page opens as the
+  page it is on its own, with a password form that is for nobody here, and marks how far it is:
+  `supervised` on its root once its server told it that Relay runs it, `signed-in` on its body once it
+  has the video. The Studio shows it at `signed-in`, or 5 seconds after it loaded when it is at
+  `supervised` (from then on its own words say what it waits for). With neither by then, a script or an
+  answer got lost and the page won't ask again: the Studio loads it again, three times at most, then
+  says so and has a "Try again". A page without a sign-in (`#signin`) is shown at once.
 - **Who may frame what.** The engine's page says `frame-ancestors 'self'` and has no
   `X-Frame-Options`; the proxy passes both on. Relay's own pages can't be framed, but for the one
   Relay answers at `/obs/` while video is away. A browser that says it loads a frame

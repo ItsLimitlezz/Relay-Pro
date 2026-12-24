@@ -34,14 +34,16 @@ const SHOTS = process.env.DESK_SHOTS_DIR ?? '';
 /** The page reads the state once a second. */
 const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 8000 });
 
-/** The Switcher's page as its server sends it (headers and the names of its parts are the real ones'). An older build draws Relay's header whatever it is asked. */
-function switcherPage(knowsEmbed: boolean, url: string): string {
+/** The Switcher's page as its server sends it (headers and the names of its parts are the real ones'). An older build draws Relay's header whatever it is asked. `opens`: as the real one does, as the page it is on its own. */
+function switcherPage(knowsEmbed: boolean, url: string, opens: boolean): string {
   const embedded = knowsEmbed && new URL(url, 'http://x').searchParams.get('embed') === '1';
   const header = embedded ? '' : '<header class="pro-topbar">Relay Max menu</header>';
   const footer = embedded ? '' : '<footer class="pro-app-footer">version</footer>';
-  return `<!doctype html><html class="supervised relay-shell"><head><meta charset="utf-8"><title>${SWITCHER}</title><link rel="stylesheet" href="look.css"></head><body>${header}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
+  return `<!doctype html><html${opens ? '' : ' class="supervised relay-shell"'}><head><meta charset="utf-8"><title>${SWITCHER}</title><link rel="stylesheet" href="look.css"></head><body>${header}${opens ? '<main id="signin"><h1>Its own sign-in</h1></main>' : ''}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
 }
 const LOOK = `body{margin:0;background:#123;color:#fff}html{--pro-topbar-h:0px}html.relay-shell{--pro-topbar-h:96px}.pro-topbar{height:var(--pro-topbar-h)}.pro-app-footer{height:60px}.app{height:calc(100dvh - var(--pro-topbar-h));background:#1d5c63}`;
+/** The real page opens with a sign-in of its own, asks its server once whether Relay runs it (it doesn't ask again), and then has the video, or says that it waits for it. */
+const OPEN = `if (document.getElementById('signin')) fetch('config.json').then((r) => r.ok && r.json()).then((c) => { if (!c?.supervised) return; document.documentElement.classList.add('supervised', 'relay-shell'); document.querySelector('#signin h1').textContent = 'Waiting for video…'; if (c.video) { document.getElementById('signin').hidden = true; document.body.classList.add('signed-in'); } });`;
 const SCRIPT = `document.getElementById('make').onclick = () => location.assign('/recordings'); document.documentElement.dataset.hash = location.hash;`;
 
 describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)', () => {
@@ -60,6 +62,10 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   let userId: string;
   let web: http.Server;
   let knowsEmbed = true;
+  let opens = false;
+  let loads = 0;
+  /** The page's questions whether Relay runs it, each waiting for its answer. */
+  let asked: http.ServerResponse[] = [];
 
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-desk-ui-'));
@@ -67,7 +73,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     await bundleWebUi(webDir);
     web = http.createServer((req, res) => {
       const at = new URL(req.url!, 'http://x').pathname;
-      const [type, body] = at === '/look.css' ? ['text/css', LOOK] : at === '/page.js' ? ['text/javascript', SCRIPT] : ['text/html; charset=utf-8', switcherPage(knowsEmbed, req.url!)];
+      if (at === '/config.json') return void asked.push(res);
+      if (at === '/') loads += 1;
+      const [type, body] = at === '/look.css' ? ['text/css', LOOK] : at === '/page.js' ? ['text/javascript', SCRIPT + OPEN] : ['text/html; charset=utf-8', switcherPage(knowsEmbed, req.url!, opens)];
       res.writeHead(200, { 'content-type': type, 'content-security-policy': "default-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'self'" });
       res.end(body);
     });
@@ -109,17 +117,21 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   beforeEach(() => {
     engine = new FakeEngine(fake);
     knowsEmbed = true;
+    opens = false;
+    loads = 0;
+    asked = [];
     errors = [];
   });
   afterEach(async () => {
     await page?.context().close();
   });
 
-  async function open(viewport: { width: number; height: number }, prefs: Record<string, unknown> | null = null): Promise<void> {
+  async function open(viewport: { width: number; height: number }, prefs: Record<string, unknown> | null = null, clock = false): Promise<void> {
     // A picture a person can tell from black in the screenshots.
     const context = await browser.newContext({ viewport, colorScheme: 'dark', hasTouch: viewport.width < 600 });
     await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
     if (prefs) await context.addInitScript(`localStorage.getItem('relaypro.desk.${userId}') ?? localStorage.setItem('relaypro.desk.${userId}', ${JSON.stringify(JSON.stringify(prefs))})`);
+    if (clock) await context.clock.install();
     page = await context.newPage();
     page.on('pageerror', (err) => errors.push(err.message));
     if (!engine.picture.includes('real')) {
@@ -243,6 +255,62 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     // Its own address still is its own page, header and all.
     await page.goto(`${base}/obs/`);
     expect(await page.locator('.pro-topbar').isVisible()).toBe(true);
+  }, 120_000);
+
+  it("the Switcher's own sign-in is never seen: it is shown once it is there, loaded again when something of it got lost, and at last that is said", async () => {
+    opens = true;
+    await open(SIZES[0]!, null, true);
+    /** The page has loaded for the `n`th time, and has asked. */
+    const hasAsked = async (n: number) => {
+      await soon(() => [loads, asked.length]).toEqual([n, n]);
+      await soon(() => page.evaluate(`document.querySelector('.desk-switcher-frame').contentDocument.readyState`)).toBe('complete');
+      await page.waitForTimeout(200);
+    };
+    const answer = (n: number, body: Record<string, boolean> | null) => asked[n - 1]!.writeHead(body ? 200 : 502, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
+    const seen = async () => [await page.getByText(`Opening ${SWITCHER}…`).isVisible(), await page.locator('.desk-switcher-frame').isVisible()];
+
+    await hasAsked(1);
+    expect(await seen()).toEqual([true, false]);
+    answer(1, { supervised: true, video: true });
+    await switcherShown();
+    expect([await seen(), await framed().locator('#signin').isVisible()]).toEqual([[false, true], false]);
+
+    // The answer gets lost: the page never asks again.
+    await page.reload();
+    await hasAsked(2);
+    answer(2, null);
+    await page.clock.runFor(4000);
+    expect([loads, await seen()]).toEqual([2, [true, false]]);
+    await page.clock.runFor(1500);
+    await hasAsked(3);
+    expect(await seen()).toEqual([true, false]);
+    answer(3, { supervised: true, video: true });
+    await switcherShown();
+
+    // It knows that Relay runs it, but the video doesn't answer: after a while its own words are shown.
+    await page.reload();
+    await hasAsked(4);
+    answer(4, { supervised: true });
+    await page.clock.runFor(4000);
+    expect(await seen()).toEqual([true, false]);
+    await page.clock.runFor(1500);
+    await switcherShown();
+    expect([loads, await framed().locator('#signin').innerText()]).toEqual([4, 'Waiting for video…']);
+
+    // Lost three times: it is said, and can be tried again.
+    await page.reload();
+    for (const n of [5, 6, 7]) {
+      await hasAsked(n);
+      answer(n, null);
+      await page.clock.runFor(5500);
+    }
+    await page.getByText(`${SWITCHER} can’t be shown here.`).waitFor();
+    expect(loads).toBe(7);
+    await button('Try again').click();
+    await hasAsked(8);
+    answer(8, { supervised: true, video: true });
+    await switcherShown();
+    expect(errors).toEqual([]);
   }, 120_000);
 
   it('the dock: opened, made wider by dragging and with the keys, closed; and the view: all remembered for this person', async () => {
