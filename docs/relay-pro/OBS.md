@@ -605,7 +605,8 @@ In Relay Max:
 - Once Relay is listening, if CTD OBS is on, Relay runs `RELAY_PRO_OBS_CMD`, which defaults to
   `/opt/ctd-obs/bin/ctd-obs-server`, the path the combined image uses. There is no shell and no
   arguments. If the path doesn't exist, CTD OBS stays **stopped** and `problem` says why. Nothing is
-  spawned and Relay carries on.
+  spawned and Relay carries on. It runs at a lower priority than Relay, so the stream goes first on
+  a full processor ("On a busy server" below); the Studio runs at Relay's own.
 - Before every start, Relay:
   - makes `$DATA_DIR/obs` and `$DATA_DIR/obs-config` (0700);
   - writes the obs-websocket password (32 random bytes, base64url) to
@@ -915,6 +916,23 @@ An encode that falls behind does not only show an old picture. After about 10 s 
 server closes its connection ("Relay's encode of the vertical input stopped … Broken pipe" in
 Relay's log), and the vertical input is dark until the next one has started. With the slices that
 happened every 71 to 180 s on that server.
+
+**The stream goes first.** Another program (a backup, a scan, another app) can leave Relay and CTD
+OBS only a few cores for a while. Drawing without a graphics card takes all the processor it gets,
+so CTD OBS runs 5 below Relay's own priority (`nice`; `OBS_NICENESS` in `studio/obs.ts`), and so
+does everything it starts. While the processor is full, CTD OBS draws fewer pictures and sends the
+last one again: the motion is less smooth, the frame rate of the stream stays. With a core to spare
+it changes nothing.
+
+Measured with 3 of those 12 threads for the whole container, a 720p camera and an overlay in the
+scene, 48 s each:
+
+| | At the same priority | 5 below |
+|--|--|--|
+| Vertical input, pictures a second | 25.4 | 30, and it made up for what it was behind |
+| Vertical input behind the clock | 5.9 s, and growing | 0 s |
+| Landscape input, pictures a second | 29.5 | 29.9 |
+| Pictures CTD OBS draws a second | 5.1 | 3.8 |
 
 **The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
 whenever CTD OBS reports software rendering:

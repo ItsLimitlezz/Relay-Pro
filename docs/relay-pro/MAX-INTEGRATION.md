@@ -113,6 +113,9 @@ As built (`obsChildEnv` in `studio/obs-config.ts`):
 As built:
 
 - The 30 s is `OBS_STOP_TIMEOUT_MS`; the Studio keeps the supervisor's 10 s.
+- **Priority:** the child and everything it starts run 5 below Relay's own (`nice`,
+  `OBS_NICENESS`), so Relay's encodes and pushes go first on a full processor. The Studio runs at
+  Relay's own. Measured: [OBS.md](OBS.md), "On a busy server".
 - **Relay's shutdown:** the lives end, the pushes stop, then CTD OBS is told to stop, while the
   rest of Relay closes (`stopServices` in `main.ts`). The Studio is told at the start, as before.
   Relay's forced exit comes after 28 s as ever while CTD OBS is off, and after **58 s** while it is

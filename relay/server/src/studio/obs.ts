@@ -53,6 +53,12 @@ export const OBS_SILENT_RESTART_MS = 15_000;
 /** A hung child gets this long after SIGTERM, not the 30 s of a clean quit: it is not answering. */
 export const OBS_SILENT_STOP_TIMEOUT_MS = 3000;
 /**
+ * How far below Relay's own priority CTD OBS runs. While the processor is full, Relay's encodes and
+ * pushes go first and CTD OBS draws fewer pictures: it repeats the last one, so the stream goes on.
+ * The other way round the encodes fall behind and are cut off (docs/relay-pro/OBS.md, "On a busy server").
+ */
+export const OBS_NICENESS = 5;
+/**
  * What Relay takes from CTD OBS's stdout and stderr: 8 KiB of a line (what the log keeps of one)
  * and 500 lines a second. OBS's start-up burst fits; a flood or a line without an end costs Relay
  * neither memory nor its log.
@@ -468,6 +474,7 @@ export function createObs(opts: CreateObsOptions): Obs {
       port: config.webPort,
       log,
       stopTimeoutMs: OBS_STOP_TIMEOUT_MS,
+      niceness: OBS_NICENESS,
       outputLimits: OBS_OUTPUT_LIMITS,
       onLine: (line, stream) => {
         if (stream === 'stdout' && isObsExitedCrashLine(line)) crashesInside++;

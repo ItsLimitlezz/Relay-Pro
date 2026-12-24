@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**The stream goes first on a busy server.** Where OBS runs on this server, it now runs at a lower
+priority than Relay. No API revision, no database schema change. Nothing changes while the server has
+time to spare, or where OBS runs on another computer.
+
+### Fixed
+- **The vertical picture still fell behind while another program kept the server busy** (a backup, for
+  example): OBS's drawing took the processor away from it. Now OBS draws fewer pictures for that time,
+  so motion is less smooth, and both streams go on at their full frame rate.
+
 **The vertical picture keeps up on a busy server.** Where OBS runs on this server without a graphics
 card, Relay makes the vertical input from landscape. No API revision, no database schema change. Nothing
 changes where OBS runs on another computer, or for a destination with a quality of its own.
