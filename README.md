@@ -23,7 +23,8 @@ chat and runs the show's graphics, with one sign-in and one connection for CTD O
 app. You host it yourself, on TrueNAS or any Docker host.
 
 > [!NOTE]
-> **Status: built and audited, not released yet.** Sections 1–6 of [`docs/PLAN.md`](docs/PLAN.md)
+> **Status: open beta.** It's built and audited, and you can run it today by building it with Docker
+> Compose; there's no tagged release yet. Sections 1–6 of [`docs/PLAN.md`](docs/PLAN.md)
 > are merged, with the OBS uplink, SRT encryption and the audit's fixes; what still needs the owner
 > or other repositories (the CTD OBS plugin's uplink side, the first release of the image, a real
 > TrueNAS move) is listed there. Until Relay Pro has run real shows, CTD Relay and CTD Overlay are
@@ -82,7 +83,7 @@ The pictures use made-up names and data. `cd relay && npm run readme:shots` take
 | | What it is | State |
 | --- | --- | --- |
 | <img src="docs/images/icons/relay.png" alt="CTD Relay icon" width="56" height="56"><br>**[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Multistreaming, one title everywhere, combined chat and the API hub. OBS runs on your own computer. | **Available now** (early). Use it today, with [CTD Overlay](https://github.com/ItsLimitlezz/ctd-overlay) for graphics. |
-| <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | Built, not released yet |
+| <img src="docs/images/icons/relay-pro.png" alt="Relay Pro icon" width="56" height="56"><br>**Relay Pro** (this repo) | Relay and Overlay as one server, as described above. | **Open beta**, no tagged release yet |
 | <img src="docs/images/icons/relay-max.png" alt="Relay Max icon" width="56" height="56"><br>**Relay Max** | Relay, Overlay and CTD OBS as **one app** on the server. You run the whole show from Relay in a browser: OBS is built in, not a second app, so the show doesn't need an OBS computer. Built from this repository's [`max`](https://github.com/ItsLimitlezz/relay-pro/tree/max) branch. | In testing, not released yet |
 
 Relay Max has five menu items: **Studio**, the one screen that runs a show (scenes, preview and
