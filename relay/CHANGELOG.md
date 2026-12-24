@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the Studio waits for OBS on a slow server.** No API revision, no database schema change. Relay
+Pro is unchanged.
+
+### Changed
+- **With the next CTD OBS, its page repairs its own opening.** The Studio no longer loads such a page again
+  after 5 seconds, which on a slow server started it over each time. It waits, says after 20 seconds that
+  OBS can't be shown, and shows it when it gets there after all.
+- The guide for extra feeds: in Relay Max an H.265 camera is back as fast as one with H.264.
+
 **Relay Max: the Studio never asks for OBS's password.** No API revision, no database schema change. Relay
 Pro is unchanged.
 

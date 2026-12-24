@@ -34,16 +34,24 @@ const SHOTS = process.env.DESK_SHOTS_DIR ?? '';
 /** The page reads the state once a second. */
 const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 8000 });
 
-/** The Switcher's page as its server sends it (headers and the names of its parts are the real ones'). An older build draws Relay's header whatever it is asked. `opens`: as the real one does, as the page it is on its own. */
-function switcherPage(knowsEmbed: boolean, url: string, opens: boolean): string {
+/** The Switcher's page as its server sends it (headers and the names of its parts are the real ones'). An older build draws Relay's header whatever it is asked. `opens`: as the real one does, as the page it is on its own; 'marked': and its server wrote into it that Relay runs it. */
+function switcherPage(knowsEmbed: boolean, url: string, opens: boolean | 'marked'): string {
   const embedded = knowsEmbed && new URL(url, 'http://x').searchParams.get('embed') === '1';
   const header = embedded ? '' : '<header class="pro-topbar">Relay Max menu</header>';
   const footer = embedded ? '' : '<footer class="pro-app-footer">version</footer>';
-  return `<!doctype html><html${opens ? '' : ' class="supervised relay-shell"'}><head><meta charset="utf-8"><title>${SWITCHER}</title><link rel="stylesheet" href="look.css"></head><body>${header}${opens ? '<main id="signin"><h1>Its own sign-in</h1></main>' : ''}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
+  return `<!doctype html><html${opens === 'marked' ? ' data-by-relay' : opens ? '' : ' class="supervised relay-shell"'}><head><meta charset="utf-8"><title>${SWITCHER}</title><link rel="stylesheet" href="look.css"></head><body>${header}${opens ? '<main id="signin"><h1>Its own sign-in</h1></main>' : ''}<div class="app"><a href="/library">Library</a> <a href="/obs/?embed=1#mixer">Mixer</a> <button id="make">Make an overlay</button></div>${footer}<script src="page.js"></script></body></html>`;
 }
 const LOOK = `body{margin:0;background:#123;color:#fff}html{--pro-topbar-h:0px}html.relay-shell{--pro-topbar-h:96px}.pro-topbar{height:var(--pro-topbar-h)}.pro-app-footer{height:60px}.app{height:calc(100dvh - var(--pro-topbar-h));background:#1d5c63}`;
-/** The real page opens with a sign-in of its own, asks its server once whether Relay runs it (it doesn't ask again), and then has the video, or says that it waits for it. */
-const OPEN = `if (document.getElementById('signin')) fetch('config.json').then((r) => r.ok && r.json()).then((c) => { if (!c?.supervised) return; document.documentElement.classList.add('supervised', 'relay-shell'); document.querySelector('#signin h1').textContent = 'Waiting for video…'; if (c.video) { document.getElementById('signin').hidden = true; document.body.classList.add('signed-in'); } });`;
+/** The real page opens with a sign-in of its own, asks its server whether Relay runs it (once; a marked one again after 2 s until it is told), and then has the video, or says that it waits for it. */
+const OPEN = `const ask = () => fetch('config.json').then((r) => (r.ok ? r.json() : null)).then((c) => {
+  if (!c && 'byRelay' in document.documentElement.dataset) setTimeout(ask, 2000);
+  if (!c?.supervised) return;
+  document.documentElement.classList.add('supervised', 'relay-shell');
+  document.querySelector('#signin h1').textContent = 'Waiting for video…';
+  if (c.video) { document.getElementById('signin').hidden = true; document.body.classList.add('signed-in'); }
+});
+if (document.getElementById('signin')) ask();
+`;
 const SCRIPT = `document.getElementById('make').onclick = () => location.assign('/recordings'); document.documentElement.dataset.hash = location.hash;`;
 
 describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)', () => {
@@ -62,7 +70,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   let userId: string;
   let web: http.Server;
   let knowsEmbed = true;
-  let opens = false;
+  let opens: boolean | 'marked' = false;
   let loads = 0;
   /** The page's questions whether Relay runs it, each waiting for its answer. */
   let asked: http.ServerResponse[] = [];
@@ -166,6 +174,15 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   const scrolls = () => page.evaluate<boolean[]>(`(() => { const d = document.documentElement; return [d.scrollWidth > innerWidth, d.scrollHeight > innerHeight]; })()`);
   const framed = () => page.frameLocator('.desk-switcher-frame');
   const switcherShown = () => page.locator('[data-testid="desk-switcher"][data-holds="switcher"]').waitFor();
+  /** The Switcher's page has asked for the `n`th time, and was loaded so often. */
+  const hasAsked = async (n: number, loaded = n) => {
+    await soon(() => [loads, asked.length]).toEqual([loaded, n]);
+    await soon(() => page.evaluate(`document.querySelector('.desk-switcher-frame').contentDocument.readyState`)).toBe('complete');
+    await page.waitForTimeout(200);
+  };
+  const answer = (n: number, body: Record<string, boolean> | null) => asked[n - 1]!.writeHead(body ? 200 : 502, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
+  /** Whether it is said that the Switcher opens, and whether its page is to be seen. */
+  const seen = async () => [await page.getByText(`Opening ${SWITCHER}…`).isVisible(), await page.locator('.desk-switcher-frame').isVisible()];
   const SIZES = [
     { width: 1288, height: 962 },
     { width: 1440, height: 900 },
@@ -260,15 +277,6 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
   it("the Switcher's own sign-in is never seen: it is shown once it is there, loaded again when something of it got lost, and at last that is said", async () => {
     opens = true;
     await open(SIZES[0]!, null, true);
-    /** The page has loaded for the `n`th time, and has asked. */
-    const hasAsked = async (n: number) => {
-      await soon(() => [loads, asked.length]).toEqual([n, n]);
-      await soon(() => page.evaluate(`document.querySelector('.desk-switcher-frame').contentDocument.readyState`)).toBe('complete');
-      await page.waitForTimeout(200);
-    };
-    const answer = (n: number, body: Record<string, boolean> | null) => asked[n - 1]!.writeHead(body ? 200 : 502, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
-    const seen = async () => [await page.getByText(`Opening ${SWITCHER}…`).isVisible(), await page.locator('.desk-switcher-frame').isVisible()];
-
     await hasAsked(1);
     expect(await seen()).toEqual([true, false]);
     answer(1, { supervised: true, video: true });
@@ -309,6 +317,34 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('Relay Max, the Studio (Chromium)',
     await button('Try again').click();
     await hasAsked(8);
     answer(8, { supervised: true, video: true });
+    await switcherShown();
+    expect(errors).toEqual([]);
+  }, 120_000);
+
+  it('a page of the Switcher that looks after its own opening is not loaded again from here: it is waited for longer, and shown when it gets there', async () => {
+    opens = 'marked';
+    await open(SIZES[0]!, null, true);
+    const refused = page.getByText(`${SWITCHER} can’t be shown here.`);
+    await hasAsked(1);
+    // Its answer gets lost, so it asks again after 2 seconds, and that answer takes long. (The clock goes on by itself too.)
+    answer(1, null);
+    await page.waitForTimeout(100);
+    await page.clock.runFor(2000);
+    await hasAsked(2, 1);
+    await page.clock.runFor(10_000);
+    expect([loads, await seen(), await refused.isVisible()]).toEqual([1, [true, false], false]);
+    await page.clock.runFor(9000);
+    await refused.waitFor();
+    expect(loads).toBe(1);
+    answer(2, { supervised: true, video: true });
+    await switcherShown();
+    expect([loads, await seen()]).toEqual([1, [false, true]]);
+
+    // It loads itself again: that is an opening like the first.
+    await framed().locator('body').evaluate('location.reload()');
+    await hasAsked(3, 2);
+    expect(await seen()).toEqual([true, false]);
+    answer(3, { supervised: true, video: true });
     await switcherShown();
     expect(errors).toEqual([]);
   }, 120_000);

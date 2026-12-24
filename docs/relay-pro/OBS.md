@@ -374,6 +374,10 @@ own address, as before.
   `supervised` (from then on its own words say what it waits for). With neither by then, a script or an
   answer got lost and the page won't ask again: the Studio loads it again, three times at most, then
   says so and has a "Try again". A page without a sign-in (`#signin`) is shown at once.
+- **A page that looks after itself is left alone.** With `data-by-relay` on its root (written by its
+  server) the page never shows the form, asks again for what got lost and loads itself again when it
+  has to. To load it again from outside would only start it over, on a slow server for ever. So the
+  Studio waits for it, says after 20 seconds that it can't be shown, and shows it when it gets there.
 - **Who may frame what.** The engine's page says `frame-ancestors 'self'` and has no
   `X-Frame-Options`; the proxy passes both on. Relay's own pages can't be framed, but for the one
   Relay answers at `/obs/` while video is away. A browser that says it loads a frame

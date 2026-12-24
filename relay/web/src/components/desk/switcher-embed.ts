@@ -49,24 +49,40 @@ export function pageIs(doc: Pick<Document, 'documentElement' | 'body' | 'getElem
 }
 
 /**
+ * Whether the page looks after its own opening: its server wrote into it that Relay runs it. It never
+ * shows its sign-in then, asks again for an answer that got lost, and loads itself again when a script
+ * did. To load it again from here would only start it over.
+ */
+export function looksAfterItself(doc: Pick<Document, 'documentElement'>): boolean {
+  return doc.documentElement.hasAttribute('data-by-relay');
+}
+
+/**
  * Calls `show` as soon as the page is there, or after `ms` when by then it can say itself what it
- * waits for; `lost` when after `ms` it still is what it is on its own. Returns what ends the wait.
+ * waits for; `lost` when after `ms` it still is what it is on its own. A page that looks after itself
+ * is given four times as long, and is watched on after `lost`: it is shown when it gets there after
+ * all. Returns what ends the wait.
  */
 export function whenThere(doc: Document, ms: number, show: () => void, lost: () => void): () => void {
   if (pageIs(doc) === 'in') {
     show();
     return () => {};
   }
+  const itself = looksAfterItself(doc);
   const watch = new MutationObserver(() => {
     if (pageIs(doc) !== 'in') return;
     stop();
     show();
   });
-  const timer = setTimeout(() => {
-    stop();
-    if (pageIs(doc) === 'own') lost();
-    else show();
-  }, ms);
+  let looks = itself ? 4 : 1;
+  const look = () => {
+    const own = pageIs(doc) === 'own';
+    if (!own || !itself) stop();
+    else timer = setTimeout(look, ms);
+    if (!own) show();
+    else if (--looks === 0) lost();
+  };
+  let timer = setTimeout(look, ms);
   const stop = () => {
     watch.disconnect();
     clearTimeout(timer);
