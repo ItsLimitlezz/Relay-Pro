@@ -11,11 +11,11 @@ import { Button } from '../Button';
 import { focusIsLost } from '../focus';
 import { Spinner } from '../Spinner';
 import { cx } from '../utils';
-import { embed, frameHolds, SWITCHER_EMBED_URL, whenThere } from './switcher-embed';
+import { embed, frameHolds, looksAfterItself, SWITCHER_EMBED_URL, whenThere } from './switcher-embed';
 
 /** An answer in place of the page (video gone a moment ago): asked for again this often. */
 export const FRAME_RETRY_MS = 3000;
-/** How long a page that has loaded may take to be there. One that got lost on the way is then loaded again. */
+/** How long a page that has loaded may take to be there. One that got lost on the way, and can't help itself, is then loaded again. */
 export const PAGE_WAIT_MS = 5000;
 /** So many loads lost, one after the other, and it is said that it can't be shown. */
 const LOADS = 3;
@@ -73,9 +73,10 @@ export function DeskSwitcher() {
     endWait.current();
     if (what === 'switcher') {
       embed(doc!.defaultView!, (url) => navigate(url, { sticky: false }));
+      setHolds('loading'); // it may have loaded itself again
       endWait.current = whenThere(doc!, PAGE_WAIT_MS, show, () => {
         lost.current += 1;
-        if (lost.current < LOADS) again();
+        if (lost.current < LOADS && !looksAfterItself(doc!)) again();
         else setHolds('refused');
       });
     } else if (what === 'answer') setHolds('answer');

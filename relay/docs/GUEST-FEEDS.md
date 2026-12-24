@@ -67,8 +67,8 @@ it ([SRT.md](SRT.md#latency)). Moblin needs a setting changed ([SRTLA.md](SRTLA.
 **H.264 + AAC only** (the 0.2.40 codec guard): an HEVC or AV1 guest shows "HEVC ⚠" and can't be
 watched (`guest.feed.codec` alert); Opus audio plays but may have no sound in players. Nothing is
 transcoded. Relay Max's own OBS reads an extra feed over RTSP and shows H.265 too, so there the message
-says that only the browser can't. Such a camera can take up to about 40 s to come back after it was away:
-CTD OBS tries HLS in between, and waits 30 s after that answer.
+says that only the browser can't. After it was away, such a camera is back as fast as one with H.264: Relay
+tells OBS as soon as it sends again.
 
 ### A guest on the internet: SRT, never RTMP
 
