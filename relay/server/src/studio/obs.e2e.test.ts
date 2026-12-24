@@ -36,7 +36,7 @@ import { createPlatformRegistry } from '../platforms/registry.js';
 import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
 import { bindStudio, createStudio, type Studio } from './index.js';
-import { bindObs, createObs, OBS_CONFIG_PROBLEM, OBS_FIXED_ENV, OBS_HELD_PROBLEM, OBS_STOP_TIMEOUT_MS, type Obs, type ObsRelayLinkEnv, type ObsStatus } from './obs.js';
+import { bindObs, createObs, OBS_CONFIG_PROBLEM, OBS_FIXED_ENV, OBS_HELD_PROBLEM, OBS_NICENESS, OBS_STOP_TIMEOUT_MS, type Obs, type ObsRelayLinkEnv, type ObsStatus } from './obs.js';
 import { freePort, waitFor } from './test-helpers.js';
 
 const STUB_DIR = fileURLToPath(new URL('../../../tools/ctd-obs-stub/', import.meta.url));
@@ -299,6 +299,9 @@ describe.skipIf(process.platform === 'win32')('CTD OBS end to end: Relay with th
     expect(s).toMatchObject({ enabled: true, state: 'running', webPort, wsPort, restarts: 0, problem: null, lastExit: null });
     expect(alive(s.pid!)).toBe(true);
     expect((await healthz()).body).toEqual({ ok: true, version: '1.2.3', studio: 'running', obs: 'running' });
+    // While the processor is full, Relay goes before it; the Studio runs at Relay's own priority.
+    expect(os.getPriority(s.pid!)).toBe(Math.min(19, os.getPriority() + OBS_NICENESS));
+    expect(os.getPriority(studio.status().pid!)).toBe(os.getPriority());
 
     // What the child was really given (the stand-in reports names and paths, never a value).
     const state = await stub('state');

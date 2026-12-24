@@ -6,6 +6,7 @@
 
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import http from 'node:http';
+import os from 'node:os';
 import readline from 'node:readline';
 import type { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
@@ -84,12 +85,17 @@ export interface StudioSupervisorOptions {
   readyIntervalMs?: number;
   backoff?: Partial<StudioBackoff>;
   stopTimeoutMs?: number;
+  /**
+   * How far below Relay's own priority the child runs (`nice`; default: at the same). Set at every
+   * start, and what the child starts gets it too. It only counts while the processor is full.
+   */
+  niceness?: number;
   /** Limits on the child's output (default: none, every line is forwarded). */
   outputLimits?: ChildOutputLimits;
   /** Every line of the child's output Relay takes (within the limits), beside logging it. Never throws into Relay. */
   onLine?: (line: string, stream: 'stdout' | 'stderr') => void;
   now?: () => number;
-  /** Tests: a stand-in for child_process.spawn. */
+  /** Tests: a stand-in for child_process.spawn (its child's pid is made up, so `niceness` is not applied to it). */
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
 }
 
@@ -110,6 +116,15 @@ export function probeHealth(port: number, timeoutMs = 2000): Promise<boolean> {
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve(false));
   });
+}
+
+/** Put a process this far below Relay's own priority. */
+function lowerPriority(pid: number, by: number): void {
+  try {
+    os.setPriority(pid, Math.min(os.constants.priority.PRIORITY_LOW, os.getPriority() + by));
+  } catch {
+    // already gone, or not permitted: it runs at Relay's own priority
+  }
 }
 
 type LogFn = (obj: object, msg: string) => void;
@@ -395,6 +410,8 @@ export function createStudioSupervisor(opts: StudioSupervisorOptions): StudioSup
     }
     child = proc;
     startedAt = now();
+    // At once, while the child is one thread: Linux keeps a priority per thread, and only what that thread starts later gets it too.
+    if (opts.niceness && !opts.spawn && proc.pid !== undefined) lowerPriority(proc.pid, opts.niceness);
     let done = false;
     let resolveExited: () => void = () => {};
     exited = new Promise<void>((resolve) => {

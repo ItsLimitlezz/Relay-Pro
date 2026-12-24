@@ -1,7 +1,8 @@
 // The Studio supervisor with a stand-in child (fixtures/fake-overlay.mjs): it starts and is
 // running once /healthz answers, its log lines reach Relay's log, a crash restarts it with backoff
 // (doubling, capped, reset after a long run), a configuration error stops it, a missing program
-// doesn't take Relay down, and stop() ends it (SIGTERM, then SIGKILL). STUDIO=off starts nothing.
+// doesn't take Relay down, and stop() ends it (SIGTERM, then SIGKILL). With a niceness it runs below
+// Relay's own priority. STUDIO=off starts nothing.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -119,6 +120,25 @@ describe('studio supervisor', () => {
     expect(sup.status()).toMatchObject({ state: 'stopped', lastExit: { signal: 'SIGKILL' } });
     expect(alive(pid!)).toBe(false);
     expect(lines.some((l) => l.msg === 'ignoring SIGTERM')).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('niceness: the child and what it starts run that far below Relay, at every start; without it at the same priority', async () => {
+    const same = os.getPriority();
+    const lower = Math.min(19, same + 5);
+    const said = (lines: Line[]) => lines.filter((l) => l.msg === 'priority').map((l) => l.obj.context);
+
+    const { sup, lines } = await supervise('priority', { niceness: 5 });
+    sup.start();
+    await waitFor(() => said(lines).length === 1 && sup.status().state === 'running', 10_000, 'the first start');
+    process.kill(sup.status().pid!, 'SIGKILL');
+    await waitFor(() => said(lines).length === 2, 10_000, 'the second start');
+    expect(said(lines)).toEqual([{ own: lower, started: lower }, { own: lower, started: lower }]);
+
+    const plain = await supervise('priority');
+    plain.sup.start();
+    await waitFor(() => said(plain.lines).length === 1, 10_000, 'the start without it');
+    expect(said(plain.lines)).toEqual([{ own: same, started: same }]);
+    expect(os.getPriority()).toBe(same);
   });
 
   it('stops for good on a configuration error (exit 78): a restart would fail the same way', async () => {
