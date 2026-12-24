@@ -35,6 +35,46 @@ export function frameHolds(doc: Pick<Document, 'contentType' | 'URL'> | null, or
   return doc.contentType === 'text/html' ? 'switcher' : 'answer';
 }
 
+/**
+ * How far the page has come. It opens as the page it is on its own, with a sign-in that is for nobody
+ * here ('own'). Its server tells it that Relay runs it, and from then on it says itself what it waits
+ * for ('ours'). With the video in it, it is there ('in'), and so is a page that has no such sign-in.
+ * A script or an answer that got lost on the way leaves it at 'own' for good.
+ */
+export type PageIs = 'own' | 'ours' | 'in';
+
+export function pageIs(doc: Pick<Document, 'documentElement' | 'body' | 'getElementById'>): PageIs {
+  if (!doc.getElementById('signin') || doc.body.classList.contains('signed-in')) return 'in';
+  return doc.documentElement.classList.contains('supervised') ? 'ours' : 'own';
+}
+
+/**
+ * Calls `show` as soon as the page is there, or after `ms` when by then it can say itself what it
+ * waits for; `lost` when after `ms` it still is what it is on its own. Returns what ends the wait.
+ */
+export function whenThere(doc: Document, ms: number, show: () => void, lost: () => void): () => void {
+  if (pageIs(doc) === 'in') {
+    show();
+    return () => {};
+  }
+  const watch = new MutationObserver(() => {
+    if (pageIs(doc) !== 'in') return;
+    stop();
+    show();
+  });
+  const timer = setTimeout(() => {
+    stop();
+    if (pageIs(doc) === 'own') lost();
+    else show();
+  }, ms);
+  const stop = () => {
+    watch.disconnect();
+    clearTimeout(timer);
+  };
+  for (const e of [doc.documentElement, doc.body]) watch.observe(e, { attributes: true, attributeFilter: ['class'] });
+  return stop;
+}
+
 function isSwitcherPath(pathname: string): boolean {
   return pathname === '/obs' || pathname.startsWith('/obs/');
 }

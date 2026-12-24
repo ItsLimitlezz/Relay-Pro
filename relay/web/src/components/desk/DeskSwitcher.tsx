@@ -11,10 +11,14 @@ import { Button } from '../Button';
 import { focusIsLost } from '../focus';
 import { Spinner } from '../Spinner';
 import { cx } from '../utils';
-import { embed, frameHolds, SWITCHER_EMBED_URL } from './switcher-embed';
+import { embed, frameHolds, SWITCHER_EMBED_URL, whenThere } from './switcher-embed';
 
 /** An answer in place of the page (video gone a moment ago): asked for again this often. */
 export const FRAME_RETRY_MS = 3000;
+/** How long a page that has loaded may take to be there. One that got lost on the way is then loaded again. */
+export const PAGE_WAIT_MS = 5000;
+/** So many loads lost, one after the other, and it is said that it can't be shown. */
+const LOADS = 3;
 const ADD_OVERLAY = /^#add-overlay=[\w%.-]{1,200}$/;
 
 export function DeskSwitcher() {
@@ -27,11 +31,15 @@ export function DeskSwitcher() {
   const [ask, setAsk] = useState(() => (typeof location === 'undefined' ? '' : (ADD_OVERLAY.exec(location.hash)?.[0] ?? '')));
   // Set for each load, and not changed under one: a new address would load the page again.
   const src = useRef(SWITCHER_EMBED_URL + ask);
+  const lost = useRef(0);
+  const endWait = useRef(() => {});
   const again = () => {
+    endWait.current();
     src.current = SWITCHER_EMBED_URL + ask;
     setHolds('loading');
     setLoad((n) => n + 1);
   };
+  useEffect(() => () => endWait.current(), []);
 
   useEffect(() => {
     if (holds !== 'answer') return undefined;
@@ -40,6 +48,18 @@ export function DeskSwitcher() {
     const timer = setTimeout(again, FRAME_RETRY_MS);
     return () => clearTimeout(timer);
   }, [holds]);
+
+  const show = () => {
+    lost.current = 0;
+    shown.current = true;
+    if (ask) {
+      history.replaceState(null, '', location.pathname + location.search);
+      setAsk('');
+    }
+    setHolds('switcher');
+    // Its keys work at once, as on its own page, unless the person is in a field or on a button.
+    if (focusIsLost()) frame.current?.focus();
+  };
 
   const onLoad = () => {
     let doc: Document | null = null;
@@ -50,16 +70,14 @@ export function DeskSwitcher() {
     }
     const what = frameHolds(doc, location.origin);
     if (what === 'nothing') return;
+    endWait.current();
     if (what === 'switcher') {
       embed(doc!.defaultView!, (url) => navigate(url, { sticky: false }));
-      shown.current = true;
-      if (ask) {
-        history.replaceState(null, '', location.pathname + location.search);
-        setAsk('');
-      }
-      setHolds('switcher');
-      // Its keys work at once, as on its own page, unless the person is in a field or on a button.
-      if (focusIsLost()) frame.current?.focus();
+      endWait.current = whenThere(doc!, PAGE_WAIT_MS, show, () => {
+        lost.current += 1;
+        if (lost.current < LOADS) again();
+        else setHolds('refused');
+      });
     } else if (what === 'answer') setHolds('answer');
     // It went to a page that can't be shown in a frame. Where to is not known here: back to the
     // Switcher. If it was never here, that would only go round.
@@ -86,7 +104,14 @@ export function DeskSwitcher() {
             <>
               <p>{SWITCHER} can’t be shown here.</p>
               <div className="row">
-                <Button onClick={again}>Try again</Button>
+                <Button
+                  onClick={() => {
+                    lost.current = 0;
+                    again();
+                  }}
+                >
+                  Try again
+                </Button>
                 <a className="btn btn-secondary" href={SHELL_OBS_PATH}>
                   Open it on its own page
                 </a>

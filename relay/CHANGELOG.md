@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Relay Max: the Studio never asks for OBS's password.** No API revision, no database schema change. Relay
+Pro is unchanged.
+
+### Fixed
+- **"Sign in to CTD OBS" in the middle of the Studio.** OBS's page opens with a password form that is for
+  nobody in Relay Max. It was seen for a moment each time, and it stayed when one request got lost (a
+  change of network, a laptop that just woke up). Now the Studio says "Opening OBS…" until OBS is there,
+  and loads it again by itself when something got lost.
+
 **The stream goes first on a busy server.** Where OBS runs on this server, it now runs at a lower
 priority than Relay. No API revision, no database schema change. Nothing changes while the server has
 time to spare, or where OBS runs on another computer.
