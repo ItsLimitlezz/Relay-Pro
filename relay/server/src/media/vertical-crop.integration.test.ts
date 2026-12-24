@@ -88,7 +88,28 @@ function videoKbps(url: string, seconds = 4): Promise<number> {
 }
 
 /**
- * The same, read again until the wanted video is there (30 s at most). A reader that connects just
+ * How many slices each picture on an input is cut into (H.264), over the next 4 s of it (a reader
+ * gets the sound at once, and the video from the next keyframe on). A slice whose first bit after
+ * the NAL header is 1 begins at the picture's first block: a new picture.
+ */
+function slicesPerPicture(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    execFile(FFMPEG, ['-v', 'error', '-i', url, '-t', '4', '-map', '0:v:0', '-c', 'copy', '-f', 'h264', '-'], { timeout: 60_000, windowsHide: true, encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }, (_err, out) => {
+      let slices = 0;
+      let pictures = 0;
+      for (let i = out.indexOf('\0\0\x01', 0, 'latin1'); i >= 0 && i + 4 < out.length; i = out.indexOf('\0\0\x01', i + 3, 'latin1')) {
+        const type = out[i + 3]! & 0x1f;
+        if (type !== 1 && type !== 5) continue;
+        slices += 1;
+        if (out[i + 4]! & 0x80) pictures += 1;
+      }
+      resolve(pictures ? slices / pictures : 0);
+    });
+  });
+}
+
+/**
+ * What streams() says, read again until the wanted video is there (30 s at most). A reader that connects just
  * after the publisher on an input changed can get the video before its size is known ("h264"), or
  * a last moment of the picture before.
  */
@@ -191,6 +212,9 @@ describe.skipIf(!available)('vertical made by Relay from landscape, with a real 
     // …and at its full bitrate. An encode that took the landscape for 1,000 fps (its short look at
     // the input often ends before the first keyframe) spread 4,000 kbit/s over those and sent 170.
     expect(await videoKbps(media.readUrl(P, 'vertical'))).toBeGreaterThan(VERTICAL_CROP_KBPS * 0.7);
+    // Every picture in one piece. In slices (what `-tune zerolatency` does by itself) each picture waits for the
+    // slowest of them, and on a busy server the encode falls behind until the media server cuts it off.
+    expect(await slicesPerPicture(media.readUrl(P, 'vertical'))).toBe(1);
   }, 90_000);
 
   it('CTD OBS sends vertical itself: it takes the input, Relay’s picture stops in that auth call and does not come back', async () => {

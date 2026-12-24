@@ -91,6 +91,8 @@ describe('the encode', () => {
     expect(args.slice(args.indexOf('-analyzeduration'), args.indexOf('-analyzeduration') + 4)).toEqual(['-analyzeduration', '1000000', '-probesize', '1000000']);
     expect(args.indexOf('-analyzeduration')).toBeLessThan(args.indexOf('-i'));
     expect(args[args.indexOf('-tune') + 1]).toBe('zerolatency');
+    // …and whole pictures side by side, not each in slices that wait for each other: it has to keep up beside CTD OBS.
+    expect(args[args.indexOf('-x264-params') + 1]).toMatch(/:threads=4:sliced-threads=0$/);
     expect(args.at(-1)).toMatch(/^rtmp:\/\/127\.0\.0\.1:1935\/live\/vertical\?key=[\w-]{20,}$/);
   });
 

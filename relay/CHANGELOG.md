@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**The vertical picture keeps up on a busy server.** Where OBS runs on this server without a graphics
+card, Relay makes the vertical input from landscape. No API revision, no database schema change. Nothing
+changes where OBS runs on another computer, or for a destination with a quality of its own.
+
+### Fixed
+- **It fell behind and went dark every 1 to 3 minutes** on a server with a lot to do: each picture was cut
+  into as many pieces as the processor has threads, and waited for the slowest. Now four whole pictures are
+  worked on side by side. On the same busy server it kept up, for the same work and the same quality.
+- **It is closer to the landscape picture**: 0.2 s behind it. It was 1.8 s and growing there.
+
 **Relay Max: a camera gets addresses that work.** Relay Max never opens its RTMP port to anybody, but the
 set-up guide, "Copy ingest details", the help for extra feeds and the pull links gave the RTMP address
 first. No API revision, no database schema change. Relay Pro is unchanged.
