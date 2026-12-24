@@ -16,6 +16,20 @@ const RW_TIMEOUT_US = '15000000';
 /** `quickStart`: how long (µs) and how much (bytes) of the input FFmpeg reads before it starts. Both tracks were found with a fifth of this. */
 const QUICK_START_PROBE_US = '1000000';
 const QUICK_START_PROBE_BYTES = '1000000';
+/**
+ * `quickStart`: how many pictures FFmpeg decodes at once, and how many x264 encodes at once.
+ *
+ * Left alone, the decoder takes one thread per processor thread and hands a picture on only when
+ * each of them has one (12 of them: 0.4 s at 30 fps). And `-tune zerolatency` makes x264 cut every
+ * picture into one slice per processor thread, all of which have to be done before the next picture
+ * starts: on a busy server (CTD OBS draws on the same processor) one of them is always late. On 12
+ * under load that made 24 pictures a second of the 30 it needs and fell 8 s behind in a minute,
+ * until the media server cut it off: the vertical input went dark every 1 to 3 minutes. Four whole
+ * pictures side by side kept up on the same server at the same moment, for the same processor time
+ * and the same SSIM, and a picture took 0.2 s.
+ */
+const QUICK_START_DECODER_THREADS = '2';
+const QUICK_START_X264_THREADS = 4;
 
 /** Software encoder presets: the same as the capability test, so its speed figure stays meaningful. */
 export const SOFTWARE_PRESETS: Record<string, string> = { libx264: 'veryfast', libx265: 'ultrafast', libsvtav1: '10' };
@@ -47,8 +61,9 @@ export interface TranscodeJob {
   /**
    * Start as fast as the encode can, and add no delay of its own (media/vertical-crop.ts: an input
    * that is dark until this is online, and that should stay in step with the one it is cut from):
-   * the input is probed for 1 s at most (FFmpeg's default is 5 s), and x264 runs with
-   * `-tune zerolatency` (no lookahead, so the first frame leaves at once). Measured on a test
+   * the input is probed for 1 s at most (FFmpeg's default is 5 s), x264 runs with
+   * `-tune zerolatency` (no lookahead), and both work on a few whole pictures at a time
+   * (QUICK_START_X264_THREADS), so that it also keeps up on a busy server. Measured on a test
    * picture: the same CPU time and the same SSIM as without. Software x264 only; absent everywhere else.
    */
   quickStart?: true;
@@ -150,7 +165,8 @@ export function encoderArgs(job: TranscodeJob): string[] {
         return [
           '-c:v', 'libx264', '-preset', SOFTWARE_PRESETS.libx264!, ...(job.quickStart ? ['-tune', 'zerolatency'] : []), '-profile:v', 'high',
           '-b:v', rate, '-minrate', rate, '-maxrate', rate, '-bufsize', rate,
-          ...gopArgs, '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
+          ...gopArgs, '-sc_threshold', '0',
+          '-x264-params', `nal-hrd=cbr:force-cfr=1${job.quickStart ? `:threads=${QUICK_START_X264_THREADS}:sliced-threads=0` : ''}`,
         ];
       }
       if (encoder === 'libx265') {
@@ -192,7 +208,7 @@ export function buildTranscodePushArgs(inputUrl: string, outputUrl: string, job:
   return [
     ...head,
     ...device,
-    ...(job.quickStart ? ['-analyzeduration', QUICK_START_PROBE_US, '-probesize', QUICK_START_PROBE_BYTES] : []),
+    ...(job.quickStart ? ['-analyzeduration', QUICK_START_PROBE_US, '-probesize', QUICK_START_PROBE_BYTES, '-threads', QUICK_START_DECODER_THREADS] : []),
     '-rw_timeout', RW_TIMEOUT_US,
     '-i', inputUrl,
     '-map', '0:v:0',

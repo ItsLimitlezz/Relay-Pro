@@ -142,8 +142,20 @@ describe('quickStart (Relay\'s own vertical picture only)', () => {
     expect(quick.indexOf('-probesize')).toBeLessThan(quick.indexOf('-i'));
     expect(quick.slice(quick.indexOf('-preset'), quick.indexOf('-preset') + 4)).toEqual(['-preset', 'veryfast', '-tune', 'zerolatency']);
     const plain = buildTranscodePushArgs('rtmp://in', 'rtmp://out', job());
-    for (const arg of ['-analyzeduration', '-probesize', '-tune']) expect(plain).not.toContain(arg);
-    expect(quick.filter((a) => !['-analyzeduration', '-probesize', '1000000', '-tune', 'zerolatency'].includes(a))).toEqual(plain);
+    for (const arg of ['-analyzeduration', '-probesize', '-threads', '-tune']) expect(plain).not.toContain(arg);
+    expect(plain[plain.indexOf('-x264-params') + 1]).toBe('nal-hrd=cbr:force-cfr=1');
+    const own = ['-analyzeduration', '-probesize', '1000000', '-threads', '2', '-tune', 'zerolatency'];
+    expect(quick.filter((a) => !own.includes(a)).map((a) => a.replace(':threads=4:sliced-threads=0', ''))).toEqual(plain.filter((a) => !own.includes(a)));
+  });
+
+  it('works on a few whole pictures at a time, so that it keeps up on a busy server', () => {
+    const quick = buildTranscodePushArgs('rtmp://in', 'rtmp://out', job({ quickStart: true }));
+    // The decoder's threads (an option of the input): each one more holds a picture back.
+    expect(quick.filter((a) => a === '-threads')).toHaveLength(1);
+    expect(quick.indexOf('-threads')).toBeLessThan(quick.indexOf('-i'));
+    expect(quick[quick.indexOf('-threads') + 1]).toBe('2');
+    // `-tune zerolatency` alone cuts a picture into one slice per processor thread, and the next one waits for all of them.
+    expect(quick[quick.indexOf('-x264-params') + 1]).toBe('nal-hrd=cbr:force-cfr=1:threads=4:sliced-threads=0');
   });
 });
 

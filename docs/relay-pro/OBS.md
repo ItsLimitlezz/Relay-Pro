@@ -877,9 +877,9 @@ for its next regular health read (every 5 s): when the vertical input of the pro
 goes offline while CTD OBS runs, its `/healthz` is read again every half second for 4 s
 (`OBS_LOOK_SOON_MS`), and Relay's encode starts on the first report that says the canvas is off.
 The encode itself is started to be quick: FFmpeg probes the landscape input for 1 s at most (its
-default is 5 s) and x264 runs with `-tune zerolatency`, so the first frame leaves at once. That
-also keeps the vertical picture closer in time to the landscape one. It costs nothing measurable:
-the same CPU time and the same SSIM on a test picture.
+default is 5 s) and x264 runs with `-tune zerolatency`, so it holds no pictures back to look ahead.
+That also keeps the vertical picture closer in time to the landscape one. It costs nothing
+measurable: the same CPU time and the same SSIM on a test picture.
 
 Measured with the stand-in and a real MediaMTX and FFmpeg, from the report "canvas off":
 
@@ -892,6 +892,29 @@ Measured with the stand-in and a real MediaMTX and FFmpeg, from the report "canv
 On the real CTD OBS add its own delay before it reports (0.4 s measured). What is left is FFmpeg
 connecting and probing, the first encoded frame, MediaMTX taking the new publisher in, and Relay's
 own look at MediaMTX once a second.
+
+**On a busy server.** CTD OBS draws on the same processor, so this encode must not need all of it
+at the same moment. By itself `-tune zerolatency` cuts every picture into one slice per processor
+thread, and the next picture waits for the slowest of them. x264 therefore works on four whole
+pictures side by side (`threads=4:sliced-threads=0`), and the decoder on two (`-threads 2`; it
+takes one per processor thread otherwise, and holds a picture back for each).
+
+Measured on a 12-thread server without a graphics card that had four times more to do than it
+could (load average 45 to 60), CTD OBS at 1280x720 and 30 fps, both reading the same landscape
+input at the same time:
+
+| | Slices | Four whole pictures |
+|--|--|--|
+| Pictures a second it can make (30 are needed) | 24 | 38 to 51 |
+| Behind the landscape input after a minute | 8 s, and growing | 0 s |
+| From a picture coming in to its going out | 1.8 s, and growing | 0.2 s |
+| Processor time for a picture | 42 to 43 ms | 37 to 42 ms |
+| SSIM | 0.9950 | 0.9949 |
+
+An encode that falls behind does not only show an old picture. After about 10 s of it the media
+server closes its connection ("Relay's encode of the vertical input stopped … Broken pipe" in
+Relay's log), and the vertical input is dark until the next one has started. With the slices that
+happened every 71 to 180 s on that server.
 
 **The camera.** Without a graphics card a 720p camera is the supported setup, and the card says so
 whenever CTD OBS reports software rendering:
