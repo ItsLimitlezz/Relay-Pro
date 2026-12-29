@@ -33,33 +33,33 @@ const MEDIAMTX = {
 };
 
 // FFmpeg 8.1.3 static GPL builds. BtbN keeps month-end autobuilds long-term (daily ones are pruned),
-// so pin a month-end tag: https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-09-30-13-08
+// so pin a month-end tag: https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45
 const FFMPEG = {
-  version: 'n8.1.3-9-g29e619e767',
-  base: 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08',
+  version: 'n8.1.3-1018-g945159fc5b',
+  base: 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45',
   assets: {
-    'linux-x64': ['ffmpeg-n8.1.3-9-g29e619e767-linux64-gpl-8.1.tar.xz', '97ce978979194b5cf7e06a5e68020dbdaa7a4f3294c5452b6a1bc347100dbb79'],
-    'linux-arm64': ['ffmpeg-n8.1.3-9-g29e619e767-linuxarm64-gpl-8.1.tar.xz', '10523d1e0be6b3ce62a9708cc50815c4b5eb5f36ae147fbe2afeecda6f2d6845'],
-    'win32-x64': ['ffmpeg-n8.1.3-9-g29e619e767-win64-gpl-8.1.zip', '7b801cdd3a1a0bb54ae6f572187e68b4ed54f52086cfee133fab2180bfb429fa'],
+    'linux-x64': ['ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz', '3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da'],
+    'linux-arm64': ['ffmpeg-n8.1.3-1018-g945159fc5b-linuxarm64-gpl-8.1.tar.xz', 'ecc3b94e08441bbb1d1ed4e1d27c6000d8f8e7069a74661db639b8228fce6fdd'],
+    'win32-x64': ['ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip', '69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264'],
   },
 };
 
-// cloudflared (Apache-2.0): https://github.com/cloudflare/cloudflared/releases/tag/2026.11.2. Single
+// cloudflared (Apache-2.0): https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2. Single
 // binaries (a .tgz on macOS). The release has no checksums file, so only the SHA-256 pinned here is
 // checked: computed from these release assets when pinning (Linux binary also self-reports its
 // checksum: `cloudflared --version` logs "Checksum …"). Its LICENSE (Apache-2.0) is fetched and
 // checked too, and installed next to it as cloudflared.LICENSE. Same version as shared/tunnel.ts.
 const CLOUDFLARED = {
-  version: '2026.11.2',
-  base: 'https://github.com/cloudflare/cloudflared/releases/download/2026.11.2',
+  version: '2026.12.2',
+  base: 'https://github.com/cloudflare/cloudflared/releases/download/2026.12.2',
   assets: {
-    'linux-x64': ['cloudflared-linux-amd64', '56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf'],
-    'linux-arm64': ['cloudflared-linux-arm64', '04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281'],
-    'win32-x64': ['cloudflared-windows-amd64.exe', '555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113'],
-    'darwin-x64': ['cloudflared-darwin-amd64.tgz', '6153d9ec629174882a3adbff2f7dc5a24b4f3bdd7ccc38eaa84fba26eb890311'],
-    'darwin-arm64': ['cloudflared-darwin-arm64.tgz', 'f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55'],
+    'linux-x64': ['cloudflared-linux-amd64', '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2'],
+    'linux-arm64': ['cloudflared-linux-arm64', '4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947'],
+    'win32-x64': ['cloudflared-windows-amd64.exe', '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'],
+    'darwin-x64': ['cloudflared-darwin-amd64.tgz', 'f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97'],
+    'darwin-arm64': ['cloudflared-darwin-arm64.tgz', '9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3'],
   },
-  license: ['https://raw.githubusercontent.com/cloudflare/cloudflared/2026.11.2/LICENSE', '58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd'],
+  license: ['https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.2/LICENSE', '58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd'],
 };
 
 // SRTLA: https://github.com/BELABOX/srtla (AGPL-3.0), built from this exact commit (a git commit id pins

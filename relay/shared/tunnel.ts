@@ -6,7 +6,7 @@
 export const DEFAULT_TUNNEL_PORT = 8090;
 
 /** cloudflared release Relay ships (Dockerfile, scripts/setup-tools.mjs). Apache-2.0. */
-export const CLOUDFLARED_VERSION = '2026.11.2';
+export const CLOUDFLARED_VERSION = '2026.12.2';
 
 /** Longest tunnel token accepted (Cloudflare's are a few hundred characters of base64). */
 export const TUNNEL_TOKEN_MAX = 4096;
