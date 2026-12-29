@@ -7,6 +7,23 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**A review before the first real show.** No API revision, no database schema change.
+
+### Fixed
+- **A platform that stopped receiving without a word stayed "live".** When a connection dies silently (a
+  router restarts, a server hangs), FFmpeg goes on reporting the same numbers, and Relay took that for
+  progress. Now a destination that sent nothing for 30 seconds connects again and says why, and its
+  bitrate shows 0 instead of the average so far.
+- **A full disk locked everybody out.** Noting when a session or an API token was last used failed the whole
+  request. Relay goes on without the note, so the stream can still be controlled and ended.
+- **Large uploads over the local network were cut off after 15 seconds** where Relay serves HTTPS itself.
+- **Uploads were deleted for good when Overlay's database was lost or restored from an older backup.** Files
+  without a record now move to `media/orphaned/`, and come back when their record does.
+- Chat kept memory for every message until its connection closed.
+- `/api/v1/openapi.json` was built again for each request. It is now kept for a minute.
+- An overlay that stopped reading its updates was kept forever. It is now disconnected, and connects again.
+- Overlay's settings files are written completely or not at all when the disk fills up.
+
 **Security updates of what the image bundles.** No API revision, no database schema change.
 
 ### Security

@@ -97,11 +97,16 @@ export function createSessionsRepo(stmt: Stmt): AuthSessionsRepo {
       if (now - Date.parse(record.lastSeenAt) >= TOUCH_INTERVAL_MS) {
         record.lastSeenAt = new Date(now).toISOString();
         record.expiresAt = expiryFrom(createdAt, now);
-        stmt('UPDATE auth_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?').run(
-          record.lastSeenAt,
-          record.expiresAt,
-          id,
-        );
+        // Never a reason to refuse who is signed in: on a full disk End stream has to work still.
+        try {
+          stmt('UPDATE auth_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?').run(
+            record.lastSeenAt,
+            record.expiresAt,
+            id,
+          );
+        } catch {
+          // The next request tries again.
+        }
       }
       return record;
     },

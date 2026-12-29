@@ -95,6 +95,8 @@ export class ProgressParser {
       if (p && block.outTimeUs > p.outTimeUs && block.totalSize >= p.size) {
         // bytes*8 / µs * 1000 = kbit/s
         current = ((block.totalSize - p.size) * 8 * 1000) / (block.outTimeUs - p.outTimeUs);
+      } else if (p && block.outTimeUs === p.outTimeUs && block.totalSize === p.size) {
+        current = 0; // nothing went out since the last block; the average would look like a healthy push
       }
       this.prev = { size: block.totalSize, outTimeUs: block.outTimeUs };
     }

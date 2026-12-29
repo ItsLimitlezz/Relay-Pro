@@ -210,7 +210,8 @@ export function createInternalListener(opts: {
   log?: Pick<Logger, 'error'>;
 }): InternalListener {
   const lan = createLanHandler(opts.app);
-  const server = http.createServer({ requestTimeout: 60_000, headersTimeout: 10_000, maxHeaderSize: 16 * 1024 }, (req, res) => {
+  // No requestTimeout, as in tls/http-listener.ts: it would cut a long upload off. Loopback only.
+  const server = http.createServer({ requestTimeout: 0, headersTimeout: 10_000, maxHeaderSize: 16 * 1024 }, (req, res) => {
     if (!isInternalPath(req.url)) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       res.end('Not found');

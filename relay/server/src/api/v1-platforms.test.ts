@@ -2,7 +2,7 @@
 // capture, through the external API (system:admin token) and the web UI's routes (admin session).
 
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE, type InstagramChatPackStatus } from '../../../shared/api.js';
 import { ADMIN_ONLY_SCOPES, API_SCOPES, type Role } from '../../../shared/types.js';
 import { sendError } from '../http/guards.js';
@@ -163,6 +163,16 @@ describe('GET/PUT/DELETE /platforms/instagram/chat/selector-pack', () => {
     expect(chatPackStore.state().source).toBe('builtin');
     expect(t.repos.settings.get(CHAT_PACK_SETTING, null)).toBeNull();
     expect(audited()).toEqual([]);
+  });
+
+  it('makes the OpenAPI document once for everybody who asks for it', async () => {
+    // Anyone may read it and making it is work: asked for again and again it must not keep the server busy.
+    const made = vi.fn(() => '9.9.9');
+    Object.defineProperty(t.services.config, 'version', { get: made });
+    const answers = await Promise.all(Array.from({ length: 20 }, () => t.app.inject({ method: 'GET', url: '/api/v1/openapi.json' })));
+    expect(answers.every((a) => a.statusCode === 200 && a.body === answers[0]!.body)).toBe(true);
+    expect(answers[0]!.headers['content-type']).toBe('application/json; charset=utf-8');
+    expect(made).toHaveBeenCalledTimes(1);
   });
 
   it('is in the OpenAPI document and the route list', async () => {

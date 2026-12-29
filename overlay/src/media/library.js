@@ -9,7 +9,9 @@
 // and moved into place in one rename; phone video is converted to H.264 MP4 and HEIC photos to
 // JPEG first, at most two conversions at a time. Without ffmpeg (or when a conversion fails), a
 // video is kept as uploaded, with a note that OBS may not play it: losing the upload would be
-// worse. Startup removes what an interrupted upload left.
+// worse. Startup removes what an interrupted upload left. A file with no record is set aside in
+// <dataDir>/media/orphaned/, never deleted: after a damaged database (moved aside, store/sqlite.js)
+// or an older one put back, that is what every upload looks like.
 import { randomBytes } from 'node:crypto';
 import { closeSync, createReadStream, createWriteStream, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +28,7 @@ export const MEDIA_LIMITS = Object.freeze({
   conversionMs: 15 * 60 * 1000, // a 600 MiB phone clip at veryfast on a small machine
 });
 const NAME_CHARS = 100;
+const ORPHANED = 'orphaned'; // no fileId can have this name
 const CLOSE_WAIT_MS = 10000;
 
 export class MediaError extends Error {
@@ -138,9 +141,20 @@ export function createMediaLibrary({ dataDir, store, log, ffmpeg = 'ffmpeg', lim
       }
     }
   }
+  const orphaned = path.join(root, ORPHANED);
   for (const doc of all()) {
     byFileId.set(doc.data.fileId, doc);
     if (readOnly) continue;
+    // Set aside at an earlier start, and its record is back.
+    const aside = path.join(orphaned, doc.data.fileId);
+    if (existsSync(aside) && !existsSync(path.join(root, doc.data.fileId))) {
+      try {
+        renameRetrying(aside, path.join(root, doc.data.fileId));
+        log.info('put a media file back: its record is there again', { id: doc.id, name: doc.data.name });
+      } catch (err) {
+        log.warn('could not put a media file back', { id: doc.id, name: doc.data.name, err: err.message });
+      }
+    }
     // A conversion the last run didn't finish: its upload was in staging, now swept. Recording
     // that is bookkeeping: a store that can't be written now must not stop the platform starting.
     if (doc.data.status === 'processing') {
@@ -153,15 +167,17 @@ export function createMediaLibrary({ dataDir, store, log, ffmpeg = 'ffmpeg', lim
       log.warn('a media file is missing from the data directory; its URL answers 404', { id: doc.id, name: doc.data.name });
     }
   }
-  // A file whose record was never written (the store failed mid-upload) is nobody's: removed.
+  // A file no record names: the store failed mid-upload, or the database isn't the one it was
+  // uploaded with. Which of the two can't be told from here, so it is set aside and not deleted.
   if (!readOnly) {
     for (const name of readdirSync(root)) {
       if (!/^[0-9a-f]{32}$/.test(name) || byFileId.has(name)) continue;
       try {
-        rmSync(path.join(root, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-        log.info('removed a media file with no record', { fileId: name });
+        mkdirSync(orphaned, { recursive: true });
+        renameRetrying(path.join(root, name), path.join(orphaned, name));
+        log.warn('set aside a media file with no record, in media/orphaned', { fileId: name });
       } catch (err) {
-        log.warn('could not remove a media file with no record', { fileId: name, err: err.message });
+        log.warn('could not set aside a media file with no record', { fileId: name, err: err.message });
       }
     }
   }
@@ -448,7 +464,7 @@ export function createMediaLibrary({ dataDir, store, log, ffmpeg = 'ffmpeg', lim
     },
     // Removes a file. usedBy(doc) → names of what points to it: any, and nothing is removed. The
     // record goes first (the URL answers 404 at once); a directory that can't be deleted now is
-    // removed at the next start, since no record names it.
+    // set aside at the next start (media/orphaned), since no record names it.
     remove(id, { usedBy = () => [] } = {}) {
       if (readOnly) throw new MediaError('Media can\'t be removed here: another process holds the data directory.', 'read-only');
       const doc = store.get('media', id);

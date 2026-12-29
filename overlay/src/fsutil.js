@@ -1,6 +1,6 @@
 // File writes that survive a crash (10 §10.6): write a temp file in the same directory, fsync
 // it, then rename it over the target. A crash mid-write leaves the old file intact.
-import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
@@ -9,10 +9,11 @@ export function atomicWriteFileSync(file, data, { mode = 0o644 } = {}) {
   const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
   const fd = openSync(tmp, 'w', mode);
   try {
-    writeSync(fd, data);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+    // All of it or an error: one write() may stop short on a disk that is getting full.
+    try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
+  } catch (err) {
+    try { unlinkSync(tmp); } catch {}
+    throw err;
   }
   try {
     renameRetrying(tmp, file);

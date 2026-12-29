@@ -545,4 +545,25 @@ describe('PushSupervisor', () => {
     expect(last()).toMatchObject({ status: 'retrying', attempt: 1, message: 'No progress from FFmpeg for 30 s' });
     await sup.stop('d1');
   });
+
+  it('kills and retries a push whose connection died without a word: FFmpeg reports on, nothing goes out', async () => {
+    const { sup, child, last } = setup({ stallTimeoutMs: 30_000 });
+    sup.start('d1', plan);
+    await flush();
+    const proc = child();
+    for (let s = 2; s <= 40; s += 2) {
+      await progress(proc, s * 1_000_000, s * 500_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    expect(proc.signals).toEqual([]); // it moves: 40 s are no stall
+    for (let s = 2; s < 30; s += 2) {
+      await progress(proc, 40_000_000, 20_000_000);
+      expect(last()?.stats?.bitrateKbps).toBe(0);
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    await flush();
+    expect(proc.signals).toEqual(['SIGKILL']);
+    expect(last()).toMatchObject({ status: 'retrying', attempt: 1, message: 'Nothing got through to the platform for 30 s' });
+    await sup.stop('d1');
+  });
 });

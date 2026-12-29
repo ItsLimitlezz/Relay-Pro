@@ -635,7 +635,7 @@ test('a conversion that would outgrow the upload cap keeps the upload as it is, 
   assert.deepEqual(image.slice(-5), ['-f', 'image2', '-update', '1', 'file:/data/50%off/out.jpg']);
 });
 
-test('a store that fails mid-upload leaves no file behind, and the next start removes files with no record', async (t) => {
+test('a store that fails mid-upload leaves no file behind, and the next start sets files with no record aside', async (t) => {
   const dataDir = tempDir(t);
   const { log, entries } = memoryLogger();
   const store = openStore({ dataDir, backend: 'json', log });
@@ -656,15 +656,49 @@ test('a store that fails mid-upload leaves no file behind, and the next start re
   await assert.rejects(media.add(SAMPLES.mov, { name: 'c.mov' }), { code: 'ENOSPC' });
   assert.deepEqual(readdirSync(root), [], 'nothing on disk without a record');
   failPut = false;
-  // A file left by a crash between the rename and the record: the next start removes it.
+  // A file left by a crash between the rename and the record: the next start sets it aside.
   mkdirSync(path.join(root, 'a'.repeat(32)));
   writeFileSync(path.join(root, 'a'.repeat(32), 'x.png'), SAMPLES.png);
   // A ready record whose file is gone: logged (its URL answers 404).
   store.put('media', 'med_01HZZZZZZZZZZZZZZZZZZZZZZZ', { name: 'gone.png', fileId: 'b'.repeat(32), status: 'ready', type: 'image/png', kind: 'image', size: 1, createdAt: new Date().toISOString() });
   createMediaLibrary({ dataDir, store, log, ffmpeg: FAKE, lowerPriority: false });
-  assert.deepEqual(readdirSync(root), []);
+  assert.deepEqual(readdirSync(root), ['orphaned']);
+  assert.deepEqual(readdirSync(path.join(root, 'orphaned')), ['a'.repeat(32)]);
   assert.ok(entries.some((e) => /media file with no record/.test(e.msg)));
   assert.ok(entries.some((e) => /missing from the data directory/.test(e.msg) && e.context.name === 'gone.png'));
+});
+
+test('uploads outlive their database: a damaged one starts empty, and the files come back with the records', async (t) => {
+  const dataDir = tempDir(t);
+  const { log } = memoryLogger();
+  const db = path.join(dataDir, 'skp.db');
+  const open = () => {
+    const store = openStore({ dataDir, backend: 'sqlite', log });
+    return { store, media: createMediaLibrary({ dataDir, store, log, ffmpeg: FAKE, lowerPriority: false }) };
+  };
+  fake(t, 'copy');
+  const first = open();
+  const { data } = await first.media.add(SAMPLES.png, { name: 'logo.png' });
+  await first.media.close();
+  first.store.close();
+  const good = readFileSync(db);
+  const file = path.join(dataDir, 'media', data.fileId, data.name);
+  assert.ok(existsSync(file));
+
+  writeFileSync(db, 'not a database');
+  const damaged = open();
+  assert.ok(damaged.store.movedAside);
+  assert.equal(damaged.store.list('media').length, 0);
+  assert.ok(existsSync(path.join(dataDir, 'media', 'orphaned', data.fileId, data.name)), 'set aside, not deleted');
+  await damaged.media.close();
+  damaged.store.close();
+
+  for (const suffix of ['-wal', '-shm']) rmSync(db + suffix, { force: true });
+  writeFileSync(db, good); // the owner puts the good copy back
+  const back = open();
+  defer(t, async () => { await back.media.close(); back.store.close(); });
+  assert.ok(existsSync(file), 'and it is where its URL says');
+  assert.deepEqual(readFileSync(file), Buffer.from(SAMPLES.png));
 });
 
 test('a store that can\'t be written doesn\'t stop the library opening, even with an interrupted conversion to record', (t) => {
