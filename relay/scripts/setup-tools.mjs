@@ -21,14 +21,14 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-// MediaMTX: https://github.com/bluenviron/mediamtx/releases/tag/v1.21.2
+// MediaMTX: https://github.com/bluenviron/mediamtx/releases/tag/v1.23.0
 const MEDIAMTX = {
-  version: 'v1.21.2',
-  base: 'https://github.com/bluenviron/mediamtx/releases/download/v1.21.2',
+  version: 'v1.23.0',
+  base: 'https://github.com/bluenviron/mediamtx/releases/download/v1.23.0',
   assets: {
-    'linux-x64': ['mediamtx_v1.21.2_linux_amd64.tar.gz', '121be6e00397e473a95d83c75f4fcd3819a6af3b0e1a50889cba43ab4fab6a27'],
-    'linux-arm64': ['mediamtx_v1.21.2_linux_arm64.tar.gz', '180a235374a548d9133cdd5e20f5dbd8b01317be1c86e0d7e66df585dc42ed6f'],
-    'win32-x64': ['mediamtx_v1.21.2_windows_amd64.zip', 'a84224f5a490855684e62ba6fb71e80ea2a5e16aed61883bb58380290e93e467'],
+    'linux-x64': ['mediamtx_v1.23.0_linux_amd64.tar.gz', 'cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc'],
+    'linux-arm64': ['mediamtx_v1.23.0_linux_arm64.tar.gz', '012019f4a4b63f3b6a0fded157ec849b0731e16a650e074ce0111f6769dbb8ef'],
+    'win32-x64': ['mediamtx_v1.23.0_windows_amd64.zip', '4bd2a2d5347c9644faa1479aacfb6bd7d376870f4b27a60de829ac8d3c5a1534'],
   },
 };
 

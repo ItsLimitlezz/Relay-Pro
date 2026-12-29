@@ -1,5 +1,6 @@
 // MediaMTX configuration generator (pure). Field names checked against the mediamtx.yml shipped
-// with v1.21.2: https://github.com/bluenviron/mediamtx/blob/v1.21.2/mediamtx.yml
+// with v1.23.0: https://github.com/bluenviron/mediamtx/blob/v1.23.0/mediamtx.yml (authHTTPExclude is
+// deprecated there and still works).
 // MediaMTX rejects unknown keys, so only emit fields that exist in the pinned version.
 
 import { isValidSrtPassphrase } from '../../../shared/srt.js';
