@@ -7,6 +7,15 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Security updates of what the image bundles.** No API revision, no database schema change.
+
+### Security
+- **Node.js 24.24.0** (was 24.21.0). Three security releases, one of them for a crash of the HTTPS server
+  that anyone who can reach it could cause (CVE-2026-126051).
+- **npm packages** at their newest compatible versions. `npm audit` named six with known holes (`ws`,
+  `node-forge`, `minimatch`, `glob`, `semver` among them) and now names none.
+- **FFmpeg** n8.1.3 with two more months of its release branch's fixes, **cloudflared** 2026.12.2.
+
 **Relay Max: the Studio waits for OBS on a slow server.** No API revision, no database schema change. Relay
 Pro is unchanged.
 
