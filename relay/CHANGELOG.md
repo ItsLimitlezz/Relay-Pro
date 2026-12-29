@@ -32,6 +32,8 @@ no version is bumped here. Releasing is a separate step with the owner. Entries 
 - **npm packages** at their newest compatible versions. `npm audit` named six with known holes (`ws`,
   `node-forge`, `minimatch`, `glob`, `semver` among them) and now names none.
 - **FFmpeg** n8.1.3 with two more months of its release branch's fixes, **cloudflared** 2026.12.2.
+- **MediaMTX 1.23.0** (was 1.21.2): no crash on damaged input over SRT and RTMP, limits on what a sender
+  can make it hold in memory, and keys and passphrases out of more log lines.
 
 **Relay Max: the Studio waits for OBS on a slow server.** No API revision, no database schema change. Relay
 Pro is unchanged.
