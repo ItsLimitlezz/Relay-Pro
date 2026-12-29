@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import type { Logger } from 'pino';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatModeration, Profile } from '../../../shared/types.js';
@@ -207,6 +209,29 @@ describe('attach', () => {
     await flush();
     expect(returned).toHaveBeenCalledTimes(1);
     expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('lets go of each message once it is handed on, however long the source runs', async () => {
+    setFlagsFromString('--expose_gc');
+    const gc = runInNewContext('gc') as () => void;
+    vi.useRealTimers();
+    const refs: WeakRef<object>[] = [];
+    let seen = (): void => {};
+    const all = new Promise<void>((resolve) => (seen = resolve));
+    hub.attach('dest-1', 'twitch', async function* (signal) {
+      for (let i = 0; i < 50; i++) {
+        const m = msg(`gc${i}`);
+        refs.push(new WeakRef(m));
+        yield m;
+      }
+      seen();
+      await waitForAbort(signal);
+    }, parent.signal);
+    await all;
+    // A WeakRef holds on to its object until the turn it was made in is over.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    gc();
+    expect(refs.filter((r) => r.deref() !== undefined).length).toBeLessThan(5);
   });
 
   it('re-attaching the same destination replaces the previous attachment', async () => {

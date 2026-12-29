@@ -234,7 +234,9 @@ export function createHttpListener(opts: {
     routeHttpRequest({ method: req.method, url: req.url, host: req.headers.host }, { publicPort: opts.publicPort, challenges: opts.challenges });
 
   const server = http.createServer(
-    { requestTimeout: 15_000, headersTimeout: 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 16 * 1024 },
+    // No requestTimeout: it counts the body too, and an app on the LAN may send a show's video
+    // through here (up to 2 GB). Whatever isn't handed off is answered without its body, below.
+    { requestTimeout: 0, headersTimeout: 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 16 * 1024 },
     (req, res) => {
       const isChallenge = req.url?.startsWith(CHALLENGE_PREFIX) === true;
       const lan = isChallenge ? null : (opts.lanHandler?.() ?? null);
@@ -252,7 +254,9 @@ export function createHttpListener(opts: {
       if (isChallenge) {
         opts.log.info({ status: result.status }, 'ACME HTTP-01 challenge request');
       }
-      res.writeHead(result.status, { ...result.headers, 'content-length': Buffer.byteLength(result.body) });
+      // Closed after the answer when a body was announced: nobody reads it, so nobody waits for it.
+      const hasBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0;
+      res.writeHead(result.status, { ...result.headers, 'content-length': Buffer.byteLength(result.body), ...(hasBody ? { connection: 'close' } : {}) });
       res.end(req.method === 'HEAD' ? undefined : result.body);
     },
   );

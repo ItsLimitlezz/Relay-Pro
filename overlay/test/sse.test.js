@@ -11,6 +11,7 @@ function fakeRes() {
   res.ended = false;
   res.write = (chunk) => { res.chunks.push(chunk); return !res.backedUp; };
   res.end = () => { res.ended = true; };
+  res.destroy = () => { res.destroyed = true; };
   res.drain = () => { res.backedUp = false; res.emit('drain'); };
   return res;
 }
@@ -61,12 +62,12 @@ test('past 1000 queued, the oldest chat messages go first and the next envelope 
   assert.equal(res.ended, false);
 });
 
-test('with nothing droppable left, the stream is ended rather than leaving a silent gap', () => {
+test('with nothing droppable left, the stream is cut rather than leaving a silent gap', () => {
   const res = fakeRes();
   const w = createSseWriter(res);
   res.backedUp = true;
   for (let i = 0; i <= 1001; i++) w.send(env(i));
-  assert.equal(res.ended, true);
+  assert.equal(res.destroyed, true, 'cut, not ended: a client that stopped reading never takes the end');
   w.send(env(2000));
   assert.equal(w.queued, 0);
 });

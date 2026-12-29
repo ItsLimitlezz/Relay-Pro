@@ -3,15 +3,16 @@
 //
 // A slow client builds a queue while the socket is backed up. Past 1000 envelopes the oldest
 // chat.message is dropped first and the count rides on the next envelope as meta.chatDropped
-// (02 §2.9). If nothing droppable is left, the stream is ended instead: the client reconnects
-// from its cursor and replays, or re-fetches the snapshot, either of which beats a silent gap.
+// (02 §2.9). If nothing droppable is left, the stream is cut instead: the client reconnects from
+// its cursor and replays, or re-fetches the snapshot, either of which beats a silent gap. Cut, not
+// ended: a client that stopped reading never takes the end, and would keep its place.
 export const MAX_QUEUE = 1000;
 
 export function frame(env) {
   return `id: ${env.id}\nevent: ${env.type}\ndata: ${JSON.stringify(env)}\n\n`;
 }
 
-export function createSseWriter(res, { maxQueue = MAX_QUEUE, onOverflow = () => res.end() } = {}) {
+export function createSseWriter(res, { maxQueue = MAX_QUEUE, onOverflow = () => res.destroy() } = {}) {
   const queue = [];
   let blocked = false;
   let chatDropped = 0;

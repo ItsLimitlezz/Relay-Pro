@@ -93,7 +93,12 @@ export function createApiTokensRepo(stmt: Stmt, now: () => number = Date.now): A
       const last = info.lastUsedAt ? Date.parse(info.lastUsedAt) : Number.NaN;
       if (!(t - last < LAST_USED_WRITE_INTERVAL_MS)) {
         info.lastUsedAt = new Date(t).toISOString();
-        stmt('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(info.lastUsedAt, info.id);
+        // Never a reason to refuse a good token (a full disk): the next request tries again.
+        try {
+          stmt('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(info.lastUsedAt, info.id);
+        } catch {
+          // Only the "last used" time is behind.
+        }
       }
       return info;
     },

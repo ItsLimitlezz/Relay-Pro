@@ -148,6 +148,12 @@ describe('createHttpListener (real socket)', () => {
     expect(res2.startsWith('HTTP/1.1 400')).toBe(true);
   });
 
+  it('answers a request whose body never comes, and closes it', async () => {
+    const res = await raw(port, 'POST /upload HTTP/1.1\r\nHost: nas.example.com\r\nContent-Length: 1000000\r\n\r\nstart');
+    expect(res).toMatch(/^HTTP\/1\.1 \d{3} /);
+    expect(res.toLowerCase()).toContain('connection: close');
+  });
+
   it('close() stops listening', async () => {
     const other = createHttpListener({ port: 0, host: '127.0.0.1', publicPort: 443, challenges, log });
     const p = await other.listen();

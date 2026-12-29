@@ -70,23 +70,19 @@ type ChatSource = (signal: AbortSignal) => AsyncIterable<ChatSourceItem>;
 
 const ABORTED = Symbol('aborted');
 
-/** Resolves with ABORTED once the signal fires (or immediately if it already has). */
-function abortPromise(signal: AbortSignal): { promise: Promise<typeof ABORTED>; dispose(): void } {
-  let onAbort: (() => void) | undefined;
-  const promise = new Promise<typeof ABORTED>((resolve) => {
-    if (signal.aborted) {
-      resolve(ABORTED);
-      return;
-    }
-    onAbort = () => resolve(ABORTED);
+/**
+ * The source's next item, or ABORTED as soon as the signal fires. A promise and a listener per item, on
+ * purpose: racing every item against one long-lived "aborted" promise keeps each of them in memory until
+ * the source ends (a promise holds on to whatever waits for it).
+ */
+function nextOrAborted<T>(it: AsyncIterator<T>, signal: AbortSignal): Promise<IteratorResult<T> | typeof ABORTED> {
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve(ABORTED);
+    const settled = (): void => signal.removeEventListener('abort', onAbort);
     signal.addEventListener('abort', onAbort, { once: true });
+    // After an abort nobody waits for this any more; a failure then ends here, never unhandled.
+    Promise.resolve(it.next()).then(resolve, reject).finally(settled);
   });
-  return {
-    promise,
-    dispose: () => {
-      if (onAbort) signal.removeEventListener('abort', onAbort);
-    },
-  };
 }
 
 /** Sleep that ends early (without throwing) when the signal aborts. */
@@ -113,15 +109,12 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  */
 async function consume(source: ChatSource, signal: AbortSignal, onItem: (m: ChatSourceItem) => void): Promise<void> {
   const it = source(signal)[Symbol.asyncIterator]();
-  const aborted = abortPromise(signal);
   let finished = false;
   try {
     while (!signal.aborted) {
-      const next = it.next();
-      next.catch(() => {}); // the race may abandon this promise; never leave it unhandled
       let result: IteratorResult<ChatSourceItem> | typeof ABORTED;
       try {
-        result = await Promise.race([next, aborted.promise]);
+        result = await nextOrAborted(it, signal);
       } catch (err) {
         finished = true;
         throw err;
@@ -134,7 +127,6 @@ async function consume(source: ChatSource, signal: AbortSignal, onItem: (m: Chat
       onItem(result.value);
     }
   } finally {
-    aborted.dispose();
     // Ask an abandoned iterator to clean up (close sockets...). Not awaited: a stuck source must not block us.
     if (!finished && typeof it.return === 'function') {
       const ret = it.return.bind(it);

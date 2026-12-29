@@ -323,12 +323,13 @@ export function createPushSupervisor({ config, bus, log, media, repos, transcode
     emit(p, 'failed', message);
   }
 
-  function armStallTimer(p: Push, child: ChildProcess): void {
+  /** `blocks`: progress blocks since the push last moved (FFmpeg talks, but nothing goes out). */
+  function armStallTimer(p: Push, child: ChildProcess, idle: { blocks: number }): void {
     if (p.stallTimer) clearTimeout(p.stallTimer);
     p.stallTimer = setTimeout(() => {
       p.stallTimer = null;
       if (p.proc !== child || p.stopped) return;
-      p.stallMessage = `No progress from FFmpeg for ${Math.round(stallTimeoutMs / 1000)} s`;
+      p.stallMessage = `${idle.blocks > 0 ? 'Nothing got through to the platform' : 'No progress from FFmpeg'} for ${Math.round(stallTimeoutMs / 1000)} s`;
       p.log.warn(p.stallMessage);
       try {
         child.kill('SIGKILL');
@@ -670,14 +671,25 @@ export function createPushSupervisor({ config, bus, log, media, repos, transcode
     }
 
     const parser = new ProgressParser();
+    // Only a block that moved counts as progress. A connection can die without a word (the router
+    // restarts, a server stops reading): FFmpeg then waits in its write and goes on reporting the same
+    // numbers, for a quarter of an hour or longer, while viewers see nothing.
+    const idle = { blocks: 0 };
+    let moved = '';
     onLines(ivs ? (child.stdio[IVS_PROGRESS_FD] as Readable | null) : child.stdout, (line) => {
       const result = parser.push(line);
       if (!result) return;
-      armStallTimer(p, child);
+      const { outTimeUs, totalSize } = result.block;
+      const at = `${outTimeUs}/${totalSize}`;
+      if (at !== moved || (outTimeUs === 0 && totalSize === null)) { // neither known: can't tell, so trust it
+        moved = at;
+        idle.blocks = 0;
+        armStallTimer(p, child, idle);
+      } else idle.blocks++;
       onProgress(p, result.block, result.stats);
     });
     onLines(child.stderr, (line) => onStderr(p, line));
-    armStallTimer(p, child);
+    armStallTimer(p, child, idle);
 
     let ended = false;
     const end = (code: number | null, signal: NodeJS.Signals | null, err?: NodeJS.ErrnoException) => {

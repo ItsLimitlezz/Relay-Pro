@@ -65,6 +65,8 @@ export const MAX_STREAM_BUFFER_BYTES = 1024 * 1024;
 /** A gracefully ended stream (revoked token, shutdown) whose end can't be flushed is destroyed after this. */
 const STREAM_END_GRACE_MS = 5000;
 const PROFILE_ID_MAX = 64;
+/** How long a made OpenAPI document is handed out: it changes only with the image (or the Overlay in it). */
+const OPENAPI_KEPT_MS = 60_000;
 /**
  * `?profile=` values that ask for every profile the token can see (`/events`, `/events/poll`,
  * `/apps`): every profile for an every-profile token, its own for a profile-limited one. Profile ids
@@ -282,12 +284,31 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
 
   // ---- routes ----
 
-  app.get('/openapi.json', async (_req, reply) => {
-    // One document: the Studio's routes too, as they are in the Overlay running now.
-    const own = openApiDocument(services.config.version);
-    const studio = studioOf(services);
-    return reply.header('cache-control', 'no-cache').send(studio?.config.enabled ? mergeStudioApi(own, await fetchStudioApi(studio.config.port)) : own);
-  });
+  // Anyone may read it and making it is work (two large documents, merged), so one is made for
+  // everybody and kept for a while. One made without the Studio's half (it isn't up yet) only shortly.
+  let openApi: { body: Promise<string>; until: number } | null = null;
+  const openApiBody = (): Promise<string> => {
+    if (openApi && Date.now() < openApi.until) return openApi.body;
+    const made = { body: Promise.resolve(''), until: Number.POSITIVE_INFINITY };
+    made.body = (async () => {
+      // One document: the Studio's routes too, as they are in the Overlay running now.
+      const own = openApiDocument(services.config.version);
+      const studio = studioOf(services);
+      const theirs = studio?.config.enabled ? await fetchStudioApi(studio.config.port) : undefined;
+      const body = JSON.stringify(theirs === undefined ? own : mergeStudioApi(own, theirs));
+      made.until = Date.now() + (theirs === null ? 1_000 : OPENAPI_KEPT_MS);
+      return body;
+    })();
+    made.body.catch(() => {
+      if (openApi === made) openApi = null;
+    });
+    openApi = made;
+    return made.body;
+  };
+
+  app.get('/openapi.json', async (_req, reply) =>
+    reply.header('cache-control', 'no-cache').type('application/json; charset=utf-8').send(await openApiBody()),
+  );
 
   app.get('/', { preHandler: requireToken(null) }, async (req, reply) => {
     const { token } = authOf(req);
