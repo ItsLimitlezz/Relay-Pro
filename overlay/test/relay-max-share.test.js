@@ -15,7 +15,7 @@ import { until } from './connector-helpers.js';
 import { startFakeMultistream } from './fixtures/fake-multistream.mjs';
 import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir } from './helpers.js';
 
-const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.0' };
+const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.1' };
 const LAN = 'http://nas.home.arpa:4848';
 const PUBLIC = 'https://overlay.example.com';
 const LOOP = 'http://127.0.0.1:4848';

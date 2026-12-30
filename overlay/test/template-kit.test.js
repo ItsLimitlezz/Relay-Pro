@@ -31,8 +31,8 @@ async function start(t) {
 
 test('Chat, Alerts and the reference template render sample data in a browser', { skip: browserSkip, timeout: 120000 }, async (t) => {
   const platform = await start(t);
-  for (const [slug, template] of [['chat', 'com.dprtmnt.chat'], ['alerts', 'com.dprtmnt.alerts'], ['mega', 'com.example.mega-show']]) {
-    platform.overlays.create({ slug, template: { id: template, version: '1.0.0' }, settings: {} });
+  for (const [slug, template, version] of [['chat', 'com.dprtmnt.chat', '1.0.1'], ['alerts', 'com.dprtmnt.alerts', '1.0.1'], ['mega', 'com.example.mega-show', '1.0.0']]) {
+    platform.overlays.create({ slug, template: { id: template, version }, settings: {} });
   }
   const browser = await launchBrowser(t);
   const open = async (slug, extra = '') => {

@@ -253,7 +253,6 @@ overlay's page shows its URL, ready to copy. In OBS, add a **Browser** source wi
 | Chat (vertical) | Chat | v | 1080 × 720 |
 | Alerts | Alerts (`com.dprtmnt.alerts`) | h | 1920 × 1080 |
 | Alerts (vertical) | Alerts | v | 1080 × 1920 |
-| Show | TAKEOVER | h / v | 1920 × 1080 / 1080 × 1920 |
 | Text & Clock | Text & Clock (`com.ctd.text-clock`) | h / v | 1920 × 1080 / 1080 × 1920 |
 
 In the browser source's options:
@@ -320,6 +319,14 @@ can read every repository the account can; a fine-grained token is narrower. On 
 `SKP_GITHUB_TOKEN` (and `SKP_GITHUB_CLIENT_ID`) still work, used when nothing is saved here.
 
 ## The D/PRTMNT TAKEOVER night
+
+TAKEOVER no longer comes with the platform. An overlay already on it keeps working (its template is
+kept in the data folder), and everything below holds for it. To have it on a new server, pack it
+from a checkout of this repository, then install the file under **Templates → Install template**:
+
+```bash
+npm run skp -- template pack test/fixtures/templates/takeover -o takeover.skp
+```
 
 The TAKEOVER template (**D/PRTMNT TAKEOVER**) is the whole show: the countdown, the live set,
 BRB, the timetable, the intros, The Line and POV, in the cyan TAKEOVER look or the gold headliner

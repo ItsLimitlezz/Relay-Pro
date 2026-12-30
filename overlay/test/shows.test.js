@@ -13,7 +13,7 @@ import { defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir, TESTBED } fr
 
 const MIN = 60000;
 // The TAKEOVER template that ships with the platform, at the version it ships at.
-const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8')).version };
+const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('./fixtures/templates/takeover/template.json', import.meta.url), 'utf8')).version };
 
 // A platform with two testbed overlays (a horizontal and a vertical feed) and a third outside any
 // show, every envelope each one's channel sends, and a way to restart on the same data.

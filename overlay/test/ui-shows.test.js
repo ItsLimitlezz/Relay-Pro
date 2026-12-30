@@ -15,12 +15,12 @@ import path from 'node:path';
 import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { browserSkip, launchBrowser } from './cdp.js';
-import { defer, memoryLogger, signedIn, tempDir } from './helpers.js';
+import { defer, memoryLogger, signedIn, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
 const PASSWORD = 'correct horse battery staple';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 // The TAKEOVER template that ships with the platform, at the version it ships at.
-const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8')).version };
+const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('./fixtures/templates/takeover/template.json', import.meta.url), 'utf8')).version };
 const ZONE = 'America/Toronto';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const opts = { skip: browserSkip, timeout: 240000 };
@@ -41,7 +41,7 @@ const onWeekday = (from, like) => addDays(from, (weekday(like) - weekday(from) +
 async function start(t) {
   const root = tempDir(t);
   const config = loadConfig({ argv: ['--port', '0'], env: { SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config') } });
-  const platform = await startPlatform(config, { log: memoryLogger().log, scrypt: { N: 1024 } });
+  const platform = await startPlatform(config, { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log, scrypt: { N: 1024 } });
   defer(t, () => platform.stop());
   return platform;
 }

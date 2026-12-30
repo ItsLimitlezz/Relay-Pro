@@ -34,7 +34,6 @@ These templates come with it:
 | --- | --- |
 | Chat | The combined chat of every platform |
 | Alerts | Follows, subs, gifts, raids and tips |
-| D/PRTMNT TAKEOVER | A full show package: starting soon, live, be right back, lineup, outro |
 | Text & Clock | A line of text, a clock or a countdown |
 | Viewer count | How many people are watching |
 | Diagnostic | A test picture, to check that OBS gets data |
@@ -80,7 +79,8 @@ to OBS as its own source. You can move and hide them separately.
 by**, choose **Only these**, tick its profile, and press **Save connections**. Otherwise one
 stream's chat can appear on another stream.
 
-**One overlay, one scene per OBS scene.** A show template such as TAKEOVER has many scenes. Under
+**One overlay, one scene per OBS scene.** A show template has many scenes (starting
+soon, live, be right back). Under
 the overlay's link, open **A URL for one scene** and copy a link that always stays on that scene.
 
 **Names.** Put the stream in the name (`chat-friday`, `alerts-friday`). A rename changes the link, so
@@ -221,6 +221,7 @@ repeat, clear its old cues.
 | Chat from another stream | Set **Fed by** to **Only these** and tick one profile. |
 | No chat or alerts at all | Send one from the **Test** tab. If that shows, the overlay works: check the profile's platform accounts and **Fed by**. |
 | Only one template of the repository updates | Follow the repository once per template, each with its own tag prefix. |
+| "Already installed from a package" | You first installed it from a file. **Options → Stop following**, then **Follow a repository** again and put the id from the message under **Template it updates**. |
 | "No tag prefix" on a repository with several templates | **Stop following** that one, then follow it again with the prefix. |
 | A new release doesn't install | Read the message under **Automatic updates**. Usually the `.skp` file is missing, or its version was already used. |
 | The template is new but the overlay looks the same | Open the overlay's **Version** tab and upgrade it. |

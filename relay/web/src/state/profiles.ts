@@ -268,7 +268,7 @@ const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F‪-‮⁦-⁩]/;
 
 export function validateProfileName(name: string): string | null {
   const n = name.trim();
-  if (!n) return 'Give the profile a name, e.g. DPRTMNT.';
+  if (!n) return 'Give the profile a name, e.g. Friday Night.';
   if (n.length > PROFILE_NAME_MAX) return `Use at most ${PROFILE_NAME_MAX} characters.`;
   if (CONTROL_RE.test(n)) return 'Use plain text without control characters.';
   return null;

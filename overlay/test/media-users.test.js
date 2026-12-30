@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 import { paginate } from '../src/http/api.js';
 import { mediaApiRoutes } from '../src/media/api.js';
 import { mediaUrl, mediaUsers } from '../src/media/library.js';
-import { defer, memoryLogger, tempDir } from './helpers.js';
+import { defer, memoryLogger, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(256, 7)]);
 const TAKEOVER = { id: 'com.dprtmnt.takeover', version: '1.1.0' };
@@ -20,7 +20,7 @@ const dayIn = (days) => new Date(Date.now() + days * DAY_MS).toISOString().slice
 function open(t) {
   const root = tempDir(t);
   const config = loadConfig({ argv: [], env: { SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config') } });
-  const data = openData(config, { log: memoryLogger().log, media: { lowerPriority: false } });
+  const data = openData(config, { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log, media: { lowerPriority: false } });
   defer(t, () => data.close());
   return data;
 }

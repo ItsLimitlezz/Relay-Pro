@@ -11,9 +11,9 @@ import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createFindStream } from '../src/shows/find-stream.js';
 import { createRecFollow } from '../src/shows/rec-follow.js';
-import { defer, memoryLogger, signedIn, tempDir } from './helpers.js';
+import { defer, memoryLogger, signedIn, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
-const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8')).version };
+const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('./fixtures/templates/takeover/template.json', import.meta.url), 'utf8')).version };
 const at = (hh, mm, ss = 0) => Date.UTC(2026, 11, 5, hh, mm, ss);
 const NO_TIMER = { setInterval: () => undefined, clearInterval: () => {} };
 
@@ -23,7 +23,7 @@ async function setup(t, { now = at(21, 30, 10) } = {}) {
   let t0 = now;
   const clock = { now: () => t0, set: (ms) => { t0 = ms; }, advance: (ms) => { t0 += ms; } };
   const { log, entries } = memoryLogger();
-  const platform = await startPlatform(config, { log, scrypt: { N: 1024 }, clock: { now: clock.now } });
+  const platform = await startPlatform(config, { templateDirs: [FIXTURE_TEMPLATES], log, scrypt: { N: 1024 }, clock: { now: clock.now } });
   defer(t, () => platform.stop());
   // What CTD Relay says of each profile, and what feeds each show (its members' bindings), set by
   // the test: streams.js as find-stream reads it.

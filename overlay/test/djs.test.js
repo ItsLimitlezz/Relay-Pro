@@ -6,7 +6,7 @@ import path from 'node:path';
 import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { mediaUrl, mediaUsers } from '../src/media/library.js';
-import { defer, memoryLogger, signedIn, tempDir } from './helpers.js';
+import { defer, memoryLogger, signedIn, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(256, 7)]);
 const TAKEOVER = { id: 'com.dprtmnt.takeover', version: '1.1.0' };
@@ -15,7 +15,7 @@ const SHOW = { name: 'Saturday', overlays: ['tk'], date: '2026-10-17', timezone:
 async function setup(t) {
   const root = tempDir(t);
   const config = loadConfig({ argv: ['--port', '0'], env: { SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config') } });
-  const platform = await startPlatform(config, { log: memoryLogger().log, media: { lowerPriority: false } });
+  const platform = await startPlatform(config, { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log, media: { lowerPriority: false } });
   defer(t, () => platform.stop());
   platform.overlays.create({ slug: 'tk', template: TAKEOVER, settings: {} });
   const api = async (method, p, body, headers = {}) => {

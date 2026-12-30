@@ -381,7 +381,7 @@ export function ProfileForm({
 
   return (
     <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
-      <Field label="Name" error={error ?? undefined} required help={IS_MAX ? 'E.g. DPRTMNT or Miami or Bust. Shown at the top of every page and in notices.' : 'E.g. DPRTMNT or Miami or Bust. Shown in the switcher, notices and the OBS dock.'}>
+      <Field label="Name" error={error ?? undefined} required help={IS_MAX ? 'E.g. Friday Night or Kitchen Sessions. Shown at the top of every page and in notices.' : 'E.g. Friday Night or Kitchen Sessions. Shown in the switcher, notices and the OBS dock.'}>
         <TextInput value={name} autoFocus autoComplete="off" maxLength={PROFILE_NAME_MAX} onValueChange={setName} />
       </Field>
       <ColorPicker value={color} onChange={setColor} />

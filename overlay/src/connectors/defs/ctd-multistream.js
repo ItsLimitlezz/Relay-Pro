@@ -197,7 +197,7 @@ export const ctdMultistream = {
       alerts: { type: 'boolean', title: 'Alerts', default: true, description: 'Subscriptions, gifts, cheers, raids, memberships and Super Chats.' },
       hideAlertChatLines: { type: 'boolean', title: 'Hide an alert\'s chat line', default: true, description: 'While alerts are on, a sub or a raid shows as the alert, not also as a line of chat.' },
       showJoins: { type: 'boolean', title: 'Show who joined', default: false, description: 'Instagram and TikTok mix "dj_fan joined" lines into their comments, many of them on a busy live. Off: chat shows comments only. On: they reach overlays marked as joins (a template may show them lighter).' },
-      allowAppOverlays: { type: 'boolean', title: 'Let other apps create overlays', default: true, description: 'The CTD OBS plugin can ask for a new overlay (a TAKEOVER for this profile, say): it is made from an installed template and fed by this connection only.' },
+      allowAppOverlays: { type: 'boolean', title: 'Let other apps create overlays', default: true, description: 'The CTD OBS plugin can ask for a new overlay (a chat for this profile, say): it is made from an installed template and fed by this connection only.' },
     },
   }; },
   get guide() { return {

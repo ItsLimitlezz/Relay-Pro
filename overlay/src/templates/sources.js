@@ -645,7 +645,7 @@ export function createTemplateSources({ store, templates, overlays, log, github,
     const taken = [...all()].find((o) => sameWhere(o.data, record) && (record.kind !== 'github' || record.tag !== undefined || (o.data.tagPrefix || '') === (record.tagPrefix || '')));
     if (taken) {
       const again = record.kind === 'github' && record.tag === undefined
-        ? ` To follow another template released from ${record.repo}, give its release tag prefix (like "takeover-v" for takeover-v1.3.0).`
+        ? ` To follow another template released from ${record.repo}, give its release tag prefix (like "friday-v" for friday-v1.3.0).`
         : '';
       throw new SourceError(`${taken.data.label} is already followed.${again}`, 'exists');
     }

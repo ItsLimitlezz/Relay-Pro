@@ -9,7 +9,7 @@ import { validateTemplate } from '../src/templates/registry.js';
 import { browserSkip, launchBrowser } from './cdp.js';
 import { defer, startWithOverlay } from './helpers.js';
 
-const DIR = fileURLToPath(new URL('../templates/takeover/', import.meta.url));
+const DIR = fileURLToPath(new URL('./fixtures/templates/takeover/', import.meta.url));
 const TAKEOVER = { id: 'com.dprtmnt.takeover', version: '1.1.0' };
 const VIEWERS = { id: 'dev.skp.viewers', version: '1.0.0' };
 const SCENES = ['auto', 'starting', 'program', 'brb', 'lineup', 'outro', 'bg', 'intro', 'headliner', 'line', 'pov'];

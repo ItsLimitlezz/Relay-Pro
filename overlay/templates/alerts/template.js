@@ -1,4 +1,4 @@
-// D/PRTMNT alerts (02 §2.4, 05 §5.5). The platform queues alerts and gives each its window on
+// Alerts (02 §2.4, 05 §5.5). The platform queues alerts and gives each its window on
 // screen; the runtime creates the element, mounts it and takes it off. This file fills it in:
 // what happened, who, how much, their message, and plays the sound if one is set.
 (() => {

@@ -31,7 +31,7 @@
 - **The show runs itself.** Scenes, timed returns, lineups and cues fire on the server's clock,
   so every overlay changes on the same frame, horizontal and vertical.
 - **Templates.** Install from a file, a link or a (private) GitHub release, preview them with
-  sample data, and they update themselves. Built in: Chat, Alerts, the TAKEOVER show package and
+  sample data, and they update themselves. Built in: Chat, Alerts, Viewer count and
   [Text & Clock](docs/RUNNING.md#text--clock) (lines of text with a clock, countdown, stream run
   time or timecode). Make your own with the [template kit](docs/template-kit/TEMPLATE-GUIDE.md).
 - **Built for the night.** A phone-first Live console (title cards, Now playing held until you
@@ -58,7 +58,7 @@
 <table>
   <tr>
     <td width="40%" align="center"><img src="docs/images/overlay-chat.png" alt="The chat overlay: lines from Twitch, YouTube, Kick, TikTok and Instagram with platform tags"><br><sub><b>Chat</b> from every platform, tagged.</sub></td>
-    <td width="60%" align="center"><img src="docs/images/overlay-alerts.png" alt="An alert: BigSpender gifted 25 subs on Twitch"><br><sub><b>Alerts</b>, one at a time.</sub><br><br><img src="docs/images/takeover.png" alt="The D/PRTMNT TAKEOVER template: Starting soon countdown"><br><sub><b>TAKEOVER</b>, a whole show package.</sub></td>
+    <td width="60%" align="center"><img src="docs/images/overlay-alerts.png" alt="An alert: BigSpender gifted 25 subs on Twitch"><br><sub><b>Alerts</b>, one at a time.</sub></td>
   </tr>
 </table>
 
@@ -119,7 +119,8 @@ plan is [docs/PLAN.md](docs/PLAN.md).
 npm run demo
 ```
 
-It starts a throwaway server on port 4950 with the TAKEOVER template in both looks (the cyan
+It starts a throwaway server on port 4950 with a sample show template (kept with the tests, not
+built in) in both looks (the cyan
 TAKEOVER and the gold headliner event) and a sample night: a lineup, a headliner, go-live in
 three minutes, a viewer count. Add the printed URLs to OBS as browser sources, 1920 × 1080 (or
 1080 × 1920 for the `?canvas=v` ones). Then run the night from the admin UI it prints (signed in
@@ -403,8 +404,13 @@ comes over in one command. Start this platform once first (it makes its master k
 import encrypts with), then stop it and import:
 
 ```bash
+npm run skp -- template pack test/fixtures/templates/takeover -o takeover.skp
+npm run skp -- template install takeover.skp
 npm run skp -- import v0 path/to/v0/data --timezone America/Toronto --dry-run
 ```
+
+The first two commands install the TAKEOVER template the show is made with, which doesn't come with
+the platform.
 
 The dry run says what it would make and changes nothing; drop `--dry-run` to import. The night
 in `kit.json` becomes a show (its date, go-live and lineup; the event's headliner flagged on the

@@ -160,15 +160,15 @@ async function installFakeData(page: Page, ids: Ids): Promise<void> {
 async function fillStudio(page: Page): Promise<void> {
   const day = (plus: number) => new Date(Date.now() + plus * 86_400_000).toISOString().slice(0, 10);
   const friday = (5 - new Date().getUTCDay() + 7) % 7;
-  const chat = { id: 'com.dprtmnt.chat', version: '1.0.0' };
+  const chat = { id: 'com.dprtmnt.chat', version: '1.0.1' };
   const show = { timezone: 'America/Toronto', dayBoundary: '12:00' };
   const items: [string, unknown][] = [
     ['overlays', { slug: 'friday-chat', template: chat }],
-    ['overlays', { slug: 'friday-alerts', template: { id: 'com.dprtmnt.alerts', version: '1.0.0' } }],
-    ['overlays', { slug: 'friday-takeover', template: { id: 'com.dprtmnt.takeover', version: '1.1.0' } }],
+    ['overlays', { slug: 'friday-alerts', template: { id: 'com.dprtmnt.alerts', version: '1.0.1' } }],
+    ['overlays', { slug: 'friday-clock', template: { id: 'com.ctd.text-clock', version: '1.0.0' } }],
     ['overlays', { slug: 'kitchen-chat', template: chat, connections: [] }],
     ['shows', {
-      ...show, name: 'Friday Night Live', overlays: ['friday-chat', 'friday-alerts', 'friday-takeover'], date: day(friday), goLive: '21:00',
+      ...show, name: 'Friday Night Live', overlays: ['friday-chat', 'friday-alerts', 'friday-clock'], date: day(friday), goLive: '21:00',
       lineup: [{ time: '21:00', name: 'Night Owl' }, { time: '22:00', name: 'Maple Beats' }, { time: '23:00', name: 'Luna Frames', headliner: true }, { time: '00:00', name: 'Kick Flip', closer: true }],
     }],
     ['shows', { ...show, name: 'Kitchen Sessions', overlays: ['kitchen-chat'], date: day(friday + 2), goLive: '18:00' }],
@@ -392,7 +392,7 @@ async function main(): Promise<void> {
       await page.getByText('TikTok').first().waitFor();
       await shot(page, 'destinations');
     });
-    for (const [name, text] of [['live', 'Friday Night Live'], ['shows', 'Kitchen Sessions'], ['overlays', 'friday-chat'], ['templates', 'TAKEOVER']] as const) {
+    for (const [name, text] of [['live', 'Friday Night Live'], ['shows', 'Kitchen Sessions'], ['overlays', 'friday-chat'], ['templates', 'Text & Clock']] as const) {
       await step(`studio: ${name}`, async () => {
         await page.goto(`${base}/studio/#/${name}`);
         await page.locator('main').getByText(text, { exact: false }).first().waitFor();

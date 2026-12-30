@@ -314,7 +314,7 @@ test('templates: list, read with previews, install a package or a URL, validate,
   const fake = async (url) => new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } });
   const { platform, api } = await start(t, { fetch: fake, lookup });
   const list = (await api('GET', '/templates')).body.items;
-  assert.ok(list.some((x) => x.id === 'com.dprtmnt.takeover' && x.versions[0].source === 'bundled'));
+  assert.ok(list.some((x) => x.id === 'com.dprtmnt.chat' && x.versions[0].source === 'bundled'));
   const diag = (await api('GET', `/templates/${DIAG.id}`)).body;
   assert.equal(diag.manifest.id, DIAG.id);
   assert.ok(diag.previews.length);

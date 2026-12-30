@@ -25,7 +25,7 @@
     '<path d="M8 17q6 6 12 0" stroke="#fff" stroke-width="2" fill="none"/></svg>');
 
   const people = [
-    { id: 'twitch:1', login: 'dprtmnt', name: 'DPRTMNT', color: '#16E0FF', roles: ['broadcaster'] },
+    { id: 'twitch:1', login: 'yourchannel', name: 'YourChannel', color: '#16E0FF', roles: ['broadcaster'] },
     { id: 'twitch:2', login: 'trapment', name: 'Trapment', color: '#FF0090', roles: ['moderator', 'subscriber'] },
     { id: 'kick:3', login: 'bia', name: 'BIA', color: '#36D67B', roles: ['vip'] },
     { id: 'twitch:4', login: 'francis_zamir', name: 'Francis Zamir', color: '#FFB020', roles: ['subscriber', 'founder'] },
@@ -54,7 +54,7 @@
     return {
       id: 'msg_mock_' + n,
       platformMessageId: 'mock-' + n,
-      channel: 'dprtmnt',
+      channel: 'yourchannel',
       user,
       text: fragments.map((f) => f.text).join(''),
       fragments,

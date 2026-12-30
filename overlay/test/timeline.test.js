@@ -16,7 +16,7 @@ const SEC = 1000;
 const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 // The TAKEOVER template that ships with the platform, at the version it ships at.
-const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8')).version };
+const TAKEOVER = { id: 'com.dprtmnt.takeover', version: JSON.parse(readFileSync(new URL('./fixtures/templates/takeover/template.json', import.meta.url), 'utf8')).version };
 // Saturday 17 October 2026 in Toronto (EDT, UTC-4): a club night past midnight.
 const T0 = Date.UTC(2026, 9, 18, 2, 0); // 22:00
 const LINEUP = [

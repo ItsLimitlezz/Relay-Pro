@@ -17,7 +17,7 @@ import { ADMIN, PREFIX, relayPro } from './relay-stand-in.js';
 import { maxShell as relayMaxShell } from './relay-max-shell.js';
 
 const opts = { skip: browserSkip, timeout: 180000 };
-const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.0' };
+const CHAT = { id: 'com.dprtmnt.chat', version: '1.0.1' };
 const ADD = '/api/system/video/overlays';
 const CSRF = 'csrf-of-this-session-0001';
 

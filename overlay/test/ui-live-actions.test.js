@@ -17,13 +17,13 @@ import { fileURLToPath } from 'node:url';
 import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { browserSkip, launchBrowser } from './cdp.js';
-import { defer, memoryLogger, signedIn, tempDir } from './helpers.js';
+import { defer, memoryLogger, signedIn, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
 const OWNER = { username: 'juan', password: 'correct horse battery staple' };
 const SHOW = { date: '2026-10-17', timezone: 'America/Toronto' };
 const opts = { skip: browserSkip, timeout: 180000 };
 // The TAKEOVER template that ships with the platform, at the version it ships at.
-const TAKEOVER_DIR = fileURLToPath(new URL('../templates/takeover/', import.meta.url));
+const TAKEOVER_DIR = fileURLToPath(new URL('./fixtures/templates/takeover/', import.meta.url));
 const MANIFEST = JSON.parse(readFileSync(path.join(TAKEOVER_DIR, 'template.json'), 'utf8'));
 const TAKEOVER = { id: MANIFEST.id, version: MANIFEST.version };
 // Its 1.0.0, as a NAS set up before 1.1.0 keeps it for the overlays pinned to it: without the held
@@ -37,7 +37,7 @@ const CLIP = '/media/med_line/the-line.mp4';
 // browser page at a phone's size.
 async function start(t, { old = false } = {}) {
   const root = tempDir(t);
-  const templateDirs = [];
+  const templateDirs = [FIXTURE_TEMPLATES];
   if (old) {
     const dir = path.join(root, 'templates', 'takeover-1.0.0');
     cpSync(TAKEOVER_DIR, dir, { recursive: true });

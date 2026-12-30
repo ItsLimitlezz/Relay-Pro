@@ -195,7 +195,7 @@ async function newOverlay(ctx, all, preset = {}) {
     intro: `An overlay is a template with your settings, and its own URL for ${obsName()}.`,
     fields: [
       { name: 'template', label: 'Template', type: 'select', value: preset.template || templates[0].id, options: templates.map((t) => ({ value: t.id, label: `${t.name || t.id} (version ${t.latest})` })) },
-      { name: 'slug', label: 'Name', value: preset.slug || '', required: true, placeholder: 'takeover-v', hint: `Lower-case letters, digits and dashes. It is part of the overlay's URL in ${obsName()}.` },
+      { name: 'slug', label: 'Name', value: preset.slug || '', required: true, placeholder: 'friday-chat', hint: `Lower-case letters, digits and dashes. It is part of the overlay's URL in ${obsName()}.` },
     ],
     submitLabel: 'Create overlay',
   });

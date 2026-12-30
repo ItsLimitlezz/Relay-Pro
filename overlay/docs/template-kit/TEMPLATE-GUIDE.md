@@ -76,7 +76,7 @@ my-template/
 | Field | Rules |
 |---|---|
 | `standard` | Always `"skp/1"`. |
-| `id` | Reverse-DNS (`com.yourname.thing`), lowercase, at most 100 characters, never changes for the life of the template. Don't use the bundled ids (`com.dprtmnt.takeover`, `com.dprtmnt.chat`, `com.dprtmnt.alerts`, `com.ctd.text-clock`, `dev.skp.*`). |
+| `id` | Reverse-DNS (`com.yourname.thing`), lowercase, at most 100 characters, never changes for the life of the template. Don't use the bundled ids (`com.dprtmnt.chat`, `com.dprtmnt.alerts`, `com.ctd.text-clock`, `dev.skp.*`). |
 | `version` | Strict SemVer `MAJOR.MINOR.PATCH` (no leading zeros, no `+build`). A given id@version can never be installed with different bytes: bump the version for every change. |
 | `name`, `description` | Shown in the gallery. |
 | `author` | `{ "name", "url"? }`; `url` must be http(s). |
@@ -345,7 +345,7 @@ A message (`chat.message`):
 
 ```json
 {
-  "id": "twitch:9d0a…", "platform": "twitch", "platformMessageId": "9d0a…", "channel": "dprtmnt",
+  "id": "twitch:9d0a…", "platform": "twitch", "platformMessageId": "9d0a…", "channel": "yourchannel",
   "user": { "id": "twitch:144552210", "login": "djfan", "name": "DJFan", "color": "#1E90FF",
             "avatar": null, "roles": ["subscriber", "vip"], "badges": [ { "id": "subscriber/12", "label": "subscriber" } ] },
   "text": "this set is fire Kappa",
@@ -395,7 +395,7 @@ An alert:
 ```json
 { "kind": "subscription", "user": { "id": "twitch:1445", "name": "DJFan", "avatar": "https://…" },
   "amount": { "unit": "months", "value": 12 }, "tier": "1000",
-  "message": { "text": "a year of DPRTMNT!" }, "gift": null, "platform": "twitch" }
+  "message": { "text": "a year of streams!" }, "gift": null, "platform": "twitch" }
 ```
 
 | `kind` | `amount.unit` |

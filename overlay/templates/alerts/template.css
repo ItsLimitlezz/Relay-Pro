@@ -1,4 +1,4 @@
-/* D/PRTMNT alerts. The canvas is the whole frame: 1920 x 1080, or 1080 x 1920 (?canvas=v). The
+/* Alerts. The canvas is the whole frame: 1920 x 1080, or 1080 x 1920 (?canvas=v). The
    platform's queue shows one alert at a time and times it; this only draws it. */
 :root { --accent: #16e0ff; }
 html, body { margin: 0; background: transparent; overflow: hidden; }

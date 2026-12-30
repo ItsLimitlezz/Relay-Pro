@@ -11,6 +11,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -20,6 +21,8 @@ import { launchBrowser } from '../test/cdp.js';
 import { fakeConnector } from '../test/fixtures/connectors/fake.js';
 import { startFakeMultistream } from '../test/fixtures/fake-multistream.mjs';
 
+// TAKEOVER doesn't come with the platform: it is kept with the tests, so this needs a checkout.
+const TEMPLATES = fileURLToPath(new URL('../test/fixtures/templates/', import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { phone: { type: 'boolean' }, shots: { type: 'string' }, wait: { type: 'string', default: '1500' } } });
 const routes = positionals.length ? positionals : ['/live', '/live?show=<show>', '/live?show=<show>&overlay=takeover', '/live?overlay=solo', '/overlays', '/overlays/takeover', '/overlays/solo?tab=settings', '/overlays/solo?tab=scenes', '/templates', '/templates/com.dprtmnt.takeover', '/shows', '/shows/<show>?tab=details', '/connections', '/connections/new/ctd-multistream', '/connections/<fake>', '/connections/<paired>', '/connections/<every>', '/media', '/settings', '/settings/integrations'];
 
@@ -28,7 +31,7 @@ const root = mkdtempSync(path.join(tmpdir(), 'skp-ui-'));
 const config = loadConfig({ argv: ['--port', '0', '--data-dir', path.join(root, 'data'), '--config-dir', path.join(root, 'config'), '--exposure', 'lan', '--host', '127.0.0.1', '--hosts', '192.168.1.50:4850'], env: {} });
 // The built-in connectors, and a test one signed in by a device code (no service behind it: its
 // sign-in shows as needed), so the Connections pages have something on them.
-const platform = await startPlatform(config, { log: createLogger({ level: 'error' }), connectors: { defs: [...BUILTIN, fakeConnector({ name: 'Test service', auth: 'device-code' }).def] } });
+const platform = await startPlatform(config, { templateDirs: [TEMPLATES], log: createLogger({ level: 'error' }), connectors: { defs: [...BUILTIN, fakeConnector({ name: 'Test service', auth: 'device-code' }).def] } });
 const OWNER = { username: 'demo', password: 'stream-kit-demo-night' };
 await platform.auth.createOwner({ code: platform.auth.setupCode, ...OWNER }, { ip: '127.0.0.1' });
 
