@@ -5,7 +5,8 @@
 <h1 align="center">The CTD Overlay guide</h1>
 
 <p align="center">How it all fits together, from first start to show night.<br>
-For exact settings and fixes, see <a href="RUNNING.md">RUNNING.md</a>.</p>
+For exact settings and fixes, see <a href="RUNNING.md">RUNNING.md</a>.<br>
+Using Relay Pro or Relay Max? Read <a href="../../docs/relay-pro/OVERLAYS.md">the overlays guide</a> instead.</p>
 
 ---
 
