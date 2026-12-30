@@ -45,6 +45,9 @@
 // plan not yet applied can be replaced whole, or applied by hand before its day (v0's "Load now");
 // one the show couldn't take (a lineup too large to send) is refused when saved, and by hand.
 //
+// A show that repeats (repeatDays, 09 §9.6) moves to its next night by itself once its night is
+// over and it is off air, and leaves that night's finished cues behind (nextNight, clearCues).
+//
 // The saved DJs (djs.js), then the acts of every lineup, the shows' and their plans', are the names a
 // lineup is offered (v0's roster), worked out on each read.
 import { newId } from '../ids.js';
@@ -53,13 +56,14 @@ import { jsonBytes, SAVED_BYTES, validateSettings } from '../templates/settings.
 import { actName } from './djs.js';
 import { DEFAULT_RECIPE } from './recipe.js';
 import { ShowError } from './registry.js';
-import { isDate, isTime, nightBoundary, resolveTime, showDay } from './time.js';
+import { isDate, isTime, nextRepeat, nightBoundary, resolveTime, showDay } from './time.js';
 
 export const TICK_MS = 1000;
 export const GRACE_MS = 5 * 60 * 1000;
 export const RECONNECT_MS = 5000; // overlay pages retry every 0.7 s while the server is down
 export const PLAN_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 export { DEFAULT_RECIPE };
+const REPEAT_CHECK_MS = 10 * 1000; // how often shows that repeat are looked at
 export const MAX_CUES = 2000;
 const MAX_STEPS = 20;
 const LAST_SLOT_MS = 2 * 60 * 60 * 1000; // now-playing for the last act runs this long at most
@@ -100,6 +104,7 @@ export function createTimeline({ store, shows, overlays, media, connectors, djs,
   const stepTimers = new Map(); // cue id → Set of timers for the later steps of its sequence
   let ticker = null;
   let lastPrune = 0;
+  let lastRepeat = 0;
   let startedAt = -Infinity;
   const heldAtStart = new Set(); // armed cues that fell due while the platform was down
   let resume = null; // the timer that goes on with sequences a stop cut short
@@ -729,6 +734,75 @@ export function createTimeline({ store, shows, overlays, media, connectors, djs,
     return cuesOf(show.id).filter((c) => !c.data.removed).sort(inOrder).map(view);
   }
 
+  // Whether a sequence is still playing, or goes on after a restart (runSteps' grace).
+  const playing = ({ id, data: d }) => stepTimers.has(id) || (d.status === 'fired' && d.action.type === 'sequence'
+    && (d.stepsDone || 0) < d.action.steps.length && d.firedAt + d.action.steps.at(-1).offsetMs + GRACE_MS > now());
+
+  // An old cue: it is finished and won't come again. That is a past night's generated cue (the
+  // show's own night's too, once that night is over) and a cue at an instant that has passed. A
+  // hand-made cue at a time of the show is never old: it comes again on the show's next night.
+  // Tonight's stay while it lasts: a rebuild within the grace window would make them again.
+  function isOld(doc, show, t) {
+    const d = doc.data;
+    if (d.status === 'armed' && !d.removed) return false;
+    if (d.at > t || playing(doc)) return false;
+    if (!d.generated) return !d.time;
+    return d.night !== show.date || (showDay(show.date, show).end <= t && d.at + GRACE_MS < t);
+  }
+
+  function dropOld(show) {
+    const old = cuesOf(show.id).filter((c) => isOld(c, show, now()));
+    for (const c of old) drop(c.id);
+    return old.filter((c) => !c.data.removed).length;
+  }
+
+  // POST /shows/{id}/cues/clear: "old" (isOld), or "all": every cue, those still to come too, and
+  // the show no longer builds from its lineup (it would make them again). → { cleared }
+  function clearCues(showRef, which, { actor = 'operator' } = {}) {
+    const show = shows.get(showRef);
+    if (which !== 'old' && which !== 'all') bad('"which" is "old" (finished cues that won\'t come again) or "all" (every cue).');
+    let cleared;
+    if (which === 'old') cleared = dropOld(show);
+    else {
+      const every = cuesOf(show.id);
+      cleared = every.filter((c) => !c.data.removed).length;
+      shows.setRecipe(show.id, null); // first, so nothing is built again
+      for (const c of every) drop(c.id);
+    }
+    log.info('cues cleared', { show: show.id, which, cues: cleared, actor });
+    record('cue.clear', { actor, target: show.id, show: show.id, which, cues: cleared });
+    return { cleared };
+  }
+
+  // ---- a show that repeats (09 §9.6) -----------------------------------------------------------
+  // Its night over, a show that repeats moves to its next one: the same lineup and settings, REC
+  // and who's on back to before the show, its old cues cleared. Never while it is live: it moves
+  // once REC ends. → the show as it is now, when it moved.
+  function nextNight(showRef) {
+    const show = shows.get(showRef);
+    const t = now();
+    if (!show.repeatDays?.length || show.live || showDay(show.date, show).end > t) return undefined;
+    // The go-live as planned, where finding its stream had moved it for that one night.
+    const found = show.foundStream;
+    const goLive = show.plannedGoLive || (found && !found.goLiveKept ? null : show.goLive ?? null);
+    const date = nextRepeat(show.date, show.repeatDays, { timezone: show.timezone, dayBoundary: nightBoundary(goLive || undefined), now: t });
+    if (!date) return undefined;
+    if (show.recStartedAt !== undefined) shows.rec(show.id, 'reset');
+    if (show.currentSlot !== undefined || show.nobodyOn) shows.setSlot(show.id, null, { cleared: true });
+    const next = shows.update(show.id, { date, goLive });
+    const cleared = dropOld(next);
+    log.info('a repeating show moved to its next night', { show: show.id, from: show.date, date, cuesCleared: cleared });
+    record('show.repeat', { actor: 'platform', target: show.name, show: show.id, from: show.date, date, cues: cleared });
+    return shows.get(show.id);
+  }
+
+  function repeatAll() {
+    lastRepeat = now();
+    for (const s of shows.list()) {
+      try { nextNight(s.id); } catch (err) { log.error('a repeating show could not move to its next night', { show: s.id, err }); }
+    }
+  }
+
   // ---- planned shows (09 §9.6) ---------------------------------------------------------------
   const PLAN_FIELDS = ['goLive', 'dayBoundary', 'lineup'];
   // When a plan's day starts and ends: in the show's zone as it is now, with the day boundary its
@@ -1014,6 +1088,8 @@ export function createTimeline({ store, shows, overlays, media, connectors, djs,
     remove,
     override,
     rearmAll,
+    clear: clearCues,
+    nextNight,
     actOn,
     build,
     plans: { list: listPlans, get: (showRef, planId) => planView(planOf(showRef, planId).doc), add: addPlan, replace: replacePlan, apply: applyPlan, remove: removePlan },
@@ -1029,6 +1105,7 @@ export function createTimeline({ store, shows, overlays, media, connectors, djs,
       for (const [id, c] of armed) if (c.at < startedAt) heldAtStart.add(id);
       prune();
       armPlans();
+      repeatAll();
       resume = timers.setTimeout(() => {
         resume = null;
         if (stopped) return;
@@ -1041,6 +1118,7 @@ export function createTimeline({ store, shows, overlays, media, connectors, djs,
       tick();
       ticker = timers.setInterval(() => {
         tick();
+        if (now() - lastRepeat >= REPEAT_CHECK_MS) repeatAll();
         if (now() - lastPrune >= 60 * 60 * 1000) prune();
       }, TICK_MS);
       ticker?.unref?.();

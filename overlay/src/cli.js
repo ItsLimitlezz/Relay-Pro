@@ -85,6 +85,8 @@ These drive the running platform (start it first):
         [--rec-follows-relay on|off]      REC from 0:00 when its CTD Relay profile goes live
         [--finds-stream on|off]           when CTD Relay goes live near its go-live, the show
                                           starts (on for a new show)
+        [--repeat <fri,sat|none>]         the weekdays it repeats on: it moves to its next night
+                                          by itself once a night is over
   show edit <show> [any of the above]     change a show (a lineup edit shows at once)
   show delete <show>
   show take <show> <scene> [--transition fade|cut]   take a scene on every member
@@ -99,6 +101,8 @@ These drive the running platform (start it first):
         --scene <id> [--transition ...] | --action <name> [--args <json>] | --slot <n>
         | --play <media id> | --stop | --cue <cue.json>
   show cue fire|skip|rearm|delete <show> <cue>       fire now, skip, arm again, or remove
+  show clear <show> [--all]               delete old cues (finished, not coming again); --all:
+                                          every cue, and it stops building from the lineup
   show plans <show>                       the show's planned dates
   show plan add <show> --date <YYYY-MM-DD> [--go-live HH:MM]
         [--lineup <file.json>] [--settings <file.json>]   becomes the show at that day's start
@@ -134,7 +138,7 @@ Options: --json (machine-readable output), and the server's own --data-dir, --co
 work too).`;
 
 const CONFIG_FLAGS = ['data-dir', 'config-dir', 'store', 'log-level', 'port'];
-const SHOW_FLAGS = ['from', 'overlays', 'date', 'timezone', 'go-live', 'day-boundary', 'lineup', 'rec-follows-relay', 'finds-stream', 'transition', 'args', 'at', 'scene', 'action', 'slot', 'play', 'cue', 'label', 'recipe', 'settings'];
+const SHOW_FLAGS = ['from', 'overlays', 'date', 'timezone', 'go-live', 'day-boundary', 'lineup', 'rec-follows-relay', 'finds-stream', 'repeat', 'transition', 'args', 'at', 'scene', 'action', 'slot', 'play', 'cue', 'label', 'recipe', 'settings'];
 const NOTE = 'Templates are code: they run in OBS and in the admin UI\'s previews, and see the data their manifest declares.';
 
 // fetch and lookup: test hooks for what template sources download with and resolve names with;
@@ -699,6 +703,14 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         return 0;
       }
 
+      case 'show clear': {
+        if (rest.length !== 1) return usage('show clear takes <show>, and --all for every cue');
+        const r = await platform('POST', `/shows/${encodeURIComponent(rest[0])}/cues/clear`, { which: opts.all ? 'all' : 'old' });
+        if (opts.json) json(r);
+        else out(`deleted ${r.cleared} cue${r.cleared === 1 ? '' : 's'}`);
+        return 0;
+      }
+
       case 'show cue': {
         const [op, ref, cueId, ...extra] = rest;
         if (op === 'add') {
@@ -1105,6 +1117,7 @@ function showInput(opts) {
     if (!['on', 'off'].includes(opts['finds-stream'])) throw new PlatformError('--finds-stream is on or off.', 'usage', 64);
     input.findsStream = opts['finds-stream'] === 'on';
   }
+  if (opts.repeat !== undefined) input.repeatDays = opts.repeat === 'none' ? null : opts.repeat.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   return input;
 }
 

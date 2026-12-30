@@ -111,6 +111,22 @@ function toggle(text, checked, { disabled, onChange } = {}) {
   return el;
 }
 
+// The weekdays a show repeats on (09 §9.6, repeatDays), Monday first, and those in words.
+const REPEAT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const repeatDayName = (d) => weekdayName(addDays('2026-10-19', REPEAT_DAYS.indexOf(d))); // 2026-10-19: a Monday
+const repeatWords = (days) => {
+  if (!days?.length) return '';
+  return days.length === 7 ? 'every day' : `every ${andList(REPEAT_DAYS.filter((d) => days.includes(d)).map(repeatDayName))}`;
+};
+function repeatPicker(days, { disabled } = {}) {
+  const items = REPEAT_DAYS.map((d) => ({ d, el: toggle(repeatDayName(d), (days || []).includes(d), { disabled }) }));
+  const el = h('fieldset',
+    h('legend', 'Repeats every week on'),
+    h('p.small.muted', 'For a recurring show. Once its night is over and it is off air, it moves to its next one by itself, with the same lineup and settings, and clears the old cues. Pick no day for a one-time show.'),
+    h('div.row', items.map((i) => i.el)));
+  return { el, values: () => items.filter((i) => i.el.input.checked).map((i) => i.d) };
+}
+
 // The overlays a show has, as toggles. An overlay is in one show at most (01 §1.3): one in
 // another show can't be picked here. values() are the overlays' ids: a name can change elsewhere
 // (a rename doesn't change the show's ETag), an id can't. An overlay known only by name (the list
@@ -323,7 +339,7 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
 }
 
 // The show's fields the Details tab edits, for comparing what changed.
-const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.goLive || null, Boolean(show?.recFollowsRelay), Boolean(show?.findsStream), [...(show?.overlays || [])].sort()]);
+const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.goLive || null, Boolean(show?.recFollowsRelay), Boolean(show?.findsStream), [...(show?.repeatDays || [])].sort(), [...(show?.overlays || [])].sort()]);
 
 // Everything the page lists, read defensively: a list that fails to load is an empty one.
 async function loadAll(path) {
@@ -519,7 +535,7 @@ function showCard(s) {
       h('strong', dateLabel(s.date)),
       s.goLiveAt ? ` · goes live ${clock(s.goLiveAt, s.timezone)}${zoneNote(s.timezone)}` : ' · no go-live time',
       h('br'),
-      h('span.small.muted', `${plural(acts, 'act')} in the lineup`)),
+      h('span.small.muted', `${plural(acts, 'act')} in the lineup${s.repeatDays?.length ? ` · repeats ${repeatWords(s.repeatDays)}` : ''}`)),
     members.length
       ? h('div.chips', { 'aria-label': 'Overlays in this show' }, members.map((m) => h('span.chip', m)))
       : h('p.small.muted', 'No overlays yet.'),
@@ -538,12 +554,14 @@ async function newShow(ctx, { loose = [] } = {}) {
   const name = h('input', { type: 'text', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'Saturday TAKEOVER' });
   const { date, tz, dateEl, tzEl } = newNight();
   const goLive = timeInput();
+  const repeats = repeatPicker();
   const picker = overlayPicker(overlays, { members: picked.map((o) => o.id) });
   const body = h('div',
     field('Name', name, { hint: 'What you call the night.' }),
     dateEl,
     tzEl,
     field('Goes live at', goLive, { hint: 'When the countdown ends and the show goes on air. Optional.' }),
+    repeats.el,
     picker.el);
   const created = await formDialog({
     title: 'New show',
@@ -557,6 +575,7 @@ async function newShow(ctx, { loose = [] } = {}) {
       checkTime(goLive, 'The go-live time');
       return api.post('/api/v1/shows', {
         name: name.value.trim(),
+        ...(repeats.values().length ? { repeatDays: repeats.values() } : {}),
         overlays: picker.values(),
         date: date.value,
         timezone: tz.value.trim(),
@@ -631,9 +650,9 @@ export async function detail(view, ctx) {
     // A night that has passed (and isn't on air past its day): the countdown and set times are
     // that night's, which a weekly show left as it was shows without a word.
     const tonight = showDayNow(tz(), show.dayBoundary);
-    const passed = !show.live && DATE.test(show.date || '') && show.date < tonight;
+    const passed = !show.live && !show.repeatDays?.length && DATE.test(show.date || '') && show.date < tonight;
     // Redrawn only when what it shows changed, and never under its open menu.
-    const key = JSON.stringify([show.name, show.live, show.date, show.goLiveAt, show.timezone, members, acts, passed && tonight]);
+    const key = JSON.stringify([show.name, show.live, show.date, show.goLiveAt, show.timezone, members, acts, show.repeatDays, passed && tonight]);
     if (key === headKey || head.querySelector('details.menu[open]')) return;
     headKey = key;
     ctx.setTitle(show.name);
@@ -647,7 +666,8 @@ export async function detail(view, ctx) {
         airBadge(show),
         h('span', dateLabel(show.date, true)),
         h('span.muted', show.goLiveAt ? `goes live ${clock(show.goLiveAt, tz())}${zoneNote(tz())}` : 'no go-live time'),
-        h('span.muted', `· ${plural(acts, 'act')}`)),
+        h('span.muted', `· ${plural(acts, 'act')}`),
+        show.repeatDays?.length ? h('span.muted', `· repeats ${repeatWords(show.repeatDays)}`) : null),
       members.length
         ? h('div.chips', { 'aria-label': 'Overlays in this show' }, members.map((m) => h('a.chip', { href: `#/overlays/${api.seg(m)}` }, m)))
         : notice('This show has no overlays yet: pick them under Details, so its scenes, lineup and timeline reach the stream.', 'warn'),
@@ -655,13 +675,13 @@ export async function detail(view, ctx) {
   }
 
   // The show's night has passed: one tap moves it to its next night on the same weekday (an edit,
-  // with If-Match); plans do it by themselves.
+  // with If-Match); plans, and a show that repeats, do it by themselves.
   function passedNotice(tonight) {
     const next = onWeekday(tonight, show.date);
     const move = canWrite ? h('button.btn.small', { type: 'button', onclick: (e) => run(e.currentTarget, () => moveTo(next)) }, `Move it to ${dateLabel(next)}`) : null;
     return notice([
       `Its night, ${dateLabel(show.date, true)}, has passed: the countdown and set times are still that night's. `,
-      canWrite ? `Move it to its next ${weekdayName(show.date)}, or plan the coming nights under Plans.` : 'An operator moves it to its next night under Details.',
+      canWrite ? `Move it to its next ${weekdayName(show.date)}, plan the coming nights under Plans, or pick the days it repeats on under Details.` : 'An operator moves it to its next night under Details.',
       move ? h('div.row', move) : null,
     ], 'warn');
   }
@@ -744,6 +764,7 @@ export async function detail(view, ctx) {
     const recRelay = toggle(`REC starts when ${relayName()} goes live`, v.recFollowsRelay ?? Boolean(formShow.recFollowsRelay), { disabled, onChange: () => { /* saved with the details */ } });
     // Finds its stream (09 §9.1): CTD Relay going live near the go-live starts the show.
     const finds = toggle(`Find its stream: when ${relayName()} goes live near the go-live, start this show`, v.findsStream ?? Boolean(formShow.findsStream), { disabled, onChange: () => { /* saved with the details */ } });
+    const repeats = repeatPicker(v.repeatDays ?? formShow.repeatDays, { disabled });
     // The overlays: those that failed to load are the show's own, by name.
     const known = overlays.length ? overlays : (formShow.members || []).map((slug) => ({ slug, show: formShow.name }));
     const serverMembers = [...(formShow.overlays || []), ...(formShow.members || [])];
@@ -757,8 +778,8 @@ export async function detail(view, ctx) {
     goLive.addEventListener('input', () => dateEl.refresh());
     const save = h('button.btn.primary', { type: 'button' }, 'Save details');
     // What the form has, and what the show it was made from has: different is unsaved.
-    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, overlays: [...picker.values()].sort() });
-    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, goLive: formShow.goLive || '', recFollowsRelay: Boolean(formShow.recFollowsRelay), findsStream: Boolean(formShow.findsStream), overlays: [...initialMembers].sort() });
+    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, repeatDays: repeats.values().sort(), overlays: [...picker.values()].sort() });
+    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, goLive: formShow.goLive || '', recFollowsRelay: Boolean(formShow.recFollowsRelay), findsStream: Boolean(formShow.findsStream), repeatDays: [...(formShow.repeatDays || [])].sort(), overlays: [...initialMembers].sort() });
     unsaved = () => (!disabled && JSON.stringify(values()) !== saved ? 'Your changes to the details are lost; the show stays as it was saved.' : '');
     // The show moved to another night (or changed elsewhere): edits made on details that are as
     // they were, the date aside, stay (on the new date, unless it was changed here); otherwise
@@ -783,6 +804,8 @@ export async function detail(view, ctx) {
       if ((goLive.value || null) !== (formShow.goLive || null)) patch.goLive = goLive.value || null;
       if (recRelay.input.checked !== Boolean(formShow.recFollowsRelay)) patch.recFollowsRelay = recRelay.input.checked;
       if (finds.input.checked !== Boolean(formShow.findsStream)) patch.findsStream = finds.input.checked;
+      const days = repeats.values();
+      if ([...days].sort().join() !== [...(formShow.repeatDays || [])].sort().join()) patch.repeatDays = days.length ? days : null;
       const members = picker.values();
       if ([...members].sort().join('\n') !== [...initialMembers].sort().join('\n')) patch.overlays = members;
       if (!Object.keys(patch).length) {
@@ -803,11 +826,11 @@ export async function detail(view, ctx) {
         toast(same
           ? 'The show was edited since you opened it, but not these details. Your changes are still here: save again.'
           : 'These details changed since you opened them: this is the latest. Make your change again.', { kind: 'error', ms: 10000 });
-        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, overlays: picker.values() } : undefined);
+        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, repeatDays: repeats.values(), overlays: picker.values() } : undefined);
         return;
       }
       readAt = Date.now();
-      const words = { name: 'name', date: 'date', timezone: 'time zone', goLive: 'go-live time', recFollowsRelay: 'REC setting', findsStream: 'Find its stream setting', overlays: 'overlays' };
+      const words = { name: 'name', date: 'date', timezone: 'time zone', goLive: 'go-live time', recFollowsRelay: 'REC setting', findsStream: 'Find its stream setting', repeatDays: 'repeat days', overlays: 'overlays' };
       toast(`Saved the show's ${andList(Object.keys(patch).map((k) => words[k]))}.`);
       drawHead();
       // The details as saved, at once (nothing is left to lose by leaving); then with the overlays
@@ -848,6 +871,7 @@ export async function detail(view, ctx) {
         dateEl,
         field('Time zone', zone, { hint: 'Where the show happens. Every time of the show is in this zone, wherever your phone is.' }),
         goLiveField),
+      repeats.el,
       h('div.field', finds, h('span.hint', `When a ${relayName()} profile goes live within 90 minutes of the go-live (or the one profile this show is fed by goes live tonight), the go-live moves to when the stream started, REC starts from 0:00 and the countdown ends. The set times stay as typed. Live says so, with Undo for 10 minutes.`)),
       h('div.field', recRelay, h('span.hint', `REC goes back to 0:00 and starts the moment the show's ${relayName()} profile goes live, with nobody pressing Start. A reset by hand still works. Set Fed by to this show's profile, so another stream going live doesn't restart it.`)),
       early,
@@ -1341,6 +1365,31 @@ export async function detail(view, ctx) {
       reload();
     }
 
+    // Old cues (finished, and not coming again: timeline.js isOld), or every cue: the server says
+    // which are old, so what is answered is what was cleared.
+    async function clearCues(which) {
+      const all = which === 'all';
+      const ok = await confirm(all ? {
+        title: `Delete all ${plural(cues.length, 'cue')}?`,
+        consequence: `The timeline is emptied: cues still to come don't fire, and ones you added yourself are gone too.${show.recipe ? ' It also stops building from the lineup, until you press Build from lineup.' : ''} The lineup stays.`,
+        confirmLabel: 'Delete all cues',
+      } : {
+        title: 'Clear old cues?',
+        consequence: 'Cues from past nights that are done, missed or skipped are deleted. Cues still to come stay, and so do ones you added at a time of the show: they come again on its next night.',
+        confirmLabel: 'Clear old cues',
+      });
+      if (!ok) return;
+      try {
+        const { cleared } = await api.post(`${base()}/cues/clear`, { which });
+        toast(cleared ? `${all ? 'Deleted' : 'Cleared'} ${plural(cleared, all ? 'cue' : 'old cue')}.` : all ? 'There were no cues to delete.' : 'There are no old cues to clear.');
+        if (all) await fresh(true).catch(() => {});
+      } catch (err) {
+        toast(err);
+      }
+      drawRecipe();
+      reload();
+    }
+
     function drawRecipe() {
       recipeEl.textContent = recipeWords(show.recipe);
       const items = [];
@@ -1349,7 +1398,9 @@ export async function detail(view, ctx) {
       if (canWrite) items.push(addBtn, buildBtn);
       const more = [
         canControl ? { label: 'Re-arm all cues still to come', onSelect: rearmAll } : null,
+        canWrite ? { label: 'Clear old cues', onSelect: () => clearCues('old') } : null,
         canWrite && show.recipe ? { label: 'Stop building from the lineup', danger: true, onSelect: stopBuilding } : null,
+        canWrite ? { label: 'Delete all cues', danger: true, onSelect: () => clearCues('all') } : null,
       ].filter(Boolean);
       if (more.length) items.push(menu('More', more, { ariaLabel: 'More for the timeline' }));
       mount(actions, items);

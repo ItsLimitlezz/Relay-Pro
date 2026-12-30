@@ -118,6 +118,8 @@ const STUDIO_ACTIONS: Readonly<Record<string, string>> = {
   'plan.apply': 'Used a planned date for a show',
   'cue.rearm-all': "Re-armed a show's cues",
   'cue.skip-passed': 'Skipped cues for acts already played',
+  'cue.clear': "Cleared a show's cues",
+  'show.repeat': 'Moved a repeating show to its next night',
 };
 const STUDIO_REASONS: Readonly<Record<string, string>> = { password: 'wrong password', code: 'wrong code' };
 // A target is shown by name; an internal id ("ses_01J…") says nothing to a person.

@@ -32,7 +32,7 @@ import { newId } from '../ids.js';
 import { cleanFollowObs } from '../obs/mapping.js';
 import { ConflictError } from '../store/index.js';
 import { DEFAULT_RECIPE } from './recipe.js';
-import { isDate, isTime, isTimezone, nightBoundary, resolveTime, wallClock } from './time.js';
+import { isDate, isTime, isTimezone, nightBoundary, resolveTime, wallClock, WEEKDAYS } from './time.js';
 import { relayName } from '../product.js';
 
 export const TRIGGER_LEAD_MS = 250;
@@ -282,6 +282,12 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
       if (typeof input.findsStream !== 'boolean') bad(`"findsStream" is true (when ${relayName()} goes live near the go-live, the show starts) or false.`);
       out.findsStream = input.findsStream;
     } else if (!partial) out.findsStream = true;
+    // The weekdays the show repeats on (09 §9.6; the timeline moves it to its next night). None: null.
+    if (input.repeatDays !== undefined) {
+      const days = input.repeatDays;
+      if (days !== null && (!Array.isArray(days) || days.some((d) => !WEEKDAYS.includes(d)))) bad(`"repeatDays" is a list of weekdays (${WEEKDAYS.join(', ')}), or null for a show that doesn't repeat.`);
+      out.repeatDays = days?.length ? WEEKDAYS.filter((d) => days.includes(d)) : null;
+    }
     return out;
   }
 
@@ -339,6 +345,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const data = clean(input || {});
     checkPublishable(data);
     if (data.followObs === null) delete data.followObs;
+    if (data.repeatDays === null) delete data.repeatDays;
     const t = now();
     const doc = store.put('shows', newId('show'), { ...data, ...startScene(data, t), actor, createdAt: new Date(t).toISOString(), editRev: 1 }, { ifRev: 0 });
     publish(doc);
@@ -363,6 +370,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     }
     next.dayBoundary = dayOf(next);
     if (next.followObs === null) delete next.followObs;
+    if (next.repeatDays === null) delete next.repeatDays;
     // Who's on follows the act through a lineup edit (an act added above it moves its position),
     // and is cleared if the act is gone.
     if (data.lineup && Number.isInteger(doc.data.currentSlot)) {

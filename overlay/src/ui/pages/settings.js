@@ -101,6 +101,7 @@ const ACTIONS = {
   'import.v0.plan.add': 'Imported a v0 planned date', 'import.v0.connection.keep': 'Kept v0 credentials for a connection',
   'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': () => `Started REC: ${relayName()} went live`, 'show.found-stream': () => `A show found its stream: ${relayName()} went live near its go-live`, 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
   'cue.rearm-all': 'Re-armed a show\'s cues', 'cue.skip-passed': 'Skipped cues for acts already played',
+  'cue.clear': 'Cleared a show\'s cues', 'show.repeat': 'Moved a repeating show to its next night',
 };
 const REASONS = { password: 'wrong password', code: 'wrong code' };
 // What the audit log can be narrowed to: the server matches a whole action or its first part

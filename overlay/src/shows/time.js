@@ -10,6 +10,8 @@
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DAY = 24 * 60 * 60 * 1000;
+// The days a show can repeat on, as a date's UTC weekday counts them.
+export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 export const isTime = (s) => typeof s === 'string' && TIME.test(s);
 // A real calendar date, from 1970 to 2999 (a show's next day must still be a date).
@@ -86,6 +88,21 @@ export function resolveTime(date, time, { timezone, dayBoundary = '12:00' }) {
 export function wallClock(t, timezone) {
   const d = new Date(Math.floor(t / 1000) * 1000 + offsetAt(timezone, t));
   return { date: d.toISOString().slice(0, 10), time: hhmm(d.getUTCHours() * 60 + d.getUTCMinutes()) };
+}
+
+// The first date after `date` on one of `days` (WEEKDAYS), whose show day isn't over at `now`:
+// a repeating show's next night (09 §9.6). undefined past the last date there is.
+export function nextRepeat(date, days, { timezone, dayBoundary, now }) {
+  if (!days?.length) return undefined;
+  // From two days before today (every zone and boundary covered): nights long gone aren't walked.
+  const from = Math.max(Date.parse(`${date}T00:00:00Z`) + DAY, Math.floor(now / DAY) * DAY - 2 * DAY);
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(from + i * DAY);
+    const next = d.toISOString().slice(0, 10);
+    if (!isDate(next)) return undefined;
+    if (days.includes(WEEKDAYS[d.getUTCDay()]) && showDay(next, { timezone, dayBoundary }).end > now) return next;
+  }
+  return undefined;
 }
 
 // A show's calendar day as it begins (its day boundary) and ends (the next day's boundary), as

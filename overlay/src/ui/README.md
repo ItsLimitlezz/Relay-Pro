@@ -459,7 +459,9 @@ edited in its tab, not a dialog (a lineup is too long for one): its date (`dateF
 its If-Match; "Make it the show now" (`POST …/plans/<id>/apply`) in its menu, disabled while the
 show is live. The timeline: Build from lineup (the recipe in a `formDialog`), Add a cue (a card's act, and
 "Put them on as it shows", a `sequence` of `show.slot` and the card, 09 §9.3), and "Re-arm all cues
-still to come" (`POST …/cues/rearm`) in its menu, behind a confirmation that says how many.
+still to come" (`POST …/cues/rearm`) in its menu, behind a confirmation that says how many;
+"Clear old cues" and "Delete all cues" (`POST …/cues/clear`) are there too, each confirmed. Details has the
+weekdays the show repeats on (`repeatDays`): the server moves it to its next night.
 
 ## An overlay that reads a show (show-from-overlay.js)
 
