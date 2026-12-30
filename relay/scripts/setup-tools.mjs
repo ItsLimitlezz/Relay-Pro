@@ -33,14 +33,17 @@ const MEDIAMTX = {
 };
 
 // FFmpeg 8.1.3 static GPL builds. BtbN keeps month-end autobuilds long-term (daily ones are pruned),
-// so pin a month-end tag: https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45
+// so pin a month-end tag: https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59
+// Not a newer one yet: from 2026-11-10 on libsrt encrypts the two directions differently (Haivision/srt
+// #3387), and MediaMTX 1.23.0 doesn't, so such a build can't read an encrypted feed from it ("Decryption
+// failed"). `npm run e2e:srt-passphrase` (in CI) says when that works.
 const FFMPEG = {
-  version: 'n8.1.3-1018-g945159fc5b',
-  base: 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45',
+  version: 'n8.1.3-27-g8dca1586f4',
+  base: 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59',
   assets: {
-    'linux-x64': ['ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz', '3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da'],
-    'linux-arm64': ['ffmpeg-n8.1.3-1018-g945159fc5b-linuxarm64-gpl-8.1.tar.xz', 'ecc3b94e08441bbb1d1ed4e1d27c6000d8f8e7069a74661db639b8228fce6fdd'],
-    'win32-x64': ['ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip', '69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264'],
+    'linux-x64': ['ffmpeg-n8.1.3-27-g8dca1586f4-linux64-gpl-8.1.tar.xz', '41e9c565594c390622cf968d82fa4135d9e9a11d06c1515644288cbc844e3380'],
+    'linux-arm64': ['ffmpeg-n8.1.3-27-g8dca1586f4-linuxarm64-gpl-8.1.tar.xz', 'a08c0ee6e1c4e02139344b303002dcc7c37cf125d639f1fbd15dabee40fcb525'],
+    'win32-x64': ['ffmpeg-n8.1.3-27-g8dca1586f4-win64-gpl-8.1.zip', '401dffcf14c301082e1fc03b0bc876b92ea676bfc521fc56e80a1537d137034f'],
   },
 };
 
