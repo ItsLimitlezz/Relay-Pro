@@ -118,7 +118,7 @@ const type = (page, selector, value, nth = 0) => page.eval(`(() => {
 const text = (page, selector = '[data-view]') => page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((e) => e.innerText).join('\\n')`);
 const sideways = (page) => page.eval('document.documentElement.scrollWidth > innerWidth + 1');
 // The open dialog's checkboxes: [label, checked, disabled].
-const boxes = (page) => page.eval('[...document.querySelectorAll("dialog[open] input[type=checkbox]")].map((c) => [(document.querySelector(`label[for="${c.id}"]`) || c.closest("label"))?.textContent.trim(), c.checked, c.disabled])');
+const boxes = (page) => page.eval('[...document.querySelectorAll("dialog[open] input[type=checkbox]")].filter((c) => !c.closest("fieldset")?.querySelector("legend")?.textContent.startsWith("Repeats")).map((c) => [(document.querySelector(`label[for="${c.id}"]`) || c.closest("label"))?.textContent.trim(), c.checked, c.disabled])');
 // Console errors and CSP violations; a refused request's "Failed to load resource" is expected here.
 const problems = (page) => page.problems.filter((p) => !p.startsWith('network:'));
 
@@ -235,7 +235,7 @@ test('the first night: with no show yet, the overlay in no show is named and New
   // The page's own New show picks it too: the one overlay in no show that reads a show.
   await click(page, '[data-view] button', 'New show');
   await page.waitFor('document.querySelector("dialog[open] input[type=date]")', 10000);
-  assert.deepEqual(await page.eval('Object.fromEntries([...document.querySelectorAll("dialog[open] input[type=checkbox]")].map((c) => [c.value, c.checked]))'), { tk: true, count: false });
+  assert.deepEqual(await page.eval('Object.fromEntries([...document.querySelectorAll("dialog[open] fieldset:last-of-type input[type=checkbox]")].map((c) => [c.value, c.checked]))'), { tk: true, count: false });
   await type(page, 'dialog[open] select', ZONE);
   await click(page, 'dialog[open] button', 'Tonight');
   await click(page, 'dialog[open] button', 'Next week'); // a week on: its go-live is still to come
@@ -612,4 +612,37 @@ test('Details: "Find its stream" is on for a new show, saved off with the show',
   assert.equal((await call('GET', `/shows/${id}`)).body.findsStream, false);
   await page.waitFor(`${box}?.checked === false`, 10000);
   assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
+});
+
+test('a show repeats on the days picked under Details; Timeline clears old cues, or all of them', opts, async (t) => {
+  const platform = await start(t);
+  const call = await owner(platform);
+  const made = await call('POST', '/shows', { name: 'Weekly', overlays: [], date: tonight(), timezone: ZONE });
+  const id = made.body.id;
+  const scene = { type: 'media.stop' };
+  await call('POST', `/shows/${id}/cues`, { at: new Date(Date.now() - 86400000).toISOString(), action: scene, label: 'Long gone' });
+  await call('POST', `/shows/${id}/cues`, { at: new Date(Date.now() + 86400000).toISOString(), action: scene, label: 'Still to come' });
+  const page = await openSignedIn(t, platform, `/shows/${id}?tab=details`, { width: 390, height: 844 });
+  await page.waitFor('[...document.querySelectorAll("[data-view] legend")].some((l) => l.textContent === "Repeats every week on")', 10000);
+  assert.equal(await sideways(page), false);
+  for (const day of ['Friday', 'Saturday']) await page.eval(`[...document.querySelectorAll("[data-view] label.btn")].find((l) => l.textContent === "${day}").querySelector("input").click()`);
+  await click(page, '[data-view] button', 'Save details');
+  await page.waitFor('[...document.querySelectorAll(".toast span")].some((s) => s.textContent === "Saved the show\'s repeat days.")', 10000);
+  assert.deepEqual((await call('GET', `/shows/${id}`)).body.repeatDays, ['fri', 'sat']);
+  await page.waitFor('document.querySelector("[data-view]").innerText.includes("repeats every Friday and Saturday")', 10000);
+
+  for (let i = 0; i < 100 && (await call('GET', `/shows/${id}/cues`)).body.items.some((c) => c.label === 'Long gone' && c.status === 'armed'); i++) await sleep(50);
+  await page.eval('document.querySelector("#tab-timeline").click()');
+  await page.waitFor('document.querySelector("[data-view]").innerText.includes("Long gone")', 10000);
+  await choose(page, 'More for the timeline', 'Clear old cues');
+  await page.waitFor('document.querySelector("dialog[open]")', 5000);
+  await click(page, 'dialog[open] button', 'Clear old cues');
+  await page.waitFor('[...document.querySelectorAll(".toast span")].some((s) => s.textContent === "Cleared 1 old cue.")', 10000);
+  await page.waitFor('!document.querySelector("[data-view]").innerText.includes("Long gone")', 10000);
+  await choose(page, 'More for the timeline', 'Delete all cues');
+  await page.waitFor('document.querySelector("dialog[open]")', 5000);
+  await click(page, 'dialog[open] button', 'Delete all cues');
+  await page.waitFor('document.querySelector("[data-view]").innerText.includes("No cues yet")', 10000);
+  assert.deepEqual((await call('GET', `/shows/${id}/cues`)).body.items, []);
+  assert.deepEqual(problems(page), []);
 });

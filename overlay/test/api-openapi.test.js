@@ -295,6 +295,7 @@ test('a tour of every route: each success it answers, the type it answers in, th
   for (const op of ['skip', 'rearm', 'fire']) await call('POST', `/shows/Night/cues/${cue.id}/${op}`, { body: {} });
   await call('POST', '/shows/Night/cues/rearm', { body: {} });
   await call('POST', '/shows/Night/cues/build', { body: {} });
+  await call('POST', '/shows/Night/cues/clear', { body: { which: 'old' } });
   await call('DELETE', `/shows/Night/cues/${cue.id}`);
   const plan = (await call('POST', '/shows/Night/plans', { body: { date: '2026-10-24', goLive: '21:00' } })).body;
   await call('GET', '/shows/Night/plans');

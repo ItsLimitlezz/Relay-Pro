@@ -56,6 +56,12 @@ function fakeClock(start) {
     c.t = until;
   };
   c.to = (ms) => c.advance(ms - c.t);
+  // Days on at once, as a computer that slept: what fell due fires once, not a tick for each second.
+  c.jump = (ms) => {
+    c.t = ms;
+    for (const h of c.pending) if (h.every) h.at = Math.max(h.at, ms);
+    c.advance(SEC);
+  };
   return c;
 }
 
@@ -1200,4 +1206,124 @@ test('a show builds its timeline from its lineup by itself: no Build to press, a
   // Building again by hand starts it again.
   second.timeline.build(show.id);
   assert.equal(acts(show.id, second.timeline).length, 3);
+});
+
+test('clearing cues: "old" takes finished cues that won\'t come again and nothing else; "all" empties the timeline and stops building', async (t) => {
+  const clock = fakeClock(T0);
+  const { platform, timeline, api } = await setup(t, { clock });
+  const show = platform.shows.create(SHOW);
+  const scene = { type: 'show.scene', scene: 'brb' };
+  const weekly = timeline.add(show.id, { at: '22:05', action: scene, label: 'Weekly' });
+  const once = timeline.add(show.id, { at: iso(T0 + 6 * MIN), action: scene, label: 'Once' });
+  const later = timeline.add(show.id, { at: iso(T0 + 30 * 24 * HOUR), action: scene, label: 'Later' });
+  clock.to(Date.UTC(2026, 9, 18, 7, 30)); // 03:30, mid-show
+  const clear = async (which) => api('POST', `/shows/${show.id}/cues/clear`, { which });
+  const before = timeline.list(show.id).length;
+  assert.deepEqual((await clear('old')).body, { cleared: 1 }, 'tonight\'s stay while the night lasts');
+  assert.equal(timeline.list(show.id).length, before - 1);
+  assert.ok(!timeline.list(show.id).some((c) => c.id === once.id));
+  // The next week: last week's generated cues are history, and go; this week's stay.
+  platform.shows.rec(show.id, 'reset');
+  platform.shows.update(show.id, { date: '2026-10-24' });
+  const past = timeline.list(show.id).filter((c) => c.generated && c.status !== 'armed').length;
+  assert.ok(past > 0);
+  assert.deepEqual((await clear('old')).body, { cleared: past });
+  const left = timeline.list(show.id);
+  assert.ok(left.every((c) => c.status === 'armed'));
+  assert.ok(left.some((c) => c.id === weekly.id) && left.some((c) => c.id === later.id) && left.some((c) => c.generated));
+  assert.deepEqual((await clear('old')).body, { cleared: 0 });
+  // The show's own night over, not moved on: cleared, and a lineup edit doesn't bring them back.
+  clock.jump(Date.UTC(2026, 9, 25, 17, 0));
+  await clear('old');
+  platform.shows.update(show.id, { lineup: LINEUP.slice(0, 2) });
+  assert.deepEqual(timeline.list(show.id).map((c) => c.label), ['Weekly', 'Later']);
+  // All: nothing left, and nothing built again by a lineup edit.
+  platform.shows.update(show.id, { date: '2026-10-31' });
+  const all = timeline.list(show.id).length;
+  assert.ok(all > 2);
+  assert.deepEqual((await clear('all')).body, { cleared: all });
+  platform.shows.update(show.id, { lineup: LINEUP });
+  assert.deepEqual(timeline.list(show.id), []);
+  assert.equal((await clear('some')).status, 422);
+  assert.equal((await clear(undefined)).status, 422);
+  assert.equal(platform.audit.list({ action: 'cue' }).items.filter((e) => e.action === 'cue.clear').length, 5);
+});
+
+test('a sequence still playing isn\'t old: clearing leaves its later steps to play', async (t) => {
+  const clock = fakeClock(T0);
+  const { platform, timeline, watch, got } = await setup(t, { clock });
+  const show = platform.shows.create({ ...SHOW, lineup: [] });
+  const card = (name) => ({ type: 'overlay.action', name: 'titleCard', args: { name } });
+  timeline.add(show.id, { at: iso(T0 + MIN), action: { type: 'sequence', steps: [{ offsetMs: 0, action: card('One') }, { offsetMs: 10 * MIN, action: card('Two') }] } });
+  watch('main-h');
+  clock.advance(2 * MIN);
+  assert.deepEqual(timeline.clear(show.id, 'old'), { cleared: 0 });
+  clock.advance(10 * MIN);
+  assert.deepEqual(of(got['main-h'], 'show.trigger').map((e) => e.data.args.name), ['One', 'Two']);
+  assert.deepEqual(timeline.clear(show.id, 'old'), { cleared: 1 });
+});
+
+test('a show that repeats moves to its next night once its night is over and off air, fresh, with its old cues cleared', async (t) => {
+  const clock = fakeClock(T0);
+  const { platform, timeline, api } = await setup(t, { clock });
+  const made = await api('POST', '/shows', { ...SHOW, goLive: '22:30', repeatDays: ['sat', 'thu', 'sat'] });
+  assert.equal(made.status, 201);
+  assert.deepEqual(made.body.repeatDays, ['thu', 'sat']);
+  assert.equal(made.body.date, '2026-10-17', 'its night is on: it stays');
+  const { id } = made.body;
+  const weekly = timeline.add(id, { at: '23:15', action: { type: 'show.scene', scene: 'brb' }, label: 'Weekly' });
+  platform.shows.setSlot(id, 0);
+  // Its stream found late moved the go-live, for that night only.
+  const doc = platform.store.get('shows', id);
+  platform.store.put('shows', id, { ...doc.data, goLive: '22:41', plannedGoLive: '22:30' });
+  platform.shows.rec(id, 'start');
+  const noon = Date.UTC(2026, 9, 18, 16, 0);
+  clock.to(noon - MIN);
+  platform.shows.rec(id, 'start'); // still on air past its day
+  clock.to(noon + HOUR);
+  assert.equal(platform.shows.get(id).date, '2026-10-17', 'never while live');
+  platform.shows.rec(id, 'reset');
+  clock.advance(15 * SEC);
+  const next = platform.shows.get(id);
+  assert.equal(next.date, '2026-10-22', 'the Thursday');
+  assert.equal(next.goLive, '22:30', 'the go-live as planned');
+  assert.equal(next.currentSlot, undefined);
+  assert.equal(next.live, false);
+  assert.equal(next.lineup.length, 3);
+  const cues = timeline.list(id);
+  assert.ok(cues.length > 1 && cues.every((c) => c.status === 'armed'), 'only what is to come');
+  assert.ok(cues.some((c) => c.id === weekly.id && c.at === '2026-10-23T03:15:00.000Z'));
+  assert.equal(platform.audit.list({ action: 'show' }).items.filter((e) => e.action === 'show.repeat').length, 1);
+  // Thursday over: Saturday. Its cues fire again.
+  clock.jump(Date.UTC(2026, 9, 23, 16, 1));
+  platform.shows.rec(id, 'reset');
+  clock.advance(15 * SEC);
+  assert.equal(platform.shows.get(id).date, '2026-10-24');
+  // Turned off, it stays; a wrong day is refused.
+  assert.equal((await api('PATCH', `/shows/${id}`, { repeatDays: ['someday'] })).status, 422);
+  assert.equal((await api('PATCH', `/shows/${id}`, { repeatDays: [] })).body.repeatDays, undefined);
+  clock.jump(Date.UTC(2026, 10, 20, 16, 0));
+  platform.shows.rec(id, 'reset');
+  clock.advance(15 * SEC);
+  assert.equal(platform.shows.get(id).date, '2026-10-24');
+  // Turned on with its night long over: on its next night at once (Friday 20 November, before noon's end).
+  assert.equal((await api('PATCH', `/shows/${id}`, { repeatDays: ['sat'] })).body.date, '2026-11-21');
+});
+
+test('a repeating show catches up after the platform was down for weeks, and a plan between its nights is shown on its date', async (t) => {
+  const dataRoot = tempDir(t);
+  const first = await setup(t, { dataRoot, clock: fakeClock(T0) });
+  const { id } = first.platform.shows.create({ ...SHOW, repeatDays: ['sat'] });
+  await first.platform.stop();
+  const clock = fakeClock(Date.UTC(2026, 10, 9, 17, 0)); // Monday 9 November, noon in Toronto (EST)
+  const { platform, timeline } = await setup(t, { dataRoot, clock, overlays: false });
+  assert.equal(platform.shows.get(id).date, '2026-11-14');
+  assert.ok(timeline.list(id).every((c) => c.status === 'armed'));
+  timeline.plans.add(id, { date: '2026-11-11', goLive: '21:00' });
+  clock.jump(Date.UTC(2026, 10, 11, 17, 1));
+  assert.equal(platform.shows.get(id).date, '2026-11-11');
+  clock.jump(Date.UTC(2026, 10, 12, 17, 0));
+  platform.shows.rec(id, 'reset');
+  clock.advance(15 * SEC);
+  assert.equal(platform.shows.get(id).date, '2026-11-14');
 });

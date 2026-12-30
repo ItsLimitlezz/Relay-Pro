@@ -12,6 +12,12 @@ otherwise. These changes run inside Relay Pro (CTD Relay and CTD Overlay as one 
 repository's `docs/PLAN.md`); standalone CTD Overlay works as before when none of the new settings
 is set.
 
+- **Recurring shows.** A show can repeat every week on the days you pick (New show, or Details). Once a
+  night is over and off air, the show moves to its next night by itself with the same lineup, REC and
+  who's on reset, and the old cues cleared. API `repeatDays`, command line `--repeat fri,sat`.
+- **Old cues can be cleared.** Timeline → More has "Clear old cues" (finished ones that won't come again)
+  and "Delete all cues" (an empty timeline). API `POST /shows/{id}/cues/clear`, command line
+  `skp show clear`.
 - **In Relay Pro, one way to make a chat overlay: the Chat template.** The basic chat overlay is no
   longer listed in Settings. Links to it keep working, and Settings → Overlays has the way to it for an
   admin. In Relay Max, and on CTD Overlay's own address, nothing changes.

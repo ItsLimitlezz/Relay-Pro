@@ -243,6 +243,11 @@ Skipping a sequence that is playing, or deleting it, stops its remaining steps.
   whose time has passed stays as it is (armed, it would be missed, or fire at once within the
   grace window: that one is re-armed by itself), and another night's generated cues stay that
   night's history. It is recorded once, with how many cues it re-armed.
+- **Clearing** (`POST …/cues/clear`, audited as `cue.clear`). `which: "old"` deletes the finished
+  cues that won't come again: a past night's generated cues, the show's own night's once that
+  night is over, and cues at an instant that has passed. A cue still to come, a sequence still
+  playing and a hand-made cue at a time of the show (it moves to the next night) stay.
+  `which: "all"` deletes every cue and stops generating them, until a timeline is built again.
 - **Nothing that happened fires again by itself.** Editing the lineup regenerates generated cues
   (§9.5) while preserving the `fired` / `skipped` status of cues that still exist, so an edit
   mid-show doesn't re-fire what already happened. A generated cue is known by its slot's time and
@@ -309,6 +314,15 @@ log. One the show can't take as it is then is refused (`422`, saying why) and st
 change or apply later; at its day boundary, the same plan changes nothing (no settings, REC or
 who's on) and says why in `error`. An applied plan is history: it is neither replaced nor applied
 again (`409 applied`).
+
+**A show that repeats.** `repeatDays`, a list of weekdays (`sun` … `sat`; `null` or an empty list:
+none), makes a show a weekly one. Once its show day is over and it isn't live, the server moves it
+to the first of those weekdays whose show day isn't over, with no browser open, also at startup
+after a night it was down for. The show keeps its lineup, settings and cues at a time of the show;
+REC and who's on go back to before the show; a go-live that finding its stream had moved (§9.1)
+goes back to the planned one; and its old cues are cleared (§9.4). A live show moves when REC ends.
+Recorded as `show.repeat`. A plan for a date still becomes the show on that date, and the show
+repeats from there, with what the plan changed.
 
 ## 9.7 Follow OBS
 

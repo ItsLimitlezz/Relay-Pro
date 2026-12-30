@@ -3,7 +3,7 @@
 // as ISO 8601 (epoch ms is for live envelopes only, 03 §3.1).
 //
 //   GET    /api/v1/shows                           every show, paged
-//   POST   /api/v1/shows                           { name, overlays, date, timezone, dayBoundary?, goLive?, lineup?, followObs?, recFollowsRelay?, findsStream? }
+//   POST   /api/v1/shows                           { name, overlays, date, timezone, dayBoundary?, goLive?, lineup?, followObs?, recFollowsRelay?, findsStream?, repeatDays? }
 //   GET    /api/v1/shows/:ref                      by id or name
 //   PATCH  /api/v1/shows/:ref                      any of the above (If-Match)
 //   DELETE /api/v1/shows/:ref
@@ -15,6 +15,7 @@
 //   POST   /api/v1/shows/:ref/cues                 { at: "HH:MM" | ISO, action, label? }
 //   POST   /api/v1/shows/:ref/cues/build           { recipe? }: generate cues from the lineup (09 §9.5)
 //   POST   /api/v1/shows/:ref/cues/rearm           re-arm every cue still to come (09 §9.4)
+//   POST   /api/v1/shows/:ref/cues/clear           { which: "old" | "all" }: delete finished cues, or every cue (09 §9.4)
 //   GET    /api/v1/shows/:ref/cues/:cueId
 //   PATCH  /api/v1/shows/:ref/cues/:cueId          { at?, action?, label? } (If-Match)
 //   DELETE /api/v1/shows/:ref/cues/:cueId
@@ -54,7 +55,7 @@ import { relayName } from '../product.js';
 const READ = 'timeline:read';
 const WRITE = 'timeline:write';
 const CONTROL = 'overlays:control';
-const SHOW_FIELDS = ['name', 'overlays', 'date', 'timezone', 'dayBoundary', 'goLive', 'lineup', 'followObs', 'recFollowsRelay', 'findsStream'];
+const SHOW_FIELDS = ['name', 'overlays', 'date', 'timezone', 'dayBoundary', 'goLive', 'lineup', 'followObs', 'recFollowsRelay', 'findsStream', 'repeatDays'];
 const PLAN_BODY = { fields: ['date', 'lineup', 'goLive', 'dayBoundary', 'overlaySettings'] };
 const SHOW_BODY = { fields: SHOW_FIELDS, nested: { followObs: FOLLOW_OBS_FIELDS } };
 const iso = (ms) => (typeof ms === 'number' ? new Date(ms).toISOString() : ms);
@@ -80,12 +81,14 @@ export function showRoutes({ api, shows, djs, timeline, streams, findStream }) {
   };
   // The show with its stream status (not part of its ETag: worked out, like live).
   const answer = (s) => (streams ? { ...showResource(s), stream: streams.ofShow(s) } : showResource(s));
+  // A show made or changed to repeat, its night already over, is on its next one at once (09 §9.6).
+  const onItsNight = (s) => timeline.nextNight(s.id) || s;
   const r = (def) => api.route({ tag, ...def });
   return [
     r({ method: 'GET', path: '/api/v1/shows', scope: READ, summary: 'List shows, each with its stream status (what feeds it, on air or not, viewers)', paged: true, run: ({ url }) => api.paginate(shows.list().map(answer), url) }),
-    r({ method: 'POST', path: '/api/v1/shows', scope: WRITE, summary: 'Create a show', body: SHOW_BODY, status: 201, run: ({ body, who }) => ({ status: 201, body: answer(shows.create(body, { actor: who.label })) }) }),
+    r({ method: 'POST', path: '/api/v1/shows', scope: WRITE, summary: 'Create a show', body: SHOW_BODY, status: 201, run: ({ body, who }) => ({ status: 201, body: answer(onItsNight(shows.create(body, { actor: who.label }))) }) }),
     r({ method: 'GET', path: '/api/v1/shows/:ref', scope: READ, summary: 'A show, by id or name, with its stream status', run: ({ params }) => answer(shows.get(params.ref)) }),
-    r({ method: 'PATCH', path: '/api/v1/shows/:ref', scope: WRITE, summary: 'Change a show', body: SHOW_BODY, resource: showRev, run: ({ params, body, ifRev }) => answer(shows.update(params.ref, body, { ifRev })) }),
+    r({ method: 'PATCH', path: '/api/v1/shows/:ref', scope: WRITE, summary: 'Change a show', body: SHOW_BODY, resource: showRev, run: ({ params, body, ifRev }) => answer(onItsNight(shows.update(params.ref, body, { ifRev }))) }),
     r({ method: 'DELETE', path: '/api/v1/shows/:ref', scope: WRITE, summary: 'Delete a show', resource: showRev, run: ({ params }) => shows.remove(params.ref) }),
     r({ method: 'PUT', path: '/api/v1/shows/:ref/scene', scope: CONTROL, command: true, summary: 'Take a scene on every member', body: { fields: ['scene', 'transition'] }, run: ({ params, body, who }) => answer(shows.take(params.ref, body.scene, { transition: body.transition ?? 'fade', actor: who.label })) }),
     r({ method: 'POST', path: '/api/v1/shows/:ref/triggers/:name', scope: CONTROL, command: true, summary: 'Fire an action on every member that has it', body: { fields: ['args'] }, run: ({ params, body, who }) => {
@@ -111,6 +114,7 @@ export function showRoutes({ api, shows, djs, timeline, streams, findStream }) {
     r({ method: 'POST', path: '/api/v1/shows/:ref/cues', scope: WRITE, summary: 'Add a cue', body: { fields: ['at', 'action', 'label'] }, status: 201, run: ({ params, body, who }) => ({ status: 201, body: timeline.add(params.ref, body, { actor: who.label }) }) }),
     r({ method: 'POST', path: '/api/v1/shows/:ref/cues/build', scope: WRITE, summary: 'Generate cues from the lineup with a recipe', body: { fields: ['recipe'] }, run: ({ params, body }) => ({ items: timeline.build(params.ref, body.recipe) }) }),
     r({ method: 'POST', path: '/api/v1/shows/:ref/cues/rearm', scope: CONTROL, command: true, summary: 'Re-arm every cue still to come that was skipped or fired early (one override, recorded); answers the cues it re-armed', body: { fields: [] }, run: ({ params, who }) => ({ items: timeline.rearmAll(params.ref, { actor: who.label }) }) }),
+    r({ method: 'POST', path: '/api/v1/shows/:ref/cues/clear', scope: WRITE, command: true, summary: 'Delete the show\'s old cues (finished, and not coming again), or all of them (it stops building from the lineup); answers how many', body: { fields: ['which'] }, run: ({ params, body, who }) => timeline.clear(params.ref, body.which, { actor: who.label }) }),
     r({ method: 'GET', path: '/api/v1/shows/:ref/cues/:cueId', scope: READ, summary: 'A cue', run: ({ params }) => timeline.get(params.ref, params.cueId) }),
     r({ method: 'PATCH', path: '/api/v1/shows/:ref/cues/:cueId', scope: WRITE, summary: 'Change a cue', body: { fields: ['at', 'action', 'label'] }, resource: (p) => timeline.get(p.ref, p.cueId), run: ({ params, body }) => timeline.update(params.ref, params.cueId, body) }),
     r({ method: 'DELETE', path: '/api/v1/shows/:ref/cues/:cueId', scope: WRITE, summary: 'Delete a cue', resource: (p) => timeline.get(p.ref, p.cueId), run: ({ params }) => timeline.remove(params.ref, params.cueId) }),

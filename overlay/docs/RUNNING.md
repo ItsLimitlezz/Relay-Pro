@@ -391,8 +391,11 @@ then), or take **Auto** again (it counts from go-live).
    removing an act updates these cues, and nothing that already happened fires again. **Build
    from lineup** changes what it makes (no Event Intro, now playing every 15 minutes…), and **More
    → Stop building from the lineup** turns it off for this show until you build again. **More → Re-arm all cues still
-   to come** brings back cues you skipped or fired early.
-5. **Next week:** **Plans → Plan a date** (**This Saturday** and **Next week**; on a Saturday,
+   to come** brings back cues you skipped or fired early. **More → Clear old cues** removes what is
+   left of past nights, and **More → Delete all cues** empties the timeline.
+5. **A show every week:** under **Details**, pick the days it **Repeats every week on**. After each
+   night it moves to the next one by itself, with the same lineup, and clears the old cues.
+   For a night with its own lineup: **Plans → Plan a date** (**This Saturday** and **Next week**; on a Saturday,
    **Next Saturday** and **In two weeks**), its go-live, and
    **A lineup of its own** (**Copy the show's lineup** starts from tonight's). At the start of
    that day (the day boundary) it becomes the show by itself, or as soon as the show stops being
