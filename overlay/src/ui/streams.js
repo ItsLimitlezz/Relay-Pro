@@ -181,7 +181,7 @@ export function fedByForm({ connections, value, disabled = false, legend = 'Fed 
     groups.length
       ? h('div.fed-by-list', groups.map((g) => g.el))
       : h('p.small.muted', 'There are no connections yet: an owner or admin adds them in Connections.'),
-    h('p.small.muted', `Two streams at once: feed each stream's overlays from its own ${relayName()} profile${inRelayPro() ? '' : ' ("Relay · DPRTMNT")'} or connection, so each shows its own chat, alerts and viewers.`));
+    h('p.small.muted', `Two streams at once: feed each stream's overlays from its own ${relayName()} profile${inRelayPro() ? '' : ' ("Relay · Friday")'} or connection, so each shows its own chat, alerts and viewers.`));
   const current = () => {
     if (all.checked) return 'all';
     return groups.flatMap((g) => (g.whole.checked ? [g.c.id] : g.profiles.filter((b) => b.input.checked).map((b) => b.input.value)));

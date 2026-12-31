@@ -42,7 +42,7 @@ export function canvasKind(canvases, c) {
   return (c?.width || 0) >= (c?.height || 0) ? 'landscape' : 'vertical';
 }
 
-// The last part of a template id, as a slug: com.dprtmnt.takeover → takeover.
+// The last part of a template id, as a slug: com.ctd.text-clock → text-clock.
 export const shortName = (id) => String(id || '').split('.').pop().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'overlay';
 
 // summaryParts(): { sources, shows } once the platform has them (app.js), for summary().
@@ -59,7 +59,7 @@ export function createShare({ overlays, templates, audit, log, base = () => unde
 
   // A template named by its id, or by the last part of its id or its name (any case).
   function templateOf(ref) {
-    if (typeof ref !== 'string' || !ref.trim() || ref.length > 100) throw new Error('Say which template: its id (com.dprtmnt.takeover) or its short name (takeover).');
+    if (typeof ref !== 'string' || !ref.trim() || ref.length > 100) throw new Error('Say which template: its id (com.ctd.text-clock) or its short name (text-clock).');
     const want = ref.trim().toLowerCase();
     const all = latest();
     const exact = all.filter((t) => t.id.toLowerCase() === want);

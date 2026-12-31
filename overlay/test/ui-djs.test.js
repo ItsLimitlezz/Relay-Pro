@@ -13,7 +13,7 @@ import { defer, FIXTURE_TEMPLATES, memoryLogger, tempDir, TESTBED } from './help
 
 const OWNER = { username: 'juan', password: 'correct horse battery staple' };
 const opts = { skip: browserSkip, timeout: 120000 };
-const LOGO = readFileSync(new URL('../templates/takeover/assets/takeover-logo.png', import.meta.url));
+const LOGO = readFileSync(new URL('./fixtures/templates/takeover/assets/takeover-logo.png', import.meta.url));
 
 async function start(t) {
   const root = tempDir(t);

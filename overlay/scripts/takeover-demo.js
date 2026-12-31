@@ -20,15 +20,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPlatform } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createLogger } from '../src/log.js';
 
+// TAKEOVER doesn't come with the platform: it is kept with the tests, so this needs a checkout.
+const TEMPLATES = fileURLToPath(new URL('../test/fixtures/templates/', import.meta.url));
 const { values } = parseArgs({ options: { port: { type: 'string', default: '4950' } } });
 const root = mkdtempSync(path.join(tmpdir(), 'skp-demo-'));
 const config = loadConfig({ argv: ['--port', values.port, '--data-dir', path.join(root, 'data'), '--config-dir', path.join(root, 'config')], env: {} });
-const platform = await startPlatform(config, { log: createLogger({ level: 'warn' }) });
+const platform = await startPlatform(config, { templateDirs: [TEMPLATES], log: createLogger({ level: 'warn' }) });
 
 // The admin UI's owner on this throwaway platform: demo values, gone when the demo stops.
 const DEMO_OWNER = { username: 'demo', password: 'stream-kit-demo-night' };

@@ -47,27 +47,27 @@ test('a built-in template hidden from the new-overlay list stays installed, its 
   let platform = await start(t, env);
   platform.templates.install(packTemplate(DIAG_DIR, { manifest: { id: 'dev.skp.mine', version: '1.0.0' } }), { actor: 'test' });
   const before = await listed(platform);
-  assert.deepEqual(before['com.dprtmnt.takeover'], { bundled: true, hidden: false });
+  assert.deepEqual(before['com.ctd.text-clock'], { bundled: true, hidden: false });
   assert.deepEqual(before['dev.skp.mine'], { bundled: false, hidden: false });
 
   // An overlay already on it.
-  const takeover = platform.templates.versions('com.dprtmnt.takeover')[0];
-  const made = await call(platform, 'POST', '/overlays', { slug: 'night', template: { id: takeover.id, version: takeover.version } });
+  const builtIn = platform.templates.versions('com.ctd.text-clock')[0];
+  const made = await call(platform, 'POST', '/overlays', { slug: 'night', template: { id: builtIn.id, version: builtIn.version } });
   assert.equal(made.status, 201);
 
-  const hid = await call(platform, 'PATCH', '/templates/com.dprtmnt.takeover', { hidden: true });
+  const hid = await call(platform, 'PATCH', '/templates/com.ctd.text-clock', { hidden: true });
   assert.equal(hid.status, 200);
   assert.equal(hid.body.hidden, true);
-  assert.equal(hid.body.latest, takeover.version, 'the answer is the template, as the list gives it');
-  assert.equal((await call(platform, 'PATCH', '/templates/com.dprtmnt.takeover', { hidden: true })).status, 200, 'again: nothing to change');
-  assert.deepEqual((await listed(platform))['com.dprtmnt.takeover'], { bundled: true, hidden: true });
-  assert.equal((await call(platform, 'GET', '/templates/com.dprtmnt.takeover')).body.hidden, true, 'still installed, and says so');
+  assert.equal(hid.body.latest, builtIn.version, 'the answer is the template, as the list gives it');
+  assert.equal((await call(platform, 'PATCH', '/templates/com.ctd.text-clock', { hidden: true })).status, 200, 'again: nothing to change');
+  assert.deepEqual((await listed(platform))['com.ctd.text-clock'], { bundled: true, hidden: true });
+  assert.equal((await call(platform, 'GET', '/templates/com.ctd.text-clock')).body.hidden, true, 'still installed, and says so');
 
   // Nothing about the overlay changed: it resolves, serves, and a new one can still be made.
   assert.ok(platform.overlays.resolve('night')?.template, 'the overlay on it still has its template');
   const page = await fetch(`${platform.url}/o/night`, { headers: signedIn(platform) });
   assert.notEqual(page.status, 503);
-  assert.equal((await call(platform, 'POST', '/overlays', { slug: 'night-2', template: { id: takeover.id, version: takeover.version } })).status, 201, 'the API still makes one');
+  assert.equal((await call(platform, 'POST', '/overlays', { slug: 'night-2', template: { id: builtIn.id, version: builtIn.version } })).status, 201, 'the API still makes one');
   assert.equal((await call(platform, 'GET', '/system/health')).body.overlaysOffAir, undefined);
 
   // Only a template that ships with the platform; one that isn't there; a value that isn't a yes or no.
@@ -81,16 +81,16 @@ test('a built-in template hidden from the new-overlay list stays installed, its 
 
   // Recorded once, as the change it was.
   const audit = (await call(platform, 'GET', '/system/audit?limit=200')).body.items.filter((e) => e.action.startsWith('template.'));
-  assert.deepEqual(audit.map((e) => `${e.action} ${e.target}`), ['template.hide com.dprtmnt.takeover']);
+  assert.deepEqual(audit.map((e) => `${e.action} ${e.target}`), ['template.hide com.ctd.text-clock']);
 
   // Kept across a restart; then back in the list.
   await platform.stop();
   platform = await start(t, env);
-  assert.equal((await listed(platform))['com.dprtmnt.takeover'].hidden, true, 'kept');
-  const back = await call(platform, 'PATCH', '/templates/com.dprtmnt.takeover', { hidden: false });
+  assert.equal((await listed(platform))['com.ctd.text-clock'].hidden, true, 'kept');
+  const back = await call(platform, 'PATCH', '/templates/com.ctd.text-clock', { hidden: false });
   assert.equal(back.status, 200);
   assert.equal(back.body.hidden, false);
-  assert.deepEqual((await listed(platform))['com.dprtmnt.takeover'], { bundled: true, hidden: false });
+  assert.deepEqual((await listed(platform))['com.ctd.text-clock'], { bundled: true, hidden: false });
 });
 
 test('a viewer sees which templates are hidden but can\'t hide one', async (t) => {
@@ -112,33 +112,33 @@ test('skp template hide and unhide drive the running platform; template list say
   const env = dirs(t);
   const platform = await start(t, env);
   const withPort = { ...env, SKP_PORT: String(platform.port) };
-  const hid = await cli(['template', 'hide', 'com.dprtmnt.takeover'], withPort);
+  const hid = await cli(['template', 'hide', 'com.ctd.text-clock'], withPort);
   assert.equal(hid.code, 0, hid.stderr);
-  assert.match(hid.stdout, /^D\/PRTMNT TAKEOVER \(com\.dprtmnt\.takeover\) is out of the new-overlay list\. It stays installed: overlays on it keep working.*skp template unhide com\.dprtmnt\.takeover/);
-  assert.equal((await listed(platform))['com.dprtmnt.takeover'].hidden, true);
+  assert.match(hid.stdout, /^Text & Clock \(com\.ctd\.text-clock\) is out of the new-overlay list\. It stays installed: overlays on it keep working.*skp template unhide com\.ctd\.text-clock/);
+  assert.equal((await listed(platform))['com.ctd.text-clock'].hidden, true);
 
   // The platform holds the data directory: the list asks it.
   const list = await cli(['template', 'list', '--json'], withPort);
   assert.equal(list.code, 0, list.stderr);
   const rows = JSON.parse(list.stdout);
-  assert.equal(rows.find((r) => r.id === 'com.dprtmnt.takeover').hidden, true);
+  assert.equal(rows.find((r) => r.id === 'com.ctd.text-clock').hidden, true);
   assert.equal(rows.find((r) => r.id === 'com.dprtmnt.chat').hidden, false);
-  assert.match((await cli(['template', 'list'], withPort)).stdout, /com\.dprtmnt\.takeover@\S+\s+\S+\s+bundled\s+hidden from the new-overlay list/);
+  assert.match((await cli(['template', 'list'], withPort)).stdout, /com\.ctd\.text-clock@\S+\s+\S+\s+bundled\s+hidden from the new-overlay list/);
 
   const mine = await cli(['template', 'hide', 'dev.skp.nothing', '--json'], withPort);
   assert.equal(mine.code, 1);
   assert.equal(JSON.parse(mine.stdout).error, 'not-found');
   assert.equal((await cli(['template', 'hide'], withPort)).code, 64);
 
-  const back = await cli(['template', 'unhide', 'com.dprtmnt.takeover', '--json'], withPort);
+  const back = await cli(['template', 'unhide', 'com.ctd.text-clock', '--json'], withPort);
   assert.equal(back.code, 0, back.stderr);
-  assert.deepEqual(JSON.parse(back.stdout), { id: 'com.dprtmnt.takeover', name: 'D/PRTMNT TAKEOVER', hidden: false });
+  assert.deepEqual(JSON.parse(back.stdout), { id: 'com.ctd.text-clock', name: 'Text & Clock', hidden: false });
 
   // Stopped: hide needs the platform; list reads the data directory itself.
   await platform.stop();
   assert.equal((await cli(['template', 'hide', 'com.dprtmnt.chat'], withPort)).code, 69);
   const offline = JSON.parse((await cli(['template', 'list', '--json'], env)).stdout);
-  assert.equal(offline.find((r) => r.id === 'com.dprtmnt.takeover').hidden, false);
+  assert.equal(offline.find((r) => r.id === 'com.ctd.text-clock').hidden, false);
 });
 
 test('admin UI: Settings → Templates hides a built-in template from New overlay; Templates tags it Hidden and puts it back', { skip: browserSkip, timeout: 180000 }, async (t) => {
@@ -158,7 +158,7 @@ test('admin UI: Settings → Templates hides a built-in template from New overla
     await page.eval(`location.hash = ${JSON.stringify(`#${route}`)}`);
     await page.waitFor(`!document.querySelector("[data-view] > .loading") && document.querySelector("[data-view] h1") && (${ready})`, 15000);
   };
-  const box = 'document.querySelector("[data-view] input[name=\'list-com.dprtmnt.takeover\']")';
+  const box = 'document.querySelector("[data-view] input[name=\'list-com.ctd.text-clock\']")';
 
   // Settings → Templates: every built-in template, ticked; unticking saves at once.
   await go('/settings/templates', box);
@@ -166,7 +166,7 @@ test('admin UI: Settings → Templates hides a built-in template from New overla
   assert.equal(await page.eval('!!document.querySelector("[data-view] input[name=\'list-dev.skp.diagnostic\']")'), true, 'the other built-in ones are there too');
   await page.eval(`${box}.click()`);
   await page.waitFor(`!${box}.disabled && [...document.querySelectorAll(".toast span")].some((s) => s.textContent.includes("hidden from the new-overlay list"))`, 10000);
-  assert.equal((await listed(platform))['com.dprtmnt.takeover'].hidden, true);
+  assert.equal((await listed(platform))['com.ctd.text-clock'].hidden, true);
   assert.match(await page.eval(`${box}.closest('label').innerText`), /Hidden: not offered under New overlay/);
 
   // Overlays → New overlay doesn't offer it; the others are there.
@@ -174,17 +174,17 @@ test('admin UI: Settings → Templates hides a built-in template from New overla
   await page.eval('[...document.querySelectorAll("[data-view] button")].find((b) => b.textContent.trim() === "New overlay").click()');
   await page.waitFor('document.querySelector("dialog select[name=template]")', 10000);
   const offered = await page.eval('[...document.querySelectorAll("dialog select[name=template] option")].map((o) => o.value)');
-  assert.ok(!offered.includes('com.dprtmnt.takeover'), offered.join());
+  assert.ok(!offered.includes('com.ctd.text-clock'), offered.join());
   assert.ok(offered.includes('com.dprtmnt.chat'), offered.join());
   await page.eval('document.querySelector("dialog").close()');
   await sleep(100);
 
   // Templates: still in the gallery, tagged Hidden, with a way back.
-  const card = '[...document.querySelectorAll("[data-view] article.card")].find((c) => c.querySelector("h2").textContent.trim() === "D/PRTMNT TAKEOVER")';
+  const card = '[...document.querySelectorAll("[data-view] article.card")].find((c) => c.querySelector("h2").textContent.trim() === "Text & Clock")';
   await go('/templates', card);
   assert.match(await page.eval(`${card}.innerText`), /HIDDEN[\s\S]*Not offered under Overlays → New overlay/);
   await page.eval(`[...${card}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Show in the new-overlay list").click()`);
   await page.waitFor(`![...${card}.querySelectorAll(".badge")].some((b) => b.textContent.trim() === "Hidden")`, 10000);
-  assert.equal((await listed(platform))['com.dprtmnt.takeover'].hidden, false);
+  assert.equal((await listed(platform))['com.ctd.text-clock'].hidden, false);
   assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
 });

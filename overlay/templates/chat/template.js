@@ -1,4 +1,4 @@
-// D/PRTMNT chat (02 §2.3, 05 §5.6). The runtime brings the merged chat of every connected
+// Chat (02 §2.3, 05 §5.6). The runtime brings the merged chat of every connected
 // platform, paces it, keeps at most chat.max on screen and takes deleted messages and banned users
 // off at once. This file builds one message's element and applies the settings: what to hide, how
 // many stay, and for how long.

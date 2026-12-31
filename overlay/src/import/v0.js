@@ -718,7 +718,7 @@ export function checkV0(map, { templates, overlays, shows, media }, { replace = 
   } else {
     out.template = templates.versions(TAKEOVER)[0];
     if (!out.template) {
-      out.refusal = { code: 'no-template', message: `The TAKEOVER template (${TAKEOVER}) isn't installed.` };
+      out.refusal = { code: 'no-template', message: `The TAKEOVER template (${TAKEOVER}) isn't installed. It no longer comes with the platform: install its package first (docs/RUNNING.md, "The D/PRTMNT TAKEOVER night").` };
       return out;
     }
   }

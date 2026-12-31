@@ -102,7 +102,7 @@ export const instagramInfo: PlatformInfo = {
       default: DEFAULT_ZERO_VIEWER_SEC,
       help:
         `Public lives only, needs auto-recover: 0 viewers this long ⇒ takedown, a new live is started ` +
-        `(0 = off, up to ${MAX_ZERO_VIEWER_SEC} s). DPRTMNT uses 5. Leave 0 if your streams sometimes really have no viewers.`,
+        `(0 = off, up to ${MAX_ZERO_VIEWER_SEC} s). 5 works well. Leave 0 if your streams sometimes really have no viewers.`,
     },
     {
       key: 'links',

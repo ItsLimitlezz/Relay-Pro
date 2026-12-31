@@ -48,7 +48,7 @@ Three apps work together. You stream through **CTD Relay**, **CTD Overlay** draw
 |---|---|
 | **Profile** | One streaming set-up in CTD Relay (its own accounts, destinations and chat), e.g. *Miami or Bust* or *DPRTMNT*. Profiles can be live at the same time. |
 | **Connection** | CTD Overlay's link to a service. One **CTD Relay** connection follows **every** profile. |
-| **Template** | A design: Chat, Alerts, TAKEOVER, Text & Clock, or your own like Miami or Bust. |
+| **Template** | A design: Chat, Alerts, Text & Clock, or your own like Miami or Bust. |
 | **Overlay** | One copy of a template with your settings, with its own link for OBS. |
 | **Fed by** | Which profile (or profiles) an overlay listens to: its chat, alerts and viewers come only from there. |
 | **Show** | A group of overlays that change together, such as the horizontal and vertical TAKEOVER. A show has scenes, a lineup and a timeline. |
@@ -229,20 +229,19 @@ The show's graphics can switch when OBS does: OBS on **BRB** puts the overlays o
 |---|---|
 | **Chat** | Merged chat from every platform, with platform tags, badges, emotes and name colours. Instagram/TikTok "joined" lines stay out unless you turn them on in the connection. |
 | **Alerts** | Subs, gifts, raids, cheers, Super Chats and tips, one at a time, with an optional sound. |
-| **TAKEOVER** | The D/PRTMNT show package: countdown, live set, BRB, timetable, intros, The Line, POV, with title cards, Now playing (held until hidden) and The Line's clip on a tap. |
 | **Text & Clock** | Up to three lines of text and a clock: time of day, a countdown (showing "LIVE" at zero), a count-up, the stream's run time from Relay, or a frame-accurate timecode. |
 
 <img src="images/text-clock.png" alt="Text & Clock: MIAMI OR BUST, Road to Miami · Day 3, STARTING IN 09:58" width="760">
 
 - **Hide built-in templates you don't use:** **Settings → Templates** lists the templates that
   come with CTD Overlay, each with **Show in the new-overlay list** (on by default). Untick one
-  (the bundled *D/PRTMNT TAKEOVER*, say, beside your own *Takeover - DPRTMNT*) and **Overlays →
+  (the built-in *Chat*, say, beside your own) and **Overlays →
   New overlay** stops offering it. Nothing is deleted: it stays installed and in **Templates**,
   tagged **Hidden**, the overlays already on it keep working and can still be upgraded, and its
   own page (**Use template**) still makes one on purpose. **Show in the new-overlay list** on its
   card in **Templates** (or the box again) puts it back. Templates you installed yourself are
   always offered: uninstall one to take it out. From the command line, with the platform
-  running: `npm run skp -- template hide com.dprtmnt.takeover` and `template unhide …`; the API
+  running: `npm run skp -- template hide com.ctd.text-clock` and `template unhide …`; the API
   is `PATCH /api/v1/templates/<id>` with `{ "hidden": true }` (or `false`).
 - **Your own templates:** the [template kit](template-kit/TEMPLATE-GUIDE.md) explains how to build
   one, and has a prompt you can give another AI to generate one.

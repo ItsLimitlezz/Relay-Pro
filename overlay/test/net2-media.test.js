@@ -9,7 +9,7 @@ import { openData, startPlatform } from '../src/app.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
 import { mediaUrl, mediaUsers } from '../src/media/library.js';
-import { defer, memoryLogger, signedIn, tempDir } from './helpers.js';
+import { defer, memoryLogger, signedIn, tempDir, FIXTURE_TEMPLATES } from './helpers.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(256, 7)]);
 const TAKEOVER = { id: 'com.dprtmnt.takeover', version: '1.1.0' };
@@ -33,7 +33,7 @@ async function cli(argv, env) {
 test('the running platform refuses to delete a file a lineup, a cue or a running sequence uses, and names them', async (t) => {
   let now = Date.now();
   const config = loadConfig({ argv: ['--port', '0'], env: dirs(t) });
-  const platform = await startPlatform(config, { log: memoryLogger().log, clock: { now: () => now } });
+  const platform = await startPlatform(config, { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log, clock: { now: () => now } });
   defer(t, () => platform.stop());
   const api = async (method, p, body) => {
     const res = await fetch(`${platform.url}/api/v1${p}`, { method, body, headers: signedIn(platform, body ? { 'content-type': 'application/octet-stream' } : {}) });
@@ -73,7 +73,7 @@ test('the running platform refuses to delete a file a lineup, a cue or a running
 });
 
 test('a fired sequence counts while a media.play step is still to come, and not after', async (t) => {
-  const data = openData(loadConfig({ argv: [], env: dirs(t) }), { log: memoryLogger().log, media: { lowerPriority: false } });
+  const data = openData(loadConfig({ argv: [], env: dirs(t) }), { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log, media: { lowerPriority: false } });
   defer(t, () => data.close());
   const { media, overlays, shows, timeline } = data;
   const clip = await media.add(PNG, { name: 'clip.png' });
@@ -104,7 +104,7 @@ test('a fired sequence counts while a media.play step is still to come, and not 
 
 test('skp media remove refuses a file a show\'s lineup or a cue uses, as the API does', async (t) => {
   const env = { ...dirs(t), SKP_FFMPEG: path.join(tempDir(t), 'no-ffmpeg-here') };
-  const data = openData(loadConfig({ argv: [], env }), { log: memoryLogger().log });
+  const data = openData(loadConfig({ argv: [], env }), { templateDirs: [FIXTURE_TEMPLATES], log: memoryLogger().log });
   let logo;
   let clip;
   let free;

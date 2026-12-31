@@ -18,4 +18,4 @@ Everything to design overlay templates for CTD Overlay, or to have an AI assista
   (a folder and a tag prefix each, `takeover-v1.3.0`, followed once per prefix).
 
 The bundled templates are good smaller examples: `templates/chat`, `templates/alerts`,
-`templates/viewers`, and the full D/PRTMNT show package `templates/takeover`.
+`templates/viewers`. For a full show package, see [mega/](mega/).

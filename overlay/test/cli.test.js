@@ -36,9 +36,9 @@ function dirs(t) {
 
 const ID = 'dev.skp.sample';
 // The templates that ship with the platform, as `template list` sorts them.
-const BUNDLED = ['com.ctd.text-clock', 'com.dprtmnt.alerts', 'com.dprtmnt.chat', 'com.dprtmnt.takeover', 'dev.skp.diagnostic', 'dev.skp.viewers'];
+const BUNDLED = ['com.ctd.text-clock', 'com.dprtmnt.alerts', 'com.dprtmnt.chat', 'dev.skp.diagnostic', 'dev.skp.viewers'];
 // Each at the version it ships: id@version.
-const shipped = (id) => `${id}@${id === 'com.dprtmnt.takeover' ? JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8')).version : '1.0.0'}`;
+const shipped = (id) => `${id}@${id.startsWith('com.dprtmnt.') ? '1.0.1' : '1.0.0'}`;
 const V1 = {
   type: 'object',
   properties: {

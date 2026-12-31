@@ -42,7 +42,7 @@ test('Settings → Security and the CTD Relay card show both addresses, and whic
   assert.match(text, new RegExp(`Overlays on the internet\\s+${PUBLIC.replace(/[.]/g, '\\.')}\\s+DEFAULT FOR APPS`));
 
   // A connection that shares its overlays with the OBS plugin through CTD Relay says where.
-  platform.overlays.create({ slug: 'chat', template: { id: 'com.dprtmnt.chat', version: '1.0.0' }, settings: {}, connections: 'all' });
+  platform.overlays.create({ slug: 'chat', template: { id: 'com.dprtmnt.chat', version: '1.0.1' }, settings: {}, connections: 'all' });
   const H = signedIn(platform, { 'content-type': 'application/json' });
   const made = await fetch(`${platform.url}/api/v1/connections`, { method: 'POST', headers: H, body: JSON.stringify({ connector: 'ctd-multistream', config: { baseUrl: `${ms.url}/api/v1` }, secrets: { token: ms.addToken({ profileId: 'p-dprtmnt' }) } }) });
   assert.equal(made.status, 201);

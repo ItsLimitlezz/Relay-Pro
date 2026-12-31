@@ -16,13 +16,15 @@ import { decodeCfg, ImportError, mapV0, matchHeadliner, PENDING_CONNECTIONS, rea
 import { mediaUrl } from '../src/media/library.js';
 import { loadMasterKey } from '../src/secrets.js';
 import { resolveTime } from '../src/shows/time.js';
-import { auditOf, DIAG, memoryLogger, tempDir } from './helpers.js';
+import { createTemplateRegistry } from '../src/templates/registry.js';
+import { auditOf, DIAG, memoryLogger, packTemplate, tempDir } from './helpers.js';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/v0/', import.meta.url));
 const FULL = path.join(FIXTURES, 'full');
 const CFG_ONLY = path.join(FIXTURES, 'cfg-only');
 const MESSY = path.join(FIXTURES, 'messy');
-const MANIFEST = JSON.parse(readFileSync(new URL('../templates/takeover/template.json', import.meta.url), 'utf8'));
+const MANIFEST = JSON.parse(readFileSync(new URL('./fixtures/templates/takeover/template.json', import.meta.url), 'utf8'));
+const TAKEOVER_DIR = fileURLToPath(new URL('./fixtures/templates/takeover/', import.meta.url));
 const NO_FFMPEG = path.join(fileURLToPath(new URL('.', import.meta.url)), 'no-such-ffmpeg-here');
 const FAKE_FFMPEG = [process.execPath, fileURLToPath(new URL('./fixtures/fake-ffmpeg.mjs', import.meta.url))];
 const ZONE = 'America/Toronto';
@@ -46,7 +48,7 @@ async function cli(args, env = {}, { now = NOW, ffmpeg } = {}) {
 }
 
 // key: the master key the platform makes on its first start (a command line never makes one).
-function dirs(t, { key = true } = {}) {
+function dirs(t, { key = true, takeover = true } = {}) {
   const root = tempDir(t);
   const env = { SKP_DATA_DIR: path.join(root, 'data'), SKP_CONFIG_DIR: path.join(root, 'config') };
   const config = loadConfig({ argv: [], env });
@@ -54,6 +56,8 @@ function dirs(t, { key = true } = {}) {
     mkdirSync(config.configDir, { recursive: true });
     loadMasterKey(config);
   }
+  // TAKEOVER doesn't come with the platform: whoever imports v0 installs it first.
+  if (takeover) createTemplateRegistry({ dirs: [], dataDir: config.dataDir, log: memoryLogger().log }).install(packTemplate(TAKEOVER_DIR));
   return { root, env, config };
 }
 
@@ -262,7 +266,7 @@ test('an overlay still on TAKEOVER 1.0.0 keeps what it can take; the rest says t
 });
 
 test('a directory with nothing to import is refused, as is one that isn\'t there', async (t) => {
-  const { root, env } = dirs(t);
+  const { root, env } = dirs(t, { takeover: false });
   const empty = path.join(root, 'empty');
   mkdirSync(empty);
   assert.throws(() => mapV0(readV0(empty), { timezone: ZONE }), (err) => err instanceof ImportError && err.code === 'nothing');
@@ -281,7 +285,15 @@ test('a directory with nothing to import is refused, as is one that isn\'t there
 // ---- the command -------------------------------------------------------------------------------
 
 test('skp import v0 --dry-run says what it would do and changes nothing, not even making the data directory', async (t) => {
+  // TAKEOVER doesn't come with the platform: without it the import is refused, saying what to do.
+  const bare = dirs(t, { key: false, takeover: false }).env;
+  const refused = await cli([...IMPORT, '--dry-run'], bare);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stdout, /TAKEOVER template \(com\.dprtmnt\.takeover\) isn't installed\. It no longer comes with the platform: install its package first/);
+  assert.equal(existsSync(bare.SKP_DATA_DIR), false);
+  assert.equal(existsSync(bare.SKP_CONFIG_DIR), false);
   const { env } = dirs(t, { key: false });
+  const before = readdirSync(env.SKP_DATA_DIR, { recursive: true }).sort();
   const res = await cli([...IMPORT, '--dry-run'], env);
   assert.equal(res.code, 0, res.stderr);
   assert.match(res.stdout, /^A dry run: importing v0's data from .*full \(the setup from kit\.json\) would do this\./);
@@ -289,7 +301,7 @@ test('skp import v0 --dry-run says what it would do and changes nothing, not eve
   assert.ok(res.stdout.includes(`Overlay "takeover": would be made, from com.dprtmnt.takeover@${MANIFEST.version}, in the headliner event look`), res.stdout);
   assert.match(res.stdout, /Twitch and Kick credentials would be kept, encrypted, for when connections arrive/);
   assert.match(res.stdout, /Nothing changed \(--dry-run\)\./);
-  assert.equal(existsSync(env.SKP_DATA_DIR), false);
+  assert.deepEqual(readdirSync(env.SKP_DATA_DIR, { recursive: true }).sort(), before);
   assert.equal(existsSync(env.SKP_CONFIG_DIR), false);
   const json = await cli([...IMPORT, '--dry-run', '--json'], env);
   const out = JSON.parse(json.stdout);

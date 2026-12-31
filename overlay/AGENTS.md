@@ -9,7 +9,7 @@ Plain Node.js 24 server (no runtime npm dependencies, `node:sqlite`); runs on th
 | Path | What |
 | --- | --- |
 | `src/` | Server: `main.js`/`app.js`, `http/`, `store/`, `bus/`, `connectors/` (Relay etc.), `overlays/`, `shows/`, `alerts/`, `templates/`, `sdk/` (overlay runtime `SK`), `ui/` (admin UI), `auth/`, `secrets.js`, `obs/` |
-| `templates/` | Built-in templates: alerts, chat, takeover, text-clock, viewers, diagnostic |
+| `templates/` | Built-in templates: alerts, chat, text-clock, viewers, diagnostic |
 | `test/` | `node --test` suites (`*.test.js`), fixtures, helpers |
 | `scripts/` | `diag.js`, `takeover-demo.js`, `ui-smoke.js` |
 | `docs/standard/` | The `skp/1` standard (01-11, schemas) |

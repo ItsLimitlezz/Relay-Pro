@@ -551,7 +551,7 @@ async function newShow(ctx, { loose = [] } = {}) {
   const free = overlays.filter((o) => o?.slug && !o.show && loose.includes(o.slug));
   const template = new Set(free.map((o) => o.template?.id)).size === 1 ? free[0].template?.id : undefined;
   const picked = template ? overlays.filter((o) => o?.slug && !o.show && o.template?.id === template) : [];
-  const name = h('input', { type: 'text', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'Saturday TAKEOVER' });
+  const name = h('input', { type: 'text', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'Friday Night' });
   const { date, tz, dateEl, tzEl } = newNight();
   const goLive = timeInput();
   const repeats = repeatPicker();

@@ -1,4 +1,4 @@
-/* D/PRTMNT chat. The canvas is the browser source's size: 560 x 1000 beside the set (side), or
+/* Chat. The canvas is the browser source's size: 560 x 1000 beside the set (side), or
    1080 x 720 for the lower part of the vertical feed (?canvas=v). Newest at the bottom. */
 :root { --accent: #16e0ff; --size: 26px; }
 html, body { margin: 0; background: transparent; overflow: hidden; }
