@@ -72,7 +72,7 @@ three; `test/ui-pro-shell.test.js` compares the two part by part, on Relay's own
 - The answers are untrusted input: `readShell()` and `readStatus()` keep only same-origin absolute
   paths (`safePath`: starting with one `/`, no backslash, no control character), every label and
   name is text, a profile's colour is six hex digits (set through the CSSOM) or none, and the
-  footer's link is this file's own `REPO_URL` with the answer's commit (hex digits) after it.
+  footer's link is this file's own `REPO_URL` (Relay Max: `MAX_REPO_URL`) with the answer's commit (hex digits) after it.
 - No shell (Relay not answering with one within 5 s, Overlay opened on its own port, the owner's
   break-glass sign-in, where it isn't asked for at all): the UI's own header, as before. Outside
   managed mode nothing is asked and nothing changes.

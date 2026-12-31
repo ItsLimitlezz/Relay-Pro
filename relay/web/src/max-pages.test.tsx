@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 import type { GuestFeed, GuestFeedList, GuestIngestInfo } from '@shared/guest-feeds';
 import type { ConnectedApp, TlsStatus } from '@shared/types';
-import { PERSON_STORAGE_KEY } from './state/frame';
+import { BUILD_STORAGE_KEY, PERSON_STORAGE_KEY } from './state/frame';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 
@@ -48,6 +48,22 @@ describe('the app\'s frame, as it first draws', { timeout: 60_000 }, () => {
     expect(out).toContain('</nav></header>');
     expect(out).not.toContain('class="sections');
   });
+});
+
+describe('where the source is, for everyone who uses the server (the AGPL)', { timeout: 60_000 }, () => {
+  // An image's commit is one of the repository it is built from: in the other one that page doesn't exist.
+  for (const [max, repo] of [[true, 'https://github.com/ItsLimitlezz/relay-max'], [false, 'https://github.com/ItsLimitlezz/Relay-Pro']] as const) {
+    it(`${max ? 'Relay Max' : 'Relay Pro'}: the bottom line's build and About lead to its own repository`, async () => {
+      edition(max);
+      const build = JSON.stringify({ v: 1, version: '0.2.120', commit: 'd6b0c9e', buildDate: null, apiRevision: '1.24' });
+      const person = JSON.stringify({ v: 1, id: 'id-alex', username: 'alex', role: 'admin' });
+      vi.stubGlobal('localStorage', { getItem: (k: string) => ({ [PERSON_STORAGE_KEY]: person, [BUILD_STORAGE_KEY]: build })[k] ?? null, setItem: () => undefined, removeItem: () => undefined });
+      const { default: App } = await import('./App');
+      expect(html(<App />)).toContain(`<a href="${repo}/commit/d6b0c9e" target="_blank" rel="noreferrer">build d6b0c9e</a>`);
+      const { AboutTab } = await import('./pages/settings/AboutTab');
+      expect(html(<AboutTab version="0.2.120" />)).toContain(`<a href="${repo}" target="_blank" rel="noreferrer">Source code</a>`);
+    });
+  }
 });
 
 describe('the pages that are only said', () => {

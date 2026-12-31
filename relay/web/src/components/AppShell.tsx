@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { VersionResponse } from '@shared/api';
-import { REPO_URL, shellAccountLinks, shellCurrent, shellNav, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
+import { shellAccountLinks, shellCurrent, shellNav, sourceUrl, STATUS_PAGE_PATH, type ShellNavItem } from '@shared/shell';
 import { EDITION, IS_MAX, PRODUCT_NAME } from '../edition';
 import type { Role, SessionStatus } from '@shared/types';
 import { VIDEO } from '@shared/words';
@@ -237,7 +237,7 @@ function AppFooter() {
     <footer className="app-footer muted small">
       {PRODUCT_NAME} {label.version} ·{' '}
       {info.commit ? (
-        <a href={`${REPO_URL}/commit/${info.commit}`} target="_blank" rel="noreferrer">
+        <a href={`${sourceUrl(EDITION)}/commit/${info.commit}`} target="_blank" rel="noreferrer">
           {label.build}
         </a>
       ) : (

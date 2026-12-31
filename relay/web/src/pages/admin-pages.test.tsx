@@ -284,6 +284,7 @@ describe('settings tabs (static render)', () => {
   it('About tab shows the version', () => {
     const out = html(<AboutTab version="1.2.3" />);
     expect(out).toContain('1.2.3');
+    expect(out).toContain('AGPL-3.0 · <a href="https://github.com/ItsLimitlezz/Relay-Pro" target="_blank" rel="noreferrer">Source code</a>');
     // The transcoding line loads after mount; the static render shows it checking.
     expect(out).toContain('Transcoding');
     expect(out).toContain('Checking which encoders work…');
