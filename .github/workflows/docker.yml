@@ -2,12 +2,14 @@
 # root Dockerfile (relay/ and overlay/ together). Like ctd-relay's relay/.github/workflows/docker.yml
 # (which is inert here), with these triggers:
 #   tag vX.Y.Z        -> :X.Y.Z, :X.Y, :latest
+#   CI passed on main -> :sha-<short commit>, :latest (so an install on :latest follows main; it never goes back
+#                        to an older commit)
 #   run by hand       -> :sha-<short commit> (a test build of that commit; never :latest)
 #   run by hand on the max branch -> :max-stub-sha-<short commit> ONLY: a Relay Max TEST image (amd64) holding
 #                        the stand-in CTD OBS (Dockerfile CTD_OBS=stub). Never :latest, a version or a plain sha- tag.
 #                        (The product image with the real CTD OBS is ghcr.io/<owner>/relay-max, built in ctd-live-server-pro.)
 #   pull request      -> build only (amd64, not pushed) when packaging files change
-# Merges to main publish nothing. The package must be public so TrueNAS pulls without a login
+# The package must be public so TrueNAS pulls without a login
 # (GitHub -> the package -> Package settings -> Change visibility -> Public, once, after the first push).
 name: Docker image
 
@@ -25,27 +27,42 @@ on:
       - relay/tools/ctd-obs-stub/**
       - .github/workflows/docker.yml
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: docker-${{ github.ref }}
+  group: docker-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   image:
+    # After CI: only a passed run of a push to this repository's main.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
       contents: read
       packages: write
     env:
+      # The commit to build: the one CI passed on, which main may have moved past.
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
       PUSH: ${{ github.event_name != 'pull_request' }}
       # A Relay Max test build: run by hand on the max branch, or a pull request into it.
       MAX: ${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'max') || (github.event_name == 'pull_request' && github.base_ref == 'max') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
 
       # GHCR image names must be lowercase; the repository owner may not be.
       - name: Image name
@@ -66,18 +83,39 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # :latest never goes back: not when it already holds this commit or a newer one (a CI run that was
+      # re-run, or finished late). The image carries its commit as CTD_BUILD_COMMIT.
+      - name: Does latest move
+        id: follow
+        if: github.event_name == 'workflow_run'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          echo "short=$(git rev-parse --short=7 "$COMMIT")" >> "$GITHUB_OUTPUT"
+          now=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Image}}' 2>/dev/null |
+            jq -r '[.. | .Env? // empty | .[] | select(startswith("CTD_BUILD_COMMIT="))][0] // "" | sub("^CTD_BUILD_COMMIT="; "")' || true)
+          if [ -n "$now" ] && git merge-base --is-ancestor "$COMMIT" "$now" 2>/dev/null; then
+            echo ":latest is already on $now, the same as $COMMIT or newer"
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Tags and labels
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ steps.image.outputs.name }}
-          # latest only from a v* tag (flavor latest=auto); a run by hand gets sha-<short> only.
+          # latest from a v* tag (flavor latest=auto) or after CI on main; a run by hand gets sha-<short> only.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,enable=${{ github.event_name == 'workflow_dispatch' && env.MAX != 'true' }}
             type=sha,prefix=max-stub-sha-,enable=${{ github.event_name == 'workflow_dispatch' && env.MAX == 'true' }}
+            type=raw,value=sha-${{ steps.follow.outputs.short }},enable=${{ github.event_name == 'workflow_run' }}
+            type=raw,value=latest,enable=${{ steps.follow.outputs.latest == 'true' }}
           labels: |
+            org.opencontainers.image.revision=${{ env.COMMIT }}
             org.opencontainers.image.title=${{ env.MAX == 'true' && 'Relay Max (test image, stand-in CTD OBS)' || 'Relay Pro' }}
             org.opencontainers.image.description=CTD Relay and CTD Overlay as one server: multistreaming, chat, overlays and shows.
             org.opencontainers.image.licenses=AGPL-3.0-only
@@ -91,7 +129,7 @@ jobs:
         with:
           context: .
           build-args: |
-            CTD_BUILD_COMMIT=${{ github.sha }}
+            CTD_BUILD_COMMIT=${{ env.COMMIT }}
             CTD_BUILD_DATE=${{ steps.when.outputs.date }}
             CTD_OBS=${{ env.MAX == 'true' && 'stub' || 'none' }}
           platforms: ${{ (env.PUSH == 'true' && env.MAX != 'true') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}

@@ -103,7 +103,7 @@ OBS on their own computer.
   `docker compose up -d --build`, then the setup code from `docker compose logs`.
 - **The image:** `ghcr.io/itslimitlezz/relay-pro` (amd64 and arm64), published by
   [`.github/workflows/docker.yml`](.github/workflows/docker.yml): a `vX.Y.Z` tag gives `:X.Y.Z`,
-  `:X.Y` and `:latest`; a run by hand gives a test build, `:sha-<commit>`.
+  `:X.Y` and `:latest`; a push to `main` that passes CI gives `:sha-<commit>` and `:latest`; a run by hand gives a test build, `:sha-<commit>`.
 - **Relay Max** is this server with OBS inside it as well, run from the browser, for shows with
   no OBS computer. Its image, `ghcr.io/itslimitlezz/relay-max`, is built in
   ctd-live-server-pro from the `max` branch here: see
