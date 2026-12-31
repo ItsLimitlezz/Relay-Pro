@@ -24,9 +24,11 @@
 
 services:
   relay-pro:
-    # latest = newest release (a vX.Y.Z tag of ItsLimitlezz/Relay-Pro). Pin a version (e.g. :0.1.0) to
-    # control upgrades. Test builds are :sha-<commit>; none is published as latest.
+    # latest = the newest version of ItsLimitlezz/Relay-Pro's main that passed its tests. With pull_policy
+    # always, every start of the app gets it: to update, stop and start the app while nothing is live.
+    # To stay on one version, use its :sha-<commit> (the commit is at the foot of every page).
     image: ghcr.io/itslimitlezz/relay-pro:latest
+    pull_policy: always
     # TrueNAS "apps" user. Must be able to write the dataset below.
     user: "568:568"
     restart: unless-stopped
