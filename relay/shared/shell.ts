@@ -37,6 +37,12 @@ export function editionOf(value: unknown): Edition {
 
 /** Relay Pro's repository: a build's commit (the footer) and the API guide (Settings → API) are there. */
 export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
+/** Relay Max's: its image is built there, so a Relay Max build's commit is there, and names the commit of each part. */
+export const MAX_REPO_URL = 'https://github.com/ItsLimitlezz/relay-max';
+/** Where the source of the running product is (the AGPL: offered to everyone who uses the server). */
+export function sourceUrl(edition: Edition | null | undefined): string {
+  return edition === 'max' ? MAX_REPO_URL : REPO_URL;
+}
 
 /** One item of the menu, as it is defined. */
 export interface ShellNavDef {

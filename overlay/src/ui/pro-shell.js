@@ -28,8 +28,10 @@ const ICON = '/favicon.svg';
 // The tab's icons under Relay Pro's header, by the rel of their <link> (app.js: useIcons).
 export const ICONS = { icon: ICON, 'apple-touch-icon': '/apple-touch-icon.png' };
 const MAX_ITEMS = 40;
-// Relay Pro's repository (relay/shared/shell.ts: REPO_URL): the footer links a build to its commit.
+// Relay Pro's repository, and Relay Max's (relay/shared/shell.ts: REPO_URL, MAX_REPO_URL): the footer
+// links a build to its commit, which is in the repository the product's image is built from.
 export const REPO_URL = 'https://github.com/ItsLimitlezz/Relay-Pro';
+export const MAX_REPO_URL = 'https://github.com/ItsLimitlezz/relay-max';
 
 // A same-origin absolute path ("/chat", "/studio/#/live"), or undefined: nothing with a scheme or
 // a host ("https://…", "javascript:…", "//host"), no backslash (browsers read "/\host" as
@@ -714,7 +716,7 @@ export function header(shell, { onLogout, pathname = location.pathname, storage 
     const label = versionLabel(version);
     footer = h('footer.pro-app-footer.pro-muted.pro-small', { dataset: { proFooter: '' } },
       `${brand} ${label.version} · `,
-      version.commit ? h('a', { href: `${REPO_URL}/commit/${version.commit}`, target: '_blank', rel: 'noreferrer' }, label.build) : label.build,
+      version.commit ? h('a', { href: `${shell.edition === 'max' ? MAX_REPO_URL : REPO_URL}/commit/${version.commit}`, target: '_blank', rel: 'noreferrer' }, label.build) : label.build,
       version.apiRevision ? ` · API ${version.apiRevision}` : '');
   }
 

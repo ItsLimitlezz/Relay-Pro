@@ -125,6 +125,8 @@ test('Relay Max, an admin: five items; the Library\'s tabs and Settings\' sectio
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".pro-user-menu [role=menuitem]")].map((a) => [a.textContent, a.getAttribute("href")])'), [['Account & security', '/profile'], ['Log out', null]]);
   await page.waitFor('document.querySelector("a[data-pro-status]")', 10000);
   assert.equal(await page.eval('document.querySelector("a[data-pro-status]").getAttribute("href")'), '/status');
+  // The bottom line links the build to its commit in Relay Max's own repository, where its image is built.
+  assert.match(await page.eval('document.querySelector("footer[data-pro-footer] a").href'), /^https:\/\/github\.com\/ItsLimitlezz\/relay-max\/commit\/[0-9a-f]+$/);
 
   // The Library: its tabs above the page, one of them marked, and one title.
   for (const [route, tab] of [['/overlays', 'Overlays'], ['/templates', 'Templates'], ['/media', 'Media']]) {

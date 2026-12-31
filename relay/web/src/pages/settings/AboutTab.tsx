@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { REPO_URL } from '@shared/shell';
+import { REPO_URL, sourceUrl } from '@shared/shell';
 import type { TranscodeCapabilities } from '@shared/api';
 import type { StudioStatusResponse } from '@shared/studio-status';
-import { IS_MAX, PRODUCT_NAME } from '../../edition';
+import { EDITION, IS_MAX, PRODUCT_NAME } from '../../edition';
 import { api } from '../../api';
 import { Badge } from '../../components/Badge';
 import { Card } from '../../components/Card';
@@ -31,7 +31,12 @@ export function AboutTab({ version }: { version: string | null }) {
           <dt>Version</dt>
           <dd className="mono">{version ?? '—'}</dd>
           <dt>License</dt>
-          <dd>AGPL-3.0</dd>
+          <dd>
+            AGPL-3.0 ·{' '}
+            <a href={sourceUrl(EDITION)} target="_blank" rel="noreferrer">
+              Source code
+            </a>
+          </dd>
           <dt>Transcoding</dt>
           <dd>
             <TranscodeCapabilitiesLine />
