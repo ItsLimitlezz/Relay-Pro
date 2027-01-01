@@ -56,6 +56,7 @@ import { Spinner } from '../components/Spinner';
 import { StatusDot } from '../components/StatusDot';
 import { TextInput } from '../components/TextInput';
 import { toast } from '../components/Toast';
+import { TimecodeClock } from '../components/TimecodeClock';
 import { Toggle } from '../components/Toggle';
 import { cx, safeHttpUrl, type Tone } from '../components/utils';
 import { Link } from '../router';
@@ -138,6 +139,7 @@ export default function DashboardPage() {
       <div className="dash-main">
         <div className="dash-profile">
           <ProfileTag />
+          <TimecodeClock />
         </div>
         {testMode && <TestModeBanner plan={plan} running={running} loadError={dests.data ? null : dests.error} />}
         <IssuesStrip issues={issues} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsedSeconds, formatAgo, formatAudio, formatBitrate, formatCodecs, formatDuration, formatFps, formatResolution, plural } from './format';
+import { elapsedSeconds, formatAgo, formatAudio, formatBitrate, formatCodecs, formatDuration, formatFps, formatResolution, formatTimecode, plural } from './format';
 
 describe('format', () => {
   it('formats durations', () => {
@@ -8,6 +8,12 @@ describe('format', () => {
     expect(formatDuration(3725)).toBe('1:02:05');
     expect(formatDuration(-5)).toBe('00:00');
     expect(formatDuration(Number.NaN)).toBe('00:00');
+  });
+
+  it('formats the time of day as a timecode: 24-hour, every part padded', () => {
+    expect(formatTimecode(new Date(2026, 9, 11, 9, 5, 3, 7))).toEqual({ time: '09:05:03', ms: '007' });
+    expect(formatTimecode(new Date(2026, 9, 11, 23, 59, 59, 999))).toEqual({ time: '23:59:59', ms: '999' });
+    expect(formatTimecode(new Date(2026, 9, 11))).toEqual({ time: '00:00:00', ms: '000' });
   });
 
   it('computes elapsed time', () => {
