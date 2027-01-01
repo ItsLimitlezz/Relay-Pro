@@ -29,7 +29,8 @@ export interface ScanRow {
   join: boolean;
   /**
    * On a join line that names one user and a number of others ("<name> and 3 others joined"): that
-   * number (capture group 1 of the `classify.join` pattern that matched). Else null.
+   * number (capture group 1 of the `classify.join` pattern that matched), plus the further names in
+   * the line ("<name>, <name> and 1 other joined": 2). Else null.
    */
   othersCount: number | null;
   avatarUrl: string | null;
@@ -405,10 +406,19 @@ ${PAGE_HELPERS}
       return Object.assign(base, { drop: 'system' });
     }
     let isEvent = any(RX.event, text);
+    if (!isEvent && author && text.toLowerCase().indexOf(author.toLowerCase() + ',') === 0) {
+      // "name, other_name joined" in one piece of text: what follows the name decides. Anything
+      // else that starts this way is a comment, and keeps its whole text.
+      const rest = text.slice(author.length).trim();
+      if (any(RX.event, rest)) {
+        text = rest;
+        isEvent = true;
+      }
+    }
     if (!isEvent && !author) {
       // A presence line written as one piece of text ("name and 3 others joined", no avatar or link
       // to take the name from): the first word is who joined.
-      const lead = /^([\p{L}\p{N}._]{1,30}) (.+)$/u.exec(cut(text));
+      const lead = /^([\p{L}\p{N}._]{1,30})(?: |(?=,))(.+)$/u.exec(cut(text));
       if (lead && any(RX.event, lead[2])) {
         author = lead[1];
         text = lead[2];
@@ -423,7 +433,10 @@ ${PAGE_HELPERS}
         const m = re.exec(cut(text));
         if (!m) continue;
         const digits = m[1] ? String(m[1]).replace(/[,.]/g, '') : '';
-        if (/^\d{1,7}$/.test(digits) && Number(digits) > 0) othersCount = Number(digits);
+        // ", other_name": the further people the line names joined with the first one too.
+        const named = (/^(?:, ?[\w.]{1,30})+/.exec(text) || [''])[0].split(',').length - 1;
+        const counted = /^\d{1,7}$/.test(digits) ? Number(digits) : 0;
+        if (named + counted > 0) othersCount = named + counted;
         break;
       }
     }
@@ -435,7 +448,7 @@ ${PAGE_HELPERS}
     }
     return Object.assign(base, {
       author: author || 'Instagram',
-      text: isEvent && author ? author + ' ' + text : text,
+      text: isEvent && author ? author + (text[0] === ',' ? '' : ' ') + text : text,
       kind: isEvent ? 'event' : 'message',
       join: isJoin,
       othersCount: othersCount,
