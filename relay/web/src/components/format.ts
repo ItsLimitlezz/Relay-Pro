@@ -76,6 +76,14 @@ export function formatClock(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Local time of day as a timecode, 24-hour: { time: "14:05:09", ms: "042" }. */
+export function formatTimecode(d: Date): { time: string; ms: string } {
+  return {
+    time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`,
+    ms: String(d.getMilliseconds()).padStart(3, '0'),
+  };
+}
+
 /** Local date + time, or `fallback` when missing. */
 export function formatDateTime(iso: string | null | undefined, fallback = 'Never'): string {
   if (!iso) return fallback;

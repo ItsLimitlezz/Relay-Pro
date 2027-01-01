@@ -117,6 +117,9 @@ Pure helpers in `dynamic-form.ts`, all exported from the barrel:
 ### LinksEditor
 `<LinksEditor id label help error required value={LinkItem[]} onChange disabled />` is the `links` control on its own (a `role="group"` labelled by `label`). Row inputs get ids `${id}-<n>-title` / `${id}-<n>-url` and labels "Link n title" / "Link n URL". Rows keep stable keys, so focus follows a row when it moves; adding focuses the new title and removing focuses the neighbouring row (or Add link). While `error` is set, rows with a problem get a red border and their own message. Add link is disabled at `LINKS_MAX` rows. Stacked inputs keep it usable at 375 px.
 
+### TimecodeClock
+`<TimecodeClock />` is the time of day as `HH:MM:SS.mmm` (24-hour), from the clock of the computer showing the page. It writes to the page on every animation frame without rendering React again.
+
 ### AlertToggle
 `<AlertToggle label help />` is the "Alert me" switch (on the dashboard status card; the Account page (`/profile`) has the full Alerts card with "Read alerts aloud", the notification permission state and Test alert). `useAlertToggle()` returns `{ enabled, prefs, busy, setEnabled }`. Enabling runs `enableAlerts()` inside the click: it unlocks audio, plays a short chime and asks for notification permission, then toasts what works (`alertsEnabledMessage(status)`).
 

@@ -68,5 +68,6 @@ export { StatusDot, type StatusDotProps } from './StatusDot';
 export { panelId, TabPanel, tabId, Tabs, type TabItem, type TabsProps } from './Tabs';
 export { TextInput, type TextInputProps } from './TextInput';
 export { dismissToast, toast, ToastProvider } from './Toast';
+export { TimecodeClock } from './TimecodeClock';
 export { Toggle, type ToggleProps } from './Toggle';
 export { copyText, cx, safeHexColor, safeHttpUrl, type Tone } from './utils';
