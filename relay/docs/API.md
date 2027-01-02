@@ -467,7 +467,8 @@ Without `after`: returns nothing but the current cursor (`next`), so you can sta
 - `othersCount` (v1.12) is set on a `join` line that names one user and a number of others:
   Instagram shows "dj_fan and 3 others joined" (also "and 1 other", "and 12 more", "… joined the
   live video"). `user.name` is the named user (`dj_fan`), `othersCount` the number (`3`), `text`
-  the line as shown. So that line stands for `othersCount + 1` people. `null` on every other line,
+  the line as shown. So that line stands for `othersCount + 1` people. Further names in the line
+  count too: "dj_fan, night_owl and 1 other joined" is by `dj_fan` with `othersCount` `2`. `null` on every other line,
   including a plain "dj_fan joined". An integer from 1.
 - `color` is `#RRGGBB` or `null`; `avatar` is an `https` URL or `null`. `channel` is the
   destination name.
@@ -2028,7 +2029,7 @@ The web UI has the same four operations for signed-in admins under
 {
   "source": "override",
   "version": "2026-11-20 a",
-  "builtinVersion": "builtin-3",
+  "builtinVersion": "builtin-4",
   "note": "comment rows moved to data-comment-id",
   "updatedAt": "2026-11-20T10:00:00.000Z",
   "updatedBy": "token Support agent",
@@ -2091,10 +2092,10 @@ A **sanitised** picture of what each running reader sees. Optional JSON body:
 ```json
 {
   "capturedAt": "2026-11-20T10:05:00.000Z",
-  "pack": { "source": "builtin", "version": "builtin-3", "builtinVersion": "builtin-3" },
+  "pack": { "source": "builtin", "version": "builtin-4", "builtinVersion": "builtin-4" },
   "readers": [
     {
-      "reader": { "packVersion": "builtin-3", "container": "tabpanel", "rows": 12, "truncated": 0, "failures": 0, "tab": "selected", "tabClicks": 1, "kept": 41, "dropped": 9, "backlog": 0, "newestFirst": false, "bad": [], "lastReadAt": "2026-11-20T10:04:59.400Z" },
+      "reader": { "packVersion": "builtin-4", "container": "tabpanel", "rows": 12, "truncated": 0, "failures": 0, "tab": "selected", "tabClicks": 1, "kept": 41, "dropped": 9, "backlog": 0, "newestFirst": false, "bad": [], "lastReadAt": "2026-11-20T10:04:59.400Z" },
       "tab": { "matches": 1, "visible": true, "ariaSelected": "true" },
       "composer": { "matches": 1 },
       "snapshot": {

@@ -39,9 +39,9 @@ describe('built-in pack', () => {
     expect(problems(BUILTIN_CHAT_PACK)).toEqual([]);
   });
 
-  it('builtin-3: climbs far enough for the live layout, and does not deliver a backlog', () => {
+  it('built-in pack: climbs far enough for the live layout, and does not deliver a backlog', () => {
     const p = BUILTIN_CHAT_PACK;
-    expect(p.version).toBe('builtin-3');
+    expect(p.version).toBe('builtin-4');
     expect(p.container).toMatchObject({ climbLevels: 10, climbMinHeight: 320, climbPreferRows: true });
     expect(p.timing).toMatchObject({ backlogAsHistory: true, liveStartGraceMs: 60_000 });
   });
@@ -92,6 +92,14 @@ describe('built-in pack', () => {
     expect(others('joined the live video')).toBeNull();
     expect(others('and 3 others joined me for lunch')).toBeUndefined();
     expect(others('and others joined')).toBeUndefined();
+    expect(others(', fixture_user_b joined')).toBeNull();
+    expect(others(', fixture.user_b and 1 other joined')).toBe('1');
+    for (const s of [', my friend joined', ', fixture_user_b joined me', 'and fixture_user_b joined']) {
+      expect(others(s), s).toBeUndefined();
+      expect(event(s), s).toBe(false);
+    }
+    expect(event('started following you')).toBe(true);
+    expect(others('started following you')).toBeUndefined();
     for (const s of ['and 3 others joined', 'and 1 other joined', 'and 12 more joined the live video.', 'and 1,234 others joined']) expect(event(s), s).toBe(true);
     // Every built-in pattern passes the pack's own checks.
     for (const s of [...p.classify.event, ...p.classify.join]) expect(regexProblem(s), s).toBeNull();
@@ -295,7 +303,7 @@ describe('ChatPackStore', () => {
     const settings = memorySettings({ [CHAT_PACK_SETTING]: { override: stored, updatedAt: '2026-11-19T17:20:00.000Z', updatedBy: 'token Support agent' } });
     const store = new ChatPackStore();
     expect(store.attach(settings)).toEqual([]);
-    expect(store.state()).toMatchObject({ source: 'override', builtinVersion: 'builtin-3', override: stored });
+    expect(store.state()).toMatchObject({ source: 'override', builtinVersion: 'builtin-4', override: stored });
     // The same settings as the built-in pack, under the operator's label; the new settings come from the built-in pack.
     expect(store.active()).toEqual({ ...BUILTIN_CHAT_PACK, version: 'live-1-climb' });
     expect(overrideIsRedundant(store.state().override!)).toBe(true);

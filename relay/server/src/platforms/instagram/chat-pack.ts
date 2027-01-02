@@ -98,7 +98,8 @@ export interface IgChatPack {
     /**
      * The subset of events that are "<name> joined" lines (`join: true` in the API). Capture group 1,
      * when the pattern has one and it is a number ("and 3 others joined"), is how many others joined
-     * with the named user (`othersCount` in the API).
+     * with the named user (`othersCount` in the API). Further names in the line (", <name>") are
+     * counted by the reader and added to it.
      */
     join: string[];
     /** Rows without a user avatar whose text matches are Instagram's own notices: dropped. */
@@ -150,7 +151,7 @@ const namesSource = (...labels: string[]): string => {
 
 export const BUILTIN_CHAT_PACK: IgChatPack = {
   schema: CHAT_PACK_SCHEMA,
-  version: 'builtin-3',
+  version: 'builtin-4',
   tab: { css: [], roles: ['tab', 'button'], name: namesSource('comments', 'comment') },
   container: {
     css: [],
@@ -191,12 +192,16 @@ export const BUILTIN_CHAT_PACK: IgChatPack = {
     event: [
       '^(?:joined|joined the live video|joined the live|is watching|started watching|requested to join)\\.?$',
       '^and \\d[\\d,.]* (?:other|others|more) (?:joined|joined the live video|joined the live)\\.?$',
+      // Several names in one line (seen December 2026): "<name>, <name> joined", "<name>, <name> and 1 other joined".
+      '^(?:, ?[a-z0-9._]{1,30}){1,5}(?: and \\d[\\d,.]* (?:other|others|more))? (?:joined|joined the live video|joined the live)\\.?$',
+      '^started following you\\.?$',
     ],
     // Capture group 1, when it is a number, is how many others joined with the named user
     // ("<name> and 3 others joined": `othersCount: 3` in the API).
     join: [
       '^(?:joined|joined the live video|joined the live|is watching|started watching)\\.?$',
       '^and (\\d[\\d,.]*) (?:other|others|more) (?:joined|joined the live video|joined the live)\\.?$',
+      '^(?:, ?[a-z0-9._]{1,30}){1,5}(?: and (\\d[\\d,.]*) (?:other|others|more))? (?:joined|joined the live video|joined the live)\\.?$',
     ],
     system: [
       "^we'?re telling (your )?followers",

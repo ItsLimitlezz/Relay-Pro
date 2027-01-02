@@ -7,6 +7,16 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
 no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
 
+**Instagram's chat: several names in one "joined" line, and new followers.** No API revision, no database
+schema change. The built-in selector pack is `builtin-4`.
+
+### Fixed
+- **Some joins were shown as comments.** Instagram now also writes "<name>, <name> joined" and "<name>, <name>
+  and 1 other joined". Each is one join by the first name, with the others in `othersCount`.
+- **"<name> started following you" was shown as a comment.** It is an event.
+- A stored selector pack override with its own `classify.event` or `classify.join` list replaces the built-in
+  one whole, so it needs the new patterns too.
+
 **A review before the first real show.** No API revision, no database schema change.
 
 ### Fixed

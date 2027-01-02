@@ -148,6 +148,15 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('instagram chat reader (Chromium + 
         // Comments that only start like a presence line stay comments.
         { author: 'fixture_user_h', text: 'and 3 others joined me for the afterparty', kind: 'message', join: false, drop: null, othersCount: null },
         { author: 'Instagram', text: 'fixture_note joined us from far away', kind: 'message', join: false, drop: null, othersCount: null },
+        // Several names in one line: one join by the first, the other names counted with the rest.
+        { author: 'fixture_user_i', text: 'fixture_user_i, fixture.user_j joined', kind: 'event', join: true, drop: null, othersCount: 1 },
+        { author: 'fixture_user_k_', text: 'fixture_user_k_, fixture_user_l and 1 other joined', kind: 'event', join: true, drop: null, othersCount: 2 },
+        { author: 'fixture_user_m', text: 'fixture_user_m, fixture_user_n and 12 others joined', kind: 'event', join: true, drop: null, othersCount: 13 },
+        { author: 'fixture_user_o', text: 'fixture_user_o, fixture_user_p joined', kind: 'event', join: true, drop: null, othersCount: 1 },
+        // A new follower is an event, not a join.
+        { author: 'fixture_user_q', text: 'fixture_user_q started following you', kind: 'event', join: false, drop: null, othersCount: null },
+        { author: 'fixture_user_r', text: 'fixture_user_r, my friend joined late', kind: 'message', join: false, drop: null, othersCount: null },
+        { author: 'fixture_user_s', text: 'started following you last week', kind: 'message', join: false, drop: null, othersCount: null },
       ]);
     });
 
@@ -267,7 +276,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('instagram chat reader (Chromium + 
     const LIVE_1_CLIMB: ChatPackOverride = { schema: 1, version: 'live-1-climb', container: { climbLevels: 10, climbMinHeight: 320 } };
     const boxOf = (selector: string) => page.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
 
-    it('builtin-2 stopped at the footer and read nothing; builtin-3 reads all 26 rows', async () => {
+    it('builtin-2 stopped at the footer and read nothing; the built-in pack reads all 26 rows', async () => {
       await page.goto(`${ORIGIN}/footer`);
       // The fixture has the sizes of the run.
       expect(await boxOf('#panel')).toEqual([400, 600]);
@@ -282,7 +291,7 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('instagram chat reader (Chromium + 
       await page.evaluate(`document.querySelector('[${CHAT_CONTAINER_ATTR}]').removeAttribute('${CHAT_CONTAINER_ATTR}')`);
 
       const result = await scanOnce(page);
-      expect(BUILTIN_CHAT_PACK.version).toBe('builtin-3');
+      expect(BUILTIN_CHAT_PACK.version).toBe('builtin-4');
       expect(result.container).toMatchObject({ strategy: 'composer', tag: 'div' });
       expect(await page.locator(`#panel[${CHAT_CONTAINER_ATTR}="composer"]`).count()).toBe(1);
       expect(result.bad).toEqual([]);
